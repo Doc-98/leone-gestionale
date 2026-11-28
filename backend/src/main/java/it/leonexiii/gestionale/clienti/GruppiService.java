@@ -254,9 +254,9 @@ class GruppiService {
     UUID aggiungi(UUID personaId, UUID gruppoId) {
         if (persone.schede(List.of(personaId)).isEmpty()) throw new NonTrovato("Persona non trovata.");
         GruppoClienti g = gruppoBloccato(gruppoId);
-        if (!g.isAttivo()) throw new Conflitto("Il gruppo «" + g.getNome() + "» non è più attivo.");
+        if (!g.isAttivo()) throw new Conflitto("Non si può aggiungere: il gruppo «" + g.getNome() + "» non è più attivo.\nScegli un altro gruppo: questo non si assegna più.");
         if (appartenenze.attiveDi(personaId).stream().anyMatch(a -> gruppoId.equals(a.getGruppoId())))
-            throw new Conflitto("È già nel gruppo «" + g.getNome() + "».");
+            throw new Conflitto("Non serve aggiungerlo: è già nel gruppo «" + g.getNome() + "».\nControlla il gruppo: se volevi un altro, sceglilo dall'elenco.");
         return appartenenze.saveAndFlush(new AppartenenzaGruppo(gruppoId, personaId, LocalDate.now(orologio))).getId();
     }
 

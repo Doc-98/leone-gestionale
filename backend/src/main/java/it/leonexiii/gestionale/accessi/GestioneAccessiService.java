@@ -143,9 +143,9 @@ class GestioneAccessiService {
         String codice = Codici.normalizza(in.codice());
         var inUso = braccialetti.findByCodiceOrderByAssegnatoIlDesc(codice).stream().filter(b -> !b.stato().libero()).findFirst();
         if (inUso.isPresent()) {
-            if (inUso.get().getPersonaId().equals(personaId)) throw new Conflitto("Questo braccialetto è già suo.");
-            throw new Conflitto("Questo braccialetto è già assegnato a " + persone.nomiCompleti(List.of(inUso.get().getPersonaId())).get(inUso.get().getPersonaId())
-                + ": va prima disattivato.");
+            if (inUso.get().getPersonaId().equals(personaId)) throw new Conflitto("Non serve assegnarlo: questo braccialetto è già suo.\nControlla il codice: se ne vuoi dare un altro, scrivi quello.");
+            throw new Conflitto("Non si può assegnare: questo braccialetto è già di " + persone.nomiCompleti(List.of(inUso.get().getPersonaId())).get(inUso.get().getPersonaId())
+                + ".\nDisattivalo prima: poi potrai darlo a chi vuoi.");
         }
         String note = in.note() == null || in.note().isBlank() ? null : in.note().strip();
         if (note != null && note.length() > 300) throw new IllegalArgumentException("Note troppo lunghe (massimo 300 caratteri).");

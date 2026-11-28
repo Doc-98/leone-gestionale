@@ -6,6 +6,9 @@ export const ESITI_MACCHINA: Record<string, string> = {
   OK: 'Usato', GRATIS: 'Gratis', CREDITI_FINITI: 'Crediti finiti', SCONOSCIUTO: 'Sconosciuto', NON_ATTIVO: 'Non attivo', SERVIZIO_SPENTO: 'Spento', SALDO: 'Saldo',
 };
 
+/** Il colore della pillola di un esito: usato e gratis `cloro`, il resto (crediti finiti, sconosciuto, spento…) `warn`. */
+export const tonoEsitoMacchina = (esito: string): 'cloro' | 'warn' => (esito === 'OK' || esito === 'GRATIS' ? 'cloro' : 'warn');
+
 export interface DaRicaricare {
   personaId: string | null;
   nome: string | null;

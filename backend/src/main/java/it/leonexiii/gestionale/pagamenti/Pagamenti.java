@@ -238,7 +238,7 @@ public class Pagamenti {
     public void annullaDi(Origine origine, UUID riferimentoId, String motivo, UUID da) {
         var suoi = addebiti.findByOrigineAndRiferimentoId(origine, riferimentoId).stream().filter(Addebito::attivo).toList();
         if (pagatoPerAddebito(suoi.stream().map(Addebito::getId).toList()).values().stream().anyMatch(v -> v.signum() > 0))
-            throw new Conflitto("Ci sono pagamenti registrati: annulla prima i pagamenti (dalla scheda, «Pagamenti»).");
+            throw new Conflitto("Non si può annullare: ci sono pagamenti registrati.\nAnnulla prima i pagamenti: dalla scheda, «Pagamenti e borsellino».");
         Instant ora = orologio.instant();
         suoi.forEach(a -> a.annulla(motivo, da, ora));
     }
@@ -366,7 +366,7 @@ public class Pagamenti {
         String motivo = motivo(in);
         Addebito a = addebiti.bloccati(List.of(id)).stream().findFirst().orElseThrow(() -> new NonTrovato("Addebito non trovato."));
         if (pagatoPerAddebito(List.of(id)).getOrDefault(id, ZERO).signum() > 0)
-            throw new Conflitto("L'addebito è già stato pagato, almeno in parte: annulla prima il pagamento.");
+            throw new Conflitto("Non si può annullare: l'addebito è già stato pagato, almeno in parte.\nAnnulla prima il pagamento: poi potrai annullare l'addebito.");
         a.annulla(motivo, da, orologio.instant());
         if (a.getOrigine() == Origine.TESSERAMENTO && a.getRiferimentoId() != null) pubblicaSaldato(a.getOrigine(), a.getRiferimentoId());
     }

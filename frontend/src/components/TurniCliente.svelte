@@ -1,16 +1,23 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
-  import { api, ErroreApi, messaggioErrore, type Corso, type SchedaCliente, type TurnoFrequentato, type TurnoPosti } from '../lib/api';
+  import Fumetto from './Fumetto.svelte';
+  import MessaggioBlocco from './MessaggioBlocco.svelte';
+  import StatoVuoto from './StatoVuoto.svelte';
+  import { api, eTurnoPieno, messaggioErrore, type Corso, type SchedaCliente, type TurnoFrequentato, type TurnoPosti } from '../lib/api';
   import { dataBreve, iso, turnoSettimanale } from '../lib/date';
   import { quanti } from '../lib/plurali';
+  import type { Esito } from '../lib/scheda';
+  import { scorriQui } from '../lib/scorri';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
    * I turni che la persona frequenta, con cambio di turno (anche di corso) e ritiro, l'iscrizione a un nuovo turno e
    * le liste d'attesa in cui si trova. Scegliendo il turno si vedono posti e attesa: se è pieno, si mette in attesa.
    */
-  let { cliente, corsi, esegui }: {
+  let { cliente, corsi, esegui, esito = null }: {
     cliente: SchedaCliente; corsi: Corso[]; esegui: (azione: () => Promise<unknown>, fatto: string) => Promise<boolean>;
+    /** Il messaggio dell'ultima azione fatta in questa card. */
+    esito?: Esito | null;
   } = $props();
 
   const oggi = iso(new Date());
@@ -54,12 +61,12 @@
       ? () => api.cambiaTurno(s.cambio!.iscrizioneId, { lezioneId: t.lezioneId, dal: s.dal, forza })
       : () => api.iscrivi(t.lezioneId, { personaId: id, dal: s.dal, forza });
     const fatto = s.cambio
-      ? `Turno cambiato: dal ${dataBreve(s.dal)} ${t.corso} ${quando(t)}.${avvisoCorso(t)}`
-      : `Iscritto a ${t.corso} ${quando(t)} dal ${dataBreve(s.dal)}.`;
+      ? `Turno cambiato${forza ? ' in soprannumero' : ''}: dal ${dataBreve(s.dal)} ${t.corso} ${quando(t)}.${avvisoCorso(t)}`
+      : `Iscritto${forza ? ' in soprannumero' : ''} a ${t.corso} ${quando(t)} dal ${dataBreve(s.dal)}.`;
     try {
       await azione();
     } catch (e) {
-      if (e instanceof ErroreApi && e.status === 409 && e.message.includes('al completo')) {
+      if (eTurnoPieno(e)) {
         errore = e.message;
         pieno = { turno: t, riprova: () => scegli(t, true) };
       } else errore = messaggioErrore(e);
@@ -89,10 +96,11 @@
 
 <section class="card blocco">
   <h3>Turni frequentati</h3>
+  {#if esito}<MessaggioBlocco testo={esito.testo} tipo={esito.tipo} righeNormali={esito.tipo === 'avviso' ? 1 : 0} />{/if}
   <ul class="righe">
     {#each cliente.turni as t (t.iscrizioneId)}
       <li class="voce-l">
-        <span class="grow"><strong>{t.corso}</strong> · <span class="m">{quando(t)}</span>
+        <span class="grow"><strong>{t.corso}</strong> · <span class="m nowrap">{quando(t)}</span>
           <span class="muted small">{t.dal > oggi ? ` · dal ${dataBreve(t.dal)}` : ''}{t.al ? ` · fino al ${dataBreve(t.al)}` : ''}</span></span>
         {#if puo && (!t.al || t.al >= oggi)}
           <span class="gruppo-azioni">
@@ -102,7 +110,7 @@
         {/if}
       </li>
     {:else}
-      <li class="muted small">Nessun turno.</li>
+      <StatoVuoto come="li" testo="Nessun turno." />
     {/each}
   </ul>
 
@@ -111,8 +119,8 @@
       <span class="lbl">In lista d'attesa</span>
       {#each cliente.attesa as a (a.attesaId)}
         <div class="voce-l small">
-          <span class="grow">{a.corso} · <span class="m">{quando(a)}</span> · <strong>{a.posizione}° in lista</strong>
-            {#if a.liberi != null && a.liberi > 0}<span class="tag t-soft">posto libero</span>{/if}</span>
+          <span class="grow">{a.corso} · <span class="m nowrap">{quando(a)}</span> · <strong>{a.posizione}° in lista</strong>
+            {#if a.liberi != null && a.liberi > 0}<span class="pill cloro">Posto libero</span>{/if}</span>
           {#if puo}<Azione icona="cestino" tono="danger" etichetta={`Rimuovi dalla lista d'attesa di ${a.corso}`} conferma="Rimuovi?" onclick={() => togli(a.attesaId)} />{/if}
         </div>
       {/each}
@@ -122,20 +130,21 @@
 
   {#if puo}
     {#if scelta}
-      <div class="modulo">
+      <div class="modulo" use:scorriQui>
         <div class="lbl">{scelta.cambio ? `Cambia turno: ${scelta.cambio.corso} ${quando(scelta.cambio)}` : 'Iscrivi a un turno'}</div>
-        <div class="due">
+        <div class="due date">
           <label class="field"><span class="lbl">Corso</span>
             <select class="inp" bind:value={scelta.corsoId} onchange={caricaTurni}>
               <option value="" disabled>Scegli il corso</option>
               {#each corsi as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
             </select>
           </label>
-          <label class="field"><span class="lbl">{scelta.cambio ? 'Nel nuovo turno dal' : 'Dal'}</span><input class="inp" type="date" bind:value={scelta.dal} min={oggi} /></label>
+          <div class="field"><span class="lbl titolo-c">{scelta.cambio ? 'Nel nuovo turno dal' : 'Dal'}
+            {#if scelta.cambio}<Fumetto tema="il cambio di turno">Nel turno attuale l'ultimo giorno sarà il giorno prima.</Fumetto>{/if}</span>
+            <input class="inp" type="date" bind:value={scelta.dal} min={oggi} aria-label={scelta.cambio ? 'Nel nuovo turno dal' : 'Dal'} /></div>
         </div>
-        {#if scelta.cambio}<p class="muted small nomargin">Nel turno attuale l'ultimo giorno sarà il giorno prima.</p>{/if}
         {#if errore}
-          <p class="msg err" role="alert">{errore}</p>
+          <MessaggioBlocco testo={errore} />
           {#if pieno}
             {@const p = pieno}
             <div class="row a-capo">
@@ -149,27 +158,28 @@
             {#each scelta.turni as t (t.lezioneId)}
               {@const qui = giaQui(t)}
               <li class:pieno={!libero(t)}>
-                <span class="m quando">{quando(t)}</span>
+                <span class="m quando nowrap">{quando(t)}</span>
                 <span class="grow small">{posti(t)}{!libero(t) ? ' · al completo' : ''}{t.inAttesa ? ` · ${t.inAttesa} in attesa` : ''}
                   {#if !libero(t) && t.liberoDal}<span class="muted"> · si libera dal {dataBreve(t.liberoDal)}</span>{/if}</span>
                 {#if qui}<span class="muted small">già qui</span>
-                {:else if libero(t)}<button class="btn btn-secondary piccolo" onclick={() => scegli(t)}>{scelta.cambio ? 'Passa qui' : 'Iscrivi'}</button>
-                {:else}<button class="btn btn-secondary piccolo" onclick={() => attendi(t)}>Metti in attesa</button>{/if}
+                {:else if libero(t)}<button class="btn btn-secondary btn-sm" aria-label={`${scelta.cambio ? 'Passa a' : 'Iscrivi a'} ${t.corso} ${quando(t)}`} onclick={() => scegli(t)}>{scelta.cambio ? 'Passa qui' : 'Iscrivi'}</button>
+                {:else}<button class="btn btn-secondary btn-sm" aria-label={`Metti in lista d'attesa per ${t.corso} ${quando(t)}`} onclick={() => attendi(t)}>Metti in lista d'attesa</button>{/if}
               </li>
             {:else}
-              <li class="muted small">Questo corso non ha turni.</li>
+              <StatoVuoto come="li" testo="Questo corso non ha turni." />
             {/each}
           </ul>
         {:else if scelta.corsoId}
-          <p class="muted small nomargin">Carico i turni…</p>
+          <StatoVuoto caricamento />
         {/if}
-        <button type="button" class="btn btn-secondary" onclick={() => (scelta = null)}>Chiudi</button>
+        <button type="button" class="btn btn-secondary" onclick={() => (scelta = null)}>Annulla</button>
       </div>
     {:else}
       <button class="btn btn-secondary" onclick={() => apri(null)}>Iscrivi a un turno…</button>
     {/if}
   {:else if !cliente.turni.length}
-    <p class="muted small nomargin">Le iscrizioni ai turni le fa chi ha il permesso «Iscrizioni».</p>
+    <p class="muted small nomargin corta">Serve il permesso «Iscrizioni»
+      <Fumetto tema="le iscrizioni">Le iscrizioni ai turni le fa chi ha quel permesso.</Fumetto></p>
   {/if}
 </section>
 
@@ -184,9 +194,11 @@
   .modulo { display: flex; flex-direction: column; gap: var(--space-10); padding-top: var(--space-10); border-top: 1px solid var(--line); }
   select.inp { appearance: auto; }
   .turni { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: var(--radius-md); overflow: hidden; }
-  .turni li { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-6) var(--space-10); border-top: 1px solid var(--line-soft); min-height: 48px; }
+  .turni li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-10); padding: var(--space-6) var(--space-10); border-top: 1px solid var(--line-soft); min-height: 48px; }
   .turni li:first-child { border-top: none; }
   .turni li.pieno { background: var(--surface-sunken); }
   .quando { min-width: 118px; font-weight: 600; }
-  .piccolo { min-height: 34px; padding: 0 var(--space-12); font-size: var(--text-sm); }
+  .turni li > .grow { flex: 1 1 140px; }
+  .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
+  .corta { display: flex; align-items: center; gap: var(--space-4); }
 </style>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, eAvviso, ErroreApi, messaggioErrore, NonAutenticato } from './api';
+import { api, eAvviso, eTurnoPieno, ErroreApi, messaggioErrore, NonAutenticato } from './api';
 
 /**
  * Come il frontend parla con il server: il token CSRF prima di ogni modifica, e ogni risposta d'errore diventa un
@@ -115,6 +115,15 @@ describe('errori', () => {
     expect(((await errore(api.me())) as ErroreApi).message).toBe('Errore 500');
   });
 
+  it('il codice stabile del server (es. TURNO_PIENO) arriva sull\'errore; senza codice è null', async () => {
+    risposte.push(risposta(409, { detail: 'Il turno è al completo: 12 iscritti su 12.\nPer iscriverlo lo stesso: usa il soprannumero.', codice: 'TURNO_PIENO' }));
+    expect(((await errore(api.me())) as ErroreApi).codice).toBe('TURNO_PIENO');
+    risposte.push(risposta(409, { detail: 'Altro conflitto.' }));
+    expect(((await errore(api.me())) as ErroreApi).codice).toBeNull();
+    risposte.push(risposta(409, { detail: 'Altro conflitto.', codice: 7 }));
+    expect(((await errore(api.me())) as ErroreApi).codice).toBeNull();
+  });
+
   it('una pagina HTML al posto del JSON (proxy) non rompe niente', async () => {
     risposte.push(risposta(502, '<html><body>Bad Gateway</body></html>'));
     const e = (await errore(api.me())) as ErroreApi;
@@ -135,5 +144,23 @@ describe('errori', () => {
     expect(messaggioErrore(new ErroreApi(400, 'Scrivi il nome.'))).toBe('Scrivi il nome.');
     expect(messaggioErrore(new Error('interno'))).toBe('Operazione non riuscita.');
     expect(messaggioErrore('boh', 'Non salvato.')).toBe('Non salvato.');
+  });
+});
+
+describe('eTurnoPieno', () => {
+  it('riconosce il codice TURNO_PIENO nel 409', () => {
+    expect(eTurnoPieno(new ErroreApi(409, 'Il turno è pieno.', false, 'TURNO_PIENO'))).toBe(true);
+  });
+  it('senza codice continua a cercare «al completo» nel testo', () => {
+    expect(eTurnoPieno(new ErroreApi(409, 'Il turno è al completo: 12 iscritti su 12.\nPer iscriverlo lo stesso: usa il soprannumero.'))).toBe(true);
+    expect(eTurnoPieno(new ErroreApi(409, 'Due turni si accavallano.'))).toBe(false);
+  });
+  it('un altro codice vale più del testo', () => {
+    expect(eTurnoPieno(new ErroreApi(409, 'Il turno è al completo.', false, 'ALTRO'))).toBe(false);
+  });
+  it('solo un 409 dell\'API conta', () => {
+    expect(eTurnoPieno(new ErroreApi(400, 'al completo', false, 'TURNO_PIENO'))).toBe(false);
+    expect(eTurnoPieno(new Error('al completo'))).toBe(false);
+    expect(eTurnoPieno(null)).toBe(false);
   });
 });

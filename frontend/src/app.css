@@ -317,6 +317,8 @@ label:has(.switch:disabled) { color: var(--muted); cursor: default; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-8); } /* 36 + 8: le aree da 44px delle righe si toccano senza sovrapporsi */
 .chip { position: relative; height: 36px; padding: 0 var(--space-14); border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .chip::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+.chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); }
+.chip .ic { width: 16px; height: 16px; flex-shrink: 0; }  /* la ✓ sta in linea con la parola */
 .chip.vuoto { border-style: dashed; color: var(--muted); background: transparent; font-weight: 500; }
 .chip[aria-pressed='true'] { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
 
@@ -479,3 +481,20 @@ button.tile { font: inherit; text-align: left; color: var(--ink); cursor: pointe
 .novita .azione { color: var(--area-a-fg); }
 .novita .corta { display: flex; align-items: center; gap: var(--space-4); white-space: nowrap; min-width: 0; }
 .novita .t-c { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Nomi di persona lunghi: sotto i 480px stanno su due righe, poi «…» (le etichette e i pulsanti non vanno mai a capo, i nomi sì) */
+@media (max-width: 479px) {
+  .nome-2r { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+}
+/* Il dettaglio di un pulsante (importo, stagione) sparisce sotto i 480px, così a 320 il pulsante sta nella larghezza e il testo non va a capo:
+   resta il verbo con l'oggetto («Registra il pagamento»); il dettaglio passa in una riga sotto, `.solo-stretto`. */
+.solo-stretto { display: none; }
+@media (max-width: 479px) {
+  .btn .solo-largo { display: none; }
+  .solo-stretto { display: block; }
+}
+
+/* Due campi affiancati dove uno è una data: sotto i 480px «gg/mm/aaaa» non ci sta in mezza riga, e si tagliava. Ognuno a tutta riga. */
+@media (max-width: 479px) {
+  .due.date { grid-template-columns: minmax(0, 1fr); }
+}

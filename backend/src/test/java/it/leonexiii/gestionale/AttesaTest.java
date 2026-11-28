@@ -39,7 +39,8 @@ class AttesaTest extends ProvaApi {
         var primo = crea(segr, "/api/lezioni/" + a + "/iscritti", "{\"nuovaPersona\":{\"nome\":\"Primo\",\"cognome\":\"Attesa\"}}");
         var pieno = segr.post("/api/lezioni/" + a + "/iscritti", "{\"nuovaPersona\":{\"nome\":\"Secondo\",\"cognome\":\"Attesa\"}}");
         assertThat(pieno.statusCode()).isEqualTo(409);
-        assertThat(pieno.body()).contains("lista d'attesa");
+        assertThat(pieno.body()).contains("\"codice\":\"TURNO_PIENO\"");
+        assertBloccoADueRighe(pieno);
 
         // in lista d'attesa in ordine di arrivo, senza doppioni né iscritti
         var secondo = crea(segr, "/api/lezioni/" + a + "/attesa", "{\"nuovaPersona\":{\"nome\":\"Secondo\",\"cognome\":\"Attesa\",\"dataNascita\":\"2018-03-01\"},\"note\":\"Solo la domenica\"}");

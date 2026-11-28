@@ -94,7 +94,8 @@ class FasceEIscrittiTest extends ProvaApi {
         crea(segreteria, "/api/lezioni/" + turno + "/iscritti", "{\"nuovaPersona\":{\"nome\":\"Bimba\",\"cognome\":\"Inventata\",\"dataNascita\":\"2019-02-01\"},\"dal\":\"2028-01-01\"}");
         var pieno = segreteria.post("/api/lezioni/" + turno + "/iscritti", "{\"nuovaPersona\":{\"nome\":\"Terzo\",\"cognome\":\"Inventato\"},\"dal\":\"2028-01-01\"}");
         assertThat(pieno.statusCode()).isEqualTo(409);
-        assertThat(pieno.body()).contains("al completo (2/2)");
+        assertThat(pieno.body()).contains("al completo: 2 iscritti su 2");
+        assertThat(pieno.body()).contains("\"codice\":\"TURNO_PIENO\"").contains("Per iscriverlo lo stesso:");
         crea(segreteria, "/api/lezioni/" + turno + "/iscritti", "{\"nuovaPersona\":{\"nome\":\"Terzo\",\"cognome\":\"Inventato\"},\"dal\":\"2028-01-01\",\"forza\":true}");
         // la stessa persona due volte no
         String bimbo = (String) primo.get("personaId");

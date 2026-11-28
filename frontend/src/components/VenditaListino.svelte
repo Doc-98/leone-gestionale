@@ -1,10 +1,15 @@
 <script lang="ts">
+  import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
+  import MessaggioBlocco from './MessaggioBlocco.svelte';
+  import StatoVuoto from './StatoVuoto.svelte';
   import { untrack } from 'svelte';
   import { api, messaggioErrore, type Corso, type Offerta, type PropostaPrezzo, type SchedaCliente, type Stagione } from '../lib/api';
   import { dataBreve, iso } from '../lib/date';
   import { etichettaVolte } from '../lib/listino';
   import { euro, euroColonna, importoNonValido, numeroDa, perCampo } from '../lib/numeri';
+  import { scorriQui } from '../lib/scorri';
+  import { impila } from '../lib/impila';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
@@ -108,21 +113,21 @@
   }
 </script>
 
-<form class="vendita" onsubmit={(e) => { e.preventDefault(); vendi(); }}>
-  <div class="due">
+<form class="vendita" onsubmit={(e) => { e.preventDefault(); vendi(); }} use:scorriQui>
+  <div class="due date">
     <label class="field"><span class="lbl">Dal</span><input class="inp" type="date" bind:value={dal} /></label>
-    <label class="field"><span class="lbl">Offerta {stagione ? `(listino ${stagione.nome})` : ''}</span>
-      <select class="inp" value={offertaId} onchange={(e) => scegliOfferta(offerte.find((o) => o.id === e.currentTarget.value))}>
-        {#if !offerte.length}<option value="">—</option>{/if}
+    <div class="field"><span class="lbl titolo-c">Offerta {#if stagione}<Fumetto tema="l'offerta">Il listino della stagione {stagione.nome}.</Fumetto>{/if}</span>
+      <select class="inp" aria-label="Offerta" value={offertaId} onchange={(e) => scegliOfferta(offerte.find((o) => o.id === e.currentTarget.value))}>
+        {#if !offerte.length}<option value="">Nessuna offerta</option>{/if}
         {#if offerte.some((o) => o.tipo === 'CORSO')}<optgroup label="Abbonamenti ai corsi">{#each offerte.filter((o) => o.tipo === 'CORSO') as o (o.id)}<option value={o.id}>{o.nome}</option>{/each}</optgroup>{/if}
         {#if offerte.some((o) => o.tipo === 'CARNET')}<optgroup label="Carnet">{#each offerte.filter((o) => o.tipo === 'CARNET') as o (o.id)}<option value={o.id}>{o.nome}</option>{/each}</optgroup>{/if}
         {#if offerte.some((o) => o.tipo === 'ALTRO')}<optgroup label="Altri importi (diventano un addebito)">{#each offerte.filter((o) => o.tipo === 'ALTRO') as o (o.id)}<option value={o.id}>{o.nome}</option>{/each}</optgroup>{/if}
       </select>
-    </label>
+    </div>
   </div>
 
   {#if caricato && !offerte.length}
-    <p class="hint nomargin">{stagione ? `Il listino ${stagione.nome} è vuoto.` : 'Nessuna stagione comprende questa data.'} Si può registrare a mano.</p>
+    <StatoVuoto testo={stagione ? `Il listino ${stagione.nome} è vuoto.` : 'Nessuna stagione comprende questa data.'} />
   {/if}
 
   {#if offerta?.tipo === 'CORSO'}
@@ -132,8 +137,18 @@
       </label>
     {/if}
     {#if frequenze.length > 1 || frequenze[0] != null}
-      <div class="field"><span class="lbl">Frequenza</span>
-        <div class="chips">{#each frequenze as f (f ?? -1)}<button type="button" class="chip" aria-pressed={volte === f} onclick={() => (volte = f)}>{etichettaVolte(f)}</button>{/each}</div>
+      <div class="field">
+        <span class="lbl">Frequenza</span>
+        {#if frequenze.length <= 3}
+          <!-- fino a tre voci: segmentato (design system); oltre, la tendina -->
+          <div class="seg" style:--n={frequenze.length} use:impila role="group" aria-label="Frequenza">
+            {#each frequenze as f (f ?? -1)}<button type="button" aria-pressed={volte === f} onclick={() => (volte = f)}>{etichettaVolte(f)}</button>{/each}
+          </div>
+        {:else}
+          <select class="inp" aria-label="Frequenza" value={String(volte ?? '')} onchange={(e) => (volte = e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}>
+            {#each frequenze as f (f ?? -1)}<option value={String(f ?? '')}>{etichettaVolte(f)}</option>{/each}
+          </select>
+        {/if}
       </div>
     {/if}
   {/if}
@@ -152,7 +167,7 @@
         </div>
       {/if}
     </div>
-    <div class="due">
+    <div class="due date">
       <label class="field"><span class="lbl">Importo (€)</span>
         <input class="inp m" inputmode="decimal" bind:value={importo} disabled={!puoCambiare} aria-invalid={importoErrato}
                title={puoCambiare ? '' : 'Per cambiarlo serve il permesso «Cambiare l\'importo proposto»'} /></label>
@@ -163,9 +178,9 @@
       <label class="field"><span class="lbl">Perché l'importo è diverso</span><input class="inp" bind:value={motivo} placeholder="Es. fratello già iscritto, accordo con la direzione" maxlength="300" /></label>
     {/if}
   {/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if errore}<MessaggioBlocco testo={errore} />{/if}
 
-  <div class="row">
+  <div class="row a-capo">
     <button type="button" class="btn btn-secondary" onclick={chiudi}>Annulla</button>
     <button class="btn btn-primary grow" disabled={!proposta || importoErrato || (offerta?.tipo === 'CORSO' && !corsoId) || (cambiato && !motivo.trim())}>{offerta?.tipo === 'CORSO' ? 'Registra l\'abbonamento' : offerta?.tipo === 'CARNET' ? 'Registra il carnet' : 'Registra l\'importo'}</button>
   </div>
@@ -175,6 +190,7 @@
 <style>
   .vendita { display: flex; flex-direction: column; gap: var(--space-10); }
   select.inp { appearance: auto; }
+  .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
   .conto { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--surface-sunken); }
   .voce-conto { display: flex; justify-content: space-between; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--space-12) var(--space-8) var(--space-14); border-top: 1px solid var(--line-soft); color: var(--ink); }
   .totale { padding-top: var(--space-6); margin-top: var(--space-2, 2px); border-top: 1px solid var(--line); font-size: var(--text-lg); }

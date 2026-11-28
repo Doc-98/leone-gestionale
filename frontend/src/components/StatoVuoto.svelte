@@ -10,14 +10,15 @@
    * tabella (disegna `<tr><td colspan={colonne}>`), altrimenti `div`.
    */
   let {
-    testo,
+    testo = '',
     sotto,
     caricamento = false,
     aggiungi,
     come = 'div',
     colonne = 1,
   }: {
-    testo: string;
+    /** Obbligatorio se non è il caricamento. */
+    testo?: string;
     /** Una seconda riga corta, sotto il testo. */
     sotto?: string;
     caricamento?: boolean;

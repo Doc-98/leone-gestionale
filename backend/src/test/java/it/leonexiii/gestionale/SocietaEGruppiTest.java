@@ -92,7 +92,7 @@ class SocietaEGruppiTest extends ProvaApi {
         String persona = (String) json(segr.post("/api/clienti", "{\"nome\":\"Convenzionato\",\"cognome\":\"Prova\"}")).get("id");
         var dentro = segr.post("/api/clienti/" + persona + "/gruppi", "{\"gruppoId\":\"" + gruppo + "\"}");
         assertThat(dentro.statusCode()).as(dentro.body()).isEqualTo(201);
-        assertThat(segr.post("/api/clienti/" + persona + "/gruppi", "{\"gruppoId\":\"" + gruppo + "\"}").statusCode()).isEqualTo(409);
+        assertBloccoADueRighe(segr.post("/api/clienti/" + persona + "/gruppi", "{\"gruppoId\":\"" + gruppo + "\"}"));
         assertThat(segr.get("/api/clienti/" + persona).body()).contains("\"gruppi\":[{").contains("Convenzione aziendale");
         assertThat(segr.get("/api/gruppi/" + gruppo + "/persone").body()).contains("Convenzionato");
         assertThat(come("staff@demo.leone").get("/api/gruppi").statusCode()).isEqualTo(403);

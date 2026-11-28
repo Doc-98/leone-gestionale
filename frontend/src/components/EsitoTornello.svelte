@@ -25,9 +25,9 @@
       {:else}<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" /></svg>{/if}
     </span>
     <span class="parola">{parola}</span>
-    {#if uscita}<span class="tag lato">Uscita</span>{/if}
-    {#if esito.goldenPass}<span class="tag oro">Golden pass</span>{/if}
-    {#if esito.motivi.some((m) => m.codice.endsWith('SOTTO_CONTROLLO'))}<span class="tag oro">Sotto controllo</span>{/if}
+    {#if uscita}<span class="pill lato">Uscita</span>{/if}
+    {#if esito.goldenPass}<span class="pill oro">Golden pass</span>{/if}
+    {#if esito.motivi.some((m) => m.codice.endsWith('SOTTO_CONTROLLO'))}<span class="pill oro">Sotto controllo</span>{/if}
   </div>
 
   {#if p}
@@ -67,18 +67,17 @@
   .verde { --b: var(--passa); --bg: var(--passa-bg); --fg: var(--passa-fg); }
   .rosso { --b: var(--ferma); --bg: var(--ferma-bg); --fg: var(--ferma-fg); }
   .verde.avvisi { border-color: var(--oro); }
-  .lato { background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); }
+  .lato { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
   .simulato { border-width: 1px; border-radius: var(--radius); }
   .stato { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
   .segno { width: 40px; height: 40px; border-radius: 50%; background: var(--b); display: grid; place-items: center; flex-shrink: 0; }
   .segno svg { width: 24px; height: 24px; fill: none; stroke: var(--surface); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .simulato .segno { width: 28px; height: 28px; }
   .simulato .segno svg { width: 17px; height: 17px; }
-  .parola { font-family: var(--font-display); font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
+  .parola { font-family: var(--font-display); font-size: var(--text-3xl); font-weight: 800; letter-spacing: -0.01em; }
   .simulato .parola { font-size: var(--text-xl); }
-  .oro { background: var(--oro-bg); color: var(--oro-fg); border: 1px solid var(--oro); }
   .chi { display: flex; flex-direction: column; gap: 2px; }
-  .nome { font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: 1.1; color: inherit; text-decoration: none; }
+  .nome { font-family: var(--font-display); font-size: var(--text-3xl); font-weight: 800; line-height: 1.1; color: inherit; text-decoration: none; }
   a.nome:hover { text-decoration: underline; }
   .simulato .nome { display: none; }
   .simulato .chi:has(.m) .nome { display: inline; font-size: var(--text-lg); }

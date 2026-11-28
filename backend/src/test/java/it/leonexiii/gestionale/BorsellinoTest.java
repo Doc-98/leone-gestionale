@@ -154,8 +154,7 @@ class BorsellinoTest extends ProvaApi {
             assertThat(saldo(segr, persona)).containsEntry("euro", 7.00);
             assertThat(json(segr.get("/api/pagamenti/incassi")).get("uscite").toString()).contains("Credito del borsellino restituito");
             // trasferire non si può con queste regole, nemmeno a un familiare
-            assertThat(segr.post("/api/borsellino/persone/" + persona + "/trasferimenti", "{\"aPersonaId\":\"" + sorella + "\",\"importo\":2}").statusCode())
-                .isEqualTo(409);
+            assertBloccoADueRighe(segr.post("/api/borsellino/persone/" + persona + "/trasferimenti", "{\"aPersonaId\":\"" + sorella + "\",\"importo\":2}"));
 
             // passato il mese, il lavoro della notte toglie gli euro scaduti
             orologio.alle("2028-02-11T01:15");
