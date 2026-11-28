@@ -1,15 +1,21 @@
 <script lang="ts">
+  import { conAvvisoAggiornamento } from '../lib/scheda';
+  import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
   import Conferma from './Conferma.svelte';
+  import ErroreCampo from './ErroreCampo.svelte';
+  import MessaggioBlocco from './MessaggioBlocco.svelte';
+  import StatoVuoto from './StatoVuoto.svelte';
   import { untrack } from 'svelte';
   import {
     api, ErroreApi, messaggioErrore,
     type EsitoLetturaChip, type MemoriaChip, type MetodoPagamento, type RegoleBorsellino, type RicaricaPreparata, type SaldoChip, type StatoCreditiBraccialetto,
   } from '../lib/api';
   import { lettoreChip, lettoreSimulato } from '../lib/chip.svelte';
-  import { dataBreve, dataDi, oraDi } from '../lib/date';
+  import { dataBreve, dataDi, dataOra } from '../lib/date';
   import { euro, numeroDa, perCampo } from '../lib/numeri';
   import { crediti as nCrediti } from '../lib/plurali';
+  import { scorriQui } from '../lib/scorri';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
@@ -18,15 +24,17 @@
    * in due tempi: si scrive il saldo nuovo, si rilegge e solo allora si registra il pagamento.
    */
   let {
-    personaId, stato, regole, metodi, pagantiPossibili, euroDisponibili, cambiato,
+    personaId, stato, regole, metodi, pagantiPossibili, euroDisponibili, cambiato, inizio,
   }: {
+    /** Chiamata all'inizio di ogni azione: la pagina madre azzera il suo messaggio. */
+    inizio?: () => void;
     personaId: string;
     stato: StatoCreditiBraccialetto;
     regole: RegoleBorsellino;
     metodi: MetodoPagamento[];
     pagantiPossibili: { personaId: string; nome: string; relazione: string | null }[];
     euroDisponibili: number;
-    cambiato: () => void;
+    cambiato: () => void | Promise<boolean | void>;
   } = $props();
   const id = untrack(() => personaId);
 
@@ -43,8 +51,11 @@
     try {
       saldi = await api.saldiChip(id);
     } catch (e) {
-      errore = messaggioErrore(e);
+      // un ricaricamento non aggiunge errori (lo dice chi ha agito); solo il primo caricamento
+      if (!saldi.length) errore = messaggioErrore(e);
+      return false;
     }
+    return true;
   }
   carica();
 
@@ -63,8 +74,13 @@
   /** Gli errori del lettore sono Error semplici, quelli del server ErroreApi. */
   const testo = (e: unknown) => (e instanceof ErroreApi || !(e instanceof Error) ? messaggioErrore(e) : e.message);
 
+  /** Falso se l'azione è riuscita ma la scheda non si è ricaricata. */
+  let aggiornato = $state(true);
+
   async function fai(f: () => Promise<void>) {
     lavoro = true;
+    aggiornato = true;
+    inizio?.();
     errore = '';
     messaggio = '';
     try {
@@ -79,7 +95,7 @@
   const leggiMemoria = async (): Promise<MemoriaChip> => lettore!.leggi(stato.accesso!);
 
   function dopoLettura(b: SaldoChip, e: EsitoLetturaChip) {
-    if (e.inSospeso) return `Sul braccialetto ${nCrediti(e.crediti)}. C'è una ricarica in sospeso: registrala o annullala.`;
+    if (e.inSospeso) return `Sul braccialetto ${nCrediti(e.crediti)}. C'è una ricarica in sospeso da registrare o annullare.`;
     return `Sul braccialetto ${b.codice}: ${nCrediti(e.crediti)}${e.consumati ? ` (${e.consumati} consumati alle macchine dall'ultima volta)` : ''}.`;
   }
 
@@ -87,8 +103,8 @@
   const leggi = (b: SaldoChip) => fai(async () => {
     if (lettore?.tipo === 'simulato' && !lettoreSimulato.appoggiato) lettoreSimulato.appoggia(b.codice);
     const e = await api.leggiChip(b.braccialettoId, { memoria: await leggiMemoria() });
-    await carica();
-    cambiato();
+    const mio = await carica();
+    aggiornato = (await cambiato()) !== false && mio;
     messaggio = dopoLettura(b, e);
   });
 
@@ -96,12 +112,13 @@
     const p = passo as Extract<Passo, { tipo: 'display' }>;
     const e = await api.leggiChip(p.b.braccialettoId, { crediti: Number(p.crediti) });
     passo = null;
-    await carica();
-    cambiato();
+    const mio = await carica();
+    aggiornato = (await cambiato()) !== false && mio;
     messaggio = dopoLettura(p.b, e);
   });
 
   function apriRicarica(b: SaldoChip) {
+    inizio?.();
     messaggio = '';
     errore = '';
     if (lettore?.tipo === 'simulato') lettoreSimulato.appoggia(b.codice);
@@ -111,8 +128,8 @@
   const leggiPerRicarica = () => fai(async () => {
     const p = passo as Extract<Passo, { tipo: 'ricarica' }>;
     p.letto = await api.leggiChip(p.b.braccialettoId, { memoria: await leggiMemoria() });
-    await carica();
-    cambiato();
+    const mio = await carica();
+    aggiornato = (await cambiato()) !== false && mio;
   });
 
   /** Primo tempo (il server prepara i blocchi), poi scrittura, rilettura e conferma. */
@@ -129,7 +146,7 @@
     try {
       await lettore!.scrivi(p.b.codice, p.preparata.scrivi, stato.accesso!);
     } catch (e) {
-      p.problema = `La scrittura non è riuscita (${e instanceof Error ? e.message : e}). Riappoggia il braccialetto e riprova, oppure annulla la ricarica.`;
+      p.problema = `La scrittura non è riuscita: ${String(e instanceof Error ? e.message : e).replace(/\.$/, '')}.\nRiappoggia il braccialetto: poi riprova, o annulla la ricarica.`;
       return;
     }
     await conferma();
@@ -141,13 +158,13 @@
       const riletta = await leggiMemoria();
       await api.confermaRicaricaChip(p.preparata.operazione, { memoria: riletta, paganteId: p.paganteId, metodi: [{ metodoId: p.metodoId, importo: p.importo }] });
     } catch (e) {
-      p.problema = `${testo(e)} La ricarica resta in sospeso finché non la registri o la annulli.`;
+      p.problema = `${testo(e)}\nLa ricarica resta in sospeso: registrala o annullala.`;
       await carica();
       return;
     }
     passo = null;
-    await carica();
-    cambiato();
+    const mio = await carica();
+    aggiornato = (await cambiato()) !== false && mio;
     messaggio = `Ricarica di ${euro(p.importo)} scritta sul braccialetto: ${nCrediti(p.preparata.creditiDopo)} (+${p.preparata.comprati}).`;
   }
 
@@ -175,7 +192,8 @@
   /** Dal pulsante «Ricarica» della scheda: la ricarica del primo braccialetto attivo. */
   export function ricaricaPrimo() {
     if (attivi[0] && scelta.lettore && !attivi[0].inSospeso) apriRicarica(attivi[0]);
-    else errore = attivi[0] ? (scelta.lettore ? 'C\'è una ricarica in sospeso: registrala o annullala.' : scelta.perche) : 'Per ricaricare serve un braccialetto attivo.';
+    else errore = attivi[0] ? (scelta.lettore ? 'Ricarica in sospeso: non è ancora stata registrata.\nRegistrala o annullala: poi puoi ricaricare di nuovo.' : scelta.perche)
+      : 'Manca il braccialetto: per ricaricare serve uno attivo.\nAssegnane uno: dalla scheda «Accessi».';
   }
 
   const fonte = (s: SaldoChip) => (s.fonte === 'SCRITTURA' ? 'scritto alla ricarica' : s.fonte === 'A_MANO' ? 'dal display della macchina' : 'letto sul braccialetto');
@@ -192,22 +210,23 @@
         </select></label>
     {/if}
   </div>
-  <p class="muted small nomargin">Le macchine non sono collegate: scalano i crediti sul braccialetto senza dirlo al gestionale. Qui c'è l'ultimo saldo visto, i crediti veri possono essere di meno.
-    {#if !lettore}{scelta.perche}{/if}</p>
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  <p class="muted small nomargin corta"><span class="t-c">Qui c'è l'ultimo saldo visto</span>
+    <Fumetto tema="i crediti sul braccialetto">Le macchine non sono collegate: scalano i crediti sul braccialetto senza dirlo al gestionale. I crediti veri possono essere di meno.</Fumetto></p>
+  {#if !lettore}<p class="muted small nomargin corta"><span class="t-c">Lettore non disponibile</span><Fumetto tema="il lettore">{scelta.perche}</Fumetto></p>{/if}
+  {#if messaggio}<MessaggioBlocco testo={conAvvisoAggiornamento(messaggio, aggiornato)} tipo={aggiornato ? 'ok' : 'avviso'} righeNormali={1} />{/if}
+  {#if errore}<MessaggioBlocco testo={errore} />{/if}
 
   <ul class="righe">
     {#each saldi.filter((s) => s.attivo || s.inSospeso) as s (s.braccialettoId)}
       <li>
         <span class="m cod">{s.codice}</span>
         <span class="grow small">{#if s.crediti == null}<span class="muted">mai letto</span>
-          {:else}<strong>{nCrediti(s.crediti)}</strong> <span class="muted">· {fonte(s)} il {dataBreve(dataDi(s.aggiornatoIl!))} alle {oraDi(s.aggiornatoIl!)}</span>{/if}</span>
+          {:else}<strong>{nCrediti(s.crediti)}</strong> <span class="muted">· {fonte(s)} · {dataOra(s.aggiornatoIl!)}</span>{/if}</span>
         {#if !passo && s.attivo}
           <span class="gruppo-pulsanti">
-            {#if lettore}<button type="button" class="mini-btn" disabled={lavoro} onclick={() => leggi(s)}><Icona nome="nfc" />Leggi i crediti</button>{/if}
-            <button type="button" class="mini-btn" onclick={() => (passo = { tipo: 'display', b: s, crediti: '' })}>Inserisci dal display…</button>
-            {#if puoRicaricare}<button type="button" class="mini-btn pieno" disabled={!lettore || !!s.inSospeso} title={lettore ? '' : scelta.perche} onclick={() => apriRicarica(s)}>Ricarica…</button>{/if}
+            {#if lettore}<button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} onclick={() => leggi(s)}><Icona nome="nfc" />Leggi i crediti</button>{/if}
+            <button type="button" class="btn btn-secondary btn-sm" onclick={() => (passo = { tipo: 'display', b: s, crediti: '' })}>Inserisci dal display…</button>
+            {#if puoRicaricare}<button type="button" class="btn btn-primary btn-sm" disabled={!lettore || !!s.inSospeso} title={lettore ? '' : scelta.perche} onclick={() => apriRicarica(s)}>Ricarica i crediti…</button>{/if}
           </span>
         {/if}
       </li>
@@ -216,44 +235,43 @@
           <Icona nome="avviso" />
           <span class="grow small">Ricarica di {euro(s.inSospeso.importo)} in sospeso dal {dataBreve(dataDi(s.inSospeso.creataIl))}: forse è già sul braccialetto ({nCrediti(s.inSospeso.creditiDopo)}), ma non è pagata.</span>
           {#if puoRicaricare}
-            {#if lettore}<button type="button" class="mini-btn pieno" onclick={() => riprendi(s)}>Rileggi e registra…</button>{/if}
-            <Conferma class="mini-btn rosso" domanda="Annulla?" etichetta="Annulla la ricarica in sospeso" disabled={lavoro} onclick={() => annulla(s.inSospeso!.operazione)}>Annulla la ricarica</Conferma>
+            {#if lettore}<button type="button" class="btn btn-primary btn-sm" onclick={() => riprendi(s)}>Rileggi e registra…</button>{/if}
+            <Conferma class="btn btn-danger btn-sm" domanda="Annulla?" etichetta="Annulla la ricarica in sospeso" disabled={lavoro} onclick={() => annulla(s.inSospeso!.operazione)}>Annulla la ricarica</Conferma>
           {/if}
         </li>
       {/if}
     {:else}
-      <li class="muted small">Nessun braccialetto attivo.</li>
+      <StatoVuoto come="li" testo="Nessun braccialetto attivo." />
     {/each}
   </ul>
 
   {#if passo?.tipo === 'display'}
     {@const p = passo}
-    <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaDisplay(); }}>
-      <label class="field"><span class="lbl">Crediti che mostra la macchina per {p.b.codice}</span>
-        <input class="inp m corto" type="number" min="0" step="1" bind:value={p.crediti} required /></label>
-      <span class="muted small">Avvicinando il braccialetto, la centralina dei phon e i lettori delle docce mostrano i crediti rimasti.</span>
-      <div class="row"><button type="button" class="btn btn-secondary" onclick={() => (passo = null)}>Annulla</button>
+    <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaDisplay(); }} use:scorriQui>
+      <div class="field"><span class="lbl titolo-c">Crediti sul display <Fumetto tema="il display">Avvicinando il braccialetto, la centralina dei phon e i lettori delle docce mostrano i crediti rimasti.</Fumetto></span>
+        <input class="inp m corto" type="number" min="0" step="1" bind:value={p.crediti} required aria-label={`Crediti che mostra la macchina per ${p.b.codice}`} /></div>
+      <div class="row a-capo"><button type="button" class="btn btn-secondary" onclick={() => (passo = null)}>Annulla</button>
         <button class="btn btn-primary grow" disabled={lavoro || p.crediti === '' || Number(p.crediti) < 0}>Salva il saldo</button></div>
     </form>
   {:else if passo?.tipo === 'ricarica'}
     {@const p = passo}
-    <form class="modulo" onsubmit={(e) => { e.preventDefault(); ricarica(); }}>
+    <form class="modulo" onsubmit={(e) => { e.preventDefault(); ricarica(); }} use:scorriQui>
       <div class="passo"><span class="num">1</span><span class="grow">
         {#if p.letto}Sul braccialetto <strong>{p.b.codice}</strong> ci sono <strong>{nCrediti(p.letto.crediti)}</strong>{p.letto.consumati ? ` (${p.letto.consumati} consumati alle macchine)` : ''}.
         {:else}Appoggia il braccialetto <strong>{p.b.codice}</strong> sul lettore e leggilo.{/if}</span>
-        <button type="button" class="mini-btn" disabled={lavoro} onclick={leggiPerRicarica}><Icona nome="nfc" />{p.letto ? 'Rileggi i crediti' : 'Leggi i crediti'}</button></div>
+        <button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} onclick={leggiPerRicarica}><Icona nome="nfc" />{p.letto ? 'Rileggi i crediti' : 'Leggi i crediti'}</button></div>
       <div class="field">
-        <span class="lbl">Quanto (un credito = {euro(regole.valoreCredito)}, minimo {euro(regole.ricaricaMinima)})</span>
+        <span class="lbl titolo-c">Quanto <Fumetto tema="la ricarica">Un credito vale {euro(regole.valoreCredito)}; la ricarica minima è di {euro(regole.ricaricaMinima)}.</Fumetto></span>
         <div class="riga">
           <div class="chips">
             {#each [...new Set([Math.max(regole.ricaricaMinima, 5), 10, 20])] as v (v)}
               <button type="button" class="chip" aria-pressed={importoN(p.importo) === v} onclick={() => (p.importo = perCampo(v))}>{euro(v)}</button>
             {/each}
           </div>
-          <input class="inp m importo" inputmode="decimal" bind:value={p.importo} aria-label="Importo della ricarica" />
+          <input class="inp m importo" inputmode="decimal" bind:value={p.importo} aria-label="Importo della ricarica" aria-invalid={importoN(p.importo) > 0 && !multiplo(p.importo)} aria-describedby={importoN(p.importo) > 0 && !multiplo(p.importo) ? 'err-ricarica-chip' : undefined} />
           <span class="small">= <strong>{nCrediti(comprati(p.importo))}</strong>{p.letto ? `, sul braccialetto ${p.letto.crediti + comprati(p.importo)}` : ''}</span>
         </div>
-        {#if importoN(p.importo) > 0 && !multiplo(p.importo)}<span class="small rosso">Deve essere un multiplo di {euro(regole.valoreCredito)}.</span>{/if}
+        {#if importoN(p.importo) > 0 && !multiplo(p.importo)}<ErroreCampo id="err-ricarica-chip">Deve essere un multiplo di {euro(regole.valoreCredito)}.</ErroreCampo>{/if}
       </div>
       <div class="due">
         <label class="field"><span class="lbl">Come si paga</span>
@@ -262,16 +280,18 @@
           <select class="inp" bind:value={p.paganteId}><option value={id}>Lui o lei</option>
             {#each pagantiPossibili as f (f.personaId)}<option value={f.personaId}>{f.nome}{f.relazione ? ` (${f.relazione.toLowerCase()})` : ''}</option>{/each}</select></label>
       </div>
-      <span class="muted small">Il pagamento si registra solo dopo aver scritto e riletto il braccialetto: tienilo sul lettore fino alla fine.</span>
-      <div class="row"><button type="button" class="btn btn-secondary" onclick={() => (passo = null)}>Annulla</button>
-        <button class="btn btn-primary grow" disabled={lavoro || !p.letto || !(importoN(p.importo) >= regole.ricaricaMinima && multiplo(p.importo) && p.metodoId)}>
-          {lavoro ? 'Scrivo…' : `Ricarica ${euro(importoN(p.importo))} e scrivi`}</button></div>
+      <span class="muted small corta"><span class="t-c">Tieni il braccialetto sul lettore</span>
+        <Fumetto tema="la scrittura">Il pagamento si registra solo dopo aver scritto e riletto il braccialetto: tienilo sul lettore fino alla fine.</Fumetto></span>
+      <div class="row a-capo"><button type="button" class="btn btn-secondary" onclick={() => (passo = null)}>Annulla</button>
+        <button class="btn btn-primary grow" aria-label={!lavoro && importoN(p.importo) > 0 ? `Ricarica i crediti · ${euro(importoN(p.importo))}` : undefined} disabled={lavoro || !p.letto || !(importoN(p.importo) >= regole.ricaricaMinima && multiplo(p.importo) && p.metodoId)}>
+          {#if lavoro}Scrivo…{:else}Ricarica i crediti{#if importoN(p.importo) > 0}<span class="solo-largo"> · {euro(importoN(p.importo))}</span>{/if}{/if}</button></div>
+      {#if !lavoro && importoN(p.importo) > 0}<span class="muted small solo-stretto">{euro(importoN(p.importo))}</span>{/if}
     </form>
   {:else if passo?.tipo === 'scrittura'}
     {@const p = passo}
     <div class="modulo">
       <div class="passo"><span class="num">2</span><span class="grow">Ricarica di <strong>{euro(p.importo)}</strong> sul braccialetto <strong>{p.b.codice}</strong>: da {p.preparata.creditiPrima} a {nCrediti(p.preparata.creditiDopo)}.</span></div>
-      {#if p.problema}<p class="msg err nomargin" role="alert">{p.problema}</p>{/if}
+      {#if p.problema}<MessaggioBlocco testo={p.problema} />{/if}
       <label class="field"><span class="lbl">Come si paga</span>
         <select class="inp" bind:value={p.metodoId}>{#each metodi as m (m.id)}<option value={m.id}>{m.borsellino ? `Borsellino (credito: ${euro(euroDisponibili)})` : m.nome}</option>{/each}</select></label>
       <div class="row azioni-passo">
@@ -304,7 +324,9 @@
   .importo { width: 110px; }
   .corto { width: 120px; }
   select.inp { appearance: auto; }
-  .rosso { color: var(--danger); }
+  .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
+  .corta { display: flex; align-items: center; gap: var(--space-4); }
+  .t-c { white-space: nowrap; }
   /* le etichette non vanno a capo: se non ci stanno affiancati, i pulsanti si impilano */
   .azioni-passo { flex-wrap: wrap; }
   .azioni-passo :global(.btn) { white-space: nowrap; flex: 1 1 auto; }

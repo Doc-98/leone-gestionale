@@ -1,16 +1,21 @@
 <script lang="ts">
   import Azione from '../components/Azione.svelte';
+  import ErroreCampo from '../components/ErroreCampo.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
-  import Conferma from '../components/Conferma.svelte';
   import MenuAltro from '../components/MenuAltro.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import RigaSwitch from '../components/RigaSwitch.svelte';
   import Schede from '../components/Schede.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import {
     api, ErroreApi, messaggioErrore,
     type Abbonamento, type Braccialetto, type Conto, type Corso, type GruppoClienti, type MetodoPagamento, type ModoRestituzione, type RegoleBorsellino,
-    type Restituzione, type SchedaAccessi, type SchedaBorsellino, type SchedaCliente, type Sesso, type StatoCreditiBraccialetto,
+    type Restituzione, type Rimborso, type SchedaAccessi, type SchedaBorsellino, type SchedaCliente, type Sesso, type StatoCreditiBraccialetto,
   } from '../lib/api';
-  import { dataBreve, dataDi, iso, oraDi } from '../lib/date';
+  import { dataBreve, dataDi, dataOra, iso } from '../lib/date';
+  import { impila } from '../lib/impila';
   import { euro, importoNonValido, numeroDa } from '../lib/numeri';
   import { crediti as nCrediti, quanti } from '../lib/plurali';
   import { lettoreChip, lettoreSimulato } from '../lib/chip.svelte';
@@ -27,6 +32,9 @@
   import LettoreTelefonoPc from '../components/LettoreTelefonoPc.svelte';
   import { lettoreTelefono } from '../lib/lettore.svelte';
   import { adattaCifra } from '../lib/adattaCifra';
+  import { calcoloRimborso, conAvvisoAggiornamento, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoQuota, statoTesseramento, testoRimborso, type Esito } from '../lib/scheda';
+  import { scorriQui } from '../lib/scorri';
+  import { CARICO } from '../lib/testi';
   import type { VoceMenu } from '../lib/menu';
   import type { Scheda as SchedaTab } from '../lib/schede';
 
@@ -43,24 +51,38 @@
   let cliente = $state<SchedaCliente | null>(null);
   let accessi = $state<SchedaAccessi | null>(null);
   let corsi = $state<Corso[]>([]);
+  /** Solo la scheda che non si apre: tutto il resto scrive il messaggio nella card dove si è toccato (`esiti`). */
   let errore = $state('');
-  let messaggio = $state('');
   let conferma = $state('');
+  type Card = 'anagrafica' | 'braccialetti' | 'ban' | 'permessi' | 'certificato' | 'tesseramento' | 'abbonamenti' | 'turni' | 'famiglia' | 'consensi';
+  /** Il messaggio dell'ultima azione, nella card dove si è toccato: uno solo in tutta la pagina, un solo posto per tutti i componenti. */
+  let esiti = $state<Partial<Record<Card, Esito>>>({});
+  const messaggia = (dove: Card, testo: string, tipo: Esito['tipo'] = 'ok') => (esiti = { [dove]: { tipo, testo } });
   /** Cresce a ogni registrazione: il conto dei pagamenti si ricarica (un abbonamento venduto crea i suoi addebiti). */
   let versione = $state(0);
 
   const daiGolden = $derived(sessione.puo('GOLDEN_PASS'));
 
+  /** Il ricaricamento dopo un'azione è fallito: l'azione c'è stata, ma la scheda mostrata non è aggiornata. */
+  class ErroreAggiornamento extends Error {}
+  const erroreAggiornamento = (e: unknown) => {
+    const motivo = messaggioErrore(e, 'il server non risponde.').replace(/\s*\n\s*/g, ' ').replace(/\.$/, '');
+    return new ErroreAggiornamento(`Non riesco ad aggiornare la scheda: ${motivo}.\nRicarica la pagina: l'ultima azione potrebbe essere già registrata.`);
+  };
+  /** Legge la scheda. Al primo caricamento un errore apre la schermata d'errore; dopo, si rilancia: chi ha chiamato lo mostra nella sua card. */
   async function carica() {
     try {
       [cliente, accessi] = await Promise.all([api.schedaCliente(id), api.schedaAccessi(id)]);
       const p = cliente.persona;
       ricordaAperto({ id: p.id, nome: p.nome, cognome: p.cognome, eta: p.eta });
     } catch (e) {
+      if (cliente) {
+        throw erroreAggiornamento(e);
+      }
       errore = messaggioErrore(e, 'Non riesco ad aprire la scheda.');
     }
   }
-  carica();
+  carica().catch(() => {});
   api.corsi().then((c) => (corsi = c.filter((x) => x.attivo))).catch(() => {});
 
   // ── Gruppi di clienti ─────────────────────────────────────────────────
@@ -71,24 +93,49 @@
   async function aggiungiGruppo() {
     const g = gruppi.find((x) => x.id === nuovoGruppo);
     if (!g) return;
-    if (await esegui(() => api.aggiungiAlGruppo(id, g.id), `Aggiunto al gruppo «${g.nome}».`)) nuovoGruppo = '';
+    if (await esegui('anagrafica', () => api.aggiungiAlGruppo(id, g.id), `Aggiunto al gruppo «${g.nome}».`)) nuovoGruppo = '';
   }
 
-  async function esegui(azione: () => Promise<unknown>, fatto: string) {
-    errore = '';
-    messaggio = '';
+  /** Fa l'azione, ricarica la scheda e scrive il messaggio nella card `dove` (anche l'errore, a due righe con l'attacco in grassetto). */
+  async function esegui(dove: Card, azione: () => Promise<unknown>, fatto: string) {
+    esiti = {};
     conferma = '';
     try {
       await azione();
-      await carica();
-      versione++;
-      messaggio = fatto;
-      return true;
     } catch (e) {
-      errore = messaggioErrore(e);
+      messaggia(dove, messaggioErrore(e), 'err');
+      return false;
+    }
+    // l'azione è riuscita: se la scheda non si ricarica, lo stesso messaggio lo dice (avviso), non un errore a parte
+    let aggiornato = true;
+    try {
+      await carica();
+    } catch (e) {
+      if (!(e instanceof ErroreAggiornamento)) throw e;
+      aggiornato = false;
+    }
+    versione++;
+    messaggia(dove, conAvvisoAggiornamento(fatto, aggiornato), aggiornato ? 'ok' : 'avviso');
+    return true;
+  }
+  /** Dopo un pagamento o una ricarica (card «Pagamenti e borsellino»): ricarica scheda e riassunto. Falso se non riesce: chi ha agito lo scrive nel suo messaggio. */
+  async function aggiornaDopoConti(): Promise<boolean> {
+    try {
+      await carica();
+      await caricaRiassunto();
+      return true;
+    } catch {
       return false;
     }
   }
+  /** Chi sta per fare un'azione (pagamento, ricarica) azzera il messaggio di prima: in tutta la pagina ce n'è uno solo. */
+  const azzeraEsiti = () => { esiti = {}; };
+  /** L'`esegui` che i componenti figli chiamano: il messaggio resta nella loro card. */
+  const eseguiIn = (dove: Card) => (azione: () => Promise<unknown>, fatto: string) => esegui(dove, azione, fatto);
+  const eseguiTurni = eseguiIn('turni');
+  const eseguiFamiglia = eseguiIn('famiglia');
+  const eseguiConsensi = eseguiIn('consensi');
+  const eseguiAbbonamenti = eseguiIn('abbonamenti');
 
   /** Le azioni pericolose chiedono un secondo clic. */
   function confermato(chiave: string) {
@@ -113,7 +160,7 @@
       }, fermaNfc.signal);
       nfcAttivo = true;
     } catch {
-      errore = "Non riesco ad avviare l'NFC.";
+      messaggia('braccialetti', "L'NFC non parte: non riesco ad avviarlo.\nScrivi il codice: o usa il lettore.", 'err');
     }
   }
   onDestroy(() => fermaNfc?.abort());
@@ -130,7 +177,7 @@
   const assegna = async () => {
     const c = normalizzaCodice(nuovoCodice);
     const cauzione = !!regole && regole.cauzione > 0 && conCauzione;
-    if (await esegui(() => api.assegnaBraccialetto(id, c, undefined, cauzione), `Braccialetto ${c} assegnato${cauzione ? `: cauzione di ${euro(regole!.cauzione)} tra i pagamenti` : ''}.`)) {
+    if (await esegui('braccialetti', () => api.assegnaBraccialetto(id, c, undefined, cauzione), `Braccialetto ${c} assegnato${cauzione ? `: cauzione di ${euro(regole!.cauzione)} tra i pagamenti` : ''}.`)) {
       nuovoCodice = '';
       conCauzione = true;
     }
@@ -138,8 +185,8 @@
 
   async function smarrito(b: Braccialetto) {
     let persi = 0;
-    const ok = await esegui(async () => (persi = (await api.statoBraccialetto(b.id, 'SMARRITO')).creditiPersi), `${b.codice} segnato come smarrito: al tornello darà rosso.`);
-    if (ok && persi > 0) messaggio = `${b.codice} segnato come smarrito: al tornello darà rosso. ${nCrediti(persi)} di phon e docce persi (regola della società).`;
+    const ok = await esegui('braccialetti', async () => (persi = (await api.statoBraccialetto(b.id, 'SMARRITO')).creditiPersi), `${b.codice} segnato come smarrito: al tornello darà rosso.`);
+    if (ok && persi > 0) messaggia('braccialetti', `${b.codice} segnato come smarrito: al tornello darà rosso. ${nCrediti(persi)} di phon e docce persi (regola della società).`);
   }
 
   // ── Riconsegna ────────────────────────────────────────────────────────
@@ -161,16 +208,16 @@
   /** Legge i crediti del braccialetto da riconsegnare (dal lettore, o quelli scritti dal display): il registro si allinea. */
   async function leggiPerRiconsegna(b: Braccialetto, daDisplay: boolean) {
     const r = riconsegna!;
-    errore = '';
+    esiti = {};
     try {
       if (lettoreRiconsegna?.tipo === 'simulato') lettoreSimulato.appoggia(b.codice);
       const e = daDisplay ? await api.leggiChip(b.id, { crediti: Number(r.display) })
         : await api.leggiChip(b.id, { memoria: await lettoreRiconsegna!.leggi(chip!.accesso!) });
-      if (e.inSospeso) throw new Error('Su questo braccialetto c\'è una ricarica in sospeso: registrala o annullala dal borsellino prima della riconsegna.');
+      if (e.inSospeso) throw new Error('Ricarica in sospeso: su questo braccialetto ce n\'è una non registrata.\nRegistrala o annullala: dal borsellino, prima della riconsegna.');
       r.letti = e.crediti;
       r.saldoChip = 'letto';
     } catch (e) {
-      errore = e instanceof ErroreApi || !(e instanceof Error) ? messaggioErrore(e) : e.message;
+      messaggia('braccialetti', e instanceof ErroreApi || !(e instanceof Error) ? messaggioErrore(e) : e.message, 'err');
     }
   }
   /** Dopo la riconsegna il braccialetto si azzera, perché chi lo riceverà non trovi i crediti di un altro. */
@@ -191,24 +238,17 @@
   async function confermaRiconsegna(b: Braccialetto) {
     const r = riconsegna!;
     let esito: Awaited<ReturnType<typeof api.riconsegnaBraccialetto>> | undefined;
-    const ok = await esegui(async () => (esito = await api.riconsegnaBraccialetto(b.id, { cauzione: r.cauzione, crediti: r.crediti ? r.modoCrediti : null,
+    const ok = await esegui('braccialetti', async () => (esito = await api.riconsegnaBraccialetto(b.id, { cauzione: r.cauzione, crediti: r.crediti ? r.modoCrediti : null,
       metodoId: r.cauzione === 'DENARO' || (r.crediti && r.modoCrediti === 'DENARO') ? r.metodoId || null : null })), `${b.codice} riconsegnato.`);
     if (ok && esito) {
       const dove = (m: string | null) => (m === 'DENARO' ? 'in denaro' : 'nel borsellino');
       const parti = [esito.cauzione > 0 ? `cauzione di ${euro(esito.cauzione)} restituita ${dove(esito.modoCauzione)}` : esito.modoCauzione === 'TRATTIENI' ? 'cauzione trattenuta' : '',
         esito.crediti > 0 ? `${nCrediti(esito.crediti)} rimborsati ${dove(esito.modoCrediti)} (${euro(esito.valoreCrediti)})` : ''].filter(Boolean);
       const azzerato = await azzeraChip(b);
-      messaggio = `${b.codice} riconsegnato${parti.length ? ': ' + parti.join(', ') : ''}.${azzerato}`;
+      messaggia('braccialetti', `${b.codice} riconsegnato${parti.length ? ': ' + parti.join(', ') : ''}.${azzerato}`);
       riconsegna = null;
     }
   }
-
-  const STATI: Record<Braccialetto['stato'], { nome: string; classe: string }> = {
-    ATTIVO: { nome: 'Attivo', classe: 't-soft' },
-    SMARRITO: { nome: 'Smarrito', classe: 't-warn' },
-    DISATTIVATO: { nome: 'Disattivato', classe: 't-altro' },
-    RESTITUITO: { nome: 'Riconsegnato', classe: 't-altro' },
-  };
 
   // ── Anagrafica e contatti ─────────────────────────────────────────────
   type Bozza = { nome: string; cognome: string; dataNascita: string; sesso: Sesso | ''; luogoNascita: string; codiceFiscale: string; indirizzo: string;
@@ -225,7 +265,7 @@
   const vuoto = (v: string) => (v.trim() ? v.trim() : null);
   const salvaAnagrafica = async () => {
     const b = anag!;
-    const ok = await esegui(async () => {
+    const ok = await esegui('anagrafica', async () => {
       await api.aggiornaAnagrafica(id, { nome: b.nome.trim(), cognome: b.cognome.trim(), dataNascita: b.dataNascita || null, sesso: b.sesso || null,
         luogoNascita: vuoto(b.luogoNascita), codiceFiscale: vuoto(b.codiceFiscale), indirizzo: vuoto(b.indirizzo), cap: vuoto(b.cap), citta: vuoto(b.citta),
         provincia: vuoto(b.provincia), nazione: vuoto(b.nazione), note: vuoto(b.note) });
@@ -260,14 +300,14 @@
       .catch(() => (restituzione = null));
   });
   const giorniTesto = (n: number) => (n === 1 ? 'un giorno' : `${n} giorni`);
-  /** cosa succede sospendendo, in una riga */
-  function testoRestituzione(s: { dal: string; al: string }, r: Restituzione | null): string {
-    if (!r) return `La scadenza si allunga di ${giorniTesto(Math.round((Date.parse(s.al) - Date.parse(s.dal)) / 86400000) + 1)}.`;
-    if (r.modo === 'NESSUNA') return r.perche ?? 'Non si restituisce niente.';
+  /** cosa succede sospendendo: una riga corta e, se serve, il perché (va nel fumetto «i») */
+  function testoRestituzione(s: { dal: string; al: string }, r: Restituzione | null): { riga: string; perche?: string } {
+    if (!r) return { riga: `La scadenza si allunga di ${giorniTesto(Math.round((Date.parse(s.al) - Date.parse(s.dal)) / 86400000) + 1)}.` };
+    if (r.modo === 'NESSUNA') return { riga: 'Non si restituisce niente.', perche: r.perche ?? undefined };
     const g = giorniTesto(r.giorniRestituiti);
-    if (r.modo === 'ALLUNGA') return `Si restituiscono ${g}: l'abbonamento si allunga di altrettanto.`;
-    if (r.modo === 'BORSELLINO') return `Si restituiscono ${g}: ${euro(r.importo)} nel borsellino.`;
-    return `Si restituiscono ${g}: il cliente sceglie come.`;
+    if (r.modo === 'ALLUNGA') return { riga: `Si restituiscono ${g}: l'abbonamento si allunga di altrettanto.` };
+    if (r.modo === 'BORSELLINO') return { riga: `Si restituiscono ${g}: ${euro(r.importo)} nel borsellino.` };
+    return { riga: `Si restituiscono ${g}: il cliente sceglie come.` };
   }
   async function sospendi(a: Abbonamento) {
     const s = sospensione!;
@@ -277,7 +317,7 @@
       : r.modo === 'NESSUNA' ? 'non si restituisce niente'
       : (r.modo === 'A_SCELTA' ? scelta : r.modo) === 'BORSELLINO' ? `${euro(r.importo)} nel borsellino`
       : `l'abbonamento si allunga di ${giorniTesto(r.giorniRestituiti)}`;
-    const ok = await esegui(() => api.sospendi(a.id, { dal: s.dal, al: s.al, motivo: s.motivo || null, certificato: s.certificato, restituzione: scelta }), `Abbonamento sospeso: ${fatto}.`);
+    const ok = await esegui('abbonamenti', () => api.sospendi(a.id, { dal: s.dal, al: s.al, motivo: s.motivo || null, certificato: s.certificato, restituzione: scelta }), `Abbonamento sospeso: ${fatto}.`);
     if (ok) sospensione = null;
   }
   let golden = $state<{ motivo: string } | null>(null);
@@ -292,7 +332,7 @@
 
   // vendita dal listino (di base) o a mano
   let vendita = $state(false);
-  let rimborsi = $state<Record<string, string>>({});
+  let rimborsi = $state<Record<string, Rimborso | null | undefined>>({});
   /** il recesso lascia scegliere al cliente dove va il rimborso: la sua scelta (ADR 0024) */
   let sceltaRimborso = $state<Record<string, boolean>>({});
   let modoRimborso = $state<'BORSELLINO' | 'DENARO'>('BORSELLINO');
@@ -304,12 +344,11 @@
       recesso = true;
       try {
         const r = await api.recesso(a.id, oggi);
-        const dove = { BORSELLINO: ', come credito nel borsellino', DENARO: ', da restituire in denaro', A_SCELTA: '' }[r?.modo ?? 'A_SCELTA'];
-        rimborsi[a.id] = r ? `Rimborso del ${r.percentuale}% di ${euro(r.base)} pagati = ${euro(r.importo)}${r.importo > 0 ? dove : ''}.` : '';
+        rimborsi[a.id] = r;
         sceltaRimborso[a.id] = !!r && r.modo === 'A_SCELTA' && r.importo > 0;
         modoRimborso = 'BORSELLINO';
       } catch {
-        rimborsi[a.id] = '';
+        rimborsi[a.id] = null; // il calcolo non è arrivato: «non so», diverso da «niente da rimborsare»
         sceltaRimborso[a.id] = false;
       }
       return;
@@ -317,12 +356,12 @@
     const conRecesso = recesso;
     let esito: Awaited<ReturnType<typeof api.terminaAbbonamento>> | undefined;
     const scelta = conRecesso && sceltaRimborso[a.id] ? modoRimborso : null;
-    await esegui(async () => (esito = await api.terminaAbbonamento(a.id, oggi, conRecesso, scelta)), 'Abbonamento terminato oggi.');
+    await esegui('abbonamenti', async () => (esito = await api.terminaAbbonamento(a.id, oggi, conRecesso, scelta)), 'Abbonamento terminato oggi.');
     if (esito && conRecesso) {
       const r = esito.rimborso;
       const rimborso = r && r.importo > 0 ? (r.modo === 'DENARO' ? `${euro(r.importo)} da restituire in denaro` : `${euro(r.importo)} di credito nel borsellino`) : '';
       const parti = [esito.annullato > 0 ? `${euro(esito.annullato)} di rate non più dovute` : '', rimborso].filter(Boolean);
-      if (parti.length) messaggio = `Abbonamento terminato oggi con il recesso: ${parti.join(' e ')}.`;
+      if (parti.length) messaggia('abbonamenti', `Abbonamento terminato oggi con il recesso: ${parti.join(' e ')}.`);
     }
   }
 
@@ -335,19 +374,11 @@
 
   const salvaAbbonamento = async () => {
     const a = abbonamento!;
-    const ok = await esegui(() => api.nuovoAbbonamento(id, a.tipo === 'CORSO'
+    const ok = await esegui('abbonamenti', () => api.nuovoAbbonamento(id, a.tipo === 'CORSO'
       ? { tipo: 'CORSO', corsoId: a.corsoId, volteASettimana: a.volte, dal: a.dal, al: a.al || null, importo: numeroDa(String(a.importo ?? '')) }
       : { tipo: 'CARNET', ingressi: numero(a.ingressi), corsoId: a.aOrario ? a.corsoId : null, dal: a.dal, al: a.al || null, importo: numeroDa(String(a.importo ?? '')) }), 'Abbonamento registrato.');
     if (ok) abbonamento = null;
   };
-
-  function statoAbbonamento(a: Abbonamento): { nome: string; classe: string } {
-    if (a.sospesoOggi) return { nome: 'Sospeso', classe: 't-warn' };
-    if (a.dal > oggi) return { nome: 'Non iniziato', classe: 't-altro' };
-    if ((a.alEffettivo ?? a.al) && (a.alEffettivo ?? a.al)! < oggi) return { nome: 'Scaduto', classe: 't-warn' };
-    if (a.tipo === 'CARNET' && (a.residui ?? 0) <= 0) return { nome: 'Esaurito', classe: 't-warn' };
-    return { nome: 'Valido', classe: 't-soft' };
-  }
 
   const attivi = $derived(accessi?.blocchi.filter((b) => b.attivo) ?? []);
   const gp = $derived(accessi?.goldenPass.find((g) => g.attivo));
@@ -358,14 +389,22 @@
   // ── Riassunto ─────────────────────────────────────────────────────────
   let conto = $state<Conto | null>(null);
   let borsellino = $state<SchedaBorsellino | null>(null);
-  async function caricaRiassunto() {
-    const [c, b] = await Promise.all([api.conto(id).catch(() => null), api.borsellino(id).catch(() => null)]);
-    conto = c;
-    borsellino = b;
+  /** Una sola lettura alla volta: chi la chiede mentre è in corso riceve la stessa risposta. */
+  let riassuntoInCorso: Promise<void> | null = null;
+  const caricaRiassunto = () => (riassuntoInCorso ??= leggiRiassunto().finally(() => (riassuntoInCorso = null)));
+  /** I due riquadri del riassunto. Se un ricaricamento fallisce restano i numeri di prima e si rilancia l'errore. */
+  async function leggiRiassunto() {
+    const prova = <T,>(p: Promise<T>) => p.then((x) => ({ x, e: null as unknown }), (e: unknown) => ({ x: null as T | null, e }));
+    const [c, b] = await Promise.all([prova(api.conto(id)), prova(api.borsellino(id))]);
+    const avevaNumeri = !!conto || !!borsellino;
+    if (c.x || !avevaNumeri) conto = c.x;
+    if (b.x || !avevaNumeri) borsellino = b.x;
+    if (avevaNumeri && (c.e || b.e)) throw erroreAggiornamento(c.e ?? b.e);
   }
   $effect(() => {
     void versione;
-    untrack(caricaRiassunto);
+    // il ricaricamento della pagina non scrive errori: li dice chi ha agito, nel suo messaggio
+    untrack(() => caricaRiassunto().catch(() => {}));
   });
   const puoPagare = $derived(sessione.puo('PAGAMENTI'));
   const puoRicaricare = $derived(sessione.puo('BORSELLINO'));
@@ -416,7 +455,7 @@
   const segni = $derived.by(() => {
     const r: Partial<Record<Scheda, { testo: string; warn: boolean }>> = {};
     if (!cliente || !accessi) return r;
-    const corsiAttivi = cliente.abbonamenti.filter((a) => statoAbbonamento(a).classe === 't-soft').length + cliente.turni.filter((t) => !t.al || t.al >= oggi).length;
+    const corsiAttivi = cliente.abbonamenti.filter((a) => statoAbbonamento(a, oggi).valido).length + cliente.turni.filter((t) => !t.al || t.al >= oggi).length;
     if (corsiAttivi) r.corsi = { testo: String(corsiAttivi), warn: false };
     if (daPagare > 0) r.pagamenti = { testo: 'da pagare', warn: true };
     const ban = attivi.filter((b) => b.tipo === 'BAN').length;
@@ -440,13 +479,17 @@
     { testo: "Modifica l'anagrafica", icona: 'matita', onclick: () => altra('anagrafica', modificaAnagrafica) },
     { testo: 'Nuovo certificato…', icona: 'piu', onclick: () => altra('documenti', nuovoCertificato) },
     { testo: 'Nuovo permesso firmato…', icona: 'firma', onclick: () => altra('documenti', nuovoPermesso) },
-    ...(daiGolden && !gp ? [{ testo: 'Golden pass…', icona: 'golden', separatore: true, onclick: () => altra('accessi', () => (golden = { motivo: '' })) } satisfies VoceMenu] : []),
-    { testo: 'Sotto controllo…', icona: 'occhio', separatore: !(daiGolden && !gp), onclick: () => altra('accessi', () => (banPersona = { tipo: 'SORVEGLIANZA', motivo: '', al: '' })) },
+    ...(daiGolden && !gp ? [{ testo: 'Dai il golden pass…', icona: 'golden', separatore: true, onclick: () => altra('accessi', () => (golden = { motivo: '' })) } satisfies VoceMenu] : []),
+    { testo: 'Metti sotto controllo…', icona: 'occhio', separatore: !(daiGolden && !gp), onclick: () => altra('accessi', () => (banPersona = { tipo: 'SORVEGLIANZA', motivo: '', al: '' })) },
     { testo: 'Banna la persona…', icona: 'divieto', rossa: true, onclick: () => altra('accessi', () => (banPersona = { tipo: 'BAN', motivo: '', al: '' })) },
   ]);
   const nuovoPermesso = () => (permesso = { tipo: 'USCITA_AUTONOMA', firmataDa: '', firmataIl: oggi, al: '', note: '' });
   const nuovoCertificato = () => (certificato = { tipo: 'NON_AGONISTICO', rilasciatoIl: oggi, scadenza: '', firmatoDa: '' });
 </script>
+
+{#snippet esito(dove: Card)}
+  {#if esiti[dove]}<MessaggioBlocco testo={esiti[dove]!.testo} tipo={esiti[dove]!.tipo} righeNormali={esiti[dove]!.tipo === 'avviso' ? 1 : 0} />{/if}
+{/snippet}
 
 {#if cliente && accessi}
   {@const p = cliente.persona}
@@ -454,11 +497,11 @@
   <section class="card riassunto">
     <div class="r-testa">
       <div class="r-chi">
-        <h2 class="d nome">{p.nome} {p.cognome}</h2>
+        <h2 class="d nome nome-2r">{p.nome} {p.cognome}</h2>
         <div class="muted">{eta(p.eta)}{p.dataNascita ? ` · nat${cliente.anagrafica.sesso === 'F' ? 'a' : 'o'} il ${dataBreve(p.dataNascita)}` : ''}{cliente.anagrafica.luogoNascita ? ` a ${cliente.anagrafica.luogoNascita}` : ''}</div>
         <div class="r-tag">
-          {#if tesseramentoValido}<span class="tag t-soft">Tesserato {tesseramentoValido.stagione}</span>{:else}<span class="tag t-warn">Non tesserato</span>{/if}
-          {#if gp}<span class="tag oro-t">Golden pass</span>{/if}
+          {#if tesseramentoValido}<span class="pill cloro">Tesserato {tesseramentoValido.stagione}</span>{:else}<span class="pill warn">Non tesserato</span>{/if}
+          {#if gp}<span class="pill oro">Golden pass</span>{/if}
           {#each cliente.gruppi as g (g.appartenenzaId)}<span class="tag t-altro">{g.nome}</span>{/each}
         </div>
       </div>
@@ -466,27 +509,26 @@
         <EsitoTornello esito={accessi.adesso} simulato />
       </div>
     </div>
-
     <div class="kpis">
       <div class="kpi" class:warn={daPagare > 0}>
         <span class="lbl">Da pagare</span>
-        <span class="val m" use:adattaCifra>{conto ? euro(daPagare) : '…'}</span>
+        <span class="val m" use:adattaCifra>{conto ? euro(daPagare) : CARICO}</span>
         <span class="kpi-nota" use:adattaCifra>{!conto ? '' : conto.totali.scaduto > 0 ? `${euro(conto.totali.scaduto)} scaduti` : daPagare > 0 ? 'Da registrare' : 'In regola'}</span>
       </div>
       <div class="kpi">
         <span class="lbl">Credito</span>
-        <span class="val m" use:adattaCifra>{borsellino ? euro(borsellino.saldo.euro) : '…'}</span>
+        <span class="val m" use:adattaCifra>{borsellino ? euro(borsellino.saldo.euro) : CARICO}</span>
         <span class="kpi-nota" use:adattaCifra title={borsellino?.saldo.inScadenza && borsellino.saldo.prossimaScadenza ? `${euro(borsellino.saldo.inScadenza)} entro il ${dataBreve(borsellino.saldo.prossimaScadenza)}` : undefined}>{borsellino?.saldo.inScadenza && borsellino.saldo.prossimaScadenza ? (borsellino.saldo.inScadenza >= borsellino.saldo.euro ? `Scade il ${dataBreve(borsellino.saldo.prossimaScadenza)}` : `${euro(borsellino.saldo.inScadenza)} entro ${dataBreve(borsellino.saldo.prossimaScadenza)}`) : 'Nel borsellino'}</span>
       </div>
       <div class="kpi">
         <span class="lbl">Phon e docce</span>
-        <span class="val m" use:adattaCifra>{borsellino ? nCrediti(borsellino.saldo.crediti) : '…'}</span>
+        <span class="val m" use:adattaCifra>{borsellino ? nCrediti(borsellino.saldo.crediti) : CARICO}</span>
         <span class="kpi-nota" use:adattaCifra>{borsellino ? `= ${euro(borsellino.saldo.valoreCrediti)}` : ''}</span>
       </div>
       <div class="kpi" class:warn={!braccialetto || braccialetto.stato !== 'ATTIVO'}>
         <span class="lbl">Braccialetto</span>
         <span class="val m" use:adattaCifra>{braccialetto?.codice ?? 'Nessuno'}</span>
-        <span class="kpi-nota" use:adattaCifra>{braccialetto ? `${STATI[braccialetto.stato].nome} dal ${dataBreve(dataDi(braccialetto.statoDal))}` : 'Da assegnare'}</span>
+        <span class="kpi-nota" use:adattaCifra>{braccialetto ? `${STATO_BRACCIALETTO[braccialetto.stato].nome} dal ${dataBreve(dataDi(braccialetto.statoDal))}` : 'Da assegnare'}</span>
       </div>
     </div>
 
@@ -495,14 +537,11 @@
         <button class="btn btn-primary" disabled={!conto || !qualcosaDaPagare} title={conto && !qualcosaDaPagare ? 'Niente da pagare' : undefined} onclick={registraPagamento}><Icona nome="euro" />Registra un pagamento…</button>
       {/if}
       <button class="btn btn-secondary" onclick={() => { vai('corsi'); abbonamento = null; vendita = true; }}><Icona nome="piu" />Nuovo abbonamento…</button>
-      {#if puoRicaricare}<button class="btn btn-secondary" onclick={ricaricaCrediti}><Icona nome="macchine" />Ricarica crediti…</button>{/if}
+      {#if puoRicaricare}<button class="btn btn-secondary" onclick={ricaricaCrediti}><Icona nome="macchine" />Ricarica i crediti…</button>{/if}
       <span class="grow"></span>
       <MenuAltro voci={vociAltre} />
     </div>
   </section>
-
-  {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
 
   <!-- Schede -->
   {@const cl = cliente}
@@ -512,30 +551,30 @@
       <div class="pannello">
         {#if s === 'corsi'}
           {@render sAbbonamenti(cl, ac)}
-          <TurniCliente cliente={cl} {corsi} {esegui} />
+          <TurniCliente cliente={cl} {corsi} esegui={eseguiTurni} esito={esiti.turni} />
         {:else if s === 'pagamenti'}
-          <div class="largo-g"><ContoCliente bind:this={contoEl} personaId={id} {versione} cambiato={() => { carica(); caricaRiassunto(); }} /></div>
-          <div class="largo-g"><BorsellinoCliente bind:this={borsEl} personaId={id} {versione} cambiato={() => versione++} /></div>
+          <div class="largo-g"><ContoCliente bind:this={contoEl} personaId={id} {versione} inizio={azzeraEsiti} cambiato={aggiornaDopoConti} /></div>
+          <div class="largo-g"><BorsellinoCliente bind:this={borsEl} personaId={id} {versione} inizio={azzeraEsiti} cambiato={() => { versione++; return aggiornaDopoConti(); }} /></div>
         {:else if s === 'accessi'}
           {@render sBraccialetti(cl, ac)}
           {@render sBan(cl, ac)}
           {@render sPassaggi(cl, ac)}
         {:else if s === 'anagrafica'}
           {@render sAnagrafica(cl, ac)}
-          <FamigliaCliente cliente={cl} {esegui} />
+          <FamigliaCliente cliente={cl} esegui={eseguiFamiglia} esito={esiti.famiglia} />
         {:else}
           {@render sCertificato(cl, ac)}
           {@render sTesseramento(cl, ac)}
-          <ConsensiCliente cliente={cl} {esegui} />
+          <ConsensiCliente cliente={cl} esegui={eseguiConsensi} esito={esiti.consensi} />
           {@render sPermessi(cl, ac)}
         {/if}
       </div>
     {/snippet}
   </Schede>
 {:else if errore}
-  <p class="msg err" role="alert">{errore}</p>
+  <section class="card blocco"><MessaggioBlocco testo={errore} /></section>
 {:else}
-  <p class="muted">Caricamento…</p>
+  <section class="card blocco"><StatoVuoto caricamento /></section>
 {/if}
 
 {#snippet sAnagrafica(cliente: SchedaCliente, accessi: SchedaAccessi)}
@@ -543,19 +582,20 @@
     <section class="card blocco">
       <div class="testa-card"><h3>Anagrafica e contatti</h3>
         {#if !anag}<Azione icona="matita" etichetta="Modifica l'anagrafica" onclick={modificaAnagrafica} />{/if}</div>
+      {@render esito('anagrafica')}
       {#if anag}
-        <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaAnagrafica(); }}>
-          <div class="due">
+        <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaAnagrafica(); }} use:scorriQui>
+          <div class="due date">
             <label class="field"><span class="lbl">Nome</span><input class="inp" bind:value={anag.nome} /></label>
             <label class="field"><span class="lbl">Cognome</span><input class="inp" bind:value={anag.cognome} /></label>
           </div>
-          <div class="due">
+          <div class="due date">
             <label class="field"><span class="lbl">Data di nascita</span><input class="inp" type="date" bind:value={anag.dataNascita} max={oggi} /></label>
             <div class="field"><span class="lbl">Sesso</span>
-              <div class="seg" style="grid-template-columns: 1fr 1fr 1fr" role="group" aria-label="Sesso">
+              <div class="seg" style:--n={3} use:impila role="group" aria-label="Sesso">
                 <button type="button" aria-pressed={anag.sesso === 'F'} onclick={() => (anag!.sesso = 'F')}>F</button>
                 <button type="button" aria-pressed={anag.sesso === 'M'} onclick={() => (anag!.sesso = 'M')}>M</button>
-                <button type="button" aria-pressed={anag.sesso === ''} onclick={() => (anag!.sesso = '')}>—</button>
+                <button type="button" aria-pressed={anag.sesso === ''} onclick={() => (anag!.sesso = '')}>Non indicato</button>
               </div>
             </div>
           </div>
@@ -567,16 +607,21 @@
           <div class="tre">
             <label class="field"><span class="lbl">CAP</span><input class="inp m" bind:value={anag.cap} inputmode="numeric" maxlength="10" /></label>
             <label class="field"><span class="lbl">Città</span><input class="inp" bind:value={anag.citta} /></label>
-            <label class="field"><span class="lbl">Prov.</span><input class="inp m" bind:value={anag.provincia} maxlength="2" autocapitalize="characters" /></label>
+            <label class="field"><span class="lbl">Provincia</span><input class="inp m" bind:value={anag.provincia} maxlength="2" autocapitalize="characters" /></label>
           </div>
           <label class="field"><span class="lbl">Nazione</span><input class="inp" bind:value={anag.nazione} placeholder="Italia" /></label>
           <div class="due stretto">
-            <label class="field"><span class="lbl">Email</span><input class="inp" type="email" bind:value={anag.email} placeholder="Per i minori, meglio quella del tutore" /></label>
+            <div class="field">
+              <span class="lbl titolo-c">Email <Fumetto tema="l'email">Per i minori, meglio quella del tutore.</Fumetto></span>
+              <input class="inp" type="email" bind:value={anag.email} aria-label="Email" />
+            </div>
             <label class="field"><span class="lbl">Telefono</span><input class="inp" type="tel" bind:value={anag.telefono} /></label>
           </div>
-          <label class="field"><span class="lbl">Note</span><textarea class="inp note" rows="3" bind:value={anag.note} maxlength="1000"></textarea></label>
-          <p class="muted small nomargin">Solo ciò che serve: niente documenti d'identità o dati sanitari (il certificato va nel suo riquadro).</p>
-          <div class="row">
+          <div class="field">
+            <span class="lbl titolo-c">Note <Fumetto tema="le note">Solo ciò che serve: niente documenti d'identità o dati sanitari (il certificato va nel suo riquadro).</Fumetto></span>
+            <textarea class="inp note" rows="3" bind:value={anag.note} maxlength="1000" aria-label="Note"></textarea>
+          </div>
+          <div class="row a-capo">
             <button type="button" class="btn btn-secondary" onclick={() => (anag = null)}>Annulla</button>
             <button class="btn btn-primary grow" disabled={!anag.nome.trim() || !anag.cognome.trim()}>Salva l'anagrafica</button>
           </div>
@@ -584,24 +629,29 @@
       {:else}
         {@const a = cliente.anagrafica}
         <dl class="dati">
-          <dt>Codice fiscale</dt><dd class="m">{a.codiceFiscale ?? '—'}</dd>
-          <dt>Indirizzo</dt><dd>{indirizzo || '—'}</dd>
-          <dt>Email</dt><dd>{#if cliente.contatti?.email}{cliente.contatti.email}{:else}<span class="muted">—</span>{/if}</dd>
-          <dt>Telefono</dt><dd>{cliente.contatti?.telefono ?? '—'}</dd>
+          <dt>Codice fiscale</dt><dd>{#if a.codiceFiscale}<span class="m">{a.codiceFiscale}</span>{:else}<span class="muted">Non indicato</span>{/if}</dd>
+          <dt>Indirizzo</dt><dd>{#if indirizzo}{indirizzo}{:else}<span class="muted">Non indicato</span>{/if}</dd>
+          <dt>Email</dt><dd>{#if cliente.contatti?.email}{cliente.contatti.email}{:else}<span class="muted">Non indicata</span>{/if}</dd>
+          <dt>Telefono</dt><dd>{#if cliente.contatti?.telefono}{cliente.contatti.telefono}{:else}<span class="muted">Non indicato</span>{/if}</dd>
           {#if a.note}<dt>Note</dt><dd class="a-capo-t">{a.note}</dd>{/if}
           <dt>Gruppi</dt>
           <dd class="gruppi">
             {#each cliente.gruppi as g (g.appartenenzaId)}
-              <span class="tag t-soft tag-gruppo" class:da-verificare={!g.verificata}>{g.nome}
-                {#if !g.verificata}
-                  <button class="verifica" title="La famiglia l'ha dichiarato: verificato, dà i vantaggi del gruppo"
-                          onclick={() => esegui(() => api.verificaAppartenenza(g.appartenenzaId), `«${g.nome}» verificato.`)}>Verifica</button>
-                {/if}
-                <Conferma class="togli" etichetta={`Rimuovi dal gruppo ${g.nome}`} title="Rimuovi dal gruppo" domanda="Rimuovi?"
-                          onclick={() => esegui(() => api.togliDalGruppo(g.appartenenzaId), `Rimosso dal gruppo «${g.nome}».`)}><Icona nome="chiudi" /></Conferma>
+              <span class="gruppo">
+                <span class="gruppo-info">
+                  <span class="tag t-altro">{g.nome}</span>
+                  {#if !g.verificata}
+                    <span class="pill warn">Da verificare</span>
+                    <Fumetto tema="la verifica del gruppo">La famiglia l'ha dichiarato. Verificato, dà i vantaggi del gruppo.</Fumetto>
+                    <button class="btn btn-secondary btn-sm" aria-label={`Verifica il gruppo ${g.nome}`}
+                            onclick={() => esegui('anagrafica', () => api.verificaAppartenenza(g.appartenenzaId), `«${g.nome}» verificato.`)}>Verifica</button>
+                  {/if}
+                </span>
+                <Azione icona="cestino" tono="danger" etichetta={`Rimuovi dal gruppo ${g.nome}`} conferma="Rimuovi?"
+                        onclick={() => esegui('anagrafica', () => api.togliDalGruppo(g.appartenenzaId), `Rimosso dal gruppo «${g.nome}».`)} />
               </span>
             {:else}
-              <span class="muted">—</span>
+              <span class="muted">Nessun gruppo</span>
             {/each}
             {#if gruppiLiberi.length}
               <select class="inp scegli-gruppo" bind:value={nuovoGruppo} onchange={aggiungiGruppo} aria-label="Aggiungi a un gruppo">
@@ -628,66 +678,82 @@
     <!-- Braccialetti -->
     <section class="card blocco">
       <h3>Braccialetti</h3>
+      {@render esito('braccialetti')}
       <ul class="righe">
         {#each accessi.braccialetti as b (b.id)}
           <li class="riga-b" class:spento={b.stato === 'DISATTIVATO' || b.stato === 'RESTITUITO'}>
             <div class="riga-testa">
               <span class="m codice">{b.codice}</span>
               {#if b.decimale}<span class="m muted small" title="Lo stesso codice in decimale, come nel gestionale attuale">{b.decimale}</span>{/if}
-              <span class="tag {STATI[b.stato].classe}">{STATI[b.stato].nome}</span>
-              {#if b.bannato}<span class="tag bannato">Bannato</span>{/if}
+              <span class="pill {STATO_BRACCIALETTO[b.stato].tono}">{STATO_BRACCIALETTO[b.stato].nome}</span>
+              {#if b.bannato}<span class="pill ferma">Bannato</span>{/if}
               <span class="muted small">dal {dataBreve(dataDi(b.statoDal))}</span>
             </div>
             {#if banBraccialetto?.id === b.id}
-              <form class="row" onsubmit={(e) => { e.preventDefault(); esegui(() => api.banna({ braccialettoId: b.id, motivo: banBraccialetto!.motivo, al: null }), `Braccialetto ${b.codice} bannato.`).then((ok) => ok && (banBraccialetto = null)); }}>
-                <input class="inp grow" bind:value={banBraccialetto.motivo} placeholder="Motivo del ban" aria-label="Motivo del ban" />
-                <button class="btn btn-danger" disabled={!banBraccialetto.motivo.trim()}>Banna</button>
-                <Azione icona="chiudi" etichetta="Annulla" onclick={() => (banBraccialetto = null)} />
+              <form class="modulo" onsubmit={(e) => { e.preventDefault(); esegui('braccialetti', () => api.banna({ braccialettoId: b.id, motivo: banBraccialetto!.motivo, al: null }), `Braccialetto ${b.codice} bannato.`).then((ok) => ok && (banBraccialetto = null)); }} use:scorriQui>
+                <label class="field"><span class="lbl">Motivo</span><input class="inp" bind:value={banBraccialetto.motivo} /></label>
+                <div class="row a-capo">
+                  <button type="button" class="btn btn-secondary" onclick={() => (banBraccialetto = null)}>Annulla</button>
+                  <button class="btn btn-danger grow" disabled={!banBraccialetto.motivo.trim()}>Banna il braccialetto</button>
+                </div>
               </form>
             {:else if riconsegna?.id === b.id}
-              <form class="riconsegna" onsubmit={(e) => { e.preventDefault(); confermaRiconsegna(b); }}>
+              {@const nCauz = (regole?.cauzioneRiconsegna !== 'BORSELLINO' ? 1 : 0) + (regole?.cauzioneRiconsegna !== 'DENARO' ? 1 : 0) + 1}
+              <form class="riconsegna" onsubmit={(e) => { e.preventDefault(); confermaRiconsegna(b); }} use:scorriQui>
                 <div class="field">
-                  <span class="lbl">La cauzione{regole?.cauzione ? ` (${euro(regole.cauzione)}, se pagata)` : ''}</span>
-                  <div class="chips">
-                    {#if regole?.cauzioneRiconsegna !== 'BORSELLINO'}<button type="button" class="chip" aria-pressed={riconsegna.cauzione === 'DENARO'} onclick={() => (riconsegna!.cauzione = 'DENARO')}>Restituita in denaro</button>{/if}
-                    {#if regole?.cauzioneRiconsegna !== 'DENARO'}<button type="button" class="chip" aria-pressed={riconsegna.cauzione === 'BORSELLINO'} onclick={() => (riconsegna!.cauzione = 'BORSELLINO')}>Nel borsellino</button>{/if}
-                    <button type="button" class="chip" aria-pressed={riconsegna.cauzione === 'TRATTIENI'} onclick={() => (riconsegna!.cauzione = 'TRATTIENI')}>Trattenuta</button>
+                  <span class="lbl titolo-c">La cauzione
+                    <Fumetto tema="la cauzione">{regole?.cauzione ? `Sono ${euro(regole.cauzione)}, se pagata.` : 'Si restituisce, se è stata pagata.'}</Fumetto></span>
+                  <div class="seg" style:--n={nCauz} use:impila role="group" aria-label="La cauzione">
+                    {#if regole?.cauzioneRiconsegna !== 'BORSELLINO'}<button type="button" aria-pressed={riconsegna.cauzione === 'DENARO'} onclick={() => (riconsegna!.cauzione = 'DENARO')}>In denaro</button>{/if}
+                    {#if regole?.cauzioneRiconsegna !== 'DENARO'}<button type="button" aria-pressed={riconsegna.cauzione === 'BORSELLINO'} onclick={() => (riconsegna!.cauzione = 'BORSELLINO')}>Nel borsellino</button>{/if}
+                    <button type="button" aria-pressed={riconsegna.cauzione === 'TRATTIENI'} onclick={() => (riconsegna!.cauzione = 'TRATTIENI')}>Trattenuta</button>
                   </div>
                 </div>
                 {#if ultimoAttivo(b)}
-                  <label class="small spunta"><input type="checkbox" bind:checked={riconsegna.crediti} /> Rimborsa i crediti di phon e docce</label>
+                  <RigaSwitch etichetta="Rimborsa i crediti" bind:acceso={riconsegna.crediti}>
+                    {#snippet spiega()}Rimborsa i crediti di phon e docce che restano.{/snippet}
+                  </RigaSwitch>
                   {#if riconsegna.crediti && chip?.sulBraccialetto}
                     {@const r = riconsegna}
                     <div class="chip-ric">
                       {#if r.saldoChip === 'letto'}
                         <span class="small">Sul braccialetto: <strong>{nCrediti(r.letti ?? 0)}</strong>, si rimborsano questi.</span>
                       {:else}
-                        <span class="small">I crediti veri sono sul braccialetto: leggili prima di rimborsarli.</span>
-                        <span class="row">
-                          {#if lettoreRiconsegna}<button type="button" class="mini-btn pieno" onclick={() => leggiPerRiconsegna(b, false)}><Icona nome="nfc" />Leggi i crediti</button>{/if}
-                          <input class="inp m corto" type="number" min="0" step="1" bind:value={r.display} placeholder="Dal display" aria-label="Crediti mostrati dalla macchina" />
-                          <button type="button" class="mini-btn" disabled={r.display === '' || Number(r.display) < 0} onclick={() => leggiPerRiconsegna(b, true)}>Usa questi crediti</button>
-                        </span>
-                        <label class="small spunta"><input type="checkbox" checked={r.saldoChip === 'ultimo'} onchange={(e) => (r.saldoChip = e.currentTarget.checked ? 'ultimo' : 'da_leggere')} />
-                          Non riesco a leggerlo: rimborsa l'ultimo saldo visto (potrebbe essere più alto del vero)</label>
+                        <span class="small titolo-c">Leggi i crediti prima di rimborsarli.
+                          <Fumetto tema="i crediti sul braccialetto">I crediti veri sono sul braccialetto: leggili con il lettore o scrivi quelli che mostra la macchina.</Fumetto></span>
+                        {#if lettoreRiconsegna}<button type="button" class="btn btn-secondary btn-sm sx" onclick={() => leggiPerRiconsegna(b, false)}><Icona nome="nfc" />Leggi i crediti</button>{/if}
+                        <div class="field">
+                          <span class="lbl">Crediti sul display</span>
+                          <div class="row a-capo">
+                            <input class="inp m corto" type="number" min="0" step="1" bind:value={r.display} aria-label="Crediti sul display" />
+                            <button type="button" class="btn btn-secondary btn-sm" disabled={r.display === '' || Number(r.display) < 0} onclick={() => leggiPerRiconsegna(b, true)}>Usa questi crediti</button>
+                          </div>
+                        </div>
+                        <RigaSwitch etichetta="Non riesco a leggerlo" acceso={r.saldoChip === 'ultimo'} onchange={(v) => (r.saldoChip = v ? 'ultimo' : 'da_leggere')}>
+                          {#snippet spiega()}Rimborsa l'ultimo saldo visto: potrebbe essere più alto del vero.{/snippet}
+                        </RigaSwitch>
                       {/if}
                     </div>
                   {/if}
                   {#if riconsegna.crediti && regole?.cauzioneRiconsegna === 'A_SCELTA'}
-                    <div class="chips">
-                      <button type="button" class="chip" aria-pressed={riconsegna.modoCrediti === 'BORSELLINO'} onclick={() => (riconsegna!.modoCrediti = 'BORSELLINO')}>Crediti nel borsellino (in euro)</button>
-                      <button type="button" class="chip" aria-pressed={riconsegna.modoCrediti === 'DENARO'} onclick={() => (riconsegna!.modoCrediti = 'DENARO')}>Crediti in denaro</button>
+                    <div class="field">
+                      <span class="lbl">Dove vanno i crediti</span>
+                      <div class="seg" style:--n={2} use:impila role="group" aria-label="Dove vanno i crediti">
+                        <button type="button" aria-pressed={riconsegna.modoCrediti === 'BORSELLINO'} onclick={() => (riconsegna!.modoCrediti = 'BORSELLINO')}>Nel borsellino</button>
+                        <button type="button" aria-pressed={riconsegna.modoCrediti === 'DENARO'} onclick={() => (riconsegna!.modoCrediti = 'DENARO')}>In denaro</button>
+                      </div>
                     </div>
                   {/if}
                 {:else}
-                  <p class="muted small nomargin">Ha altri braccialetti attivi: i crediti di phon e docce restano a lui.</p>
+                  <p class="muted small nomargin titolo-c">I crediti restano al cliente.
+                    <Fumetto tema="i crediti">Ha altri braccialetti attivi: i crediti di phon e docce restano a lui.</Fumetto></p>
                 {/if}
                 {#if riconsegna.cauzione === 'DENARO' || (riconsegna.crediti && riconsegna.modoCrediti === 'DENARO')}
                   <label class="field"><span class="lbl">Soldi restituiti con</span>
                     <select class="inp" bind:value={riconsegna.metodoId}>{#each metodi as m (m.id)}<option value={m.id}>{m.nome}</option>{/each}</select>
                   </label>
                 {/if}
-                <div class="row">
+                <div class="row a-capo">
                   <button type="button" class="btn btn-secondary" onclick={() => (riconsegna = null)}>Annulla</button>
                   <button class="btn btn-primary grow" disabled={riconsegna.crediti && riconsegna.saldoChip === 'da_leggere'}>Registra la riconsegna</button>
                 </div>
@@ -699,30 +765,36 @@
                   <Azione icona="riconsegna" etichetta={`Riconsegna ${b.codice}`} onclick={() => apriRiconsegna(b)} />
                   {#if !b.bannato}<Azione icona="divieto" etichetta={`Banna ${b.codice}`} onclick={() => (banBraccialetto = { id: b.id, motivo: '' })} />{/if}
                 {:else}
-                  <Azione icona="ritrovato" tono="cloro" etichetta={`${b.codice} ritrovato: riattivalo`} onclick={() => esegui(() => api.statoBraccialetto(b.id, 'ATTIVO'), `${b.codice} ritrovato: di nuovo attivo.`)} />
+                  <Azione icona="ritrovato" tono="cloro" etichetta={`${b.codice} ritrovato: riattivalo`} onclick={() => esegui('braccialetti', () => api.statoBraccialetto(b.id, 'ATTIVO'), `${b.codice} ritrovato: di nuovo attivo.`)} />
                 {/if}
-                <Azione icona="spegni" tono="danger" etichetta={`Disattiva ${b.codice}`} conferma="Disattiva?" onclick={() => esegui(() => api.statoBraccialetto(b.id, 'DISATTIVATO'), `${b.codice} disattivato.`)} />
+                <Azione icona="spegni" tono="danger" etichetta={`Disattiva ${b.codice}`} conferma="Disattiva?" onclick={() => esegui('braccialetti', () => api.statoBraccialetto(b.id, 'DISATTIVATO'), `${b.codice} disattivato.`)} />
               </div>
             {/if}
           </li>
         {:else}
-          <li class="muted small">Nessun braccialetto.</li>
+          <StatoVuoto come="li" testo="Nessun braccialetto." />
         {/each}
       </ul>
+      {#if regole?.creditiSmarrimento === 'PERSI'}
+        <p class="small nomargin avvertenza">Se lo segni smarrito, i crediti di phon e docce si perdono: se non ha altri braccialetti attivi.</p>
+      {/if}
       <form class="aggiungi" onsubmit={(e) => { e.preventDefault(); assegna(); }}>
-        <span class="lbl">Assegna un braccialetto</span>
+        <span class="lbl titolo-c">Assegna un braccialetto
+          <Fumetto tema="i braccialetti smarriti">Se uno è smarrito resta suo: se si ritrova basta segnarlo come ritrovato.</Fumetto></span>
         <input class="inp m" bind:value={nuovoCodice} placeholder="Codice o lettore" aria-label="Codice del nuovo braccialetto" autocomplete="off" />
-        <div class="row">
+        {#if regole && regole.cauzione > 0}
+          <RigaSwitch etichetta="Addebita la cauzione" bind:acceso={conCauzione}>
+            {#snippet spiega()}Sono {euro(regole!.cauzione)}: si restituiscono alla riconsegna.{/snippet}
+          </RigaSwitch>
+        {/if}
+        <div class="row a-capo">
           {#if nfcDisponibile()}
             <button type="button" class="btn btn-secondary" onclick={leggiNfc} disabled={nfcAttivo}>{nfcAttivo ? 'Avvicina…' : 'Leggi con NFC'}</button>
           {/if}
           <button class="btn btn-primary grow" disabled={normalizzaCodice(nuovoCodice).length < 4}>Assegna il braccialetto</button>
         </div>
-        {#if regole && regole.cauzione > 0}
-          <label class="small spunta"><input type="checkbox" bind:checked={conCauzione} /> Addebita la cauzione ({euro(regole.cauzione)}): si restituisce alla riconsegna</label>
-        {/if}
-        <p class="muted small nomargin">Se uno è smarrito resta suo: se si ritrova basta segnarlo come ritrovato.{regole?.creditiSmarrimento === 'PERSI' ? ' Segnandolo smarrito i crediti di phon e docce si perdono (regola della società), se non ha altri braccialetti attivi.' : ''}</p>
-        {#if !nfcDisponibile() && /Android/i.test(navigator.userAgent)}<p class="muted small nomargin">{motivoNfcAssente()}</p>{/if}
+        {#if !nfcDisponibile() && /Android/i.test(navigator.userAgent)}<p class="muted small nomargin titolo-c">NFC non disponibile.
+          <Fumetto tema="l'NFC">{motivoNfcAssente()}</Fumetto></p>{/if}
       </form>
       {#if !nfcDisponibile()}<LettoreTelefonoPc compatto />{/if}
     </section>
@@ -732,42 +804,52 @@
     <!-- Ban e golden pass -->
     <section class="card blocco">
       <h3>Ban e golden pass</h3>
+      {@render esito('ban')}
       {#if gp}
         <div class="oro">
-          <span><strong>Golden pass</strong> dal {dataBreve(gp.dal)}{gp.al ? ` al ${dataBreve(gp.al)}` : ''}{gp.motivo ? ` · ${gp.motivo}` : ''}</span>
-          {#if daiGolden}<Azione icona="revoca" tono="danger" etichetta="Revoca il golden pass" conferma="Revoca?" onclick={() => esegui(() => api.revocaGoldenPass(gp!.id), 'Golden pass revocato.')} />{/if}
+          <span class="titolo-c"><strong>Golden pass</strong>&nbsp;dal {dataBreve(gp.dal)}{gp.al ? ` al ${dataBreve(gp.al)}` : ''}{gp.motivo ? ` · ${gp.motivo}` : ''}
+            <Fumetto tema="il golden pass">Salta certificato, tesseramento, abbonamento e orario. Braccialetto smarrito e ban valgono lo stesso.</Fumetto></span>
+          {#if daiGolden}<Azione icona="revoca" tono="danger" etichetta="Revoca il golden pass" conferma="Revoca?" onclick={() => esegui('ban', () => api.revocaGoldenPass(gp!.id), 'Golden pass revocato.')} />{/if}
         </div>
-        <p class="muted small nomargin">Salta certificato, tesseramento, abbonamento e orario. Braccialetto smarrito e ban valgono lo stesso.</p>
       {/if}
       <ul class="righe">
         {#each attivi as b (b.id)}
           <li class="ban">
             <span>
-              {#if b.tipo === 'SORVEGLIANZA'}<span class="tag oro-t">Sotto controllo</span>{/if}
+              {#if b.tipo === 'SORVEGLIANZA'}<span class="pill oro">Sotto controllo</span>{/if}
               <strong>{b.braccialettoId ? `Braccialetto ${b.codice}` : 'Persona'}</strong>{b.tipo === 'BAN' ? (b.braccialettoId ? ' bannato' : ' bannata') : ''}
               dal {dataBreve(b.dal)}{b.al ? ` al ${dataBreve(b.al)}` : ''}: {b.motivo}</span>
-            <Azione icona="revoca" tono="danger" etichetta={b.tipo === 'BAN' ? 'Revoca il ban' : 'Revoca la sorveglianza'} conferma="Revoca?" onclick={() => esegui(() => api.revocaBan(b.id), b.tipo === 'BAN' ? 'Ban revocato.' : 'Non è più sotto controllo.')} />
+            <Azione icona="revoca" tono="danger" etichetta={b.tipo === 'BAN' ? 'Revoca il ban' : 'Revoca la sorveglianza'} conferma="Revoca?" onclick={() => esegui('ban', () => api.revocaBan(b.id), b.tipo === 'BAN' ? 'Ban revocato.' : 'Non è più sotto controllo.')} />
           </li>
         {:else}
-          <li class="muted small">Nessun ban, nessuna segnalazione.{#if !banPersona && !golden}{' '}Ban, sorveglianza e golden pass si danno da «Altre azioni», in alto.{/if}</li>
+          <StatoVuoto come="li" testo="Nessun ban, nessuna segnalazione." />
         {/each}
       </ul>
       {#if banPersona}
-        <form class="modulo" onsubmit={(e) => { e.preventDefault(); esegui(() => api.banna({ tipo: banPersona!.tipo, personaId: id, motivo: banPersona!.motivo, al: banPersona!.al || null }), banPersona!.tipo === 'BAN' ? 'Persona bannata: tutti i suoi braccialetti danno rosso.' : 'Sotto controllo: a ogni passaggio la segreteria riceve un avviso.').then((ok) => ok && (banPersona = null)); }}>
-          {#if banPersona.tipo === 'SORVEGLIANZA'}<p class="muted small nomargin">Entra normalmente, ma il tornello lo segnala e la segreteria riceve un avviso a ogni passaggio.</p>{/if}
-          <input class="inp" bind:value={banPersona.motivo} placeholder="Motivo" aria-label="Motivo del ban" />
-          <label class="field"><span class="lbl">Fino al (vuoto: finché non si revoca)</span><input class="inp" type="date" bind:value={banPersona.al} min={oggi} /></label>
-          <div class="row">
+        <form class="modulo" onsubmit={(e) => { e.preventDefault(); esegui('ban', () => api.banna({ tipo: banPersona!.tipo, personaId: id, motivo: banPersona!.motivo, al: banPersona!.al || null }), banPersona!.tipo === 'BAN' ? 'Persona bannata: tutti i suoi braccialetti danno rosso.' : 'Sotto controllo: a ogni passaggio la segreteria riceve un avviso.').then((ok) => ok && (banPersona = null)); }} use:scorriQui>
+          <div class="field">
+            <span class="lbl titolo-c">Motivo
+              {#if banPersona.tipo === 'SORVEGLIANZA'}<Fumetto tema="la sorveglianza">Entra normalmente, ma a ogni passaggio la segreteria riceve un avviso.</Fumetto>{/if}</span>
+            <input class="inp" bind:value={banPersona.motivo} aria-label="Motivo" />
+          </div>
+          <div class="field">
+            <span class="lbl titolo-c">Fino al <Fumetto tema="la data di fine">Vuoto: finché non si revoca.</Fumetto></span>
+            <input class="inp" type="date" bind:value={banPersona.al} min={oggi} aria-label="Fino al" />
+          </div>
+          <div class="row a-capo">
             <button type="button" class="btn btn-secondary" onclick={() => (banPersona = null)}>Annulla</button>
             <button class="btn {banPersona.tipo === 'BAN' ? 'btn-danger' : 'btn-primary'} grow" disabled={!banPersona.motivo.trim()}>{banPersona.tipo === 'BAN' ? 'Banna la persona' : 'Metti sotto controllo'}</button>
           </div>
         </form>
       {:else if golden}
-        <form class="modulo" onsubmit={(e) => { e.preventDefault(); esegui(() => api.goldenPass(id, golden!.motivo, null), 'Golden pass attivato.').then((ok) => ok && (golden = null)); }}>
-          <input class="inp" bind:value={golden.motivo} placeholder="Motivo (es. tornellista)" aria-label="Motivo del golden pass" />
-          <div class="row">
+        <form class="modulo" onsubmit={(e) => { e.preventDefault(); esegui('ban', () => api.goldenPass(id, golden!.motivo, null), 'Golden pass attivato.').then((ok) => ok && (golden = null)); }} use:scorriQui>
+          <div class="field">
+            <span class="lbl titolo-c">Motivo <Fumetto tema="il motivo">Per esempio: tornellista.</Fumetto></span>
+            <input class="inp" bind:value={golden.motivo} aria-label="Motivo" />
+          </div>
+          <div class="row a-capo">
             <button type="button" class="btn btn-secondary" onclick={() => (golden = null)}>Annulla</button>
-            <button class="btn btn-primary grow">Attiva il golden pass</button>
+            <button class="btn btn-primary grow">Dai il golden pass</button>
           </div>
         </form>
       {/if}
@@ -778,34 +860,44 @@
     <!-- Permessi firmati -->
     <section class="card blocco">
       <div class="testa-card"><h3>Permessi firmati</h3>
-        {#if !permesso}<Azione icona="piu" tono="cloro" etichetta="Nuovo permesso firmato" onclick={nuovoPermesso} />{/if}</div>
+        {#if !permesso}<Azione icona="piu" tono="cloro" etichetta="Nuovo permesso firmato…" onclick={nuovoPermesso} />{/if}</div>
+      {@render esito('permessi')}
       <ul class="righe">
         {#each accessi.autorizzazioni.filter((a) => a.attiva) as a (a.id)}
           <li class="ban">
             <span><strong>{a.tipo === 'USCITA_AUTONOMA' ? 'Uscita autonoma' : 'Accompagnatore'}</strong>
               {a.firmataDa ? ` · firmato da ${a.firmataDa}` : ''}{a.firmataIl ? ` il ${dataBreve(a.firmataIl)}` : ''}
               <span class="muted small"> · dal {dataBreve(a.dal)}{a.al ? ` al ${dataBreve(a.al)}` : ''}</span></span>
-            <Azione icona="revoca" tono="danger" etichetta="Revoca il permesso" conferma="Revoca?" onclick={() => esegui(() => api.revocaAutorizzazione(a.id), 'Permesso revocato.')} />
+            <Azione icona="revoca" tono="danger" etichetta="Revoca il permesso" conferma="Revoca?" onclick={() => esegui('permessi', () => api.revocaAutorizzazione(a.id), 'Permesso revocato.')} />
           </li>
         {:else}
-          <li class="muted small">Nessun permesso: uscita autonoma e accompagnatore si registrano col «+».</li>
+          <StatoVuoto come="li" testo="Nessun permesso." />
         {/each}
       </ul>
       {#if permesso}
-        <form class="modulo" onsubmit={(e) => { e.preventDefault(); esegui(() => api.autorizza(id, { tipo: permesso!.tipo, firmataDa: permesso!.firmataDa || null, firmataIl: permesso!.firmataIl || null, dal: null, al: permesso!.al || null, note: permesso!.note || null }), 'Permesso registrato.').then((ok) => ok && (permesso = null)); }}>
-          <div class="seg" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Tipo di permesso">
-            <button type="button" aria-pressed={permesso.tipo === 'USCITA_AUTONOMA'} onclick={() => (permesso!.tipo = 'USCITA_AUTONOMA')}>Uscita autonoma</button>
-            <button type="button" aria-pressed={permesso.tipo === 'ACCOMPAGNATORE'} onclick={() => (permesso!.tipo = 'ACCOMPAGNATORE')}>Accompagnatore</button>
+        <form class="modulo" onsubmit={(e) => { e.preventDefault(); esegui('permessi', () => api.autorizza(id, { tipo: permesso!.tipo, firmataDa: permesso!.firmataDa || null, firmataIl: permesso!.firmataIl || null, dal: null, al: permesso!.al || null, note: permesso!.note || null }), 'Permesso registrato.').then((ok) => ok && (permesso = null)); }} use:scorriQui>
+          <div class="field">
+            <span class="lbl titolo-c">Tipo di permesso
+              <Fumetto tema="il permesso">{permesso.tipo === 'USCITA_AUTONOMA'
+                ? "Il minorenne può uscire da solo passando il braccialetto sul lato d'uscita (se il controllo dell'uscita è acceso)."
+                : 'Può ripassare il braccialetto subito, per far entrare chi accompagna (se il cooldown è acceso).'}</Fumetto></span>
+            <div class="seg" style:--n={2} use:impila role="group" aria-label="Tipo di permesso">
+              <button type="button" aria-pressed={permesso.tipo === 'USCITA_AUTONOMA'} onclick={() => (permesso!.tipo = 'USCITA_AUTONOMA')}>Uscita autonoma</button>
+              <button type="button" aria-pressed={permesso.tipo === 'ACCOMPAGNATORE'} onclick={() => (permesso!.tipo = 'ACCOMPAGNATORE')}>Accompagnatore</button>
+            </div>
           </div>
-          <p class="muted small nomargin">{permesso.tipo === 'USCITA_AUTONOMA'
-            ? 'Il minorenne può uscire da solo passando il braccialetto sul lato d\'uscita (se il controllo dell\'uscita è acceso).'
-            : 'Può ripassare il braccialetto subito, per far entrare chi accompagna (se il cooldown è acceso).'}</p>
-          <div class="due">
-            <input class="inp" bind:value={permesso.firmataDa} placeholder={permesso.tipo === 'USCITA_AUTONOMA' ? 'Firmato da (genitore)' : 'Firmato da (facoltativo)'} aria-label="Firmato da" />
-            <input class="inp" type="date" bind:value={permesso.firmataIl} max={oggi} aria-label="Firmato il" />
+          <div class="due date">
+            <div class="field">
+              <span class="lbl titolo-c">Firmato da <Fumetto tema="chi firma">{permesso.tipo === 'USCITA_AUTONOMA' ? 'Un genitore: serve per l\'uscita autonoma.' : 'Facoltativo.'}</Fumetto></span>
+              <input class="inp" bind:value={permesso.firmataDa} aria-label="Firmato da" />
+            </div>
+            <label class="field"><span class="lbl">Firmato il</span><input class="inp" type="date" bind:value={permesso.firmataIl} max={oggi} /></label>
           </div>
-          <label class="field"><span class="lbl">Valido fino al (vuoto: finché non si revoca)</span><input class="inp" type="date" bind:value={permesso.al} min={oggi} /></label>
-          <div class="row">
+          <div class="field">
+            <span class="lbl titolo-c">Fino al <Fumetto tema="la fine del permesso">Vuoto: finché non si revoca.</Fumetto></span>
+            <input class="inp" type="date" bind:value={permesso.al} min={oggi} aria-label="Fino al" />
+          </div>
+          <div class="row a-capo">
             <button type="button" class="btn btn-secondary" onclick={() => (permesso = null)}>Annulla</button>
             <button class="btn btn-primary grow" disabled={permesso.tipo === 'USCITA_AUTONOMA' && !permesso.firmataDa.trim()}>Registra il permesso</button>
           </div>
@@ -818,34 +910,42 @@
     <!-- Certificato medico -->
     <section class="card blocco">
       <div class="testa-card"><h3>Certificato medico</h3>
-        {#if !certificato}<Azione icona="piu" tono="cloro" etichetta="Nuovo certificato" onclick={nuovoCertificato} />{/if}</div>
+        {#if !certificato}<Azione icona="piu" tono="cloro" etichetta="Nuovo certificato…" onclick={nuovoCertificato} />{/if}</div>
+      {@render esito('certificato')}
       <ul class="righe">
         {#each cliente.certificati as c, i (c.id)}
+          {@const st = statoCertificato(c)}
           <li class="voce-l" class:spento={i > 0}>
             <span class="grow">{TIPI_CERT[c.tipo]} · scade il <strong>{dataBreve(c.scadenza)}</strong>{c.firmatoDa ? ` · firmato da ${c.firmatoDa}` : ''}</span>
-            {#if i === 0}<span class="tag {c.valido ? 't-soft' : 't-warn'}">{c.valido ? 'Valido' : 'Scaduto'}</span>{/if}
-            <Azione icona="annulla" etichetta="Annulla il certificato (registrato per errore)" conferma="Annulla?" onclick={() => esegui(() => api.annullaVoce('certificati', c.id), 'Certificato annullato.')} />
+            {#if i === 0}<span class="pill {st.tono}">{st.nome}</span>{/if}
+            <Azione icona="annulla" etichetta="Annulla il certificato (registrato per errore)" conferma="Annulla?" onclick={() => esegui('certificato', () => api.annullaVoce('certificati', c.id), 'Certificato annullato.')} />
           </li>
         {:else}
-          <li class="muted small">Nessun certificato: al tornello darà rosso.</li>
+          <StatoVuoto come="li" testo="Nessun certificato." />
         {/each}
       </ul>
       {#if certificato}
-        <form class="modulo" onsubmit={(e) => { e.preventDefault(); esegui(() => api.nuovoCertificato(id, { tipo: certificato!.tipo, rilasciatoIl: certificato!.rilasciatoIl || null, scadenza: certificato!.scadenza, firmatoDa: certificato!.tipo === 'PROVVISORIO' ? certificato!.firmatoDa : null }), 'Certificato registrato.').then((ok) => ok && (certificato = null)); }}>
-          <div class="seg" style="grid-template-columns: 1fr 1fr 1fr" role="group" aria-label="Tipo">
-            <button type="button" aria-pressed={certificato.tipo === 'NON_AGONISTICO'} onclick={() => (certificato!.tipo = 'NON_AGONISTICO')}>Non agonistico</button>
-            <button type="button" aria-pressed={certificato.tipo === 'AGONISTICO'} onclick={() => (certificato!.tipo = 'AGONISTICO')}>Agonistico</button>
-            <button type="button" aria-pressed={certificato.tipo === 'PROVVISORIO'} onclick={() => { certificato!.tipo = 'PROVVISORIO'; certificato!.scadenza = tra(14); }}>Provvisorio</button>
+        <form class="modulo" onsubmit={(e) => { e.preventDefault(); esegui('certificato', () => api.nuovoCertificato(id, { tipo: certificato!.tipo, rilasciatoIl: certificato!.rilasciatoIl || null, scadenza: certificato!.scadenza, firmatoDa: certificato!.tipo === 'PROVVISORIO' ? certificato!.firmatoDa : null }), 'Certificato registrato.').then((ok) => ok && (certificato = null)); }} use:scorriQui>
+          <div class="field">
+            <span class="lbl">Tipo</span>
+            <div class="seg" style:--n={3} use:impila role="group" aria-label="Tipo">
+              <button type="button" aria-pressed={certificato.tipo === 'NON_AGONISTICO'} onclick={() => (certificato!.tipo = 'NON_AGONISTICO')}>Non agonistico</button>
+              <button type="button" aria-pressed={certificato.tipo === 'AGONISTICO'} onclick={() => (certificato!.tipo = 'AGONISTICO')}>Agonistico</button>
+              <button type="button" aria-pressed={certificato.tipo === 'PROVVISORIO'} onclick={() => { certificato!.tipo = 'PROVVISORIO'; certificato!.scadenza = tra(14); }}>Provvisorio</button>
+            </div>
           </div>
           {#if certificato.tipo === 'PROVVISORIO'}
-            <input class="inp" bind:value={certificato.firmatoDa} placeholder="Firmato da (l'interessato o un genitore)" aria-label="Firmato da" />
-            <p class="muted small nomargin">Dichiarazione firmata in attesa del certificato: al tornello vale pochi giorni (vedi le regole) e passa con un avviso.</p>
+            <div class="field">
+              <span class="lbl titolo-c">Firmato da
+                <Fumetto tema="il certificato provvisorio">È la dichiarazione firmata dall'interessato o da un genitore, in attesa del certificato: al tornello vale pochi giorni (vedi le regole) e passa con un avviso.</Fumetto></span>
+              <input class="inp" bind:value={certificato.firmatoDa} aria-label="Firmato da" />
+            </div>
           {/if}
-          <div class="due">
+          <div class="due date">
             <label class="field"><span class="lbl">Rilasciato il</span><input class="inp" type="date" bind:value={certificato.rilasciatoIl} max={oggi} /></label>
             <label class="field"><span class="lbl">Scade il</span><input class="inp" type="date" bind:value={certificato.scadenza} /></label>
           </div>
-          <div class="row">
+          <div class="row a-capo">
             <button type="button" class="btn btn-secondary" onclick={() => (certificato = null)}>Annulla</button>
             <button class="btn btn-primary grow" disabled={!certificato.scadenza}>Registra il certificato</button>
           </div>
@@ -858,28 +958,35 @@
     <!-- Tesseramento -->
     <section class="card blocco">
       <h3>Tesseramento</h3>
+      {@render esito('tesseramento')}
       <ul class="righe">
         {#each cliente.tesseramenti as t (t.id)}
+          {@const st = statoTesseramento(t, oggi)}
+          {@const quota = statoQuota(t, t.pagatoIl ? dataBreve(t.pagatoIl) : '')}
           <li class="voce-l">
             <span class="grow"><strong>{t.stagione}</strong> · {dataBreve(t.dal)} – {dataBreve(t.al)}{t.importo != null ? ` · ${euro(t.importo)}` : ''}</span>
-            {#if t.importo}<span class="tag {t.pagatoIl ? 't-soft' : 't-warn'}">{t.pagatoIl ? `Quota pagata il ${dataBreve(t.pagatoIl)}` : 'Quota da pagare'}</span>{/if}
-            <span class="tag {t.valido ? 't-soft' : 't-altro'}">{t.valido ? 'Valido' : t.dal > oggi ? 'Non iniziato' : 'Scaduto'}</span>
-            <Azione icona="annulla" etichetta={`Annulla il tesseramento ${t.stagione} (registrato per errore)`} conferma="Annulla?" onclick={() => esegui(() => api.annullaVoce('tesseramenti', t.id), 'Tesseramento annullato.')} />
+            {#if quota}<span class="pill {quota.tono}">{quota.nome}</span>{/if}
+            <span class="pill {st.tono}">{st.nome}</span>
+            <Azione icona="annulla" etichetta={`Annulla il tesseramento ${t.stagione} (registrato per errore)`} conferma="Annulla?" onclick={() => esegui('tesseramento', () => api.annullaVoce('tesseramenti', t.id), 'Tesseramento annullato.')} />
           </li>
         {:else}
-          <li class="muted small">Nessun tesseramento.</li>
+          <StatoVuoto come="li" testo="Nessun tesseramento." />
         {/each}
       </ul>
       {#each daTesserare as s (s.stagione)}
         <div class="tess">
-          <button class="btn btn-secondary btn-sm sx" onclick={() => esegui(() => api.nuovoTesseramento(id, { stagione: s.stagione }), `Tesseramento ${s.stagione} registrato.`)}>
-            <Icona nome="piu" />Registra il tesseramento {s.stagione}{s.importo != null ? ` · ${euro(s.importo)}` : ''}
+          <button class="btn btn-secondary btn-sm sx" aria-label={`Registra il tesseramento ${s.stagione}${s.importo != null ? ` · ${euro(s.importo)}` : ''}`}
+                  onclick={() => esegui('tesseramento', () => api.nuovoTesseramento(id, { stagione: s.stagione }), `Tesseramento ${s.stagione} registrato.`)}>
+            <Icona nome="piu" />Registra il tesseramento {s.stagione}{#if s.importo != null}<span class="solo-largo"> · {euro(s.importo)}</span>{/if}
           </button>
-          <p class="muted small nomargin">Vale dal {dataBreve(s.dal)} al {dataBreve(s.al)}{s.importo ? '; la quota va tra i pagamenti' : ''}.</p>
+          {#if s.importo != null}<span class="muted small solo-stretto">{euro(s.importo)}</span>{/if}
+          <p class="muted small nomargin titolo-c">Vale dal {dataBreve(s.dal)} al {dataBreve(s.al)}.
+            {#if s.importo}<Fumetto tema="la quota del tesseramento">La quota va tra i pagamenti.</Fumetto>{/if}</p>
         </div>
       {/each}
       {#if !cliente.stagioniTesseramento.length}
-        <p class="muted small nomargin">Nessuna stagione in corso: le stagioni si impostano in «Dati, stagioni e gruppi».</p>
+        <p class="muted small nomargin titolo-c">Nessuna stagione in corso.
+          <Fumetto tema="le stagioni">Le stagioni si impostano in «Dati, stagioni e gruppi».</Fumetto></p>
       {/if}
     </section>
 {/snippet}
@@ -888,78 +995,104 @@
     <!-- Abbonamenti -->
     <section class="card blocco">
       <div class="testa-card"><h3>Abbonamenti</h3>
-        {#if !vendita && !abbonamento}<Azione icona="piu" tono="cloro" etichetta="Nuovo abbonamento o carnet" onclick={() => (vendita = true)} />{/if}</div>
+        {#if !vendita && !abbonamento}<Azione icona="piu" tono="cloro" etichetta="Nuovo abbonamento…" onclick={() => (vendita = true)} />{/if}</div>
+      {@render esito('abbonamenti')}
       <ul class="righe">
         {#each cliente.abbonamenti as a (a.id)}
-          {@const st = statoAbbonamento(a)}
+          {@const st = statoAbbonamento(a, oggi)}
           <li class="voce-l">
-            <span class="grow">
+            <div class="grow dettaglio">
+              <span>
               {#if a.tipo === 'CORSO'}<strong>{a.corso}</strong> · {a.volteASettimana === 1 ? 'una volta' : `${a.volteASettimana} volte`} a settimana
               {:else}<strong>Carnet {a.ingressi} ingressi</strong> · {a.corso ? `negli orari di ${a.corso}` : 'entrata libera'} · {quanti(a.residui ?? 0, 'rimasto', 'rimasti')}{a.ultimoIngresso ? `, ultimo il ${dataBreve(dataDi(a.ultimoIngresso))}` : ''}{/if}
-              <span class="muted small"> · dal {dataBreve(a.dal)}{a.al ? ` al ${dataBreve(a.alEffettivo ?? a.al)}` : ''}{a.alEffettivo && a.al && a.alEffettivo !== a.al ? ` (allungato per le sospensioni)` : ''}{a.importo != null ? ` · ${euro(a.importo)}` : ''}</span>
+              <span class="muted small"> · dal {dataBreve(a.dal)}{a.al ? ` al ${dataBreve(a.alEffettivo ?? a.al)}` : ''}{a.alEffettivo && a.al && a.alEffettivo !== a.al ? ` (allungato per le sospensioni)` : ''}{a.importo != null ? ` · ${euro(a.importo)}` : ''}</span></span>
               {#if a.motivoImporto}<span class="small muted riga-info">Proposto {euro(a.importoListino)} · {a.motivoImporto}</span>{/if}
               {#if conferma === 'fin' + a.id}
-                <span class="termina">
-                  <label class="small recesso"><input type="checkbox" bind:checked={recesso} />
-                    Recesso: le rate non ancora pagate non sono più dovute{rimborsi[a.id] ? ` · ${rimborsi[a.id]}` : ''}</label>
-                  {#if recesso && sceltaRimborso[a.id]}
-                    <span class="scelta small" role="radiogroup" aria-label="Dove va il rimborso">Il cliente sceglie:
-                      <label><input type="radio" bind:group={modoRimborso} value="BORSELLINO" /> nel borsellino</label>
-                      <label><input type="radio" bind:group={modoRimborso} value="DENARO" /> in denaro</label></span>
+                {@const rb = rimborsi[a.id]}
+                <div class="termina">
+                  <RigaSwitch etichetta="Recesso" bind:acceso={recesso}>
+                    {#snippet spiega()}Le rate non ancora pagate non sono più dovute.{/snippet}
+                  </RigaSwitch>
+                  {#if recesso}
+                    <p class="small nomargin titolo-c">{testoRimborso(rb)}
+                      {#if rb && rb.importo > 0}<Fumetto tema="il rimborso">{calcoloRimborso(rb)}.</Fumetto>{/if}</p>
+                    {#if sceltaRimborso[a.id]}
+                      <div class="field">
+                        <span class="lbl">Dove va il rimborso</span>
+                        <div class="seg" style:--n={2} use:impila role="group" aria-label="Dove va il rimborso">
+                          <button type="button" aria-pressed={modoRimborso === 'BORSELLINO'} onclick={() => (modoRimborso = 'BORSELLINO')}>Nel borsellino</button>
+                          <button type="button" aria-pressed={modoRimborso === 'DENARO'} onclick={() => (modoRimborso = 'DENARO')}>In denaro</button>
+                        </div>
+                      </div>
+                    {/if}
                   {/if}
-                  <span class="row">
-                    <button class="btn btn-danger btn-sm" onclick={() => terminaOggi(a)}><Icona nome="termina" />Termina oggi</button>
-                    <button class="btn btn-quieto btn-sm" onclick={() => (conferma = '')}>Lascia attivo</button>
-                  </span>
-                </span>
+                  <div class="row a-capo">
+                    <button class="btn btn-secondary btn-sm" onclick={() => (conferma = '')}>Torna indietro</button>
+                    <button class="btn btn-danger btn-sm grow" onclick={() => terminaOggi(a)}><Icona nome="termina" />Termina oggi</button>
+                  </div>
+                </div>
               {/if}
               {#each a.sospensioni as s (s.id)}
                 <span class="sosp small">Sospeso dal {dataBreve(s.dal)} al {dataBreve(s.al)}{s.motivo ? ` · ${s.motivo}` : ''}
                   · {s.credito > 0 ? `${euro(s.credito)} nel borsellino` : s.giorniAllungati > 0 ? `+${giorniTesto(s.giorniAllungati)}` : 'niente restituito'}
-                  <Azione icona="annulla" etichetta="Annulla la sospensione" conferma="Annulla?" onclick={() => esegui(() => api.annullaSospensione(s.id), 'Sospensione annullata.')} /></span>
+                  <Azione icona="annulla" etichetta="Annulla la sospensione" conferma="Annulla?" onclick={() => esegui('abbonamenti', () => api.annullaSospensione(s.id), 'Sospensione annullata.')} /></span>
               {/each}
               {#if sospensione?.abbonamentoId === a.id}
-                <form class="sospendi" onsubmit={(e) => { e.preventDefault(); sospendi(a); }}>
-                  <input class="inp" type="date" bind:value={sospensione.dal} aria-label="Sospeso dal" />
-                  <input class="inp" type="date" bind:value={sospensione.al} min={sospensione.dal} aria-label="Sospeso fino al" />
-                  <input class="inp" bind:value={sospensione.motivo} placeholder="Motivo (es. infortunio)" aria-label="Motivo" />
+                <form class="modulo sospendi" onsubmit={(e) => { e.preventDefault(); sospendi(a); }} use:scorriQui>
+                  <div class="due date">
+                    <label class="field"><span class="lbl">Dal</span><input class="inp" type="date" bind:value={sospensione.dal} /></label>
+                    <label class="field"><span class="lbl">Fino al</span><input class="inp" type="date" bind:value={sospensione.al} min={sospensione.dal} /></label>
+                  </div>
+                  <label class="field"><span class="lbl">Motivo</span><input class="inp" bind:value={sospensione.motivo} placeholder="Per esempio: infortunio" /></label>
                   {#if restituzione}
-                    <label class="small cert"><input type="checkbox" bind:checked={sospensione.certificato} />
-                      Certificato medico consegnato entro {restituzione.settimaneCertificato === 1 ? 'una settimana' : `${restituzione.settimaneCertificato} settimane`} dall'inizio</label>
+                    <RigaSwitch etichetta={`Certificato entro ${restituzione.settimaneCertificato === 1 ? 'una settimana' : `${restituzione.settimaneCertificato} settimane`}`} bind:acceso={sospensione.certificato}>
+                      {#snippet spiega()}Il certificato medico va consegnato entro quel termine dall'inizio dello stop: decide cosa si restituisce.{/snippet}
+                    </RigaSwitch>
                   {/if}
                   {#if sospensione.dal && sospensione.al && sospensione.al >= sospensione.dal}
-                    <span class="small muted esito-sosp" role="status">{testoRestituzione(sospensione, restituzione)}</span>
+                    {@const t = testoRestituzione(sospensione, restituzione)}
+                    <span class="small muted titolo-c" role="status">{t.riga}{#if t.perche}<Fumetto tema="la restituzione">{t.perche}</Fumetto>{/if}</span>
                   {/if}
                   {#if restituzione?.modo === 'A_SCELTA'}
-                    <span class="scelta small" role="radiogroup" aria-label="Come riavere le settimane">
-                      <label><input type="radio" bind:group={sospensione.scelta} value="ALLUNGA" /> allungare l'abbonamento di {giorniTesto(restituzione.giorniRestituiti)}</label>
-                      <label><input type="radio" bind:group={sospensione.scelta} value="BORSELLINO" /> {euro(restituzione.importo)} nel borsellino</label></span>
+                    <div class="field">
+                      <span class="lbl">Come riavere le settimane</span>
+                      <div class="seg" style:--n={2} use:impila role="group" aria-label="Come riavere le settimane">
+                        <button type="button" aria-pressed={sospensione.scelta === 'ALLUNGA'} onclick={() => (sospensione!.scelta = 'ALLUNGA')}>Allunga di {giorniTesto(restituzione.giorniRestituiti)}</button>
+                        <button type="button" aria-pressed={sospensione.scelta === 'BORSELLINO'} onclick={() => (sospensione!.scelta = 'BORSELLINO')}>{euro(restituzione.importo)} nel borsellino</button>
+                      </div>
+                    </div>
                   {/if}
-                  <button class="btn btn-primary" disabled={!sospensione.dal || !sospensione.al || (restituzione?.modo === 'A_SCELTA' && !sospensione.scelta)}><Icona nome="pausa" />Sospendi l'abbonamento</button>
-                  <Azione icona="chiudi" etichetta="Annulla" onclick={() => (sospensione = null)} />
+                  <div class="row a-capo">
+                    <button type="button" class="btn btn-secondary" onclick={() => (sospensione = null)}>Annulla</button>
+                    <button class="btn btn-primary grow" disabled={!sospensione.dal || !sospensione.al || (restituzione?.modo === 'A_SCELTA' && !sospensione.scelta)}><Icona nome="pausa" />Sospendi l'abbonamento</button>
+                  </div>
                 </form>
               {/if}
-            </span>
-            <span class="tag {st.classe}">{st.nome}</span>
+            </div>
+            <span class="pill {st.tono}">{st.nome}</span>
             <span class="gruppo-azioni">
               {#if !sospensione}<Azione icona="pausa" etichetta="Sospendi l'abbonamento" onclick={() => (sospensione = { abbonamentoId: a.id, dal: oggi, al: tra(13), motivo: '', certificato: false, scelta: '' })} />{/if}
               {#if (!a.al || a.al > oggi) && conferma !== 'fin' + a.id}
                 <Azione icona="termina" etichetta="Termina oggi l'abbonamento" onclick={() => terminaOggi(a)} />
               {/if}
-              <Azione icona="annulla" etichetta="Annulla l'abbonamento (registrato per errore)" conferma="Annulla?" onclick={() => esegui(() => api.annullaVoce('abbonamenti', a.id), 'Abbonamento annullato.')} />
+              <Azione icona="annulla" etichetta="Annulla l'abbonamento (registrato per errore)" conferma="Annulla?" onclick={() => esegui('abbonamenti', () => api.annullaVoce('abbonamenti', a.id), 'Abbonamento annullato.')} />
             </span>
           </li>
         {:else}
-          <li class="muted small">Nessun abbonamento.</li>
+          <StatoVuoto come="li" testo="Nessun abbonamento." />
         {/each}
       </ul>
       {#if vendita}
-        <VenditaListino {cliente} {corsi} {esegui} chiudi={() => (vendita = false)} aMano={() => { vendita = false; nuovoAbbonamento(); }} />
+        <VenditaListino {cliente} {corsi} esegui={eseguiAbbonamenti} chiudi={() => (vendita = false)} aMano={() => { vendita = false; nuovoAbbonamento(); }} />
       {:else if abbonamento}
-        <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaAbbonamento(); }}>
-          <div class="seg" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Tipo di abbonamento">
-            <button type="button" aria-pressed={abbonamento.tipo === 'CORSO'} onclick={() => { abbonamento!.tipo = 'CORSO'; abbonamento!.al = cliente!.stagioneProposta?.al ?? ''; }}>Corso</button>
-            <button type="button" aria-pressed={abbonamento.tipo === 'CARNET'} onclick={() => { abbonamento!.tipo = 'CARNET'; abbonamento!.al = ''; }}>Carnet</button>
+        {@const importoErrato = importoNonValido(String(abbonamento.importo ?? ''))}
+        <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaAbbonamento(); }} use:scorriQui>
+          <div class="field">
+            <span class="lbl">Tipo di abbonamento</span>
+            <div class="seg" style:--n={2} use:impila role="group" aria-label="Tipo di abbonamento">
+              <button type="button" aria-pressed={abbonamento.tipo === 'CORSO'} onclick={() => { abbonamento!.tipo = 'CORSO'; abbonamento!.al = cliente!.stagioneProposta?.al ?? ''; }}>Corso</button>
+              <button type="button" aria-pressed={abbonamento.tipo === 'CARNET'} onclick={() => { abbonamento!.tipo = 'CARNET'; abbonamento!.al = ''; }}>Carnet</button>
+            </div>
           </div>
           {#if abbonamento.tipo === 'CORSO'}
             <label class="field"><span class="lbl">Corso</span>
@@ -970,42 +1103,51 @@
             </label>
             <div class="field">
               <span class="lbl">Volte a settimana</span>
-              <div class="chips">
-                {#each [1, 2, 3] as v (v)}<button type="button" class="chip" aria-pressed={abbonamento.volte === v} onclick={() => (abbonamento!.volte = v)}>{v === 1 ? 'Mono' : v === 2 ? 'Bi' : 'Tri'}settimanale</button>{/each}
+              <div class="seg" style:--n={3} use:impila role="group" aria-label="Volte a settimana">
+                {#each [1, 2, 3] as v (v)}<button type="button" aria-pressed={abbonamento.volte === v} onclick={() => (abbonamento!.volte = v)}>{v === 1 ? '1 volta' : `${v} volte`}</button>{/each}
               </div>
             </div>
           {:else}
             <label class="field"><span class="lbl">Ingressi</span><input class="inp" type="number" min="1" max="500" bind:value={abbonamento.ingressi} /></label>
             <div class="field">
-              <span class="lbl">Quando si entra</span>
-              <div class="seg" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Quando si entra">
+              <span class="lbl titolo-c">Quando si entra
+                <Fumetto tema="gli orari del carnet">Con gli orari di un corso, al tornello vale solo nella fascia dei turni di quel corso, come un abbonamento.</Fumetto></span>
+              <div class="seg" style:--n={2} use:impila role="group" aria-label="Quando si entra">
                 <button type="button" aria-pressed={!abbonamento.aOrario} onclick={() => (abbonamento!.aOrario = false)}>Entrata libera</button>
                 <button type="button" aria-pressed={abbonamento.aOrario} onclick={() => (abbonamento!.aOrario = true)}>Negli orari di un corso</button>
               </div>
             </div>
             {#if abbonamento.aOrario}
-              <label class="field"><span class="lbl">Corso (es. Nuoto libero)</span>
+              <label class="field"><span class="lbl">Corso</span>
                 <select class="inp" bind:value={abbonamento.corsoId}>
                   <option value="" disabled>Scegli il corso</option>
                   {#each corsi as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
                 </select>
               </label>
-              <p class="muted small nomargin">Al tornello vale solo nella fascia dei turni di quel corso, come un abbonamento.</p>
             {/if}
           {/if}
-          <div class="due">
+          <div class="due date">
             <label class="field"><span class="lbl">Dal</span><input class="inp" type="date" bind:value={abbonamento.dal} /></label>
-            <label class="field"><span class="lbl">Al {abbonamento.tipo === 'CARNET' ? '(facoltativo)' : ''}</span><input class="inp" type="date" bind:value={abbonamento.al} min={abbonamento.dal} /></label>
+            {#if abbonamento.tipo === 'CARNET'}
+              <div class="field">
+                <span class="lbl titolo-c">Fino al <Fumetto tema="la fine del carnet">Facoltativo: vuoto, il carnet non scade.</Fumetto></span>
+                <input class="inp" type="date" bind:value={abbonamento.al} min={abbonamento.dal} aria-label="Fino al" />
+              </div>
+            {:else}
+              <label class="field"><span class="lbl">Fino al</span><input class="inp" type="date" bind:value={abbonamento.al} min={abbonamento.dal} /></label>
+            {/if}
           </div>
-          <label class="field"><span class="lbl">Importo (€, facoltativo)</span><input class="inp" inputmode="decimal" bind:value={abbonamento.importo} aria-invalid={importoNonValido(String(abbonamento.importo ?? ''))} /></label>
-          {#if importoNonValido(String(abbonamento.importo ?? ''))}<p class="msg err" role="alert">Scrivi l'importo in euro, es. 35 o 35,50 (o lascia vuoto)</p>{/if}
-          <div class="row">
+          <div class="field">
+            <span class="lbl titolo-c">Importo (€) <Fumetto tema="l'importo">Facoltativo. Per esempio 35 o 35,50.</Fumetto></span>
+            <input class="inp" inputmode="decimal" bind:value={abbonamento.importo} aria-label="Importo (€)" aria-invalid={importoErrato} aria-describedby={importoErrato ? 'err-importo-abb' : undefined} />
+            {#if importoErrato}<ErroreCampo id="err-importo-abb">Scrivi l'importo in euro, per esempio 35 o 35,50.</ErroreCampo>{/if}
+          </div>
+          <div class="row a-capo">
             <button type="button" class="btn btn-secondary" onclick={() => (abbonamento = null)}>Annulla</button>
-            <button class="btn btn-primary grow" disabled={importoNonValido(String(abbonamento.importo ?? '')) || (abbonamento.tipo === 'CORSO' || abbonamento.aOrario ? !abbonamento.corsoId : !numero(abbonamento.ingressi))}>{abbonamento.tipo === 'CARNET' ? 'Registra il carnet' : 'Registra l\'abbonamento'}</button>
+            <button class="btn btn-primary grow" disabled={importoErrato || (abbonamento.tipo === 'CORSO' || abbonamento.aOrario ? !abbonamento.corsoId : !numero(abbonamento.ingressi))}>{abbonamento.tipo === 'CARNET' ? 'Registra il carnet' : "Registra l'abbonamento"}</button>
           </div>
         </form>
       {/if}
-
     </section>
 {/snippet}
 
@@ -1017,20 +1159,19 @@
         {#each accessi.passaggi as x (x.id)}
           <li class="voce-l">
             <span class="punto" class:v={x.verde}></span>
-            <span class="m small">{dataBreve(dataDi(x.istante))} {oraDi(x.istante)}</span>
+            <span class="m small nowrap">{dataOra(x.istante)}</span>
             <span class="grow small">{x.verso === 'USCITA' ? (x.verde ? 'Uscito' : 'Uscita negata: ') : ''}{x.verde ? (x.verso === 'USCITA' ? '' : x.goldenPass ? 'Golden pass' : x.carnetScalato ? 'Entrato · carnet scalato' : 'Entrato') : x.motivi.filter((m) => m.blocca).map((m) => m.messaggio).join(' · ')}{x.segnalato ? ' · segnalato alla segreteria' : ''}</span>
             <span class="m small muted">{x.codice}</span>
           </li>
         {:else}
-          <li class="muted small">Nessun passaggio.</li>
+          <StatoVuoto come="li" testo="Nessun passaggio." />
         {/each}
       </ul>
     </section>
 {/snippet}
 
 <style>
-  .testa { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-12); }
-  .nome { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.1; }
+  .nome { margin: 0; font-size: var(--text-3xl); font-weight: 800; line-height: 1.1; }
   /* Riassunto */
   .riassunto { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16) var(--space-20) var(--space-20); }
   .r-testa { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-16); }
@@ -1057,51 +1198,42 @@
   .riga-testa { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
   .codice { font-size: var(--text-lg); }
   .spento { opacity: 0.6; }
-  .bannato { background: var(--ferma-bg); color: var(--ferma-fg); }
   .azioni { display: flex; gap: var(--space-4); flex-wrap: wrap; }
-  .rosso { color: var(--danger); }
-  .aggiungi { display: flex; flex-direction: column; gap: var(--space-6); padding-top: var(--space-6); border-top: 1px solid var(--line); }
+  .aggiungi { display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-10); border-top: 1px solid var(--line); }
   .voce-l { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
+  .dettaglio { min-width: 0; }
   .ban { display: flex; align-items: center; justify-content: space-between; gap: var(--space-10); }
   .oro { display: flex; align-items: center; justify-content: space-between; gap: var(--space-10); padding: var(--space-8) var(--space-12);
     border-radius: var(--radius-md); background: var(--oro-bg); color: var(--oro-fg); border: 1px solid var(--oro); }
-  .oro-t { background: var(--oro-bg); color: var(--oro-fg); margin-right: var(--space-4); }
-  .sosp { display: flex; align-items: center; gap: var(--space-8); color: var(--warn); margin-top: 2px; }
-  .sospendi { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; margin-top: var(--space-6); }
-  .sospendi .inp { width: auto; min-width: 140px; }
-  .sospendi .cert, .esito-sosp, .scelta { flex-basis: 100%; }
-  .cert { display: flex; align-items: center; gap: var(--space-6); }
-  .scelta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-14); }
-  .scelta label { display: inline-flex; align-items: center; gap: var(--space-6); }
+  .sosp { display: flex; align-items: center; gap: var(--space-8); color: var(--warn); margin-top: var(--space-2); }
+  .sospendi { margin-top: var(--space-6); }
   .dati { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-14); margin: 0; }
   .dati dt { color: var(--muted); font-size: var(--text-sm); align-self: center; }
   .dati dd { margin: 0; overflow-wrap: anywhere; }
   .a-capo-t { white-space: pre-line; }
   .tess { display: flex; flex-direction: column; gap: var(--space-4); }
-  .riga-info { display: block; margin-top: 2px; }
-  .chip-ric { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-8) var(--space-10); border-radius: var(--radius-sm); border: 1px dashed var(--line-dashed); }
+  .riga-info { display: block; margin-top: var(--space-2); }
+  .chip-ric { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-8) var(--space-10); border-radius: var(--radius-sm); border: 1px dashed var(--line-dashed); }
   .chip-ric .corto { width: 120px; height: 36px; }
-  .riconsegna { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); }
-  .spunta { display: flex; align-items: center; gap: var(--space-6); }
+  .riconsegna { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); }
   .termina { display: flex; flex-direction: column; gap: var(--space-8); margin-top: var(--space-6); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--surface-sunken); }
-  .recesso { display: flex; align-items: center; gap: var(--space-6); color: var(--cloro-ink); font-weight: 600; }
-  .gruppi { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; }
-  .tag.tag-gruppo { display: inline-flex; flex-direction: row; align-items: center; gap: var(--space-4); padding-right: var(--space-4); }
-  .tag.tag-gruppo :global(.togli) { display: inline-flex; align-items: center; justify-content: center; width: auto; height: 20px; min-height: 0; border: none; background: none;
-    color: inherit; cursor: pointer; font: inherit; padding: 0 4px; min-width: 20px; border-radius: var(--radius-pill); }
-  .tag.tag-gruppo :global(.togli:hover) { background: var(--surface-sunken); }
-  .tag.tag-gruppo :global(.togli .ic) { width: 14px; height: 14px; stroke-width: 2.2; }
-  .tag.tag-gruppo :global(button.togli.conf-armata) { height: 22px; padding: 0 var(--space-6); font-size: var(--text-xs); border-radius: var(--radius-pill); }
-  .scegli-gruppo { width: auto; min-height: 30px; height: 30px; padding: 0 var(--space-8); appearance: auto; font-size: var(--text-sm); }
-  .tre { display: grid; grid-template-columns: 110px minmax(0, 1fr) 80px; gap: var(--space-10); }
+  .titolo-c { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
+  .nowrap { white-space: nowrap; }
+  .avvertenza { color: var(--warn); }
+  /* un gruppo: il nome, lo stato e le azioni sulla stessa riga; se non ci stanno, vanno sotto */
+  /* un gruppo per riga: a sinistra il nome (e lo stato), a destra il cestino; sotto, la tendina a tutta larghezza */
+  .gruppi { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-6); }
+  .gruppo { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+  .gruppo-info { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); min-width: 0; }
+  .scegli-gruppo { width: 100%; max-width: 100%; text-overflow: ellipsis; min-height: 36px; height: 36px; padding: 0 calc(var(--space-20) + var(--space-8)) 0 var(--space-8); appearance: auto; font-size: var(--text-sm); }
+  .tre { display: grid; grid-template-columns: 110px minmax(0, 1fr) 110px; gap: var(--space-10); }
+  @media (max-width: 479px) { .tre { grid-template-columns: 1fr; } }
+  @media (max-width: 1023px) { .scegli-gruppo { min-height: 44px; height: 44px; } }
   @media (max-width: 560px) { .due.stretto { grid-template-columns: 1fr; } }
   .note { min-height: 70px; resize: vertical; font-family: var(--font-body); }
   .modulo { display: flex; flex-direction: column; gap: var(--space-10); }
   select.inp { appearance: auto; }
   .sotto { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-10); border-top: 1px solid var(--line); }
-  .punto { width: 10px; height: 10px; border-radius: 50%; background: var(--ferma); flex-shrink: 0; }
+  .punto { width: var(--space-10); height: var(--space-10); border-radius: 50%; background: var(--ferma); flex-shrink: 0; }
   .punto.v { background: var(--passa); }
-  .tag-gruppo.da-verificare { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn-line); }
-  .tag-gruppo .verifica { border: none; border-radius: 999px; padding: 2px 8px; margin-left: 4px; background: var(--fill); color: var(--on-fill);
-    font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
 </style>

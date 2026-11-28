@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icona from './Icona.svelte';
+  import MessaggioBlocco from './MessaggioBlocco.svelte';
   import RicevutaRiga from './RicevutaRiga.svelte';
   import { untrack } from 'svelte';
   import { api, messaggioErrore, type Ricevuta } from '../lib/api';
@@ -18,7 +19,8 @@
     try {
       ricevute = await api.ricevuteDiPersona(id);
     } catch (e) {
-      errore = messaggioErrore(e);
+      // un ricaricamento non aggiunge errori (lo dice chi ha agito); solo il primo caricamento
+      if (!ricevute.length) errore = messaggioErrore(e);
     }
   }
   $effect(() => {
@@ -31,7 +33,7 @@
 {#if ricevute.length || errore}
   <div class="ricevute-c">
     <div class="lbl">Ricevute</div>
-    {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+    {#if errore}<MessaggioBlocco testo={errore} />{/if}
     <div class="elenco">
       {#each viste as r (r.id)}<RicevutaRiga ricevuta={r} compatta cambiata={carica} />{/each}
     </div>

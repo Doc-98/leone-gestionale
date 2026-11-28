@@ -277,10 +277,10 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
   «Squadra agonistica»); i gruppi si danno dalla scheda.
 - **Listino e regole di prezzo** (ADR 0018): «Impostazioni → Listino» con i prezzi della Leone (scuola nuoto mono 520 €, bi 795 €,
   alunni dell'Istituto 460 €, nuoto libero, carnet) e, in «Impostazioni → Regole di prezzo», le regole (riduzione tardiva, recesso, sospensione, rate). Cambia una percentuale: in fondo alla pagina compare la barra «1 modifica da salvare» con «Annulla» e «Salva»; scrivi 150 in una percentuale e «Salva» si spegne.
-  Nella scheda, «Nuovo abbonamento o carnet…» vende dal listino con l'importo proposto; cambiarlo richiede il permesso
+  Nella scheda, «Nuovo abbonamento…» (scheda «Corsi e abbonamenti») vende dal listino con l'importo proposto; cambiarlo richiede il permesso
   «Cambiare l'importo proposto» e un motivo. «Termina oggi» mostra il rimborso secondo la regola di recesso.
-- **Addebiti e pagamenti** (ADR 0018, parte 5): nella scheda, «Pagamenti» mostra cosa c'è da pagare e entro quando
-  (quota, rate, altri importi), i familiari con qualcosa da pagare e lo storico. «Registra un pagamento…»: chi paga (anche
+- **Addebiti e pagamenti** (ADR 0018, parte 5): nella scheda, «Pagamenti e borsellino» mostra cosa c'è da pagare e entro quando
+  (quota, rate, altri importi), i familiari con qualcosa da pagare e lo storico. «Registra un pagamento…» apre il modulo, che si chiude con «Annulla» e si conferma con «Registra il pagamento · importo»: chi paga (anche
   il genitore, per più figli insieme), uno o più metodi (parte contanti, parte carta), anche un acconto. Il bonifico
   resta «da incassare» finché non si segna arrivato. Pagina «Incassi» con i totali per metodo, l'esportazione CSV e i
   bonifici da incassare; «Impostazioni → Metodi di pagamento». Annullare pagamenti e addebiti richiede il permesso
@@ -288,10 +288,10 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
   e pagamenti misti». Per due fratelli insieme: un pagamento unico, uno per ciascuno o a scelta, secondo «Impostazioni →
   Metodi di pagamento» (campo «Per più familiari insieme», si salva dalla barra). In «Metodi di pagamento» prova a eliminare «Bonifico»: ci sono bonifici da incassare, e sotto la riga compare il messaggio su due righe («Non si può eliminare…» / «Puoi spegnerlo…»). Prova Tommaso Neri (`D0000002`): la seconda rata è scaduta,
   la paga la mamma. Con «Termina oggi» e il recesso, le rate non pagate si annullano e il rimborso va nel borsellino.
-- **Borsellino, braccialetto, phon e docce** (ADR 0018, parti 7–9): nella scheda, «Borsellino» con il credito in euro
+- **Borsellino, braccialetto, phon e docce** (ADR 0018, parti 7–9): nella scheda, in «Pagamenti e borsellino», il borsellino con il credito in euro
   (rimborsi; si usa per pagare con il metodo «Borsellino»; scade e si trasferisce ai familiari secondo le regole) e i
-  crediti di phon e docce, che si ricaricano dall'anagrafica senza il braccialetto in mano. Il braccialetto nuovo
-  addebita la cauzione; «Riconsegnato…» la restituisce (in denaro o nel borsellino) con i crediti; «Smarrito» li fa
+  crediti di phon e docce, che si ricaricano dall'anagrafica senza il braccialetto in mano («Ricarica i crediti…», conferma «Ricarica i crediti · importo»). Il braccialetto nuovo
+  addebita la cauzione; «Riconsegna» (azione sulla riga del braccialetto, poi «Registra la riconsegna») la restituisce (in denaro o nel borsellino) con i crediti, se l'interruttore «Rimborsa i crediti» è acceso; «Segna come smarrito» li fa
   perdere se la regola lo dice. Pagina «Phon e docce» con un **simulatore** delle macchine (scrivi o leggi il codice,
   anche col telefono): prova Leonardo Ferri (`0C7A5CAE`, 37 crediti; la prima doccia del giorno è gratis). Regole in
   «Impostazioni → Macchine e crediti» (regole del borsellino e del braccialetto, servizi e dispositivi).

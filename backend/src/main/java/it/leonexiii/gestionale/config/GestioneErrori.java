@@ -26,7 +26,9 @@ class GestioneErrori {
 
     @ExceptionHandler(Conflitto.class)
     ProblemDetail conflitto(Conflitto e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        if (e.getCodice() != null) p.setProperty("codice", e.getCodice());
+        return p;
     }
 
     /** Insolito ma permesso: l'interfaccia chiede conferma e ripete con «forza». */
@@ -53,7 +55,7 @@ class GestioneErrori {
             : m.contains("fascia_senza_sovrapposizioni") ? "In quella vasca e in quel giorno c'è già una fascia che si accavalla con questo orario."
             : m.contains("iscrizione_senza_doppioni") ? "Questa persona è già iscritta a questo turno nello stesso periodo."
             : m.contains("account_email_unica") ? "C'è già un account con questa email."
-            : m.contains("braccialetto_codice_in_uso") ? "Questo braccialetto è già assegnato a una persona: va prima disattivato."
+            : m.contains("braccialetto_codice_in_uso") ? "Non si può assegnare: questo braccialetto è già di un'altra persona.\nDisattivalo prima: poi potrai darlo a chi vuoi."
             : m.contains("tesseramento_uno_per_stagione") ? "Per questa stagione il tesseramento è già registrato."
             : m.contains("stagione_senza_sovrapposizioni") ? "Le date si accavallano con un'altra stagione."
             : m.contains("stagione_nome_key") ? "C'è già una stagione con questo nome."

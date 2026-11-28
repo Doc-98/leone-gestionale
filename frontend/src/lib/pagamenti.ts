@@ -25,12 +25,13 @@ export function inOrdineDiScadenza<T extends Pick<Addebito, 'scadenza'>>(lista: 
   return [...lista].sort((a, b) => a.scadenza.localeCompare(b.scadenza));
 }
 
-export const STATI_ADDEBITO: Record<StatoAddebito, { nome: string; classe: string }> = {
-  DA_PAGARE: { nome: 'Da pagare', classe: 't-altro' },
-  SCADUTO: { nome: 'Scaduto', classe: 't-warn' },
-  PAGATO: { nome: 'Pagato', classe: 't-soft' },
-  ANNULLATO: { nome: 'Annullato', classe: 't-altro' },
-  CREDITO: { nome: 'Credito', classe: 't-soft' },
+/** Lo stato di un addebito con il colore della sua pillola (`.pill`): scaduto è rosso, pagato e credito `cloro`, il resto neutro. */
+export const STATI_ADDEBITO: Record<StatoAddebito, { nome: string; tono: '' | 'cloro' | 'ferma' }> = {
+  DA_PAGARE: { nome: 'Da pagare', tono: '' },
+  SCADUTO: { nome: 'Scaduto', tono: 'ferma' },
+  PAGATO: { nome: 'Pagato', tono: 'cloro' },
+  ANNULLATO: { nome: 'Annullato', tono: '' },
+  CREDITO: { nome: 'Credito', tono: 'cloro' },
 };
 
 export const aperto = (a: Pick<Addebito, 'stato'>) => a.stato === 'DA_PAGARE' || a.stato === 'SCADUTO';

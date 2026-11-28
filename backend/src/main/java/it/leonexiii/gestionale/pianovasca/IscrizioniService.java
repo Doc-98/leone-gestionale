@@ -163,8 +163,8 @@ class IscrizioniService {
         if (l.getPosti() == null || Boolean.TRUE.equals(forza)) return;
         long occupati = iscrizioni.findByLezioneIdOrderByDal(l.getId()).stream().filter(i -> i.attivaIl(dal)).count();
         if (occupati >= l.getPosti())
-            throw new Conflitto("Il turno è al completo (" + occupati + "/" + l.getPosti() + "). Per iscrivere comunque, conferma il soprannumero; "
-                + "altrimenti mettilo in lista d'attesa.");
+            throw new Conflitto("Il turno è al completo: " + occupati + (occupati == 1 ? " iscritto" : " iscritti") + " su " + l.getPosti() + ".\n"
+                + "Per iscriverlo lo stesso: usa il soprannumero.", "TURNO_PIENO");
     }
 
     /** Chi viene iscritto esce dalla lista d'attesa di quel turno. */

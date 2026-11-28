@@ -66,7 +66,7 @@ class PagamentiTest extends ProvaApi {
         // il tesseramento ora risulta pagato
         assertThat(segr.get("/api/clienti/" + bimbo).body()).contains("\"id\":\"" + tess + "\"").doesNotContain("\"pagatoIl\":null");
         // un addebito pagato non si annulla, l'abbonamento con pagamenti nemmeno
-        assertThat(coord.post("/api/pagamenti/addebiti/" + quota + "/annulla", "{\"motivo\":\"Errore\"}").statusCode()).isEqualTo(409);
+        assertBloccoADueRighe(coord.post("/api/pagamenti/addebiti/" + quota + "/annulla", "{\"motivo\":\"Errore\"}"));
         assertThat(coord.post("/api/pagamenti/addebiti/" + cuffia + "/annulla", "{\"motivo\":\"Già data\"}").statusCode()).isEqualTo(204);
 
         // bonifico da incassare: compare nell'elenco finché non si segna incassato

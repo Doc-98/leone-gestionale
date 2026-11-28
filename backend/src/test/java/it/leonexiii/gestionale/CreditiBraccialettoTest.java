@@ -44,6 +44,10 @@ class CreditiBraccialettoTest extends ProvaApi {
             var nuovo = segr.post("/api/accessi/persone/" + persona + "/braccialetti", "{\"codice\":\"" + CODICE + "\"}");
             assertThat(nuovo.statusCode()).as(nuovo.body()).isEqualTo(201);
             String braccialetto = (String) json(nuovo).get("id");
+            // lo stesso codice a un'altra persona, o di nuovo alla stessa: blocco a due righe
+            String altra = creaId(segr, "/api/clienti", "{\"nome\":\"Altro\",\"cognome\":\"Chip\",\"dataNascita\":\"1991-01-01\"}");
+            assertBloccoADueRighe(segr.post("/api/accessi/persone/" + altra + "/braccialetti", "{\"codice\":\"" + CODICE + "\"}"));
+            assertBloccoADueRighe(segr.post("/api/accessi/persone/" + persona + "/braccialetti", "{\"codice\":\"" + CODICE + "\"}"));
             @SuppressWarnings("unchecked")
             String contanti = (String) ((List<Object>) (List<?>) JsonParserFactory.getJsonParser().parseList(segr.get("/api/pagamenti/metodi").body())).stream()
                 .map(ProvaApi::mappa).filter(m -> "Contanti".equals(m.get("nome"))).findFirst().orElseThrow().get("id");

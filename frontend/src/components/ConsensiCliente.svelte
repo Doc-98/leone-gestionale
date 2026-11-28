@@ -1,14 +1,22 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
+  import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
+  import MessaggioBlocco from './MessaggioBlocco.svelte';
   import { api, type Consenso, type SchedaCliente, type TipoConsenso } from '../lib/api';
   import { dataBreve, dataDi, iso } from '../lib/date';
+  import { scorriQui } from '../lib/scorri';
+  import { statoConsenso, type Esito } from '../lib/scheda';
 
   /**
    * I consensi privacy firmati sul modulo cartaceo: trattamento dei dati per il servizio, comunicazioni promozionali
    * (con i canali) e foto e video. Per i minori firma un genitore. Un consenso revocato o scaduto resta nello storico.
    */
-  let { cliente, esegui }: { cliente: SchedaCliente; esegui: (azione: () => Promise<unknown>, fatto: string) => Promise<boolean> } = $props();
+  let { cliente, esegui, esito = null }: {
+    cliente: SchedaCliente; esegui: (azione: () => Promise<unknown>, fatto: string) => Promise<boolean>;
+    /** Il messaggio dell'ultima azione fatta in questa card. */
+    esito?: Esito | null;
+  } = $props();
 
   const TIPI: { id: TipoConsenso; nome: string; spiega: string }[] = [
     { id: 'TRATTAMENTO', nome: 'Trattamento dei dati', spiega: 'Informativa letta e dati trattati per il servizio (iscrizioni, certificati, tornello).' },
@@ -50,13 +58,15 @@
 
 <section class="card blocco">
   <h3>Consensi privacy</h3>
+  {#if esito}<MessaggioBlocco testo={esito.testo} tipo={esito.tipo} righeNormali={esito.tipo === 'avviso' ? 1 : 0} />{/if}
   <ul class="righe">
     {#each TIPI as t (t.id)}
       {@const c = valido(t.id)}
+      {@const st = statoConsenso(!!c, t.id === 'TRATTAMENTO')}
       <li class="cons">
         <div class="riga">
-          <span class="tag {c ? 't-soft' : t.id === 'TRATTAMENTO' ? 't-warn' : 't-altro'}">{c ? 'Sì' : t.id === 'TRATTAMENTO' ? 'Manca' : 'No'}</span>
-          <strong class="grow">{t.nome}</strong>
+          <span class="nome-box"><strong class="nome-c nome-2r">{t.nome}</strong><Fumetto tema={t.nome.toLowerCase()}>{t.spiega}</Fumetto></span>
+          <span class="pill {st.tono}">{st.nome}</span>
           {#if c}
             <Azione icona="revoca" tono="danger" etichetta={`Revoca il consenso «${t.nome}»`} conferma="Revoca?" onclick={() => revoca(c)} />
           {:else if !nuovo}
@@ -65,29 +75,32 @@
         </div>
         {#if c}
           <div class="muted small">Firmato{c.firmatoDa ? ` da ${c.firmatoDa}` : ''} il {dataBreve(c.datoIl)}{c.validoFino ? ` · vale fino al ${dataBreve(c.validoFino)}` : ''}{c.tipo === 'MARKETING' ? ` · via ${canali(c)}` : ''}</div>
-        {:else}
-          <div class="muted small">{t.spiega}</div>
         {/if}
       </li>
     {/each}
   </ul>
 
   {#if nuovo}
-    <form class="modulo" onsubmit={(e) => { e.preventDefault(); salva(); }}>
+    <form class="modulo" onsubmit={(e) => { e.preventDefault(); salva(); }} use:scorriQui>
       <div class="lbl">{nomeTipo(nuovo.tipo)}</div>
-      <input class="inp" bind:value={nuovo.firmatoDa} placeholder={minore ? 'Firmato da (un genitore)' : 'Firmato da'} aria-label="Firmato da" />
-      <div class="due">
+      <div class="field"><span class="lbl titolo-c">Firmato da
+        {#if minore}<Fumetto tema="chi firma">Per un minore firma un genitore.</Fumetto>{/if}</span>
+        <input class="inp" bind:value={nuovo.firmatoDa} aria-label="Firmato da" /></div>
+      <div class="due date">
         <label class="field"><span class="lbl">Firmato il</span><input class="inp" type="date" bind:value={nuovo.datoIl} max={oggi} /></label>
-        <label class="field"><span class="lbl">Vale fino al (facoltativo)</span><input class="inp" type="date" bind:value={nuovo.validoFino} min={nuovo.datoIl} /></label>
+        <div class="field"><span class="lbl titolo-c">Fino al <Fumetto tema="la scadenza del consenso">Vuoto = senza scadenza.</Fumetto></span>
+          <input class="inp" type="date" bind:value={nuovo.validoFino} min={nuovo.datoIl} aria-label="Fino al" /></div>
       </div>
       {#if nuovo.tipo === 'MARKETING'}
-        <div class="chips" role="group" aria-label="Canali">
-          <button type="button" class="chip" aria-pressed={nuovo.email} onclick={() => (nuovo!.email = !nuovo!.email)}>Email</button>
-          <button type="button" class="chip" aria-pressed={nuovo.sms} onclick={() => (nuovo!.sms = !nuovo!.sms)}>SMS</button>
-          <button type="button" class="chip" aria-pressed={nuovo.cartaceo} onclick={() => (nuovo!.cartaceo = !nuovo!.cartaceo)}>Posta</button>
+        <div class="field"><span class="lbl" id="lbl-canali">Canali</span>
+          <div class="chips" role="group" aria-labelledby="lbl-canali">
+            <button type="button" class="chip" aria-pressed={nuovo.email} onclick={() => (nuovo!.email = !nuovo!.email)}>{#if nuovo.email}<Icona nome="check" />{/if}Email</button>
+            <button type="button" class="chip" aria-pressed={nuovo.sms} onclick={() => (nuovo!.sms = !nuovo!.sms)}>{#if nuovo.sms}<Icona nome="check" />{/if}SMS</button>
+            <button type="button" class="chip" aria-pressed={nuovo.cartaceo} onclick={() => (nuovo!.cartaceo = !nuovo!.cartaceo)}>{#if nuovo.cartaceo}<Icona nome="check" />{/if}Posta</button>
+          </div>
         </div>
       {/if}
-      <div class="row">
+      <div class="row a-capo">
         <button type="button" class="btn btn-secondary" onclick={() => (nuovo = null)}>Annulla</button>
         <button class="btn btn-primary grow" disabled={!nuovo.datoIl || (nuovo.tipo === 'MARKETING' && !nuovo.email && !nuovo.sms && !nuovo.cartaceo)}>Registra il consenso</button>
       </div>
@@ -111,7 +124,15 @@
   .righe > li { padding: var(--space-8) 0; border-top: 1px solid var(--line-soft); }
   .righe > li:first-child { border-top: none; }
   .cons { display: flex; flex-direction: column; gap: 2px; }
-  .riga { display: flex; align-items: center; gap: var(--space-10); }
-  .riga .tag { min-width: 56px; justify-content: center; }
+  /* Ogni riga ha la stessa struttura: nome (con la «i», due righe al massimo), pillola, azione.
+     Da 480 px sono in fila (pillola, nome, azione); sotto, il nome sta sopra e pillola e azione sotto, ai due lati. */
+  .riga { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'pillola nome azione'; align-items: center; gap: var(--space-4) var(--space-8); }
+  .nome-box { grid-area: nome; display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+  .riga .pill { grid-area: pillola; justify-self: start; }
+  .riga > :global(.azione) { grid-area: azione; }
+  @media (max-width: 479px) {
+    .riga { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'nome nome' 'pillola azione'; }
+  }
+  .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
   .modulo { display: flex; flex-direction: column; gap: var(--space-10); padding-top: var(--space-10); border-top: 1px solid var(--line); }
 </style>

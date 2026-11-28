@@ -1,13 +1,20 @@
 <script lang="ts">
   import AzioneIcona from './Azione.svelte';
+  import ErroreCampo from './ErroreCampo.svelte';
+  import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
   import CreditiChip from './CreditiChip.svelte';
+  import MessaggioBlocco from './MessaggioBlocco.svelte';
+  import StatoVuoto from './StatoVuoto.svelte';
   import { untrack } from 'svelte';
+  import { conAvvisoAggiornamento } from '../lib/scheda';
   import { api, messaggioErrore, type MetodoPagamento, type SchedaBorsellino, type StatoCreditiBraccialetto, type Utilizzo } from '../lib/api';
-  import { dataBreve, dataDi, oraDi } from '../lib/date';
+  import { dataBreve, dataDi, dataOra } from '../lib/date';
+  import { impila } from '../lib/impila';
   import { euro, euroColonna, numeroDa, perCampo } from '../lib/numeri';
   import { crediti as nCrediti } from '../lib/plurali';
-  import { ESITI_MACCHINA } from '../lib/macchine';
+  import { ESITI_MACCHINA, tonoEsitoMacchina } from '../lib/macchine';
+  import { scorriQui } from '../lib/scorri';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
@@ -15,7 +22,11 @@
    * trasferisce ai familiari) e crediti di phon e docce, che si ricaricano qui senza bisogno del braccialetto in mano.
    * Se i crediti stanno sul braccialetto (macchine non collegate, ADR 0025) la ricarica passa dal lettore (CreditiChip).
    */
-  let { personaId, versione = 0, cambiato }: { personaId: string; versione?: number; cambiato?: () => void } = $props();
+  let { personaId, versione = 0, cambiato, inizio }: {
+    personaId: string; versione?: number; cambiato?: () => void | Promise<boolean | void>;
+    /** Chiamata all'inizio di ogni azione: la pagina madre azzera il suo messaggio, così in tutta la pagina ce n'è uno solo. */
+    inizio?: () => void;
+  } = $props();
   const id = untrack(() => personaId);
 
   let dati = $state<SchedaBorsellino | null>(null);
@@ -23,6 +34,8 @@
   let metodi = $state<MetodoPagamento[]>([]);
   let errore = $state('');
   let messaggio = $state('');
+  /** Falso se l'azione è riuscita ma la scheda non si è ricaricata: il messaggio diventa un avviso. */
+  let aggiornato = $state(true);
   let tutti = $state(false);
   let chip = $state<StatoCreditiBraccialetto | null>(null);
   let pannelloChip = $state<ReturnType<typeof CreditiChip> | null>(null);
@@ -40,8 +53,11 @@
         apriRicarica();
       }
     } catch (e) {
-      errore = messaggioErrore(e, 'Non riesco a caricare il borsellino.');
+      // un ricaricamento (dopo un'azione, o perché la pagina si aggiorna) non aggiunge errori: lo dice chi ha agito, una volta sola
+      if (!dati) errore = messaggioErrore(e, 'Non riesco a caricare il borsellino.');
+      return false;
     }
+    return true;
   }
   $effect(() => {
     void versione;
@@ -52,13 +68,16 @@
   const perRestituire = $derived(metodi.filter((m) => !m.borsellino && !m.daIncassare));
 
   async function esegui(azione: () => Promise<unknown>, fatto: string) {
+    inizio?.();
     errore = '';
     messaggio = '';
+    aggiornato = true;
     try {
       await azione();
-      await carica();
+      const mio = await carica();
+      const resto = await cambiato?.();
       messaggio = fatto;
-      cambiato?.();
+      aggiornato = mio && resto !== false;
       return true;
     } catch (e) {
       errore = messaggioErrore(e);
@@ -92,6 +111,14 @@
     if (ok) azione = null;
   }
 
+  /** Il pulsante che conferma: verbo e oggetto («Ricarica i crediti»), con l'importo dopo il «·» quando ci sta. */
+  const dettaglioConferma = (a: Azione) => (a.tipo === 'correggi' || importoN(a.importo) <= 0 ? '' : euro(importoN(a.importo)));
+  function testoConferma(a: Azione, soloVerbo: boolean): string {
+    const verbo = a.tipo === 'ricarica' ? 'Ricarica i crediti' : a.tipo === 'trasferisci' ? 'Trasferisci i crediti' : a.tipo === 'restituisci' ? 'Restituisci i crediti' : 'Correggi il saldo';
+    const d = dettaglioConferma(a);
+    return soloVerbo || !d ? verbo : `${verbo} · ${d}`;
+  }
+
   const movimenti = $derived(tutti ? dati?.movimenti ?? [] : (dati?.movimenti ?? []).slice(0, 8));
   const segno = (n: number) => (n > 0 ? '+' : '−');
 
@@ -123,39 +150,39 @@
       </div>
     {/if}
   </div>
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if messaggio}<MessaggioBlocco testo={conAvvisoAggiornamento(messaggio, aggiornato)} tipo={aggiornato ? 'ok' : 'avviso'} righeNormali={1} />{/if}
+  {#if errore}<MessaggioBlocco testo={errore} />{/if}
 
   {#if dati}
     {@const r = dati.regole}
     {#if !azione}
       <div class="azioni">
         {#if puoRicaricare}
-          {#if !sulBraccialetto}<button class="btn btn-primary" onclick={apriRicarica}><Icona nome="macchine" />Ricarica crediti…</button>{/if}
+          {#if !sulBraccialetto}<button class="btn btn-primary" onclick={apriRicarica}><Icona nome="macchine" />Ricarica i crediti…</button>{/if}
           {#if r.trasferibile && dati.trasferibileA.length && dati.saldo.euro > 0}
-            <button class="btn btn-secondary" onclick={() => (azione = { tipo: 'trasferisci', a: dati!.trasferibileA[0].personaId, importo: '' })}>Trasferisci a un familiare…</button>
+            <button class="btn btn-secondary" onclick={() => (azione = { tipo: 'trasferisci', a: dati!.trasferibileA[0].personaId, importo: '' })}>Trasferisci i crediti…</button>
           {/if}
         {/if}
         {#if puoRimborsare && r.restituibile && dati.saldo.euro > 0}
-          <button class="btn btn-secondary" onclick={() => (azione = { tipo: 'restituisci', importo: perCampo(dati!.saldo.euro), metodoId: perRestituire[0]?.id ?? '' })}>Restituisci in denaro…</button>
+          <button class="btn btn-secondary" onclick={() => (azione = { tipo: 'restituisci', importo: perCampo(dati!.saldo.euro), metodoId: perRestituire[0]?.id ?? '' })}>Restituisci i crediti…</button>
         {/if}
         {#if puoRimborsare}<AzioneIcona icona="matita" etichetta="Correggi un saldo" onclick={() => (azione = { tipo: 'correggi', saldo: 'CREDITI', quantita: '', motivo: '' })} />{/if}
       </div>
     {:else}
-      <form class="modulo" onsubmit={(e) => { e.preventDefault(); conferma(); }}>
+      <form class="modulo" onsubmit={(e) => { e.preventDefault(); conferma(); }} use:scorriQui>
         {#if azione.tipo === 'ricarica'}
           <div class="field">
-            <span class="lbl">Quanto (un credito = {euro(r.valoreCredito)}, minimo {euro(r.ricaricaMinima)})</span>
+            <span class="lbl titolo-c">Quanto <Fumetto tema="la ricarica">Un credito vale {euro(r.valoreCredito)}; la ricarica minima è di {euro(r.ricaricaMinima)}.</Fumetto></span>
             <div class="riga">
               <div class="chips">
                 {#each [...new Set([Math.max(r.ricaricaMinima, 5), 10, 20])] as v (v)}
                   <button type="button" class="chip" aria-pressed={importoN(azione.importo) === v} onclick={() => azione!.tipo === 'ricarica' && (azione!.importo = perCampo(v))}>{euro(v)}</button>
                 {/each}
               </div>
-              <input class="inp m importo" inputmode="decimal" bind:value={azione.importo} aria-label="Importo della ricarica" />
+              <input class="inp m importo" inputmode="decimal" bind:value={azione.importo} aria-label="Importo della ricarica" aria-invalid={importoN(azione.importo) > 0 && !multiplo(azione.importo)} aria-describedby={importoN(azione.importo) > 0 && !multiplo(azione.importo) ? 'err-ricarica' : undefined} />
               <span class="small">= <strong>{nCrediti(crediti(azione.importo))}</strong></span>
             </div>
-            {#if importoN(azione.importo) > 0 && !multiplo(azione.importo)}<span class="small rosso">Deve essere un multiplo di {euro(r.valoreCredito)}.</span>{/if}
+            {#if importoN(azione.importo) > 0 && !multiplo(azione.importo)}<ErroreCampo id="err-ricarica">Deve essere un multiplo di {euro(r.valoreCredito)}.</ErroreCampo>{/if}
           </div>
           <div class="due">
             <label class="field"><span class="lbl">Come si paga</span>
@@ -170,45 +197,45 @@
           </div>
         {:else if azione.tipo === 'trasferisci'}
           <div class="due">
-            <label class="field"><span class="lbl">A chi</span>
-              <select class="inp" bind:value={azione.a}>{#each dati.trasferibileA as f (f.personaId)}<option value={f.personaId}>{f.nome}{f.relazione ? ` (${f.relazione.toLowerCase()})` : ''}</option>{/each}</select>
-            </label>
-            <label class="field"><span class="lbl">Quanto (disponibili {euro(dati.saldo.euro)})</span>
+            <div class="field"><span class="lbl titolo-c">A chi <Fumetto tema="il trasferimento">Le scadenze passano con il credito.</Fumetto></span>
+              <select class="inp" aria-label="A chi" bind:value={azione.a}>{#each dati.trasferibileA as f (f.personaId)}<option value={f.personaId}>{f.nome}{f.relazione ? ` (${f.relazione.toLowerCase()})` : ''}</option>{/each}</select>
+            </div>
+            <label class="field"><span class="lbl">Quanto (max {euro(dati.saldo.euro)})</span>
               <input class="inp m" inputmode="decimal" bind:value={azione.importo} /></label>
           </div>
-          <p class="muted small nomargin">Le scadenze passano con il credito.</p>
         {:else if azione.tipo === 'restituisci'}
           <div class="due">
-            <label class="field"><span class="lbl">Quanto (disponibili {euro(dati.saldo.euro)})</span>
+            <label class="field"><span class="lbl">Quanto (max {euro(dati.saldo.euro)})</span>
               <input class="inp m" inputmode="decimal" bind:value={azione.importo} /></label>
             <label class="field"><span class="lbl">Con</span>
               <select class="inp" bind:value={azione.metodoId}>{#each perRestituire as m (m.id)}<option value={m.id}>{m.nome}</option>{/each}</select>
             </label>
           </div>
         {:else}
-          <div class="seg" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Quale saldo">
+          <div class="seg" style:--n={2} use:impila role="group" aria-label="Quale saldo">
             <button type="button" aria-pressed={azione.saldo === 'CREDITI'} onclick={() => azione!.tipo === 'correggi' && (azione!.saldo = 'CREDITI')}>Crediti</button>
             <button type="button" aria-pressed={azione.saldo === 'EURO'} onclick={() => azione!.tipo === 'correggi' && (azione!.saldo = 'EURO')}>Credito in euro</button>
           </div>
           <div class="due">
-            <label class="field"><span class="lbl">Di quanto (negativo per togliere)</span>
-              <input class="inp m" type="number" step={azione.saldo === 'CREDITI' ? 1 : 0.01} bind:value={azione.quantita} /></label>
+            <div class="field"><span class="lbl titolo-c">Di quanto <Fumetto tema="la correzione">Un numero negativo toglie.</Fumetto></span>
+              <input class="inp m" type="number" step={azione.saldo === 'CREDITI' ? 1 : 0.01} bind:value={azione.quantita} aria-label="Di quanto" /></div>
             <label class="field"><span class="lbl">Perché</span><input class="inp" bind:value={azione.motivo} maxlength="150" placeholder="Es. la macchina ha scalato due volte" /></label>
           </div>
         {/if}
-        <div class="row">
+        <div class="row a-capo">
           <button type="button" class="btn btn-secondary" onclick={() => (azione = null)}>Annulla</button>
-          <button class="btn btn-primary grow" disabled={azione.tipo === 'ricarica' ? !(importoN(azione.importo) >= r.ricaricaMinima && importoN(azione.importo) > 0 && multiplo(azione.importo) && azione.metodoId)
+          <button class="btn btn-primary grow" aria-label={testoConferma(azione, false)} disabled={azione.tipo === 'ricarica' ? !(importoN(azione.importo) >= r.ricaricaMinima && importoN(azione.importo) > 0 && multiplo(azione.importo) && azione.metodoId)
             : azione.tipo === 'correggi' ? !(Number(azione.quantita) !== 0 && azione.motivo.trim()) : !(importoN(azione.importo) > 0 && importoN(azione.importo) <= dati.saldo.euro)}>
-            {azione.tipo === 'ricarica' ? `Ricarica ${euro(importoN(azione.importo))}` : azione.tipo === 'trasferisci' ? `Trasferisci ${euro(importoN(azione.importo))}` : azione.tipo === 'restituisci' ? `Restituisci ${euro(importoN(azione.importo))}` : 'Correggi il saldo'}
+            {testoConferma(azione, true)}{#if dettaglioConferma(azione)}<span class="solo-largo"> · {dettaglioConferma(azione)}</span>{/if}
           </button>
         </div>
+        {#if dettaglioConferma(azione)}<span class="muted small solo-stretto">{dettaglioConferma(azione)}</span>{/if}
       </form>
     {/if}
 
     {#if chip?.sulBraccialetto}
       <CreditiChip bind:this={pannelloChip} personaId={id} stato={chip} regole={r} metodi={perPagare} pagantiPossibili={dati.trasferibileA} euroDisponibili={dati.saldo.euro}
-        cambiato={() => { carica(); cambiato?.(); }} />
+        inizio={inizio} cambiato={async () => { const mio = await carica(); const resto = await cambiato?.(); return mio && resto !== false; }} />
     {/if}
 
     <div class="due-col">
@@ -218,31 +245,31 @@
           {#each movimenti as m (m.id)}
             <li>
               <span class="m imp" class:piu={m.quantita > 0}>{segno(m.quantita)}{m.saldo === 'EURO' ? euroColonna(Math.abs(m.quantita)) : nCrediti(Math.abs(m.quantita))}</span>
-              <span class="grow small">{m.descrizione}{m.scadenza ? ` · fino al ${dataBreve(m.scadenza)}` : ''}<span class="muted"> · {dataBreve(dataDi(m.creatoIl))}{m.creatoDa ? ` · ${m.creatoDa}` : ''}</span></span>
+              <span class="grow small">{m.descrizione}{m.scadenza ? ` · fino al ${dataBreve(m.scadenza)}` : ''}<span class="muted">{' · '}{dataBreve(dataDi(m.creatoIl))}{m.creatoDa ? ` · ${m.creatoDa}` : ''}</span></span>
             </li>
           {:else}
-            <li class="muted small">Nessun movimento.</li>
+            <StatoVuoto come="li" testo="Nessun movimento." />
           {/each}
         </ul>
         {#if dati.movimenti.length > 8}<button class="btn btn-quieto btn-sm sx" aria-expanded={tutti} onclick={() => (tutti = !tutti)}><Icona nome={tutti ? 'su' : 'giu'} />{tutti ? 'Solo gli ultimi' : `Tutti i movimenti (${dati.movimenti.length})`}</button>{/if}
       </div>
       <div class="col">
-        <div class="lbl">Ultimi utilizzi di phon e docce</div>
-        {#if sulBraccialetto}<p class="muted small nomargin">Le macchine non sono collegate: i loro utilizzi non arrivano al gestionale. I crediti consumati si vedono tra i movimenti, a ogni lettura del braccialetto.</p>{/if}
+        <div class="lbl titolo-c">Ultimi utilizzi di phon e docce
+          {#if sulBraccialetto}<Fumetto tema="gli utilizzi">Le macchine non sono collegate: i loro utilizzi non arrivano al gestionale. I crediti consumati si vedono tra i movimenti, a ogni lettura del braccialetto.</Fumetto>{/if}</div>
         <ul class="righe">
           {#each utilizzi as u (u.id)}
             <li>
-              <span class="small grow">{u.servizio ?? u.dispositivo}{u.postazione ? ` ${u.postazione}` : ''} <span class="muted">· {dataBreve(dataDi(u.istante))} {oraDi(u.istante)}{u.simulato ? ' · simulato' : ''}</span></span>
-              <span class="tag {u.esito === 'OK' || u.esito === 'GRATIS' ? 't-soft' : 't-warn'}">{ESITI_MACCHINA[u.esito] ?? u.esito}{u.crediti ? ` · ${nCrediti(u.crediti)}` : ''}</span>
+              <span class="small grow">{u.servizio ?? u.dispositivo}{u.postazione ? ` ${u.postazione}` : ''} <span class="muted">· {dataOra(u.istante)}{u.simulato ? ' · simulato' : ''}</span></span>
+              <span class="pill {tonoEsitoMacchina(u.esito)}">{ESITI_MACCHINA[u.esito] ?? u.esito}{u.crediti ? ` · ${nCrediti(u.crediti)}` : ''}</span>
             </li>
           {:else}
-            <li class="muted small">Nessun utilizzo.</li>
+            <StatoVuoto come="li" testo="Nessun utilizzo." />
           {/each}
         </ul>
       </div>
     </div>
   {:else if !errore}
-    <p class="muted small">Caricamento…</p>
+    <StatoVuoto caricamento />
   {/if}
 </section>
 
@@ -266,5 +293,5 @@
   .righe li:first-child { border-top: none; }
   .imp { min-width: 72px; font-weight: 700; color: var(--muted); }
   .imp.piu { color: var(--cloro-ink); }
-  .rosso { color: var(--danger); }
+  .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
 </style>

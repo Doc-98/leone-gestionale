@@ -123,6 +123,7 @@ class ListinoTest extends ProvaApi {
         assertThat(json(segr.get("/api/clienti/abbonamenti/" + abb2 + "/restituzione?" + dalAl + "&certificato=true")))
             .containsEntry("modo", "BORSELLINO").containsEntry("giorniStop", 61).containsEntry("giorniRestituiti", 19).containsEntry("importo", 32.02);
         String sosp = creaId(segr, "/api/clienti/abbonamenti/" + abb2 + "/sospensioni", "{\"dal\":\"2050-10-01\",\"al\":\"2050-11-30\",\"certificato\":true}");
+        assertBloccoADueRighe(segr.post("/api/clienti/abbonamenti/" + abb2 + "/sospensioni", "{\"dal\":\"2050-11-15\",\"al\":\"2050-12-15\"}"));
         assertThat(json(segr.get("/api/borsellino/persone/" + persona)).get("saldo").toString()).contains("euro=144.52");
         // il credito non allunga l'abbonamento
         assertThat(segr.get("/api/clienti/" + persona).body()).contains("\"giorniAllungati\":0,\"credito\":32.02").doesNotContain("\"alEffettivo\":\"2051-09");

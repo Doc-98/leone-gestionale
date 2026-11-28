@@ -45,6 +45,21 @@ export function statoRicevuta(r: Pick<Ricevuta, 'annullataIl' | 'motivoAnnullame
   return { testo: 'Da consegnare', tono: 'da' };
 }
 
+/**
+ * Lo stesso stato per la scheda: una pillola breve («Inviata», «Annullata») e, accanto, il dettaglio in grigio
+ * («a marco@esempio.it il 08/11/2026»). Annullata è rossa (`ferma`), inviata e stampata `cloro`, da consegnare neutra.
+ */
+export function pillolaRicevuta(r: Parameters<typeof statoRicevuta>[0]): { nome: string; tono: '' | 'cloro' | 'ferma'; dettaglio: string } {
+  const s = statoRicevuta(r);
+  const senza = (nome: string) => s.testo.slice(nome.length).trim();
+  if (s.tono === 'annullata') return { nome: 'Annullata', tono: 'ferma', dettaglio: senza('Annullata') };
+  if (s.tono === 'fatto') {
+    const nome = s.testo.startsWith('Inviata') ? 'Inviata' : 'Stampata';
+    return { nome, tono: 'cloro', dettaglio: senza(nome) };
+  }
+  return { nome: s.testo, tono: '', dettaglio: '' };
+}
+
 /** Il nome di una ricevuta o fattura, con il numero: «Ricevuta 2026/27-0142». */
 export const nomeRicevuta = (r: Pick<Ricevuta, 'tipo' | 'numero'>) => `${r.tipo === 'FATTURA' ? 'Fattura' : 'Ricevuta'} ${r.numero}`;
 

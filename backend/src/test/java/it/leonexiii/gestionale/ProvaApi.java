@@ -74,6 +74,16 @@ abstract class ProvaApi {
     }
 
     @SuppressWarnings("unchecked")
+    /** Un messaggio di blocco: 409 con due righe separate da \n e il «:» nell'attacco della prima (design system, «Messaggi di blocco»). */
+    protected static void assertBloccoADueRighe(HttpResponse<String> r) {
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(409);
+        String[] righe = String.valueOf(json(r).get("detail")).split("\n");
+        assertThat(righe).as(r.body()).hasSize(2);
+        assertThat(righe[0]).contains(":");
+        assertThat(righe[0].indexOf(':')).as("l'attacco non è vuoto").isGreaterThan(0);
+        assertThat(righe[1]).isNotBlank();
+    }
+
     protected static Map<String, Object> mappa(Object o) {
         return (Map<String, Object>) o;
     }

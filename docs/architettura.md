@@ -71,7 +71,11 @@ ClockWork (l'app personale per il foglio ore) resta un progetto separato e invar
   jsdom e `@testing-library/svelte`. La barra di pagina la disegna la pagina; ogni riordino si salva con una sola
   chiamata `PUT …/ordine`. Vedi ADR 0028. La barra di salvataggio delle impostazioni è un componente solo
   (`BarraSalva.svelte`, con `lib/salvataggio.ts`). I messaggi di blocco di un'eliminazione (409) arrivano con le righe
-  separate da `\n` e `lib/blocco.ts` le mette in forma.
+  separate da `\n` e `lib/blocco.ts` le mette in forma. Lo stesso vale per i messaggi di blocco di una scheda cliente:
+  il `detail` di un 409 o 400 ha due righe separate da `\n`, ciascuna «Attacco: resto», e `MessaggioBlocco.svelte` le
+  disegna. Un 409 può portare un campo facoltativo `codice` (`new Conflitto(messaggio, codice)`, per esempio
+  `TURNO_PIENO`), proprietà del `ProblemDetail`: il frontend riconosce il caso senza leggere il testo
+  (`eTurnoPieno` in `lib/api.ts`, che per un server più vecchio senza `codice` cerca «al completo» nel testo).
 - **Database**: PostgreSQL. Relazionale perché i dati sono fortemente collegati (bracciale → persona →
   iscrizioni → corso → lezioni → certificato → pagamenti) e servono vincoli e transazioni. Le parti
   meno strutturate (impostazioni, dettagli per disciplina) usano colonne JSONB.

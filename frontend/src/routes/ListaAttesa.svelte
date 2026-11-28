@@ -1,7 +1,8 @@
 <script lang="ts">
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import PersoneInAttesa from '../components/attesa/PersoneInAttesa.svelte';
   import PostiDaAssegnare from '../components/attesa/PostiDaAssegnare.svelte';
-  import { api, ErroreApi, messaggioErrore, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../lib/api';
+  import { api, eTurnoPieno, messaggioErrore, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../lib/api';
   import { postoLibero, quandoTurno, VISTE_ATTESA, type AzioniAttesa, type VistaAttesa } from '../lib/attesa';
   import { dataBreve } from '../lib/date';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
@@ -57,7 +58,7 @@
       await carica();
       messaggio = `${v.nome} ${v.cognome} iscritto a ${t.corso} (${quandoTurno(t)}) dal ${dataBreve(dal)}${forza ? ', in soprannumero' : ''}.`;
     } catch (e) {
-      if (e instanceof ErroreApi && e.status === 409 && e.message.includes('al completo')) {
+      if (eTurnoPieno(e)) {
         errore = e.message;
         soprannumero = { voce: v, turno: t };
       } else errore = messaggioErrore(e);
@@ -87,7 +88,7 @@
 
 {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
 {#if errore}
-  <p class="msg err" role="alert">{errore}</p>
+  <MessaggioBlocco testo={errore} />
   {#if soprannumero}
     {@const s = soprannumero}
     <button class="btn btn-secondary sx" onclick={() => iscrivi(s.voce, s.turno, true)}>Iscrivi in soprannumero</button>

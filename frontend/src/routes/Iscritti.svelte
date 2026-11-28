@@ -1,8 +1,9 @@
 <script lang="ts">
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
   import { untrack } from 'svelte';
-  import { api, ErroreApi, messaggioErrore, type ElencoIscritti, type PersonaScheda, type VoceAttesa } from '../lib/api';
+  import { api, eTurnoPieno, messaggioErrore, type ElencoIscritti, type PersonaScheda, type VoceAttesa } from '../lib/api';
   import { dataBreve, dataDi } from '../lib/date';
   import { eta } from '../lib/attesa';
   import { quanti } from '../lib/plurali';
@@ -99,7 +100,7 @@
       await carica();
       cambiato?.();
     } catch (e) {
-      if (e instanceof ErroreApi && e.status === 409 && e.message.includes('al completo')) {
+      if (eTurnoPieno(e)) {
         errore = e.message;
         completo = { soprannumero: () => iscrivi(chi, true), attesa: () => inAttesa(chi) };
       } else errore = messaggioErrore(e);
@@ -128,7 +129,7 @@
       await carica();
       cambiato?.();
     } catch (e) {
-      if (e instanceof ErroreApi && e.status === 409 && e.message.includes('al completo')) {
+      if (eTurnoPieno(e)) {
         errore = e.message;
         completo = { soprannumero: () => daAttesa(v, true) };
       } else errore = messaggioErrore(e);
@@ -172,7 +173,7 @@
   {:else if !elenco.puoSegnarePresenze && elenco.data > oggi}<p class="muted small nomargin">Le presenze si segnano il giorno della lezione.</p>{/if}
   {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
   {#if errore}
-    <p class="msg err" role="alert">{errore}</p>
+    <MessaggioBlocco testo={errore} />
     {#if completo}
       <div class="row a-capo">
         {#if completo.attesa}<button class="btn btn-primary grow" onclick={completo.attesa}>Metti in lista d'attesa</button>{/if}
@@ -264,7 +265,7 @@
     {/if}
   {/if}
 {:else if errore}
-  <p class="msg err" role="alert">{errore}</p>
+  <MessaggioBlocco testo={errore} />
 {:else}
   <p class="muted">Caricamento…</p>
 {/if}

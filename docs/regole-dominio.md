@@ -100,6 +100,12 @@ Il sistema visivo «Corsia» è in `docs/design-system/README.md`. In più, rego
 - Le azioni sono sempre pulsanti veri, mai testo cliccabile (i link solo dentro una frase o per un nome che apre la
   sua scheda).
 - Il selettore segmentato solo fino a 3 opzioni; con più opzioni un altro controllo.
+- L'uscita da un modulo è «Annulla». Accanto a un pulsante rosso che comincia con «Annulla…» («Annulla il pagamento»,
+  «Annulla la ricevuta») e nella conferma di «Termina oggi» è «Torna indietro», per non confondere i due «Annulla».
+- Il messaggio dopo un'azione (errore, «fatto» o avviso) compare nella card dove si è toccato, uno solo per pagina, e si
+  porta in vista da sé. Un errore ha due righe, con l'attacco in grassetto fino ai primi «:».
+- Un importo nel pulsante («Registra il pagamento · 1.245,50 €») sotto i 480 px passa in una riga sotto il pulsante: il
+  pulsante non va mai a capo e l'importo resta nell'etichetta per lo screen reader.
 - Tre misure da controllare sempre: computer (sopra i 1024 px), tablet (834×1194 e ruotato) e telefono (390×844),
   come nella vetrina della demo (ADR 0027).
 

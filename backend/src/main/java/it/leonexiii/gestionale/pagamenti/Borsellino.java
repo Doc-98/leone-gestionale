@@ -253,7 +253,7 @@ public class Borsellino {
     /** Euro a un familiare: le scadenze passano con loro (prima quelli che scadono prima). */
     @Transactional
     void trasferisci(UUID persona, Trasferimento in, UUID da) {
-        if (!regole().trasferibile()) throw new Conflitto("Le regole della società non permettono di trasferire il credito.");
+        if (!regole().trasferibile()) throw new Conflitto("Non si può trasferire: le regole della società non lo permettono.\nPuoi usarlo: il credito resta per i pagamenti del cliente.");
         if (in.aPersonaId() == null || !familiari(persona).containsKey(in.aPersonaId()))
             throw new IllegalArgumentException("Il credito si trasferisce solo a un familiare (genitore, figlio, fratello o sorella).");
         if (in.importo() == null || in.importo().signum() <= 0 || in.importo().scale() > 2) throw new IllegalArgumentException("Scrivi quanto trasferire.");
@@ -276,7 +276,7 @@ public class Borsellino {
     /** Il credito in euro restituito in denaro (se le regole lo permettono). */
     @Transactional
     void restituisci(UUID persona, Restituzione in, UUID da) {
-        if (!regole().restituibile()) throw new Conflitto("Le regole della società non permettono di restituire il credito in denaro.");
+        if (!regole().restituibile()) throw new Conflitto("Non si può restituire: le regole della società non lo permettono.\nPuoi usarlo: il credito resta per i pagamenti del cliente.");
         if (in.importo() == null || in.importo().signum() <= 0 || in.importo().scale() > 2) throw new IllegalArgumentException("Scrivi quanto restituire.");
         LocalDate oggi = LocalDate.now(orologio);
         UUID uscita = esce(persona, in.importo(), in.metodoId(), "Credito del borsellino restituito", da, oggi);

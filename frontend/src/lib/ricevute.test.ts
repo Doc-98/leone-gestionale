@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ricevuta } from './api';
-import { anteprimaNumero, nomeRicevuta, perChi, predefinitiSerie, riepilogoSerie, serieDiBase, serieRichiesta, serveScelta, statoRicevuta } from './ricevute';
+import { anteprimaNumero, nomeRicevuta, perChi, predefinitiSerie, riepilogoSerie, serieDiBase, serieRichiesta, serveScelta, statoRicevuta, pillolaRicevuta } from './ricevute';
 
 const persona = (nome: string, cognome = 'Bianchi') => ({ id: nome, nome, cognome, codiceFiscale: null, indirizzo: null, dataNascita: null, email: null });
 const riga = (importo: number) => ({ addebitoId: 'a', personaId: 'p', descrizione: 'Corso', per: 'Sofia Bianchi', importo });
@@ -25,6 +25,15 @@ describe('ricevute', () => {
     expect(perChi({ beneficiari: [persona('Sofia')], righe: [riga(520)], totale: 520 })).toBe('Sofia Bianchi · 520\u00a0€');
     expect(perChi({ beneficiari: [persona('Sofia'), persona('Luca')], righe: [riga(500), riga(540)], totale: 1040 })).toBe('Sofia e Luca Bianchi · 2 righe · 1.040\u00a0€');
     expect(perChi({ beneficiari: [persona('Sofia'), persona('Pietro', 'Sala')], righe: [riga(1)], totale: 1 })).toBe('Sofia Bianchi, Pietro Sala · 1\u00a0€');
+  });
+
+  it('la pillola dello stato: nome breve, colore e dettaglio a parte', () => {
+    expect(pillolaRicevuta(vuota)).toEqual({ nome: 'Da consegnare', tono: '', dettaglio: '' });
+    expect(pillolaRicevuta({ ...vuota, stampataIl: '2026-11-07T16:24:00Z' })).toEqual({ nome: 'Stampata', tono: 'cloro', dettaglio: 'il 07/11/2026' });
+    expect(pillolaRicevuta({ ...vuota, inviataIl: '2026-11-08T08:00:00Z', inviataA: 'marco@esempio.it' }))
+      .toEqual({ nome: 'Inviata', tono: 'cloro', dettaglio: 'a marco@esempio.it il 08/11/2026' });
+    expect(pillolaRicevuta({ ...vuota, annullataIl: '2026-11-09T09:00:00Z', motivoAnnullamento: 'Intestata al figlio', sostituitaDaNumero: '2026/27-0144' }))
+      .toEqual({ nome: 'Annullata', tono: 'ferma', dettaglio: 'il 09/11/2026: Intestata al figlio · rifatta come 2026/27-0144' });
   });
 
   it('lo stato: annullata (e rifatta), inviata, stampata o da consegnare', () => {

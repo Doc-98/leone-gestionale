@@ -1,13 +1,19 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
+  import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
+  import MessaggioBlocco from './MessaggioBlocco.svelte';
   import RicevuteCliente from './RicevuteCliente.svelte';
   import RicevuteDopoPagamento from './RicevuteDopoPagamento.svelte';
+  import RigaSwitch from './RigaSwitch.svelte';
+  import StatoVuoto from './StatoVuoto.svelte';
   import { untrack } from 'svelte';
+  import { conAvvisoAggiornamento } from '../lib/scheda';
   import { api, messaggioErrore, type Addebito, type Conto, type MetodoPagamento, type PagamentiFamiglia } from '../lib/api';
   import { dataBreve, iso } from '../lib/date';
   import { euro, euroColonna, numeroDa, perCampo } from '../lib/numeri';
   import { STATI_ADDEBITO, aperto, inOrdineDiScadenza, ripartisci, somma } from '../lib/pagamenti';
+  import { scorriQui } from '../lib/scorri';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
@@ -15,7 +21,11 @@
    * da pagare (si paga tutto insieme, anche da un genitore), pagamenti misti, bonifici da incassare, annullamenti.
    * «versione» cambia quando la scheda registra qualcosa (es. un abbonamento): il conto si ricarica.
    */
-  let { personaId, versione = 0, cambiato }: { personaId: string; versione?: number; cambiato?: () => void } = $props();
+  let { personaId, versione = 0, cambiato, inizio }: {
+    personaId: string; versione?: number; cambiato?: () => void | Promise<boolean | void>;
+    /** Chiamata all'inizio di ogni azione: la pagina madre azzera il suo messaggio, così in tutta la pagina ce n'è uno solo. */
+    inizio?: () => void;
+  } = $props();
   const id = untrack(() => personaId);
   const oggi = iso(new Date());
 
@@ -23,6 +33,8 @@
   let metodi = $state<MetodoPagamento[]>([]);
   let errore = $state('');
   let messaggio = $state('');
+  /** Falso se l'azione è riuscita ma la scheda non si è ricaricata: il messaggio diventa un avviso. */
+  let aggiornato = $state(true);
   let tuttoLoStorico = $state(false);
   /** Le ricevute di un pagamento appena registrato (o scelto nello storico), e la versione dell'elenco delle ricevute. */
   let ricevutePer = $state<{ ids: string[]; beneficiari: number; appena: boolean; annullato?: boolean } | null>(null);
@@ -43,8 +55,11 @@
         apriPagamento();
       }
     } catch (e) {
-      errore = messaggioErrore(e, 'Non riesco a caricare i pagamenti.');
+      // un ricaricamento non aggiunge errori: lo dice chi ha agito, una volta sola
+      if (!conto) errore = messaggioErrore(e, 'Non riesco a caricare i pagamenti.');
+      return false;
     }
+    return true;
   }
   $effect(() => {
     void versione;
@@ -54,14 +69,17 @@
   const attivi = $derived(metodi.filter((m) => m.attivo));
 
   async function esegui(azione: () => Promise<unknown>, fatto: string) {
+    inizio?.();
     errore = '';
     messaggio = '';
+    aggiornato = true;
     try {
       await azione();
-      await carica();
-      messaggio = fatto;
+      const mio = await carica();
       versioneRicevute++;
-      cambiato?.();
+      const resto = await cambiato?.();
+      messaggio = fatto;
+      aggiornato = mio && resto !== false;
       return true;
     } catch (e) {
       errore = messaggioErrore(e);
@@ -167,8 +185,8 @@
       </div>
     {/if}
   </div>
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if messaggio}<MessaggioBlocco testo={conAvvisoAggiornamento(messaggio, aggiornato)} tipo={aggiornato ? 'ok' : 'avviso'} righeNormali={1} />{/if}
+  {#if errore}<MessaggioBlocco testo={errore} />{/if}
   {#if ricevutePer}
     {#key ricevutePer.ids.join()}
       <RicevuteDopoPagamento pagamentoIds={ricevutePer.ids} beneficiari={ricevutePer.beneficiari} appena={ricevutePer.appena} annullato={ricevutePer.annullato}
@@ -182,7 +200,7 @@
       {#each propri as a (a.id)}
         {@render voce(a, false)}
       {:else}
-        <li class="muted small">Niente da pagare.</li>
+        <StatoVuoto come="li" testo="Niente da pagare." />
       {/each}
     </ul>
 
@@ -208,8 +226,8 @@
 
     <!-- Nuovo pagamento -->
     {#if modulo}
-      <form class="modulo" onsubmit={(e) => { e.preventDefault(); registra(); }}>
-        <div class="due">
+      <form class="modulo" onsubmit={(e) => { e.preventDefault(); registra(); }} use:scorriQui>
+        <div class="due date">
           <label class="field"><span class="lbl">Chi paga</span>
             <select class="inp" bind:value={modulo.paganteId}>
               {#each conto.paganti as p (p.personaId)}<option value={p.personaId}>{p.nome}{p.relazione ? ` (${p.relazione.toLowerCase()})` : ''}</option>{/each}
@@ -217,21 +235,24 @@
           </label>
           <label class="field"><span class="lbl">Data</span><input class="inp" type="date" bind:value={modulo.data} max={oggi} /></label>
         </div>
-        {#if !daPagare.length}<p class="hint nomargin">Spunta qui sopra cosa si paga.</p>{/if}
+        {#if !daPagare.length}<p class="muted small nomargin">Nessuna voce spuntata.</p>{/if}
         <div class="field">
           <span class="lbl">Come si paga {modulo.righe.length > 1 ? `· totale ${euro(totale)}` : ''}</span>
           {#each modulo.righe as r, i (i)}
             <div class="riga-metodo">
-              <select class="inp" bind:value={r.metodoId} aria-label="Metodo">
-                {#each attivi as m (m.id)}
-                  {@const disp = conto.borsellini.find((b) => b.personaId === modulo!.paganteId)?.euro ?? 0}
-                  <option value={m.id} disabled={m.borsellino && disp <= 0}>{m.borsellino ? `Borsellino (credito: ${euro(disp)})` : m.nome}</option>
-                {/each}
-              </select>
-              <input class="inp m importo" inputmode="decimal" bind:value={r.importo} aria-label="Importo in euro" readonly={!flessibile}
-                     title={flessibile ? '' : 'Per un acconto serve il permesso «Acconti e pagamenti misti»'} />
-              {#if metodo(r.metodoId)?.daIncassare}<input class="inp" bind:value={r.riferimento} placeholder="Riferimento (es. CRO)" maxlength="120" aria-label="Riferimento" />{/if}
-              {#if modulo.righe.length > 1}<Azione icona="chiudi" etichetta="Rimuovi questo metodo" onclick={() => modulo!.righe.splice(i, 1)} />{/if}
+              <label class="field c-metodo"><span class="lbl">Metodo</span>
+                <select class="inp" bind:value={r.metodoId}>
+                  {#each attivi as m (m.id)}
+                    {@const disp = conto.borsellini.find((b) => b.personaId === modulo!.paganteId)?.euro ?? 0}
+                    <option value={m.id} disabled={m.borsellino && disp <= 0}>{m.borsellino ? `Borsellino (credito: ${euro(disp)})` : m.nome}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="field c-importo"><span class="lbl">Importo</span>
+                <input class="inp m" inputmode="decimal" bind:value={r.importo} aria-label="Importo in euro" readonly={!flessibile}
+                       title={flessibile ? '' : 'Per un acconto serve il permesso «Acconti e pagamenti misti»'} /></label>
+              {#if metodo(r.metodoId)?.daIncassare}<label class="field c-rif"><span class="lbl">Riferimento</span><input class="inp" bind:value={r.riferimento} placeholder="Es. CRO" maxlength="120" /></label>{/if}
+              {#if modulo.righe.length > 1}<Azione icona="cestino" tono="danger" etichetta="Rimuovi questo metodo" conferma="Rimuovi?" onclick={() => modulo!.righe.splice(i, 1)} />{/if}
             </div>
           {/each}
           {#if flessibile}<button type="button" class="btn btn-secondary btn-sm sx" title="Es. parte in contanti, parte con la carta" onclick={() => modulo!.righe.push({ metodoId: attivi.find((m) => !modulo!.righe.some((x) => x.metodoId === m.id))?.id ?? attivi[0]?.id ?? '', importo: perCampo(Math.max(0, somma([residuoScelto, -totale]))), riferimento: '' })}>
@@ -245,33 +266,38 @@
               <div class="voce-r"><span>{a.personaId !== id ? `${a.persona} · ` : ''}{a.descrizione}</span>
                 <span class="m">{q === 0 ? 'resta da pagare' : q < a.residuo ? `${euroColonna(q)} su ${euroColonna(a.residuo)}` : euroColonna(q)}</span></div>
             {/each}
-            {#if totale > residuoScelto}<p class="msg err nomargin">Il pagamento supera quanto c'è da pagare ({euro(residuoScelto)}).</p>{/if}
+            {#if totale > residuoScelto}<MessaggioBlocco testo={`Il pagamento supera il dovuto: restano da pagare ${euro(residuoScelto)}.\nAbbassa l'importo: al massimo ${euro(residuoScelto)}.`} />{/if}
           </div>
         {/if}
         {#if persone > 1 && famiglia === 'A_SCELTA'}
-          <label class="small spunta"><input type="checkbox" bind:checked={modulo.separati} /> Un pagamento per ogni persona (ricevute separate)</label>
+          <RigaSwitch etichetta="Un pagamento per ogni persona" bind:acceso={modulo.separati}>
+            {#snippet spiega()}Si registra un pagamento per ogni persona, con le ricevute separate.{/snippet}
+          </RigaSwitch>
         {:else if persone > 1}
-          <p class="muted small nomargin">{famiglia === 'PER_PERSONA' ? 'Si registra un pagamento per ogni persona (impostazione della società).' : 'Si registra un pagamento unico per la famiglia (impostazione della società).'}</p>
+          <p class="muted small nomargin corta"><span class="t-c">{famiglia === 'PER_PERSONA' ? 'Un pagamento per ogni persona' : 'Un pagamento unico per la famiglia'}</span>
+            <Fumetto tema="il pagamento di famiglia">È l'impostazione della società: {famiglia === 'PER_PERSONA' ? 'si registra un pagamento per ogni persona.' : 'si registra un pagamento unico per la famiglia.'}</Fumetto></p>
         {/if}
-        <input class="inp" bind:value={modulo.note} placeholder="Note (facoltative)" maxlength="300" aria-label="Note" />
-        <div class="row">
+        <label class="field"><span class="lbl">Note</span><input class="inp" bind:value={modulo.note} maxlength="300" /></label>
+        <div class="row a-capo">
           <button type="button" class="btn btn-secondary" onclick={() => { modulo = null; scelti = []; }}>Annulla</button>
-          <button class="btn btn-primary grow" disabled={!modValido}>{totale > 0 ? `Registra ${euro(totale)}` : 'Registra il pagamento'}</button>
+          <button class="btn btn-primary grow" disabled={!modValido} aria-label={totale > 0 ? `Registra il pagamento · ${euro(totale)}` : undefined}>Registra il pagamento{#if totale > 0}<span class="solo-largo"> · {euro(totale)}</span>{/if}</button>
         </div>
+        {#if totale > 0}<span class="muted small solo-stretto">{euro(totale)}</span>{/if}
       </form>
     {/if}
 
     <!-- Addebito a mano -->
     {#if addebito}
-      <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaAddebito(); }}>
-        <label class="field"><span class="lbl">Cosa</span><input class="inp" bind:value={addebito.descrizione} placeholder="Es. cuffia, ingresso extra" maxlength="200" /></label>
-        <div class="due">
+      <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaAddebito(); }} use:scorriQui>
+        <div class="field"><span class="lbl titolo-c">Cosa
+          <Fumetto tema="l'addebito">Le offerte del listino (es. quota agonistica) si addebitano da «Nuovo abbonamento…».</Fumetto></span>
+          <input class="inp" bind:value={addebito.descrizione} placeholder="Es. cuffia, ingresso extra" maxlength="200" aria-label="Cosa" /></div>
+        <div class="due date">
           <label class="field"><span class="lbl">Importo (€)</span><input class="inp m" inputmode="decimal" bind:value={addebito.importo} /></label>
           <label class="field"><span class="lbl">Da pagare entro</span><input class="inp" type="date" bind:value={addebito.scadenza} /></label>
         </div>
-        <input class="inp" bind:value={addebito.note} placeholder="Note (facoltative)" maxlength="300" aria-label="Note" />
-        <p class="muted small nomargin">Le offerte del listino (es. quota agonistica) si addebitano da «Nuovo abbonamento o carnet…».</p>
-        <div class="row">
+        <label class="field"><span class="lbl">Note</span><input class="inp" bind:value={addebito.note} maxlength="300" /></label>
+        <div class="row a-capo">
           <button type="button" class="btn btn-secondary" onclick={() => (addebito = null)}>Annulla</button>
           <button class="btn btn-primary grow" disabled={!addebito.descrizione.trim() || !((numeroDa(addebito.importo) ?? 0) > 0)}>Aggiungi l'addebito</button>
         </div>
@@ -289,21 +315,21 @@
                 <strong class="m">{euroColonna(p.importo)}</strong>
                 <span class="small">{dataBreve(p.data)} · {p.pagante}{p.paganteId === id ? '' : ' per la famiglia'}</span>
                 {#each p.metodi as m (m.id)}
-                  <span class="tag {m.daIncassare && !m.incassatoIl ? 't-warn' : 't-altro'}">{m.metodo} {p.metodi.length > 1 ? euro(m.importo) : ''}{m.daIncassare ? (m.incassatoIl ? ' · incassato' : ' · da incassare') : ''}</span>
+                  <span class="pill {m.daIncassare && !m.incassatoIl ? 'warn' : ''}">{m.metodo} {p.metodi.length > 1 ? euro(m.importo) : ''}{m.daIncassare ? (m.incassatoIl ? ' · incassato' : ' · da incassare') : ''}</span>
                   {#if m.daIncassare && !m.incassatoIl && !p.annullatoIl && puoPagare}
                     <Azione icona="incassato" tono="cloro" etichetta={`Segna incassato: ${m.metodo} di ${euro(m.importo)}`} onclick={() => esegui(() => api.incassa(m.id), `${m.metodo} di ${euro(m.importo)} segnato incassato.`)} />
                   {/if}
                 {/each}
                 <Azione icona="ricevuta" etichetta="Le ricevute di questo pagamento" premuto={ricevutePer?.ids.length === 1 && ricevutePer.ids[0] === p.id}
                   onclick={() => (ricevutePer = { ids: [p.id], beneficiari: new Set(p.voci.map((v) => v.personaId)).size, appena: false, annullato: !!p.annullatoIl })} />
-                {#if p.annullatoIl}<span class="tag t-altro">Annullato</span>
+                {#if p.annullatoIl}<span class="pill">Annullato</span>
                 {:else if puoAnnullare && annulla?.id !== p.id}<Azione icona="annulla" etichetta="Annulla il pagamento" onclick={() => (annulla = { tipo: 'pagamento', id: p.id, motivo: '' })} />{/if}
               </div>
               <div class="small muted">{p.voci.map((v) => `${v.personaId !== id && v.persona ? v.persona + ' · ' : ''}${v.descrizione}${p.voci.length > 1 ? ` (${euro(v.importo)})` : ''}`).join(' · ')}{p.note ? ` · ${p.note}` : ''}{p.annullatoIl && p.motivoAnnullamento ? ` · annullato: ${p.motivoAnnullamento}` : ''}</div>
               {#if annulla?.id === p.id}{@render chiediMotivo()}{/if}
             </li>
           {:else}
-            <li class="muted small">Nessun pagamento.</li>
+            <StatoVuoto come="li" testo="Nessun pagamento." />
           {/each}
         </ul>
         {#if conto.pagamenti.length > 5}
@@ -319,7 +345,7 @@
     {/if}
     <RicevuteCliente personaId={id} versione={versioneRicevute + versione} />
   {:else if !errore}
-    <p class="muted small">Caricamento…</p>
+    <StatoVuoto caricamento />
   {/if}
 </section>
 
@@ -327,14 +353,15 @@
   {@const st = STATI_ADDEBITO[a.stato]}
   <li class="voce-addebito" class:spento={a.stato === 'ANNULLATO'}>
     {#if aperto(a) && puoPagare}
-      <input type="checkbox" checked={scelti.includes(a.id)} onchange={(e) => scegli(a, e.currentTarget.checked)} aria-label="Paga {a.descrizione}" />
+      <!-- una scelta multipla dall'elenco: resta la casella, con la zona di tocco da 44px (la label) -->
+      <label class="casella"><input type="checkbox" checked={scelti.includes(a.id)} onchange={(e) => scegli(a, e.currentTarget.checked)} aria-label="Paga {a.descrizione}" /><span class="quadro" aria-hidden="true"></span></label>
     {/if}
     <span class="grow">
-      {#if familiare}<strong>{a.persona}</strong> · {/if}{a.descrizione}
+      {#if familiare}<strong>{a.persona}</strong>{' · '}{/if}{a.descrizione}
       <span class="small muted"> · {a.stato === 'CREDITO' ? 'dal' : 'entro il'} {dataBreve(a.scadenza)}{a.pagato > 0 && a.residuo > 0 ? ` · pagati ${euro(a.pagato)} su ${euro(a.importo)}` : ''}{a.note ? ` · ${a.note}` : ''}{a.motivoAnnullamento ? ` · ${a.motivoAnnullamento}` : ''}</span>
     </span>
     <span class="m">{euroColonna(a.stato === 'CREDITO' ? -a.importo : aperto(a) ? a.residuo : a.importo)}</span>
-    <span class="tag {st.classe}">{st.nome}</span>
+    <span class="pill {st.tono}">{st.nome}</span>
     {#if aperto(a) && a.pagato === 0 && puoAnnullare && annulla?.id !== a.id}
       <Azione icona="annulla" etichetta={`Annulla l'addebito «${a.descrizione}»`} onclick={() => (annulla = { tipo: 'addebito', id: a.id, motivo: '' })} />
     {/if}
@@ -343,10 +370,13 @@
 {/snippet}
 
 {#snippet chiediMotivo()}
-  <form class="motivo" onsubmit={(e) => { e.preventDefault(); confermaAnnulla(); }}>
-    <input class="inp" bind:value={annulla!.motivo} placeholder="Perché si annulla (es. registrato due volte)" maxlength="300" aria-label="Motivo" />
-    <button class="btn btn-danger" disabled={!annulla!.motivo.trim()}>Annulla {annulla!.tipo === 'pagamento' ? 'il pagamento' : 'l\'addebito'}</button>
-    <Azione icona="chiudi" etichetta="Lascia com'è" onclick={() => (annulla = null)} />
+  <form class="motivo" onsubmit={(e) => { e.preventDefault(); confermaAnnulla(); }} use:scorriQui>
+    <label class="field"><span class="lbl">Motivo</span>
+      <input class="inp" bind:value={annulla!.motivo} placeholder="Es. registrato due volte" maxlength="300" /></label>
+    <div class="row a-capo">
+      <button type="button" class="btn btn-secondary btn-sm" onclick={() => (annulla = null)}>Torna indietro</button>
+      <button class="btn btn-danger btn-sm" disabled={!annulla!.motivo.trim()}>Annulla {annulla!.tipo === 'pagamento' ? 'il pagamento' : 'l\'addebito'}</button>
+    </div>
   </form>
 {/snippet}
 
@@ -363,23 +393,29 @@
   .righe > li { padding: var(--space-8) 0; border-top: 1px solid var(--line-soft); }
   .righe > li:first-child { border-top: none; }
   .voce-addebito { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
-  .voce-addebito input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--cloro-ink, currentColor); }
+  .casella { display: grid; place-items: center; width: 44px; height: 44px; margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-12)); cursor: pointer; }
+  /* la casella vera copre tutta l'area da 44px (trasparente); si vede il quadro da 20px che la segue */
+  .casella { position: relative; }
+  .casella input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .quadro { width: 20px; height: 20px; border: 2px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); box-sizing: border-box; pointer-events: none; }
+  .casella input:checked + .quadro { background: var(--cloro-ink); border-color: var(--cloro-ink); box-shadow: inset 0 0 0 3px var(--surface); }
+  .casella input:focus-visible + .quadro { outline: 2px solid var(--cloro); outline-offset: 2px; }
   .spento { opacity: 0.6; }
   .fam, .storico { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-8); border-top: 1px solid var(--line); }
   .azioni { display: flex; gap: var(--space-10); flex-wrap: wrap; }
   .modulo { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-12); border-radius: var(--radius-md); background: var(--surface-sunken); }
   select.inp { appearance: auto; }
-  .riga-metodo { display: flex; gap: var(--space-6); align-items: center; flex-wrap: wrap; }
-  .riga-metodo select { width: auto; min-width: 160px; }
-  .riga-metodo .importo { width: 120px; }
-  .riga-metodo .inp:not(select):not(.importo) { flex: 1; min-width: 160px; }
+  .riga-metodo { display: flex; gap: var(--space-8); align-items: flex-end; flex-wrap: wrap; }
+  .c-metodo { flex: 1 1 160px; min-width: 0; }
+  .c-importo { flex: 0 0 120px; }
+  .c-rif { flex: 1 1 160px; min-width: 0; }
+  .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
+  .corta { display: flex; align-items: center; gap: var(--space-4); }
+  .t-c { white-space: nowrap; }
   .riepilogo { display: flex; flex-direction: column; gap: 2px; }
   .voce-r { display: flex; justify-content: space-between; gap: var(--space-10); }
   .pag { display: flex; flex-direction: column; gap: 2px; }
   .pag-testa { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
-  .motivo { display: flex; gap: var(--space-6); align-items: center; flex-wrap: wrap; width: 100%; margin-top: var(--space-4); }
-  .motivo .inp { flex: 1; min-width: 220px; }
-  .chiusi summary { cursor: pointer; color: var(--muted); padding: var(--space-6) 0; }
-  .link { min-height: 32px; }
-  .spunta { display: flex; align-items: center; gap: var(--space-6); }
+  .motivo { display: flex; flex-direction: column; gap: var(--space-8); width: 100%; margin-top: var(--space-4); }
+  .chiusi summary { cursor: pointer; color: var(--muted); padding: var(--space-12) 0; }
 </style>

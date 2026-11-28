@@ -784,9 +784,20 @@ export class ErroreApi extends Error {
     messaggio: string,
     /** Qualcosa di insolito ma permesso (es. due turni accavallati): si può ripetere con «forza». */
     public avviso = false,
+    /** Un codice stabile che il server aggiunge ad alcuni errori (es. `TURNO_PIENO`): si riconosce il caso senza cercare nel testo. */
+    public codice: string | null = null,
   ) {
     super(messaggio);
   }
+}
+
+/**
+ * Il turno è al completo? Il server (409) manda `codice: "TURNO_PIENO"`; se il codice manca (un server più vecchio) si
+ * continua a cercare «al completo» nel testo.
+ */
+export function eTurnoPieno(e: unknown): e is ErroreApi {
+  if (!(e instanceof ErroreApi) || e.status !== 409) return false;
+  return e.codice != null ? e.codice === 'TURNO_PIENO' : e.message.includes('al completo');
 }
 
 /** L'errore è un avviso che l'utente può confermare? */
@@ -845,12 +856,12 @@ async function richiesta<T>(metodo: string, path: string, body?: unknown): Promi
   }
   if (res.status === 401 && path !== '/api/auth/login') throw new NonAutenticato('Sessione scaduta.');
   const dati = leggiJson(await res.text());
-  if (!res.ok) throw new ErroreApi(res.status, dati?.detail ?? messaggioDiStato(res.status), dati?.avviso === true);
+  if (!res.ok) throw new ErroreApi(res.status, dati?.detail ?? messaggioDiStato(res.status), dati?.avviso === true, typeof dati?.codice === 'string' ? dati.codice : null);
   return dati as T;
 }
 
 /** Il corpo della risposta come JSON; una pagina d'errore (es. HTML di un proxy) vale come corpo vuoto. */
-function leggiJson(testo: string): { detail?: string; avviso?: boolean } | undefined {
+function leggiJson(testo: string): { detail?: string; avviso?: boolean; codice?: string } | undefined {
   if (!testo) return undefined;
   try {
     return JSON.parse(testo);
