@@ -30,10 +30,6 @@ interface PagamentoRepository extends JpaRepository<Pagamento, UUID> {
         + "where m.metodoId is not null and m.incassatoIl is null and p.annullatoIl is null group by m.metodoId")
     List<Object[]> daIncassarePerMetodo();
 
-    /** Quanti pagamenti sono stati registrati su una cassa (anche annullati). */
-    long countByCassaId(UUID cassaId);
-
-    /** Per ogni cassa: quanti pagamenti vi sono stati registrati (anche annullati). Righe [cassaId, quanti]. */
-    @Query("select p.cassaId, count(p) from Pagamento p where p.cassaId is not null group by p.cassaId")
-    List<Object[]> perCassa();
+    /** Quanti pagamenti non annullati sono stati registrati su una cassa dopo «dal». */
+    long countByCassaIdAndRegistratoIlGreaterThanAndAnnullatoIlIsNull(UUID cassaId, java.time.Instant dal);
 }

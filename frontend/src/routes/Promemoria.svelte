@@ -44,6 +44,10 @@
   let messaggio = $state('');
   let lavora = $state(false);
   const puoAttesa = $derived(sessione.puo('IMPOSTAZIONI'));
+  /** Le ultime email (destinatari e oggetti dei clienti) solo a chi ha «Clienti»: il server non le manda agli altri. */
+  const puoEmail = $derived(sessione.puo('CLIENTI'));
+  /** Senza il permesso «Promemoria email» la pagina è in sola lettura (un server che non lo manda vale come sì). */
+  const modificabile = $derived(pagina?.modificabile !== false);
   const inCoda = creaCoda();
 
   async function carica() {
@@ -166,7 +170,8 @@
   const tutti = $derived((pagina?.regole ?? []).flatMap((r) => pillole(r.id === scelta && bozza ? bozza : r).map((p) => p.g)));
   const minimo = $derived(Math.min(-35, ...tutti.map((g) => Math.floor((g - 5) / 7) * 7)));
   const massimo = $derived(Math.max(14, ...tutti.map((g) => Math.ceil((g + 3) / 7) * 7)));
-  const x = (g: number) => `${3 + ((g - minimo) / (massimo - minimo)) * 94}%`;
+  /** La posizione di un giorno sulla linea: `--da` e `--largo` (in .lt) dicono dove parte e quanto è larga la scala. */
+  const x = (g: number) => `calc(var(--da) + ${(g - minimo) / (massimo - minimo)} * var(--largo))`;
   const tacche = $derived(Array.from({ length: Math.floor((massimo - minimo) / 7) + 1 }, (_, i) => minimo + i * 7));
   /** Dove mettere il «+»: in un punto libero della riga, ad almeno 7 giorni (≈ 77 px) da ogni pillola, prima della scadenza. */
   function piuX(tipo: TipoPromemoria) {
@@ -229,7 +234,7 @@
 {/snippet}
 
 {#snippet manda()}
-  <button type="button" class="btn btn-sm btn-secondary nowrap" disabled={lavora} onclick={eseguiOra}><Icona nome="promemoria" />{lavora ? 'Mando…' : 'Manda i promemoria di oggi'}</button>
+  {#if modificabile}<button type="button" class="btn btn-sm btn-secondary nowrap" disabled={lavora} onclick={eseguiOra}><Icona nome="promemoria" />{lavora ? 'Mando…' : 'Manda i promemoria di oggi'}</button>{/if}
 {/snippet}
 
 {#if pagina && !pagina.postaConfigurata}
@@ -243,6 +248,7 @@
   <div class="posta-ok"><span class="pill passa">Posta configurata</span><span class="muted small grow t-c">Automatici: {pagina.orario}</span>
     {@render manda()}</div>
 {/if}
+{#if pagina && !modificabile}<p class="muted small corta"><span class="t-c">Per cambiarli serve il permesso «Promemoria email».</span><Fumetto tema="la sola lettura">Puoi leggere i promemoria e le ultime email; per cambiarli o mandarli serve il permesso «Promemoria email».</Fumetto></p>{/if}
 {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
 {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
 
@@ -253,21 +259,20 @@
         <div class="sez-t"><h2 class="grow">Quando partono</h2><span class="spiega una-riga">giorni rispetto alla scadenza</span></div>
         <div class="lt" style="--larga: {(massimo - minimo) * 11}px">
           <span class="vuoto"></span>
-          <div class="scorri" onscroll={sincronizza}><div class="asse" aria-hidden="true">{#each tacche as g (g)}<span class:zero={g === 0} style="left: {x(g)}">{g === 0 ? 'scade' : g > 0 ? `+${g}` : g}</span>{/each}</div></div>
+          <div class="scorri" onscroll={sincronizza}><div class="asse" aria-hidden="true">{#each tacche as g (g)}<span class:zero={g === 0} class:mezza={g % 14 !== 0} style="left: {x(g)}">{g === 0 ? 'scade' : g > 0 ? `+${g}` : g}</span>{/each}</div></div>
           {#each TIPI as t (t.tipo)}
             {@const regole = pagina.regole.filter((r) => r.tipo === t.tipo)}
             {@const stato = statoTipo(t.tipo, pagina.regole)}
             <span class="tipo-n"><span class="t"><b>{t.nome}</b><span>{sottoTipo(t.tipo, pagina.regole)}</span></span>
-              <button type="button" class="switch tap44" role="switch" aria-checked={stato === 'acceso'} aria-label="Acceso: «{t.nome}»" disabled={stato === 'vuoto'} onclick={() => interruttore(t.tipo)}><span></span></button></span>
-            <div class="scorri" onscroll={sincronizza}><div class="binario">
+              <button type="button" class="switch tap44" role="switch" aria-checked={stato === 'acceso'} aria-label="Acceso: «{t.nome}»" disabled={stato === 'vuoto' || !modificabile} onclick={() => interruttore(t.tipo)}><span></span></button></span>
+            {@const emails = regole.flatMap((r) => pillole(r.id === scelta && bozza ? bozza : r).map((p) => ({ r, p }))).sort((a, b) => a.p.g - b.p.g)}
+            <div class="scorri" onscroll={sincronizza}><div class="binario" class:doppio={emails.length > 1}>
               <span class="filo"></span><span class="scad-v" style="left: {x(0)}"></span>
-              {#each regole as r (r.id)}
-                {#each pillole(r.id === scelta && bozza ? bozza : r) as p (p.g)}
-                  <button type="button" class="mail" class:spenta={!r.attivo} class:dopo={p.g >= 0} style="left: {x(p.g)}" aria-pressed={r.id === scelta} onclick={() => apri(r.id)}>
-                    <i><Icona nome="promemoria" /></i>{p.testo}</button>
-                {/each}
+              {#each emails as { r, p }, k (r.id + ':' + p.g)}
+                <button type="button" class="mail" class:spenta={!r.attivo} class:dopo={p.g >= 0} class:su={k % 2 === 0} class:giu={k % 2 === 1} style="left: {x(p.g)}" aria-pressed={r.id === scelta} onclick={() => apri(r.id)}>
+                  <i><Icona nome="promemoria" /></i>{p.testo}</button>
               {/each}
-              {#if !ripetuto(t.tipo) || !regole.length}
+              {#if modificabile && (!ripetuto(t.tipo) || !regole.length)}
                 <button type="button" class="piu-m" style="left: {piuX(t.tipo)}" aria-label="Aggiungi un'email per {t.nome}" onclick={() => aggiungi(t.tipo)}><Icona nome="piu" /></button>
               {/if}
             </div></div>
@@ -280,9 +285,9 @@
           <div class="sez-t"><h2>Testo dell'email</h2><span class="spiega una-riga">{tipoScelto?.nome}</span>
             <Fumetto tema="quando parte">Quando parte: {titolo}.</Fumetto></div>
           <div class="sez-c">
-            <div class="ed-col">
+            <fieldset class="ed-col" disabled={!modificabile}>
               <div class="ed-s">
-                <RiquadroAcceso acceso={originale?.attivo ?? bozza.attivo} onacceso={accendiPromemoria} />
+                <RiquadroAcceso acceso={originale?.attivo ?? bozza.attivo} onacceso={accendiPromemoria} disabled={!modificabile} />
                 <div class="field"><span class="lbl">Quando parte</span>
                   {#if bozza.tipo === 'PAGAMENTO'}
                     <span class="frase"><span class="unita">dopo</span><input class="inp m corto" type="number" min="1" max="365" bind:value={bozza.giorni} aria-invalid={!giorniOk} aria-label="Giorni dopo la scadenza" />
@@ -313,11 +318,13 @@
                 <span class="lbl">Anteprima</span>
                 <div class="anteprima"><span class="da">A: genitori di Giulia Rossi · da {societa?.nome ?? 'la società'}</span><span class="ogg">{anteprima(bozza.oggetto, bozza)}</span><span class="corpo">{anteprima(bozza.testo, bozza)}</span></div>
               </div>
-            </div>
-            <div class="row fine">
-              <Conferma class="btn btn-danger" domanda="Elimina?" onclick={togli}>Elimina il promemoria</Conferma>
-              <button class="btn btn-primary largo" type="button" disabled={!cambiata || !giorniOk || !volteOk} onclick={salva}>Salva il promemoria</button>
-            </div>
+            </fieldset>
+            {#if modificabile}
+              <div class="row fine">
+                <Conferma class="btn btn-danger" domanda="Elimina?" onclick={togli}>Elimina il promemoria</Conferma>
+                <button class="btn btn-primary largo" type="button" disabled={!cambiata || !giorniOk || !volteOk} onclick={salva}>Salva il promemoria</button>
+              </div>
+            {/if}
           </div>
         </section>
       {/if}
@@ -334,6 +341,7 @@
           {/if}</div>
       </section>
 
+      {#if puoEmail}
       <section class="card sez" aria-label="Ultime email">
         <div class="sez-t"><h2 class="grow">Ultime email</h2></div>
         <ul class="ultime">
@@ -348,6 +356,7 @@
           {/each}
         </ul>
       </section>
+      {/if}
     </aside>
   </div>
 
@@ -366,7 +375,7 @@
   .una-riga { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .lbl-i { display: flex; align-items: center; gap: var(--space-4); white-space: nowrap; }
   /* i giorni intorno alla scadenza: le email sono pillole sulla linea */
-  .lt { display: grid; grid-template-columns: 252px minmax(0, 1fr); row-gap: var(--space-6); padding: var(--space-14) var(--space-16) var(--space-16); }
+  .lt { --da: 3%; --largo: 94%; display: grid; grid-template-columns: 252px minmax(0, 1fr); row-gap: var(--space-6); padding: var(--space-14) var(--space-16) var(--space-16); }
   .scorri { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
   .asse { position: relative; height: 22px; width: 100%; min-width: var(--larga); font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--muted); }
   .asse span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
@@ -397,6 +406,7 @@
     color: var(--muted); padding: 0; display: grid; place-items: center; cursor: pointer; }
   .piu-m::after { left: -10px; right: -10px; }
   .piu-m :global(.ic) { width: 12px; height: 12px; }
+  fieldset.ed-col { border: none; padding: 0; margin: 0; min-width: 0; }
   .ed-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20); }
   .ed-s { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
   .frase { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
@@ -428,4 +438,14 @@
   .ultime .pill { flex-shrink: 0; white-space: nowrap; }
   @media (max-width: 360px) { .stato-posta { padding-inline: var(--space-12); } .stato-posta :global(.ic) { display: none; } .stato-posta b { font-size: var(--text-sm); } }
   @media (max-width: 900px) { .ed-col { grid-template-columns: 1fr; } .lt { grid-template-columns: 1fr; } .lt .vuoto { display: none; } }
+  /* sul telefono la linea sta tutta nella larghezza: la scala è più stretta e le pillole restano dentro */
+  @media (max-width: 479px) {
+    .lt { --da: 20%; --largo: 60%; grid-template-columns: minmax(0, 1fr); }
+    .asse, .binario { min-width: 0; }
+    .asse span.mezza { display: none; }
+    /* con più email sulla stessa riga le pillole stanno su due livelli: non si coprono mai */
+    .binario.doppio { height: 76px; }
+    .binario.doppio .mail.su { top: 28%; }
+    .binario.doppio .mail.giu { top: 72%; }
+  }
 </style>

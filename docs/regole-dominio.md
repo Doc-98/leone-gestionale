@@ -16,8 +16,12 @@ rompere senza accorgersene. Se una regola cambia, si aggiorna qui e nell'ADR che
 - **Lo sport è una dimensione, non un modulo.** Corsi, spazi e mansioni appartengono a un impianto e a una
   disciplina: un altro sport si aggiunge senza riscrivere il sistema.
 - **Lo storico non si perde.** Le cose che durano si chiudono con una data di fine. Una cosa di cui lo storico conserva una copia presa alla registrazione (come un metodo di pagamento) si può eliminare (ADR 0028).
-- **Una cosa di configurazione si elimina sempre; lo storico ne tiene una copia.** Una macchina, un servizio, un gruppo, un metodo di pagamento si eliminano anche se usati: gli utilizzi, i pagamenti e le appartenenze restano con il nome di allora. L'eliminazione si ferma solo se qualcosa è ancora in corso che la usa (una cassa aperta, pagamenti da incassare), con un messaggio su due righe. Eccezioni, dove un vincolo o un calcolo dipende dall'oggetto: l'offerta venduta (si spegne), la stagione usata e la serie di ricevute che ha emesso (si spegne; un'eliminazione vera si decide solo dopo una ricerca sulla numerazione fiscale); la cassa con sessioni passate resta bloccata finché non è rivista (ADR 0030, che sostituisce la regola dell'ADR 0029 «si elimina solo ciò che non è mai stato usato»).
+- **Una cosa di configurazione si elimina sempre; lo storico ne tiene una copia.** Una macchina, un servizio, un gruppo, un metodo di pagamento, una postazione, una mansione, una cassa, un ruolo si eliminano anche se usati: gli utilizzi, i pagamenti e le appartenenze restano con il nome di allora. L'eliminazione si ferma solo se qualcosa è ancora in corso che la usa (una cassa aperta, pagamenti da incassare, turni futuri di una postazione), con un messaggio su due righe. Eccezioni, dove un vincolo o un calcolo dipende dall'oggetto: l'offerta venduta (si spegne), la stagione usata e la serie di ricevute che ha emesso (si spegne; un'eliminazione vera si decide solo dopo una ricerca sulla numerazione fiscale); la cassa principale, una cassa aperta (o, con una cassa per postazione, con movimenti non ancora chiusi) e un ruolo di sistema non si eliminano (ADR 0030, che sostituisce la regola dell'ADR 0029 «si elimina solo ciò che non è mai stato usato»).
 - **Un gruppo eliminato lascia il suo nome nello storico.** Le persone escono dal gruppo (l'ultimo giorno è ieri) e le loro appartenenze chiuse tengono la copia del nome; i prezzi del listino riservati al gruppo spariscono con lui, e la finestra di conferma lo dice (ADR 0029, 0030). Una stagione usata (offerte, vendite, tesseramenti, esiti dei livelli) e un'offerta venduta non si eliminano.
+
+- **Postazioni e mansioni si eliminano sempre.** I turni passati restano con la copia del nome (e, per la mansione, della colonna del foglio ore); le tariffe della mansione restano nello storico e i compensi dei mesi passati non cambiano. Se ci sono turni da adesso in poi, richieste aperte o righe delle settimane tipo, serve la finestra di «eliminazione pesante»: annulla i turni futuri, chiude le richieste, toglie le righe della settimana tipo. Il riordino delle postazioni contiene sempre tutte quelle dell'impianto. Le tariffe non si eliminano, si chiudono.
+- **Una cassa si elimina anche con sessioni passate.** Le chiusure restano con il nome della cassa e i conti non cambiano; una sessione di una cassa eliminata non si riapre. Si ferma la cassa principale, quella aperta e, con una cassa per postazione, quella con pagamenti o uscite non annullati non ancora in una chiusura (per una cassa spenta: riaccenderla, chiuderla, poi eliminarla).
+- **Un ruolo si elimina indicando un sostituto.** Chi lo aveva passa al sostituto (se non ce l'ha già nello stesso impianto) o resta senza ruolo; le assegnazioni passate tengono il nome del ruolo. I quattro ruoli di sistema non si eliminano, e nessuno elimina un ruolo se poi perderebbe «Ruoli e permessi».
 
 ## Privacy e dati
 
@@ -41,6 +45,15 @@ rompere senza accorgersene. Se una regola cambia, si aggiorna qui e nell'ADR che
 - **Niente si «respinge».** Gli assistenti degli spogliatoi sono collaboratori (co.co.co.): la società non può imporre
   orari. Sostituzioni, cambi d'orario e scambi non si respingono: chi coordina approva, conferma o lascia il turno
   scoperto.
+- **Un turno senza postazione è in sola lettura.** Se la sua postazione è stata eliminata, il turno non si modifica, non si annulla e non cambia persona (409); si legge nella fascia «Postazioni eliminate» delle pagine dei turni. Conta come prima nelle ore e nei compensi.
+- **Coordinatore senza gruppi:** chi smette di coordinare l'ultima mansione di un impianto non vede più le ore dello staff
+  di quell'impianto finché non torna coordinatore (ADR 0022, aggiornamento V39): eliminare o modificare una mansione
+  non deve mai dare a qualcuno più visibilità di prima. Fa eccezione chi ha «Ruoli e permessi» (direzione e admin): per
+  loro la regola non vale.
+- **Mansioni e tariffe in sola lettura:** chi ha «Pianificazione» ma non «Anagrafiche staff» vede la pagina senza poterla
+  cambiare. Le tariffe per persona (compensi individuali) le vede solo chi ha «Anagrafiche staff» o «Ore dello staff»
+  nell'impianto; chi pianifica vede solo le tariffe della mansione.
+- **Promemoria email.** Leggere i promemoria basta con «Clienti» o «Promemoria email»; cambiarli e mandarli richiede «Promemoria email» (di partenza ce l'ha chi ha «Clienti»). Senza, la pagina è in sola lettura. Le ultime email inviate si vedono solo con «Clienti».
 - **Settimane tipo.** Il programma parte con una sola settimana tipo; chi pianifica ne crea, modifica, rinomina ed
   elimina quante vuole.
 

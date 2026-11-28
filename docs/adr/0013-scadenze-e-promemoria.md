@@ -31,3 +31,14 @@ promemoria automatico (un mese e una settimana prima per il certificato, e così
   scadenza): da registrare con la scheda completa.
 - Il server di posta va configurato sul server di produzione (credenziali fuori dal repository).
 - In futuro: SMS, promemoria per i pagamenti, email della password temporanea.
+
+**Aggiornamento (blocco 7, lotto 5): il permesso «Promemoria email».**
+
+- Cambiare testi e giorni dei promemoria, accenderli e spegnerli e mandare quelli di oggi richiede il permesso
+  `PROMEMORIA` («Promemoria email», area «Clienti e accessi»). Vederli basta con `CLIENTI` o
+  `PROMEMORIA`; le ultime email inviate (`ultimeEmail`, destinatari e oggetti, dati dei clienti) le manda il server solo a
+  chi ha `CLIENTI`: con il solo `PROMEMORIA` la lista è vuota. L'invio a mano di un promemoria dalla pagina Scadenze resta di `CLIENTI`.
+- La migrazione V38 lo dà a ogni ruolo che ha `CLIENTI`: per nessuno cambia niente finché una società non lo toglie da «Ruoli».
+- `GET /api/promemoria` risponde anche `modificabile` (vero con `PROMEMORIA`). Senza il permesso la pagina è in **sola
+  lettura**: niente interruttori, riquadro «Acceso» e campi spenti, niente «Manda i promemoria di oggi», e sotto il titolo una
+  riga corta con il fumetto «i» («Per cambiarli serve il permesso «Promemoria email»»).

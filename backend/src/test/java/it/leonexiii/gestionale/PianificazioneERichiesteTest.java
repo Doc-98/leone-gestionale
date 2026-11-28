@@ -12,6 +12,10 @@ import org.junit.jupiter.api.Test;
  */
 class PianificazioneERichiesteTest extends ProvaApi {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+
     // Persone e postazioni dei dati demo
     static final String PAOLO = "00000000-0000-0000-0000-000000000102";
     static final String LUCA = "00000000-0000-0000-0000-000000000103";
@@ -310,6 +314,8 @@ class PianificazioneERichiesteTest extends ProvaApi {
             assertThat(coord.get("/api/riepilogo?mese=" + mese + "&gruppo=" + spogliatoio.get("id")).statusCode()).isEqualTo(200);
         } finally {
             coord.put("/api/staff/mansioni/" + spogliatoio.get("id"), corpo.formatted(colonna, ""));
+            // senza coordinatori Paolo non vedrebbe più niente (è «senza gruppi»): la società torna com'era, lui è la direzione
+            jdbc.update("delete from coordinatore_senza_gruppi where persona_id = ?::uuid", io);
         }
         assertThat(((List<?>) json(coord.get("/api/riepilogo?mese=" + mese)).get("gruppi")).size()).isGreaterThanOrEqualTo(2);
     }

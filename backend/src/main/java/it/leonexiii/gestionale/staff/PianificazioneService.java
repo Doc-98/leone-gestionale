@@ -117,6 +117,7 @@ class PianificazioneService {
     TurnoDto modifica(Utente u, UUID id, TurnoInput in) {
         Turno t = turno(id);
         permessi.richiedi(u, Permesso.PIANIFICAZIONE, t.impiantoId());
+        controllaPostazioneViva(t, "modificare");
         if (!t.pianificato()) throw new Conflitto("Il turno è annullato: non si può modificare.");
         Postazione p = in.postazioneId() == null ? t.getPostazione() : postazione(in.postazioneId());
         permessi.richiedi(u, Permesso.PIANIFICAZIONE, p.getMansione().getImpiantoId());
@@ -130,6 +131,7 @@ class PianificazioneService {
     TurnoDto annulla(Utente u, UUID id) {
         Turno t = turno(id);
         permessi.richiedi(u, Permesso.PIANIFICAZIONE, t.impiantoId());
+        controllaPostazioneViva(t, "modificare");
         t.annulla();
         return conNome(t);
     }
@@ -293,6 +295,12 @@ class PianificazioneService {
 
     // ── Controlli ───────────────────────────────────────────────────────────
 
+    /** Un turno di una postazione eliminata resta nello storico com'era: si legge, non si cambia (ADR 0030). */
+    static void controllaPostazioneViva(Turno t, String verbo) {
+        if (!t.haPostazione())
+            throw new Conflitto("Non si può " + verbo + ": la postazione «" + t.nomePostazione() + "» è stata eliminata.\nIl turno resta nello storico com'era.");
+    }
+
     static void controllaIntervallo(LocalDate da, LocalDate a) {
         if (a.isBefore(da)) throw new IllegalArgumentException("La data finale è prima di quella iniziale.");
         if (ChronoUnit.DAYS.between(da, a) > GIORNI_MASSIMI)
@@ -327,7 +335,7 @@ class PianificazioneService {
             if (stesso.isPresent()) {
                 Turno o = stesso.get();
                 String nome = persone.nomiCompleti(List.of(in.personaId())).getOrDefault(in.personaId(), "La persona");
-                throw new Avviso(nome + " ha già un turno dalle " + o.getInizio() + " alle " + o.getFine() + " (" + o.getPostazione().getNome()
+                throw new Avviso(nome + " ha già un turno dalle " + o.getInizio() + " alle " + o.getFine() + " (" + o.nomePostazione()
                     + "): i due turni si accavallano.");
             }
         }

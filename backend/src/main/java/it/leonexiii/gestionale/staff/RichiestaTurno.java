@@ -143,6 +143,14 @@ class RichiestaTurno {
         this.decisaIl = Instant.now();
     }
 
+    /** Chiusa dal programma (es. la postazione del turno è stata eliminata): nessuno l'ha decisa. */
+    void chiudiDaSistema(String nota) {
+        if (!stato.aperta()) throw new Conflitto("La richiesta è già chiusa.");
+        this.stato = StatoRichiesta.ANNULLATA;
+        this.decisaIl = Instant.now();
+        this.notaDecisione = nota;
+    }
+
     void approva(UUID decisore, String nota) {
         richiedi(StatoRichiesta.IN_ATTESA_APPROVAZIONE);
         chiudi(StatoRichiesta.APPROVATA, decisore, nota);

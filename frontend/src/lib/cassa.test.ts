@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PagamentoRegistrato, VoceScadenza } from './api';
 import type { PaginaCassa, StatoCassa } from './api';
-import { andamento, chiaveMetodo, conSegno, oltreTolleranza, perPersona, statoChiusura, contanti, esitoDifferenza, lasciatoProposto, nelFiltro, perGiornoScadenze, quando, registro, serveAprire, metodiRiscontrati, settimane, sommaTagli, testoRiscontro, statoDaMostrare, tipoBreve, urgenza } from './cassa';
+import { andamento, chiaveMetodo, conSegno, oltreTolleranza, perPersona, statoChiusura, contanti, esitoDifferenza, lasciatoProposto, nelFiltro, perGiornoScadenze, quando, registro, serveAprire, metodiRiscontrati, testoCassaEliminata, settimane, sommaTagli, testoRiscontro, statoDaMostrare, tipoBreve, urgenza } from './cassa';
 import { euro, numeroDa } from './numeri';
 
 const voce = (p: Partial<VoceScadenza>): VoceScadenza => ({
@@ -173,5 +173,13 @@ describe('riscontro con il POS', () => {
   it('la riga di sola lettura', () => {
     expect(testoRiscontro(['Carta', 'Satispay'])).toBe('Si riscontrano: Carta, Satispay');
     expect(testoRiscontro([])).toBe('Si riscontrano: Nessun metodo');
+  });
+});
+
+describe('testoCassaEliminata', () => {
+  it('dice quante sessioni restano nello storico', () => {
+    expect(testoCassaEliminata('Segreteria 2', 58)).toBe('«Segreteria 2» eliminata: le sue 58 sessioni restano nello storico.');
+    expect(testoCassaEliminata('Segreteria 2', 1)).toBe('«Segreteria 2» eliminata: la sua sessione resta nello storico.');
+    expect(testoCassaEliminata('Segreteria 2', 0)).toBe('Cassa «Segreteria 2» eliminata.');
   });
 });

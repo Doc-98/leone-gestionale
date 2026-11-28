@@ -1,5 +1,6 @@
 import type { ControlloModo, ImpostazioniCassa, Incassi, PaginaCassa, PagamentoRegistrato, SessioneCassa, StatoCassa, TipoMovimentoCassa, TipoScadenza, VoceScadenza } from './api';
 import { aggiungiGiorni, daIso, iso, lunedi } from './date';
+import { numero } from './numeri';
 
 /**
  * Scadenze e incassi: le funzioni pure dietro le viste della segreteria (gruppi per urgenza, calendario, grafico per
@@ -265,3 +266,11 @@ export const metodiRiscontrati = (metodi: { nome: string; attivo: boolean; risco
 
 /** La riga di sola lettura in Cassa: «Si riscontrano: Carta, Satispay» o «Si riscontrano: Nessun metodo». */
 export const testoRiscontro = (nomi: string[]): string => `Si riscontrano: ${nomi.length ? nomi.join(', ') : 'Nessun metodo'}`;
+
+/** Dopo l'eliminazione di una cassa: ««Segreteria 2» eliminata: le sue 58 sessioni restano nello storico.» (ADR 0030) */
+export function testoCassaEliminata(nome: string, sessioni: number): string {
+  if (sessioni <= 0) return `Cassa «${nome}» eliminata.`;
+  return sessioni === 1
+    ? `«${nome}» eliminata: la sua sessione resta nello storico.`
+    : `«${nome}» eliminata: le sue ${numero(sessioni)} sessioni restano nello storico.`;
+}

@@ -106,4 +106,39 @@ describe('Promemoria – pagina', () => {
     await userEvent.type(within(editor()).getByLabelText('Oggetto'), ' …');
     expect(screen.getByText(/ha ancora dei «…» da completare/)).toBeTruthy();
   });
+
+  describe('permesso «Promemoria email»', () => {
+    it('modificabile: false → sola lettura: interruttori spenti, campi disabilitati, nessun «+», «Salva», «Elimina» né «Manda»', async () => {
+      pagina = { ...pagina, modificabile: false };
+      render(Promemoria);
+      await attendi();
+      expect(screen.getByText(/Per cambiarli serve il permesso «Promemoria email»/)).toBeTruthy();
+      for (const sw of screen.getAllByRole('switch', { name: /^Acceso/ })) expect((sw as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByRole('button', { name: /^Aggiungi un'email/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Salva il promemoria' })).toBeNull();
+      expect(screen.queryByText('Elimina il promemoria')).toBeNull();
+      expect(screen.queryByRole('button', { name: /Manda i promemoria di oggi/ })).toBeNull();
+      expect(within(editor()).getByLabelText('Testo').matches(':disabled')).toBe(true);
+    });
+
+    it('modificabile: true (o assente) → tutto come prima', async () => {
+      render(Promemoria);
+      await attendi();
+      expect(screen.queryByText(/Per cambiarli serve il permesso/)).toBeNull();
+      expect(screen.getByRole('button', { name: /Manda i promemoria di oggi/ })).toBeTruthy();
+      expect(within(editor()).getByRole('button', { name: 'Salva il promemoria' })).toBeTruthy();
+    });
+  });
+});
+
+describe('Ultime email', () => {
+  it('con «Clienti» la sezione c\'è; senza «Clienti» (solo «Promemoria email») non compare', async () => {
+    render(Promemoria);
+    expect(await screen.findByRole('region', { name: 'Ultime email' })).toBeInTheDocument();
+    cleanup();
+    sessione.utente = { ...utente, permessi: ['PROMEMORIA'] };
+    render(Promemoria);
+    await waitFor(() => expect(chiamate.some((c) => c.url === '/api/promemoria')).toBe(true));
+    expect(screen.queryByRole('region', { name: 'Ultime email' })).toBeNull();
+  });
 });

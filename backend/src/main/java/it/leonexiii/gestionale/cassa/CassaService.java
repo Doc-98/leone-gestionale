@@ -47,8 +47,11 @@ public class CassaService {
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
     private static final DateTimeFormatter QUANDO = DateTimeFormatter.ofPattern("dd/MM/yyyy 'alle' HH:mm").withZone(FUSO);
 
-    /** «eliminabile» e «motivoBlocco» (se no, perché: cosa fare, su due righe) li ha solo chi gestisce le impostazioni. */
-    public record CassaDto(UUID id, String nome, boolean attiva, boolean principale, int ordine, Boolean eliminabile, String motivoBlocco) {}
+    /**
+     * «eliminabile» e «motivoBlocco» (se no, perché: cosa fare, su due righe) li ha solo chi gestisce le impostazioni, e così
+     * «sessioni» (le chiusure nello storico, che restano con il nome della cassa se la si elimina).
+     */
+    public record CassaDto(UUID id, String nome, boolean attiva, boolean principale, int ordine, Boolean eliminabile, String motivoBlocco, Long sessioni) {}
 
     /** L'ordine voluto delle casse: gli id di tutte, uno per uno. */
     record Ordine(List<UUID> ids) {}
@@ -139,11 +142,10 @@ public class CassaService {
     @Transactional(readOnly = true)
     Pagina pagina(boolean conBlocchi) {
         ImpostazioniCassa imp = imp();
-        Map<UUID, Pagamenti.RegistratiCassa> registrati = conBlocchi ? pagamenti.registratiPerCassa() : Map.of();
         List<Cassa> tutte = casse.findAllByOrderByOrdineAscNomeAsc();
         List<StatoCassa> stati = tutte.stream().filter(c -> c.isAttiva() && (imp.perPostazione() || c.isPrincipale())).map(c -> stato(c, imp)).toList();
         List<MetodoBreve> riscontrare = pagamenti.elencoMetodi().stream().filter(m -> m.attivo() && m.riscontro()).map(m -> new MetodoBreve(m.id(), m.nome())).toList();
-        return new Pagina(imp.dto(), tutte.stream().map(c -> conBlocchi ? c.dto(blocco(c, registrati.getOrDefault(c.getId(), NIENTE))) : c.dto()).toList(), stati, riscontrare, avvisi(imp));
+        return new Pagina(imp.dto(), tutte.stream().map(c -> conBlocchi ? conBlocco(c, imp) : c.dto()).toList(), stati, riscontrare, avvisi(imp));
     }
 
     @Transactional(readOnly = true)
@@ -167,7 +169,7 @@ public class CassaService {
         if (in == null) throw new IllegalArgumentException("Dai un nome alla cassa.");
         controllaNome(in.nome(), null);
         Cassa nuova = casse.saveAndFlush(new Cassa(in.nome(), ordine));
-        return nuova.dto(blocco(nuova, new Pagamenti.RegistratiCassa(0, 0)));
+        return nuova.dto(null, 0);
     }
 
     @Transactional
@@ -194,7 +196,7 @@ public class CassaService {
         }
         if (in.ordine() != null) c.ordine(in.ordine());
         casse.saveAndFlush(c);
-        return c.dto(blocco(c, pagamenti.registratiSuCassa(c.getId())));
+        return conBlocco(c, imp());
     }
 
     /** Tutte le casse, nell'ordine voluto (una chiamata sola, in una transazione): servono gli id di tutte, ognuno una volta. */
@@ -206,48 +208,55 @@ public class CassaService {
         if (!tutte.keySet().equals(Set.copyOf(in.ids()))) throw new IllegalArgumentException("L'elenco delle casse è cambiato: ricarica la pagina.");
         for (int i = 0; i < in.ids().size(); i++) tutte.get(in.ids().get(i)).ordine(i + 1);
         casse.flush();
-        var registrati = pagamenti.registratiPerCassa();
-        return casse.findAllByOrderByOrdineAscNomeAsc().stream().map(c -> c.dto(blocco(c, registrati.getOrDefault(c.getId(), NIENTE)))).toList();
+        ImpostazioniCassa imp = imp();
+        return casse.findAllByOrderByOrdineAscNomeAsc().stream().map(c -> conBlocco(c, imp)).toList();
     }
 
     /**
-     * Elimina una cassa mai aperta (nessuna sessione nello storico). Non la principale. Una cassa che ha un passato si
-     * spegne: le sue sessioni restano com'erano.
+     * Elimina una cassa (ADR 0030): anche se ha sessioni nello storico, che ne tengono il nome; si ferma solo se è la
+     * principale o se è in corso (aperta, o con pagamenti e uscite non ancora in una chiusura).
      */
     @Transactional
     void eliminaCassa(UUID id) {
         Cassa c = casse.bloccata(id).orElseThrow(() -> new NonTrovato("Cassa non trovata."));
-        String blocco = blocco(c, pagamenti.registratiSuCassa(c.getId()));
+        String blocco = blocco(c, imp());
         if (blocco != null) throw new Conflitto(blocco);
+        sessioni.copiaNomeCassa(c.getId(), c.getNome());
         casse.delete(c);
         casse.flush();
     }
 
-    private static final Pagamenti.RegistratiCassa NIENTE = new Pagamenti.RegistratiCassa(0, 0);
+    private CassaDto conBlocco(Cassa c, ImpostazioniCassa imp) {
+        return c.dto(blocco(c, imp), sessioni.countByCassaIdAndChiusaIlIsNotNull(c.getId()));
+    }
 
-    /** Perché la cassa non si elimina adesso (due righe: cosa è successo, cosa fare), o null se si può. */
-    private String blocco(Cassa c, Pagamenti.RegistratiCassa r) {
+    /**
+     * Perché la cassa non si elimina adesso (due righe: cosa è successo, cosa fare), o null se si può. È la principale, è
+     * aperta, oppure (con una cassa per postazione) ha pagamenti o uscite non annullati registrati dopo la sua ultima
+     * chiusura: soldi che non sono ancora in nessuna chiusura.
+     */
+    private String blocco(Cassa c, ImpostazioniCassa imp) {
         if (c.isPrincipale())
             return "Non si può eliminare: «" + c.getNome() + "» è la cassa principale.\nPer eliminarla scegli prima un'altra cassa come principale.";
-        long n = sessioni.countByCassaId(c.getId());
-        if (n == 0 && r.pagamenti() == 0 && r.uscite() == 0) return null;
-        List<String> parti = new ArrayList<>();
-        if (n > 0) parti.add(n + (n == 1 ? " sessione nello storico" : " sessioni nello storico"));
-        if (r.pagamenti() > 0) parti.add(r.pagamenti() + (r.pagamenti() == 1 ? " pagamento registrato" : " pagamenti registrati"));
-        if (r.uscite() > 0) parti.add(r.uscite() + (r.uscite() == 1 ? " uscita registrata" : " uscite registrate"));
-        List<String> cose = new ArrayList<>();
-        if (n > 0) cose.add("le sessioni");
-        if (r.pagamenti() > 0) cose.add("i pagamenti");
-        if (r.uscite() > 0) cose.add("le uscite");
-        String cosa = cose.size() == 1 ? cose.getFirst()
-            : String.join(", ", cose.subList(0, cose.size() - 1)) + " e " + cose.getLast();
-        String nuovi = r.pagamenti() > 0 ? "i nuovi pagamenti" : r.uscite() > 0 ? "i nuovi movimenti" : "le nuove";
-        String storico = "la cassa «" + c.getNome() + "» ha " + String.join(" e ", parti) + ".\n";
+        String storico = "le sessioni chiuse restano nello storico con il suo nome.";
         if (sessioni.findByCassaIdAndChiusaIlIsNull(c.getId()).isPresent())
-            return "Non si può eliminare: " + storico + "Chiudila e poi puoi spegnerla: " + cosa + " restano com'erano, ma la cassa non verrà più proposta per " + nuovi + ".";
-        return "Non si può eliminare: " + storico + (c.isAttiva()
-            ? "Puoi spegnerla: " + cosa + " restano com'erano, ma la cassa non verrà più proposta per " + nuovi + "."
-            : "È già spenta: " + cosa + " restano com'erano e la cassa non viene più proposta per " + nuovi + ".");
+            return "Non si può eliminare: «" + c.getNome() + "» è aperta.\nChiudila e poi potrai eliminarla: " + storico;
+        if (imp.perPostazione()) {
+            Pagamenti.RegistratiCassa r = pagamenti.registratiDopo(c.getId(), inizio(c));
+            if (r.pagamenti() > 0 || r.uscite() > 0) {
+                List<String> parti = new ArrayList<>();
+                if (r.pagamenti() > 0) parti.add(numero(r.pagamenti()) + (r.pagamenti() == 1 ? " pagamento" : " pagamenti"));
+                if (r.uscite() > 0) parti.add(numero(r.uscite()) + (r.uscite() == 1 ? " uscita" : " uscite"));
+                // una cassa spenta non si chiude: prima va riaccesa
+                String fare = c.isAttiva() ? "Chiudila e poi potrai eliminarla" : "Riaccendila, chiudila e poi potrai eliminarla";
+                return "Non si può eliminare: «" + c.getNome() + "» ha " + String.join(" e ", parti) + " non ancora in una chiusura.\n" + fare + ": " + storico;
+            }
+        }
+        return null;
+    }
+
+    private static String numero(long n) {
+        return String.format(java.util.Locale.ITALIAN, "%,d", n);
     }
 
     // ── Aprire, muovere, confrontare, chiudere ──────────────────────────────
@@ -301,7 +310,7 @@ public class CassaService {
         if (!s.aperta()) throw new Conflitto("La cassa di quel movimento è già chiusa: riaprila prima di correggere.");
         m.annulla(orologio.instant());
         movimenti.flush();
-        return dettaglio(s, casse.findById(s.getCassaId()).orElseThrow(), imp(), false);
+        return dettaglio(s, cassaDi(s), imp(), false);
     }
 
     /**
@@ -360,7 +369,8 @@ public class CassaService {
         if (in == null || in.motivo() == null || in.motivo().isBlank()) throw new IllegalArgumentException("Scrivi perché riapri la cassa.");
         if (in.motivo().strip().length() > 300) throw new IllegalArgumentException("Il motivo è troppo lungo (al massimo 300 caratteri).");
         Sessione s = sessioni.findById(sessioneId).orElseThrow(() -> new NonTrovato("Chiusura non trovata."));
-        Cassa c = casse.bloccata(s.getCassaId()).orElseThrow();
+        Cassa c = casse.bloccata(s.getCassaId()).orElseThrow(() -> new Conflitto("Non si può riaprire: la cassa «" + nomeCassaEliminata(s)
+            + "» è stata eliminata.\nLa chiusura resta nello storico com'è."));
         if (s.aperta()) throw new Conflitto("La cassa è già aperta.");
         if (s.getVersamentoId() != null) throw new Conflitto("I contanti di questa chiusura sono già stati portati in banca: annulla prima il versamento.");
         if (sessioni.findByCassaIdAndChiusaIlIsNull(c.getId()).isPresent())
@@ -383,7 +393,7 @@ public class CassaService {
         if (nota != null && nota.strip().length() > 500) throw new IllegalArgumentException("La nota è troppo lunga (al massimo 500 caratteri).");
         s.controlla(orologio.instant(), da, nota);
         sessioni.saveAndFlush(s);
-        return dettaglio(s, casse.findById(s.getCassaId()).orElseThrow(), imp(), false);
+        return dettaglio(s, cassaDi(s), imp(), false);
     }
 
     // ── Storico ─────────────────────────────────────────────────────────────
@@ -404,13 +414,23 @@ public class CassaService {
     List<SessioneDto> leggere(List<Sessione> lista) {
         Map<UUID, Cassa> tutte = casse.findAll().stream().collect(Collectors.toMap(Cassa::getId, x -> x));
         Map<UUID, String> nomi = nomi(lista.stream().flatMap(s -> Stream.of(s.getApertaDa(), s.getChiusaDa(), s.getControllataDa())).toList());
-        return lista.stream().map(s -> dto(s, tutte.get(s.getCassaId()), contiChiusi(s), nomi, null, null, false)).toList();
+        return lista.stream().map(s -> dto(s, tutte.getOrDefault(s.getCassaId(), Cassa.eliminata(s.getCassaId(), s.getCassaNome())),
+            contiChiusi(s), nomi, null, null, false)).toList();
     }
 
     @Transactional(readOnly = true)
     SessioneDto dettaglio(UUID id) {
         Sessione s = sessioni.findById(id).orElseThrow(() -> new NonTrovato("Chiusura non trovata."));
-        return dettaglio(s, casse.findById(s.getCassaId()).orElseThrow(), imp(), false);
+        return dettaglio(s, cassaDi(s), imp(), false);
+    }
+
+    /** La cassa di una sessione; se è stata eliminata, una «cassa eliminata» con il vecchio id e il nome copiato nella sessione. */
+    private Cassa cassaDi(Sessione s) {
+        return casse.findById(s.getCassaId()).orElseGet(() -> Cassa.eliminata(s.getCassaId(), s.getCassaNome()));
+    }
+
+    private static String nomeCassaEliminata(Sessione s) {
+        return s.getCassaNome() == null ? "?" : s.getCassaNome();
     }
 
     @Transactional(readOnly = true)
@@ -545,7 +565,7 @@ public class CassaService {
         Map<UUID, Cassa> tutte = casse.findAll().stream().collect(Collectors.toMap(Cassa::getId, x -> x));
         var aperte = sessioni.findByChiusaIlIsNull().stream().filter(s -> daTroppo(s, imp)).sorted(Comparator.comparing(Sessione::getApertaIl)).toList();
         Map<UUID, String> nomi = nomi(aperte.stream().map(Sessione::getApertaDa).toList());
-        List<Avviso> lista = aperte.stream().map(s -> new Avviso(s.getCassaId(), tutte.containsKey(s.getCassaId()) ? tutte.get(s.getCassaId()).getNome() : "?",
+        List<Avviso> lista = aperte.stream().map(s -> new Avviso(s.getCassaId(), tutte.containsKey(s.getCassaId()) ? tutte.get(s.getCassaId()).getNome() : nomeCassaEliminata(s),
             s.getApertaIl(), s.getApertaDa() == null ? null : nomi.get(s.getApertaDa()))).toList();
         BigDecimal inCassaforte = imp.isBanca() ? inCassaforte(imp).stream().map(Sessione::getPerCassaforte).reduce(ZERO, BigDecimal::add) : null;
         return new Avvisi(sessioni.countByDaControllareTrueAndControllataIlIsNullAndChiusaIlIsNotNull(), lista, inCassaforte);
@@ -575,10 +595,13 @@ public class CassaService {
         return out;
     }
 
-    /** La cassa esiste ed è accesa. */
-    @Transactional(readOnly = true)
+    /**
+     * La cassa esiste ed è accesa. Con lettura bloccata, nella transazione di chi registra: eliminare la cassa (che la
+     * blocca in scrittura) aspetta la registrazione in corso, o viceversa.
+     */
+    @Transactional
     boolean cassaAccesa(UUID id) {
-        return casse.findById(id).map(Cassa::isAttiva).orElse(false);
+        return casse.letta(id).map(Cassa::isAttiva).orElse(false);
     }
 
     /** C'è una sessione di cassa non ancora chiusa (di qualunque cassa). */
@@ -587,12 +610,14 @@ public class CassaService {
         return sessioni.existsByChiusaIlIsNull();
     }
 
-    /** Le entrate e uscite di quella cassa nella finestra: con una cassa sola tutte; se no le sue (e alla principale quelle senza cassa). */
+    /**
+     * Le entrate e uscite di quella cassa nella finestra: con una cassa sola tutte; se no le sue, e alla principale quelle
+     * senza cassa. Un id che non c'è più è di una cassa eliminata: i movimenti stanno nelle sue sessioni, non nella principale.
+     */
     private List<Pagamenti.VoceCassa> vociDi(Instant dal, Instant fine, Cassa c, ImpostazioniCassa imp) {
         var voci = pagamenti.vociCassa(dal, fine);
         if (!imp.perPostazione()) return voci;
-        Set<UUID> conosciute = casse.findAll().stream().map(Cassa::getId).collect(Collectors.toSet());
-        return voci.stream().filter(v -> c.getId().equals(v.cassaId()) || (c.isPrincipale() && (v.cassaId() == null || !conosciute.contains(v.cassaId())))).toList();
+        return voci.stream().filter(v -> c.getId().equals(v.cassaId()) || (c.isPrincipale() && v.cassaId() == null)).toList();
     }
 
     /** Solo i contanti, per l'elenco: segnati quelli arrivati a cassa chiusa (prima dell'apertura, o un altro giorno). */

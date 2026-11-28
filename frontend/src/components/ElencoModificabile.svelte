@@ -24,6 +24,7 @@
    *   dell'eliminazione pesante. Se `onelimina` restituisce un testo, compare sotto la riga come sempre.
    * - `sotto`: un pezzo sotto la riga, a tutta larghezza (i tag di un gruppo): così il nome ha la riga per sé e i tag vanno
    *   a capo come tag interi. Se la riga ha la maniglia, il pezzo è allineato al nome.
+   * - `etichettaElimina`: l'etichetta del cestino, quando la forma «Elimina «X»» non dice abbastanza.
    * - `soloCestino`: la colonna dei controlli è larga quanto il cestino (per gli elenchi che non hanno mai l'interruttore,
    *   come le chiusure): più spazio al nome. Non si attiva da sola, perché la larghezza non deve cambiare con le righe.
    * - Lo spostamento da tastiera o con il dito è annunciato in una regione `role="status"`.
@@ -51,6 +52,7 @@
     testoAggiungi,
     testoVuoto,
     conferma = 'Elimina?',
+    etichettaElimina,
   }: {
     elementi: T[];
     modificabile?: boolean;
@@ -84,6 +86,8 @@
     testoVuoto?: string;
     /** la domanda del secondo tocco: «Elimina?» (la cosa sparisce) o «Rimuovi?» (si scioglie un legame) */
     conferma?: string;
+    /** l'etichetta del cestino se non basta «Elimina «X»»: «Rimuovi Giulia Rossi dai coordinatori» (con `cestinoApre` si aggiungono i puntini) */
+    etichettaElimina?: (el: T) => string;
   } = $props();
 
   const uid = $props.id();
@@ -300,9 +304,9 @@
             {/if}
             {#if haCestino(el)}
               {#if cestinoApre(el)}
-                <Azione icona="cestino" tono="danger" etichetta={`${verbo} «${n}»…`} onclick={() => elimina(el)} />
+                <Azione icona="cestino" tono="danger" etichetta={`${etichettaElimina ? etichettaElimina(el) : `${verbo} «${n}»`}…`} onclick={() => elimina(el)} />
               {:else}
-                <Azione icona="cestino" tono="danger" etichetta={`${verbo} «${n}»`} {conferma} onclick={() => elimina(el)} />
+                <Azione icona="cestino" tono="danger" etichetta={etichettaElimina ? etichettaElimina(el) : `${verbo} «${n}»`} {conferma} onclick={() => elimina(el)} />
               {/if}
             {:else}
               <span class="posto-azione" aria-hidden="true"></span>

@@ -121,13 +121,15 @@
     const t = r.turno;
     const p = postDi(t);
     const g = p ? gruppoDi(p).nome : t.mansione;
-    const righe = postazioni.filter((x) => (p ? gruppoDi(x).nome === g && x.mansione === p.mansione : x.id === t.postazioneId));
-    if (!righe.length) righe.push({ id: t.postazioneId, nome: t.postazione, mansione: t.mansione, impiantoId: t.impiantoId });
-    const delGiorno = turni.filter((x) => x.data === t.data && righe.some((y) => y.id === x.postazioneId));
+    // un turno di una postazione eliminata non ha id: la riga si riconosce dal nome copiato
+    const chiave = (x: Turno) => x.postazioneId ?? `eliminata|${x.postazione}`;
+    const righe = postazioni.filter((x) => (p ? gruppoDi(x).nome === g && x.mansione === p.mansione : x.id === chiave(t)));
+    if (!righe.length) righe.push({ id: chiave(t), nome: t.postazione, mansione: t.mansione, impiantoId: t.impiantoId });
+    const delGiorno = turni.filter((x) => x.data === t.data && righe.some((y) => y.id === chiave(x)));
     if (!delGiorno.some((x) => x.id === t.id)) delGiorno.push(t);
     const segmenti = righe.map((x) => {
       const seg: { da: string; a: string; testo: string; cls: string }[] = [];
-      for (const y of delGiorno.filter((z) => z.postazioneId === x.id)) {
+      for (const y of delGiorno.filter((z) => chiave(z) === x.id)) {
         const [i, f] = [ora(y.inizio), ora(y.fine)];
         if (y.id !== t.id) { seg.push({ da: i, a: f, testo: y.persona?.nome ?? 'scoperto', cls: y.persona ? '' : 'buco' }); continue; }
         if (r.tipo === 'SOSTITUZIONE') {

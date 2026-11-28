@@ -112,10 +112,12 @@ Ruoli assegnati **con un ambito** (es. "coordinatore · Piscina"). I ruoli sono 
 
 | Ruolo | Permessi |
 |---|---|
-| `ADMIN` | tutti, sempre (compresi ruoli e permessi, regole del tornello) |
-| `COORDINATORE` | tutta la gestione: pianificazione, approvazioni, ore dello staff, mansioni e tariffe, piano vasca, iscrizioni, presenze, clienti, braccialetti e ban, golden pass |
+| `ADMIN` | tutti, sempre (compresi ruoli e permessi, regole del tornello, promemoria email) |
+| `COORDINATORE` | tutta la gestione: pianificazione, approvazioni, ore dello staff, mansioni e tariffe, piano vasca, iscrizioni, presenze, clienti, promemoria email, braccialetti e ban, golden pass |
 | `SEGRETERIA` | come il coordinatore |
 | `STAFF` | fa i turni |
+
+Il permesso `PROMEMORIA` («Promemoria email», V38) è dato a ogni ruolo che ha `CLIENTI`: la pagina Promemoria si legge con uno dei due e si cambia solo con `PROMEMORIA` (ADR 0013). `RuoliService` espone `GET /api/ruoli/{codice}/eliminazione?sostituto=` e `DELETE /api/ruoli/{codice}?sostituto=&pesante=true` (ADR 0030).
 
 Per tutti, con qualsiasi ruolo: i propri turni e le richieste, il piano vasca, il tornello, lista e presenze dei
 turni in cui si è istruttori.
@@ -193,7 +195,7 @@ erDiagram
 - `legame`: tutore → persona (relazione, riceve le comunicazioni, delegato al ritiro, dal/al). Un tutore è una persona
   come le altre; i fratelli si ricavano dai tutori in comune (ADR 0014).
 - `account`: credenziali di accesso (email, hash della password, attivo). Non tutti hanno un account.
-- `assegnazione_ruolo`: ruolo + ambito (impianto, oppure tutta la società) + validità.
+- `assegnazione_ruolo`: ruolo + ambito (impianto, oppure tutta la società) + validità; un ruolo eliminato lascia `ruolo` a null e `ruolo_nome` (V38), e l'assegnazione è chiusa.
 - `dispositivo`: tablet/telefono della società registrato per la postazione atrio (revocabile).
 - `consultazione`: registro delle schede cliente aperte.
 
@@ -208,10 +210,15 @@ erDiagram
 - `turno`: persona (facoltativa: senza è «scoperto») + postazione + giorno + inizio/fine; stato (pianificato,
   annullato), note. Una persona alla volta per postazione; due turni accavallati della stessa persona solo con
   conferma (ADR 0023). Le postazioni possono essere riservate a un sesso (`solo_sesso`).
+  Il turno tiene `mansione_id` e `impianto_id` (riferimenti semplici) e, copiati all'eliminazione, `postazione_nome`,
+  `mansione_nome`, `voce_foglio_ore`; `postazione_id` è facoltativo (`on delete set null`): un turno senza postazione è in
+  sola lettura (V37, ADR 0030). Postazioni e mansioni si eliminano sempre: `GET …/postazioni/{id}/eliminazione` e
+  `GET …/mansioni/{id}/eliminazione` dicono le conseguenze, `DELETE …?pesante=true` annulla i turni futuri, chiude le
+  richieste e toglie le righe delle settimane tipo in una transazione; `PUT /api/staff/postazioni/ordine` vuole tutte le postazioni dell'impianto.
 - `richiesta_turno`: cambio orario, sostituzione (anche «aperta» a chiunque) o scambio; stati
   in attesa del collega → in attesa di approvazione → approvata/respinta, oppure annullata. Gli effetti sui
   turni si applicano solo all'approvazione. Nessuna richiesta si respinge: il coordinatore conferma o, per una sostituzione, la propone a un altro o lascia il turno scoperto (ADR 0022, 0023).
-- `tariffa`: compenso orario per mansione (ed eventuale eccezione per persona), con validità.
+- `tariffa`: compenso orario per mansione (ed eventuale eccezione per persona), con validità. Non si elimina, si chiude; `mansione_id` è un riferimento semplice e `mansione_nome` la copia, così le tariffe di una mansione eliminata restano (V37).
 - Riepilogo mensile e foglio ore: calcolati dai turni (vista o query), esportabili.
 
 **Piano vasca**
@@ -256,7 +263,7 @@ erDiagram
   essere pagato dall'evento `Pagamenti.Saldato`. Ricevute: modulo `ricevute` (parte 10: `serie_ricevute`, `impostazioni_ricevute`, `ricevuta` con
   intestatario, beneficiari e righe fotografati). Cassa: modulo `cassa` (parte 11: `cassa`, `impostazioni_cassa`,
   `sessione_cassa` con contati, primo conteggio, differenza, riscontri e totali fotografati, controllo del responsabile,
-  `movimento_cassa`, `versamento_banca`; i pagamenti sanno da quale cassa sono passati).
+  `movimento_cassa`, `versamento_banca`; i pagamenti sanno da quale cassa sono passati). Una cassa si elimina anche con sessioni passate (ADR 0030, V38): `sessione_cassa.cassa_nome` è la copia, scritta all'eliminazione, e `cassa_id` resta come vecchio id senza chiave esterna.
 - Borsellino (modulo `pagamenti`, ADR 0018 parti 7–8): `regole_borsellino` (una riga), `movimento_borsellino` (euro e
   crediti, con scadenza per gli euro in entrata), `uscita` (soldi restituiti); cauzione del braccialetto come addebito.
 - Modulo `servizi` (parte 9): `servizio` (phon, doccia: crediti per uso, gratuiti al giorno), `dispositivo` (macchine e

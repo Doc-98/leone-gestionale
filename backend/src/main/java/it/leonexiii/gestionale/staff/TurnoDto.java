@@ -9,7 +9,8 @@ import java.util.UUID;
 
 /**
  * Un turno come lo vede il frontend. «persona» è valorizzata negli elenchi con più persone
- * (null = turno scoperto); nei «miei turni» resta null.
+ * (null = turno scoperto); nei «miei turni» resta null. Se la postazione è stata eliminata «postazioneId» è null e
+ * «postazione» e «mansione» sono i nomi copiati: il turno si legge e non si modifica (ADR 0030).
  */
 public record TurnoDto(
     UUID id,
@@ -27,7 +28,7 @@ public record TurnoDto(
 ) {
     static TurnoDto da(Turno t, PersonaBreve persona) {
         return new TurnoDto(t.getId(), t.getData(), t.getInizio(), t.getFine(), t.ore(), t.impiantoId(),
-            t.getPostazione().getId(), t.getPostazione().getMansione().getNome(), t.getPostazione().getNome(),
+            t.haPostazione() ? t.getPostazione().getId() : null, t.nomeMansione(), t.nomePostazione(),
             t.getStato(), t.getNote(), persona);
     }
 

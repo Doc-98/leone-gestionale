@@ -31,3 +31,8 @@ creare ruoli nuovi (es. «istruttore senior» che segna le presenze di tutti) se
 - I livelli di accesso ai dati dei clienti (ADR 0003) restano: il livello 2 (dispositivo registrato) arriverà come
   condizione in più sui permessi dei clienti.
 - Un permesso nuovo richiede codice (e una migrazione per darlo ai ruoli che devono averlo).
+- **Aggiornamento (blocco 7, lotto 5).** Un permesso nuovo, `PROMEMORIA` («Promemoria email», ADR 0013), separa il
+  cambiare i promemoria dal vedere i clienti; la migrazione V38 lo dà a chi aveva `CLIENTI`. **La regola «un ruolo
+  assegnato almeno una volta non si elimina» è superata dall'ADR 0030:** un ruolo si elimina, anche assegnato, indicando un
+  sostituto per chi lo aveva (le assegnazioni passate restano con il nome del ruolo, `ruolo_nome`). Non si eliminano i
+  quattro ruoli di sistema, e non si elimina un ruolo se chi elimina perderebbe «Ruoli e permessi».

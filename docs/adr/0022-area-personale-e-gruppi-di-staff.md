@@ -30,6 +30,14 @@ Gli assistenti sono collaboratori (co.co.co.): chiedere una sostituzione vuol di
 ## Conseguenze
 
 - Senza coordinatori indicati non cambia niente: chi ha il permesso vede tutti i gruppi del suo impianto, come prima.
+- **Aggiornamento (novembre 2026, V39):** chi smette di coordinare l'ultima mansione di un impianto (mansione eliminata o
+  tolto dai coordinatori) **non diventa direzione**: finché non torna coordinatore di una mansione lì non vede nessuna ora
+  dello staff di quell'impianto (tabella `coordinatore_senza_gruppi`; `GET /api/riepilogo` risponde vuoto con
+  `senzaGruppi: true` e la pagina mostra «Nessuna mansione assegnata»). Il pop-up di eliminazione della mansione e il
+  foglio della mansione lo dicono prima. **Eccezione:** la regola non vale per chi ha il permesso `RUOLI` («Ruoli e
+  permessi», direzione e admin) nell'impianto: `GruppiStaff.ambito` ignora la tabella e, se non coordina nulla, vede
+  tutto; non si scrive la riga e non compare in `coordinatoriSenzaGruppi`. Non esiste ancora un modo esplicito per far
+  diventare direzione chi è in quella tabella senza avere `RUOLI`: per ora lo si rimette coordinatore.
 - Una persona che lavora in più gruppi compare in ognuno per le ore fatte lì; nell'elenco di tutto il personale sta sotto
   il gruppo in cui ha fatto più ore.
 - Una sostituzione **non si respinge** (il server risponde 409). Dalla pagina «Da approvare» il coordinatore:

@@ -31,23 +31,31 @@ class AuthController {
     record LoginRequest(@NotBlank String email, @NotBlank String password) {}
 
     /** Chi è collegato, con i ruoli e l'unione dei permessi (l'ambito per impianto lo controlla il server). */
-    record Me(UUID accountId, UUID personaId, String email, String nome, String cognome, List<RuoloAssegnato> ruoli,
+    record Me(UUID accountId, UUID personaId, String email, String nome, String cognome, List<RuoloDiMe> ruoli,
               java.util.Set<Permesso> permessi, boolean admin, boolean deveCambiarePassword) {}
 
+    /** Un ruolo dell'utente collegato, con il nome com'è scritto (per la barra laterale). */
+    record RuoloDiMe(String ruolo, UUID impiantoId, String nome) {}
+
     private Me descrivi(Utente u) {
-        return new Me(u.accountId(), u.personaId(), u.email(), u.nome(), u.cognome(), autorizzazioni.ruoli(u), autorizzazioni.permessi(u),
+        List<RuoloDiMe> ruoli = autorizzazioni.ruoli(u).stream()
+            .map(r -> new RuoloDiMe(r.ruolo(), r.impiantoId(), ruoliDefiniti.findById(r.ruolo()).map(RuoloDefinito::getNome).orElse(r.ruolo())))
+            .toList();
+        return new Me(u.accountId(), u.personaId(), u.email(), u.nome(), u.cognome(), ruoli, autorizzazioni.permessi(u),
             autorizzazioni.admin(u), autorizzazioni.stato(u).deveCambiarePassword());
     }
 
     private final Autorizzazioni autorizzazioni;
+    private final RuoloDefinitoRepository ruoliDefiniti;
     private final AccountService accessi;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
     private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
 
-    AuthController(Autorizzazioni autorizzazioni, AccountService accessi, AuthenticationManager authenticationManager,
-                   SecurityContextRepository securityContextRepository) {
+    AuthController(Autorizzazioni autorizzazioni, RuoloDefinitoRepository ruoliDefiniti, AccountService accessi,
+                   AuthenticationManager authenticationManager, SecurityContextRepository securityContextRepository) {
         this.autorizzazioni = autorizzazioni;
+        this.ruoliDefiniti = ruoliDefiniti;
         this.accessi = accessi;
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;

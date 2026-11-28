@@ -33,8 +33,8 @@
 
 <Schede {schede} bind:attiva={scheda} etichetta="Cosa vedere" id="account-ruoli">
   {#snippet azioni()}
-    {#if scheda === 'ruoli'}<button type="button" class="btn btn-primary nuovo" onclick={() => nuovoRuolo++}><Icona nome="piu" />Nuovo ruolo…</button>
-    {:else}<button type="button" class="btn btn-primary nuovo" onclick={() => nuovoAccount++}><Icona nome="piu" />Nuovo account…</button>{/if}
+    {#if scheda === 'ruoli'}<button type="button" class="btn btn-primary nuovo" aria-label="Nuovo ruolo…" onclick={() => nuovoRuolo++}><Icona nome="piu" /><span class="testo">Nuovo ruolo…</span></button>
+    {:else}<button type="button" class="btn btn-primary nuovo" aria-label="Nuovo account…" onclick={() => nuovoAccount++}><Icona nome="piu" /><span class="testo">Nuovo account…</span></button>{/if}
   {/snippet}
   {#snippet children(s)}
     {#if s === 'ruoli'}<Ruoli nuovo={nuovoRuolo} />{:else}<Account nuovo={nuovoAccount} />{/if}
@@ -42,5 +42,10 @@
 </Schede>
 
 <style>
-  .nuovo { height: 40px; flex-shrink: 0; margin-bottom: var(--space-4); }
+  .nuovo { height: 40px; flex-shrink: 0; margin-bottom: var(--space-4); white-space: nowrap; }
+  /* sul telefono stretto le due schede e il bottone non stanno in riga: resta il solo «+» (con la sua etichetta) */
+  @media (max-width: 419px) {
+    .nuovo { width: 44px; height: 44px; padding: 0; justify-content: center; }
+    .testo { display: none; }
+  }
 </style>

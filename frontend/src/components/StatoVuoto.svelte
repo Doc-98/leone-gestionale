@@ -11,12 +11,15 @@
    */
   let {
     testo,
+    sotto,
     caricamento = false,
     aggiungi,
     come = 'div',
     colonne = 1,
   }: {
     testo: string;
+    /** Una seconda riga corta, sotto il testo. */
+    sotto?: string;
     caricamento?: boolean;
     aggiungi?: { testo: string; onclick: () => void };
     come?: 'div' | 'li' | 'tr';
@@ -28,7 +31,11 @@
   {#if caricamento}
     <span class="testo" role="status">{CARICO}</span>
   {:else}
-    <span class="testo">{testo}</span>
+    {#if sotto}
+      <span class="due"><span class="testo">{testo}</span><span class="sotto">{sotto}</span></span>
+    {:else}
+      <span class="testo">{testo}</span>
+    {/if}
     {#if aggiungi}
       <button type="button" class="btn btn-sm btn-quieto" onclick={aggiungi.onclick}><Icona nome="piu" />{aggiungi.testo}</button>
     {/if}
@@ -50,4 +57,6 @@
   /* in tabella lo sfondo e il filo di separazione stanno sulla cella: la riga di una tabella non ha padding */
   td { padding: var(--space-4) var(--space-14); background: var(--surface-sunken); border-top: 1px solid var(--line-soft); }
   .testo { white-space: nowrap; }
+  .due { display: flex; flex-direction: column; min-width: 0; padding: var(--space-4) 0; }
+  .sotto { font-size: var(--text-xs); }
 </style>

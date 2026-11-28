@@ -35,8 +35,12 @@ class Sessione {
 
     @Id
     private UUID id;
+    /** La cassa; se è stata eliminata resta il suo vecchio id (senza chiave esterna) e il nome sta in «cassaNome». */
     @Column(name = "cassa_id", nullable = false)
     private UUID cassaId;
+    /** Il nome della cassa eliminata (si scrive all'eliminazione). */
+    @Column(name = "cassa_nome")
+    private String cassaNome;
     @Column(nullable = false)
     private Instant dal;
     @Column(name = "aperta_il", nullable = false)
@@ -154,6 +158,7 @@ class Sessione {
 
     UUID getId() { return id; }
     UUID getCassaId() { return cassaId; }
+    String getCassaNome() { return cassaNome; }
     Instant getDal() { return dal; }
     Instant getApertaIl() { return apertaIl; }
     UUID getApertaDa() { return apertaDa; }

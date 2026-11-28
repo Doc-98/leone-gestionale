@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,10 +46,21 @@ class RuoliController {
         service.modifica(u, codice, in);
     }
 
+    /** Cosa succede eliminando il ruolo, con il ruolo da dare al suo posto (facoltativo): per la finestra di conferma. */
+    @GetMapping("/ruoli/{codice}/eliminazione")
+    RuoliService.Eliminazione eliminazione(@AuthenticationPrincipal Utente u, @PathVariable String codice, @RequestParam(required = false) String sostituto) {
+        return service.eliminazione(u, codice, sostituto);
+    }
+
+    /**
+     * Elimina un ruolo, anche se è stato assegnato (le assegnazioni passate tengono il nome). Con persone serve
+     * {@code pesante=true}; {@code sostituto} (facoltativo) è il ruolo che chi lo ha riceve al suo posto, tutto in una transazione.
+     */
     @DeleteMapping("/ruoli/{codice}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void elimina(@PathVariable String codice) {
-        service.elimina(codice);
+    void elimina(@AuthenticationPrincipal Utente u, @PathVariable String codice, @RequestParam(required = false) String sostituto,
+                 @RequestParam(defaultValue = "false") boolean pesante) {
+        service.elimina(u, codice, sostituto, pesante);
     }
 
     /** {"accountId", "impiantoId": null = tutta la società} */

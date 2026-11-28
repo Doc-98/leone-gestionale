@@ -135,3 +135,19 @@ describe('EliminazionePesante', () => {
     apri.remove();
   });
 });
+
+describe('EliminazionePesante con `scelta`', () => {
+  it('la tendina sta tra il titolo e le conseguenze e il cambio non fa ripartire il conto', async () => {
+    const { createRawSnippet } = await import('svelte');
+    const scelta = createRawSnippet(() => ({ render: () => '<select aria-label="Al suo posto"><option>Nessun ruolo</option></select>' }));
+    const p = monta({ scelta });
+    const sel = screen.getByRole('combobox', { name: 'Al suo posto' });
+    const titolo = screen.getByRole('heading');
+    const lista = screen.getAllByRole('listitem')[0].parentElement!;
+    expect(titolo.compareDocumentPosition(sel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sel.compareDocumentPosition(lista) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await avanza(3000);
+    expect(rosso()).toHaveTextContent('(2)');
+    expect(p.onconferma).not.toHaveBeenCalled();
+  });
+});

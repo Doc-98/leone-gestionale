@@ -30,18 +30,21 @@ class RiepilogoService {
     record Riga(PersonaBreve persona, int turni, BigDecimal ore, BigDecimal compenso, boolean tariffaMancante, List<Voce> voci,
                 UUID gruppoId, String gruppo) {}
 
-    /** Un gruppo di staff nel mese (ADR 0022). */
+    /** Un gruppo di staff nel mese (ADR 0022). «eliminato»: la mansione non esiste più, il gruppo c'è solo perché ha turni nel mese (ADR 0030). */
     record Gruppo(UUID id, String nome, List<String> coordinatori, int persone, BigDecimal ore, BigDecimal compenso, int turniScoperti,
-                  int tariffeMancanti) {}
+                  int tariffeMancanti, boolean eliminato) {}
 
-    record Riepilogo(String mese, List<Riga> righe, BigDecimal totaleOre, BigDecimal totaleCompenso, int turniScoperti, List<Gruppo> gruppi) {}
+    record Riepilogo(String mese, List<Riga> righe, BigDecimal totaleOre, BigDecimal totaleCompenso, int turniScoperti, List<Gruppo> gruppi,
+                     boolean senzaGruppi) {}
 
     private final TurnoRepository turni;
     private final TariffaRepository tariffe;
+    private final MansioneRepository mansioni;
     private final Persone persone;
     private final GruppiStaff gruppiStaff;
 
-    RiepilogoService(TurnoRepository turni, TariffaRepository tariffe, Persone persone, GruppiStaff gruppiStaff) {
+    RiepilogoService(TurnoRepository turni, TariffaRepository tariffe, MansioneRepository mansioni, Persone persone, GruppiStaff gruppiStaff) {
+        this.mansioni = mansioni;
         this.turni = turni;
         this.tariffe = tariffe;
         this.persone = persone;
@@ -51,36 +54,42 @@ class RiepilogoService {
     /** Lo staff dei gruppi visibili (tutti, o uno solo con {@code gruppo}). */
     @Transactional(readOnly = true)
     Riepilogo diImpianti(Utente u, YearMonth mese, UUID gruppo) {
-        List<Mansione> gruppi = gruppiStaff.visibili(u);
+        GruppiStaff.Ambito ambito = gruppiStaff.ambito(u);
+        List<Mansione> gruppi = ambito.vive();
+        boolean conEliminati = true;
         if (gruppo != null) {
-            gruppi = gruppi.stream().filter(m -> m.getId().equals(gruppo)).toList();
-            if (gruppi.isEmpty()) throw new AccessDeniedException("Non vedi le ore di questo gruppo di staff.");
+            if (ambito.idVive().contains(gruppo)) {
+                gruppi = gruppi.stream().filter(m -> m.getId().equals(gruppo)).toList();
+                conEliminati = false;
+            } else if (!mansioni.existsById(gruppo) && !ambito.impiantiTutti().isEmpty()
+                && turni.existsByMansioneIdAndImpiantoIdIn(gruppo, ambito.impiantiTutti())) {
+                // una mansione eliminata: la vede chi vede tutti i gruppi di quell'impianto
+                gruppi = List.of();
+            } else {
+                throw new AccessDeniedException("Non vedi le ore di questo gruppo di staff.");
+            }
         }
-        return calcola(mese, turniDi(gruppi, mese), gruppi);
-    }
-
-    /** I turni del mese nei gruppi indicati. */
-    List<Turno> turniDi(List<Mansione> gruppi, YearMonth mese) {
-        if (gruppi.isEmpty()) return List.of();
-        Set<UUID> impianti = gruppi.stream().map(Mansione::getImpiantoId).collect(Collectors.toSet());
-        Set<UUID> ids = gruppi.stream().map(Mansione::getId).collect(Collectors.toSet());
-        return turni.nelPeriodo(mese.atDay(1), mese.atEndOfMonth(), impianti).stream()
-            .filter(t -> ids.contains(t.getPostazione().getMansione().getId())).toList();
+        List<Turno> elenco = ambito.vuoto() ? List.of() : turni.nelPeriodo(mese.atDay(1), mese.atEndOfMonth(), ambito.impianti()).stream()
+            .filter(ambito::vede).filter(t -> gruppo == null || gruppo.equals(t.getMansioneId())).toList();
+        return calcola(mese, elenco, gruppi, conEliminati, ambito.senzaGruppi());
     }
 
     /** Solo i miei turni. */
     @Transactional(readOnly = true)
     Riepilogo mio(Utente u, YearMonth mese) {
-        return calcola(mese, turni.diPersona(u.personaId(), mese.atDay(1), mese.atEndOfMonth()), List.of());
+        return calcola(mese, turni.diPersona(u.personaId(), mese.atDay(1), mese.atEndOfMonth()), List.of(), false, false);
     }
 
-    private Riepilogo calcola(YearMonth mese, List<Turno> elenco, List<Mansione> gruppiVisti) {
+    private Riepilogo calcola(YearMonth mese, List<Turno> elenco, List<Mansione> gruppiVisti, boolean conEliminati, boolean senzaGruppi) {
         List<Turno> validi = elenco.stream().filter(Turno::pianificato).toList();
         int scoperti = (int) validi.stream().filter(t -> t.getPersonaId() == null).count();
         List<Turno> assegnati = validi.stream().filter(t -> t.getPersonaId() != null).toList();
 
-        Set<UUID> mansioni = assegnati.stream().map(t -> t.getPostazione().getMansione().getId()).collect(Collectors.toSet());
-        List<Tariffa> listino = mansioni.isEmpty() ? List.of() : tariffe.findByMansioneIdIn(mansioni);
+        // le tariffe si cercano con la mansione del turno, anche se è stata eliminata: i compensi passati non cambiano
+        Set<UUID> idMansioni = assegnati.stream().map(Turno::getMansioneId).collect(Collectors.toSet());
+        List<Tariffa> listino = idMansioni.isEmpty() ? List.of() : tariffe.findByMansioneIdIn(idMansioni);
+        Map<UUID, String> nomiMansioni = new LinkedHashMap<>();
+        validi.forEach(t -> nomiMansioni.putIfAbsent(t.getMansioneId(), t.nomeMansione()));
         Map<UUID, String> nomi = persone.nomiCompleti(assegnati.stream().map(Turno::getPersonaId).distinct().toList());
 
         List<Riga> righe = new ArrayList<>();
@@ -93,7 +102,7 @@ class RiepilogoService {
                 for (Turno t : suoi) {
                     BigDecimal euro = tariffa(listino, t);
                     if (euro == null) mancante = true;
-                    String chiave = t.getPostazione().getMansione().getNome() + "|" + euro;
+                    String chiave = t.nomeMansione() + "|" + euro;
                     gruppi.computeIfAbsent(chiave, k -> new ArrayList<>()).add(t);
                     tariffaGruppo.put(chiave, euro);
                 }
@@ -104,43 +113,59 @@ class RiepilogoService {
                     voci.add(new Voce(chiave.substring(0, chiave.indexOf('|')), euro, ore,
                         euro == null ? BigDecimal.ZERO : ore.multiply(euro).setScale(2, RoundingMode.HALF_UP)));
                 });
-                Mansione principale = suoi.stream().collect(Collectors.groupingBy(t -> t.getPostazione().getMansione(),
+                UUID principale = suoi.stream().collect(Collectors.groupingBy(Turno::getMansioneId,
                         Collectors.reducing(BigDecimal.ZERO, Turno::ore, BigDecimal::add)))
                     .entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElseThrow();
                 righe.add(new Riga(new PersonaBreve(persona, nomi.getOrDefault(persona, "?")), suoi.size(),
                     somma(voci.stream().map(Voce::ore).toList()), somma(voci.stream().map(Voce::compenso).toList()), mancante, voci,
-                    principale.getId(), principale.getNome()));
+                    principale, nomiMansioni.get(principale)));
             });
         righe.sort(Comparator.comparing(r -> r.persona().nome()));
         return new Riepilogo(mese.toString(), righe, somma(righe.stream().map(Riga::ore).toList()),
-            somma(righe.stream().map(Riga::compenso).toList()), scoperti, gruppi(gruppiVisti, validi, listino));
+            somma(righe.stream().map(Riga::compenso).toList()), scoperti, gruppi(gruppiVisti, conEliminati, validi, listino), senzaGruppi);
     }
 
-    /** Ogni gruppo con le sue persone, ore, compensi, turni scoperti e tariffe mancanti (anche se nel mese è vuoto). */
-    private List<Gruppo> gruppi(List<Mansione> gruppi, List<Turno> validi, List<Tariffa> listino) {
-        if (gruppi.isEmpty()) return List.of();
-        Map<UUID, String> nomi = persone.nomiCompleti(gruppi.stream().flatMap(m -> m.getCoordinatori().stream()).distinct().toList());
+    /**
+     * Ogni gruppo con le sue persone, ore, compensi, turni scoperti e tariffe mancanti (anche se nel mese è vuoto). I
+     * gruppi di mansioni eliminate compaiono solo se nel mese hanno turni.
+     */
+    private List<Gruppo> gruppi(List<Mansione> gruppi, boolean conEliminati, List<Turno> validi, List<Tariffa> listino) {
         List<Gruppo> out = new ArrayList<>();
-        for (Mansione m : gruppi) {
-            List<Turno> suoi = validi.stream().filter(t -> t.getPostazione().getMansione().getId().equals(m.getId())).toList();
-            List<Turno> assegnati = suoi.stream().filter(t -> t.getPersonaId() != null).toList();
-            BigDecimal compenso = BigDecimal.ZERO;
-            Set<UUID> senzaTariffa = new HashSet<>();
-            for (Turno t : assegnati) {
-                BigDecimal euro = tariffa(listino, t);
-                if (euro == null) senzaTariffa.add(t.getPersonaId());
-                else compenso = compenso.add(t.ore().multiply(euro));
+        if (!gruppi.isEmpty()) {
+            Map<UUID, String> nomi = persone.nomiCompleti(gruppi.stream().flatMap(m -> m.getCoordinatori().stream()).distinct().toList());
+            for (Mansione m : gruppi) {
+                List<Turno> suoi = validi.stream().filter(t -> t.getMansioneId().equals(m.getId())).toList();
+                out.add(gruppo(m.getId(), m.getNome(), m.getCoordinatori().stream().map(id -> nomi.getOrDefault(id, "?")).sorted().toList(),
+                    suoi, listino, false));
             }
-            out.add(new Gruppo(m.getId(), m.getNome(), m.getCoordinatori().stream().map(id -> nomi.getOrDefault(id, "?")).sorted().toList(),
-                (int) assegnati.stream().map(Turno::getPersonaId).distinct().count(), somma(assegnati.stream().map(Turno::ore).toList()),
-                compenso.setScale(2, RoundingMode.HALF_UP), (int) suoi.stream().filter(t -> t.getPersonaId() == null).count(), senzaTariffa.size()));
+        }
+        if (conEliminati) {
+            Map<UUID, List<Turno>> eliminati = validi.stream().filter(t -> !t.mansioneEsiste())
+                .collect(Collectors.groupingBy(Turno::getMansioneId, LinkedHashMap::new, Collectors.toList()));
+            eliminati.entrySet().stream()
+                .sorted(Comparator.comparing(e -> e.getValue().getFirst().nomeMansione()))
+                .forEach(e -> out.add(gruppo(e.getKey(), e.getValue().getFirst().nomeMansione(), List.of(), e.getValue(), listino, true)));
         }
         return out;
     }
 
+    private Gruppo gruppo(UUID id, String nome, List<String> coordinatori, List<Turno> suoi, List<Tariffa> listino, boolean eliminato) {
+        List<Turno> assegnati = suoi.stream().filter(t -> t.getPersonaId() != null).toList();
+        BigDecimal compenso = BigDecimal.ZERO;
+        Set<UUID> senzaTariffa = new HashSet<>();
+        for (Turno t : assegnati) {
+            BigDecimal euro = tariffa(listino, t);
+            if (euro == null) senzaTariffa.add(t.getPersonaId());
+            else compenso = compenso.add(t.ore().multiply(euro));
+        }
+        return new Gruppo(id, nome, coordinatori, (int) assegnati.stream().map(Turno::getPersonaId).distinct().count(),
+            somma(assegnati.stream().map(Turno::ore).toList()), compenso.setScale(2, RoundingMode.HALF_UP),
+            (int) suoi.stream().filter(t -> t.getPersonaId() == null).count(), senzaTariffa.size(), eliminato);
+    }
+
     /** Tariffa valida nel giorno: quella personale vince su quella della mansione. */
     private static BigDecimal tariffa(List<Tariffa> listino, Turno t) {
-        UUID mansione = t.getPostazione().getMansione().getId();
+        UUID mansione = t.getMansioneId();
         return listino.stream()
             .filter(x -> x.getMansioneId().equals(mansione) && x.validaIl(t.getData()))
             .filter(x -> x.getPersonaId() == null || x.getPersonaId().equals(t.getPersonaId()))

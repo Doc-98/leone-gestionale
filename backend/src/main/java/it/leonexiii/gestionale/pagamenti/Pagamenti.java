@@ -504,18 +504,17 @@ public class Pagamenti {
         return lista;
     }
 
-    /** Quanti pagamenti e quante uscite sono stati registrati su una cassa (anche annullati: restano nello storico). */
+    /** Quanti pagamenti e quante uscite sono stati registrati su una cassa: quelli che entrano nei conti, cioè non annullati. */
     public record RegistratiCassa(long pagamenti, long uscite) {}
 
-    /** Per ogni cassa con qualcosa di registrato: quanti pagamenti e uscite. Serve alla cassa per sapere se si può eliminare. */
+    /**
+     * Quanti pagamenti e quante uscite (non annullati) sono stati registrati su una cassa dopo «dal»: i soldi che non sono
+     * ancora in nessuna chiusura. Serve alla cassa per sapere se si può eliminare.
+     */
     @Transactional(readOnly = true)
-    public Map<UUID, RegistratiCassa> registratiPerCassa() {
-        Map<UUID, long[]> conti = new HashMap<>();
-        pagamenti.perCassa().forEach(r -> conti.computeIfAbsent((UUID) r[0], k -> new long[2])[0] = (Long) r[1]);
-        uscite.perCassa().forEach(r -> conti.computeIfAbsent((UUID) r[0], k -> new long[2])[1] = (Long) r[1]);
-        Map<UUID, RegistratiCassa> out = new HashMap<>();
-        conti.forEach((id, c) -> out.put(id, new RegistratiCassa(c[0], c[1])));
-        return out;
+    public RegistratiCassa registratiDopo(UUID cassaId, Instant dal) {
+        return new RegistratiCassa(pagamenti.countByCassaIdAndRegistratoIlGreaterThanAndAnnullatoIlIsNull(cassaId, dal),
+            uscite.countByCassaIdAndRegistratoIlGreaterThanAndAnnullatoIlIsNull(cassaId, dal));
     }
 
     /**
@@ -527,12 +526,6 @@ public class Pagamenti {
         if (id == null) return null;
         var controllori = controlli.orderedStream().toList();
         return controllori.isEmpty() || controllori.stream().allMatch(c -> c.cassaAccesa(id)) ? id : null;
-    }
-
-    /** Quanti pagamenti e uscite sono stati registrati su una sola cassa (per una cassa sola costa meno del raggruppamento di tutte). */
-    @Transactional(readOnly = true)
-    public RegistratiCassa registratiSuCassa(UUID cassaId) {
-        return new RegistratiCassa(pagamenti.countByCassaId(cassaId), uscite.countByCassaId(cassaId));
     }
 
     /** I metodi di pagamento, nell'ordine della società (per i totali della cassa). */

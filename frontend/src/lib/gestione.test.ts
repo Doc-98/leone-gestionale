@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PersonaStaff, Postazione } from './api';
-import { ammessa, candidati, gruppi, nomeCorto, nomeNuovaPostazione, nomiBrevi, orePerPersona, postazioneBreve, type TurnoBreve } from './gestione';
+import { ammessa, anteprima, candidati, gruppi, nomeCorto, nomeNuovaPostazione, nomiBrevi, orePerPersona, postazioneBreve, senzaPostazione, testoPostazioneEliminata, type TurnoBreve } from './gestione';
 
 const post = (id: string, nome: string, mansione = 'Assistente spogliatoio', soloSesso: 'M' | 'F' | null = null): Postazione =>
   ({ id, nome, mansione, impiantoId: 'i', soloSesso });
@@ -107,5 +107,24 @@ describe('nomiBrevi', () => {
   it('la stessa postazione ripetuta non è un doppione', () => {
     const breve = nomiBrevi(['Spogliatoio M · Phon', 'Spogliatoio M · Phon']);
     expect(breve('Spogliatoio M · Phon')).toBe('Phon');
+  });
+});
+
+describe('turni di una postazione eliminata (ADR 0030)', () => {
+  it('senzaPostazione: solo con postazioneId nullo', () => {
+    expect(senzaPostazione({ postazioneId: null })).toBe(true);
+    expect(senzaPostazione({ postazioneId: 'm1' })).toBe(false);
+  });
+  it('il testo dice il nome copiato e che il turno resta com\'era', () => {
+    expect(testoPostazioneEliminata('Spogliatoio M · Postazione 3')).toBe("La postazione «Spogliatoio M · Postazione 3» è stata eliminata: il turno resta nello storico com'era.");
+  });
+  it('le ore per persona contano anche il turno senza postazione', () => {
+    const m = orePerPersona([t('1', '2026-11-02', '16:00', '19:00', 'm1', luca), { ...t('2', '2026-11-03', '16:00', '18:00', 'm1', luca), postazioneId: null }]);
+    expect(m.get('l')?.ore).toBe(5);
+  });
+  it('anteprima: un turno esistente senza postazione non blocca nessuna riga', () => {
+    const righe = [{ postazioneId: 'm1', giornoSettimana: 1, inizio: '16:00', fine: '19:00', persona: null }];
+    const a = anteprima(righe, ['2026-11-02'], [], [{ postazioneId: null, data: '2026-11-02', inizio: '16:00', fine: '19:00' }]);
+    expect(a.nuovi).toBe(1);
   });
 });

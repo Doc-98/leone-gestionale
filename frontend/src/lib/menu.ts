@@ -11,8 +11,8 @@ export interface VoceMenu {
   testo: string;
   icona: NomeIcona;
   onclick: () => unknown;
-  /** La voce che elimina: rossa, ultima, con i due tocchi dentro la voce. Il testo della domanda: «Elimina?», «Rimuovi?». */
-  elimina?: 'Elimina?' | 'Rimuovi?';
+  /** La voce che elimina: rossa, ultima, con i due tocchi dentro la voce. Il testo della domanda: «Elimina?», «Rimuovi?», «Disattiva?» (l'icona è quella della voce). */
+  elimina?: 'Elimina?' | 'Rimuovi?' | 'Disattiva?';
   /** Rossa e ultima ma senza i due tocchi: apre un modulo che fa da conferma («Banna la persona…»). */
   rossa?: boolean;
   disabled?: boolean;

@@ -18,4 +18,9 @@ interface CassaRepository extends JpaRepository<Cassa, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Cassa c where c.id = :id")
     Optional<Cassa> bloccata(UUID id);
+
+    /** La cassa letta con blocco condiviso: chi la elimina o la spegne (blocco in scrittura) aspetta chi sta registrando. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select c from Cassa c where c.id = :id")
+    Optional<Cassa> letta(UUID id);
 }

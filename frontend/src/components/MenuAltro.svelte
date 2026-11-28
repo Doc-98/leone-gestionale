@@ -149,7 +149,7 @@
       {#if v.separatore}<div class="mn-sep" role="separator"></div>{/if}
       {#if v.elimina}
         <Conferma role="menuitem" class="mn-voce rossa" domanda={v.elimina} disabled={v.disabled} onclick={() => scegli(v)}>
-          <Icona nome="cestino" />{v.testo}
+          <Icona nome={v.icona ?? 'cestino'} />{v.testo}
         </Conferma>
       {:else}
         <button type="button" role="menuitem" class="mn-voce" class:rossa={v.rossa} disabled={v.disabled} onclick={() => scegli(v)}>

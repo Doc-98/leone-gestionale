@@ -1,6 +1,6 @@
 # 0029 · Eliminare ciò che lo storico usa senza tenerne una copia
 
-**Stato:** accettata, sostituita in parte da 0030 (la regola «si elimina solo ciò che non è mai stato usato» è sostituita dall'ADR 0030; resta in vigore per serie delle ricevute, offerte vendute e stagioni usate, e finché le casse non sono riviste). Applicata a serie delle ricevute e casse (blocco 7 lotto 2) e a gruppi, stagioni e offerte (lotto 3)
+**Stato:** accettata, sostituita in parte da 0030 (la regola «si elimina solo ciò che non è mai stato usato» è sostituita dall'ADR 0030; resta in vigore per serie delle ricevute, offerte vendute e stagioni usate; le casse e i ruoli seguono ora l'ADR 0030, lotto 5). Applicata a serie delle ricevute e casse (blocco 7 lotto 2) e a gruppi, stagioni e offerte (lotto 3)
 
 ## Contesto
 
@@ -43,7 +43,7 @@ che dica quando il cestino elimina e quando si ferma.
     serie di ricevute accesa.» / «Per eliminarla accendine prima un'altra: senza una serie accesa non si possono fare
     ricevute.») e non si spegne («Non si può spegnere: «X» è l'ultima serie di ricevute accesa.» / «Accendine prima
     un'altra: senza una serie accesa non si possono fare ricevute.»). Le serie di fatture non sono protette.
-- **Casse** (`CassaService`). Si elimina solo se non ha mai aperto una sessione e non ha pagamenti o uscite registrati.
+- **Casse** (`CassaService`). *Superato dall'ADR 0030 (lotto 5): una cassa si elimina anche con sessioni passate; vedi lì.* Si elimina solo se non ha mai aperto una sessione e non ha pagamenti o uscite registrati.
   Altrimenti 409:
   - «Non si può eliminare: la cassa «X» ha 58 sessioni nello storico.» / «Puoi spegnerla: le sessioni restano
     com'erano, ma la cassa non verrà più proposta per le nuove.» (l'elenco dice anche i pagamenti e le uscite

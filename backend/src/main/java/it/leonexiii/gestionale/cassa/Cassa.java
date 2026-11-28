@@ -28,6 +28,17 @@ class Cassa {
         rinomina(nome);
     }
 
+    /**
+     * Una cassa eliminata, per leggere le sue sessioni chiuse: il vecchio id e il nome copiato nella sessione. Non è
+     * principale e non è accesa; non si salva mai.
+     */
+    static Cassa eliminata(UUID id, String nome) {
+        Cassa c = new Cassa();
+        c.id = id;
+        c.nome = nome == null || nome.isBlank() ? "?" : nome;
+        return c;
+    }
+
     void rinomina(String nome) {
         if (nome == null || nome.isBlank() || nome.strip().length() > 40) throw new IllegalArgumentException("Dai un nome alla cassa (al massimo 40 caratteri).");
         this.nome = nome.strip();
@@ -47,12 +58,12 @@ class Cassa {
 
     /** Senza sapere se si può eliminare (per chi non gestisce le impostazioni e per gli stati). */
     CassaService.CassaDto dto() {
-        return new CassaService.CassaDto(id, nome, attiva, principale, ordine, null, null);
+        return new CassaService.CassaDto(id, nome, attiva, principale, ordine, null, null, null);
     }
 
-    /** Con se si può eliminare adesso: «blocco» è il perché (due righe), o null se si può. */
-    CassaService.CassaDto dto(String blocco) {
-        return new CassaService.CassaDto(id, nome, attiva, principale, ordine, blocco == null, blocco);
+    /** Con se si può eliminare adesso: «blocco» è il perché (due righe), o null se si può; «sessioni»: le chiusure nello storico. */
+    CassaService.CassaDto dto(String blocco, long sessioni) {
+        return new CassaService.CassaDto(id, nome, attiva, principale, ordine, blocco == null, blocco, sessioni);
     }
 
     UUID getId() { return id; }

@@ -6,7 +6,7 @@
   import Icona from '../components/Icona.svelte';
   import RiquadroAcceso from '../components/RiquadroAcceso.svelte';
   import { api, ErroreApi, messaggioErrore, type Cassa, type ChiusuraModo, type FondoModo, type ImpostazioniCassa, type MetodoPagamento, type PaginaCassa } from '../lib/api';
-  import { CONTROLLI, metodiRiscontrati, spiegaFondo, testoRiscontro } from '../lib/cassa';
+  import { CONTROLLI, metodiRiscontrati, spiegaFondo, testoCassaEliminata, testoRiscontro } from '../lib/cassa';
   import { creaCoda } from '../lib/coda';
   import { impila } from '../lib/impila';
   import { euro, euroColonna, numeroDa, perCampo } from '../lib/numeri';
@@ -118,12 +118,17 @@
   async function elimina(c: Cassa): Promise<string | undefined> {
     errore = '';
     messaggio = '';
+    // il cestino lo sa già: se la cassa è aperta o ha movimenti non ancora chiusi si dice il motivo senza chiamare il server
+    if (c.eliminabile === false) return c.motivoBlocco ?? `Non si può eliminare: «${c.nome}» è in uso.`;
     try {
       await inCoda(() => api.eliminaCassa(c.id));
       casse = casse.filter((x) => x.id !== c.id);
-      messaggio = `Cassa «${c.nome}» eliminata.`;
+      messaggio = testoCassaEliminata(c.nome, c.sessioni ?? 0);
     } catch (e) {
-      if (e instanceof ErroreApi && e.status === 409) return e.message;
+      if (e instanceof ErroreApi && e.status === 409) {
+        await caricaCasse().catch(() => {}); // nel frattempo è cambiato lo stato: il cestino lo sa
+        return e.message;
+      }
       errore = messaggioErrore(e);
     }
   }
@@ -224,7 +229,7 @@
       <div class="princ">
         <section class="card sez" id="imp-casse" aria-label="Le casse">
           <div class="sez-t"><h2 class="grow">Le casse</h2><span class="spiega">un cassetto con il suo fondo e la sua chiusura</span></div>
-          {@render scelte('Quante casse', { corta: 'Una sola o una per postazione.', tema: 'le casse', lunga: 'Una sola per tutta la segreteria, o una per postazione: ogni computer dice di quale cassa è (si sceglie nella pagina Incassi) e chiude la sua.' },
+          {@render scelte('Quante casse', { corta: 'Una sola o una per postazione.', tema: 'le casse', lunga: 'Una sola per tutta la segreteria, o una per postazione: ogni computer dice di quale cassa è (si sceglie nella pagina Incassi) e chiude la sua. Una cassa si elimina anche se ha sessioni passate, purché sia chiusa e senza movimenti non ancora chiusi: le sue chiusure restano nello storico con il suo nome. La principale non si elimina.' },
             seg(bozza.casse, [{ id: 'UNICA', nome: 'Una sola' }, { id: 'PER_POSTAZIONE', nome: 'Una per postazione' }], (v) => (bozza!.casse = v)))}
           {#if aperte.length && bozza.casse !== pagina.impostazioni.casse}
             <p class="hint nomargin avviso-r"><span>Per cambiare prima si chiude: {aperte.length === 1 ? `è aperta «${aperte[0]}»` : `sono aperte ${aperte.map((x) => `«${x}»`).join(', ')}`}.</span></p>
@@ -350,7 +355,7 @@
       <strong class="nome" class:tenue={!c.attiva}>{c.nome}</strong>
       {#if c.principale}<span class="tag t-soft">Principale</span>{/if}
     </span>
-    {#if c.principale}<span class="sotto">Per i computer che non hanno scelto</span>{/if}
+    {#if c.principale}<span class="sotto">Per i computer senza cassa</span>{/if}
   </span>
 {/snippet}
 
@@ -410,6 +415,8 @@
   .nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .nome.tenue { opacity: 0.7; }
   .sotto { font-size: var(--text-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* sotto i 480 px la descrizione sta su due righe prima dei puntini */
+  @media (max-width: 479px) { .sotto { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; } }
   .modulo { display: flex; flex-direction: column; gap: var(--space-14); }
   .modulo .inp { height: 44px; }
   .lbl-i { display: flex; align-items: center; gap: var(--space-4); font-weight: 600; }
