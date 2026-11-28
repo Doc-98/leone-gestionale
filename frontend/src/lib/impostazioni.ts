@@ -54,7 +54,7 @@ export const VOCI_RICERCA: VoceRicerca[] = [
   { titolo: 'Servizi: phon e docce', dove: 'Clienti e accessi › Macchine e crediti', sezione: 'servizi', ancora: 'servizi', parole: 'servizio phon doccia gratis gratuiti minuti' },
   { titolo: 'Macchine e lettori', dove: 'Clienti e accessi › Macchine e crediti', sezione: 'servizi', ancora: 'macchine', parole: 'macchina dispositivo lettore chiave saldo' },
   // Staff e sistema
-  { titolo: 'Mansioni e postazioni', dove: 'Staff › Mansioni e tariffe', sezione: 'postazioni', parole: 'mansione postazione spogliatoio atrio foglio ore' },
+  { titolo: 'Mansioni e postazioni', dove: 'Staff › Mansioni e tariffe', sezione: 'postazioni', parole: 'mansione postazione spogliatoio atrio foglio ore elenco tessere vista elimina coordinatore' },
   { titolo: 'Dove sta il credito', dove: 'Clienti e accessi › Macchine e crediti', sezione: 'servizi', ancora: 'dove', parole: 'crediti braccialetto memoria macchine collegate rete formato chip' },
   { titolo: 'Tema chiaro o scuro', dove: 'Sistema › Aspetto', sezione: 'aspetto', parole: 'aspetto tema modalità scuro chiaro notte sistema colori' },
   { titolo: 'Ore da coprire a settimana', dove: 'Staff › Mansioni e tariffe', sezione: 'postazioni', parole: 'ore settimanali copertura costo personale stima' },

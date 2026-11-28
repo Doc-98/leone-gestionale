@@ -30,6 +30,10 @@ class Tariffa {
 
     private LocalDate al;
 
+    /** Il nome della mansione, copiato quando la mansione viene eliminata (la tariffa resta nello storico dei compensi). */
+    @Column(name = "mansione_nome")
+    private String mansioneNome;
+
     protected Tariffa() {}
 
     Tariffa(UUID mansioneId, UUID personaId, BigDecimal euroOra, LocalDate dal) {

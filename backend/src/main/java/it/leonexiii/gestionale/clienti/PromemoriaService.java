@@ -38,7 +38,8 @@ class PromemoriaService {
 
     record AccensioneTipo(Boolean attivo) {}
 
-    record Pagina(List<RegolaDto> regole, List<Posta.EmailBreve> ultimeEmail, boolean postaConfigurata, String orario) {}
+    /** «modificabile»: chi legge ha anche «Promemoria email» (può cambiare i testi e mandare i promemoria). */
+    record Pagina(List<RegolaDto> regole, List<Posta.EmailBreve> ultimeEmail, boolean postaConfigurata, String orario, boolean modificabile) {}
 
     record Resoconto(int email, int inviate, int nonInviate, int senzaEmail, int errori) {}
 
@@ -76,10 +77,10 @@ class PromemoriaService {
     }
 
     @Transactional(readOnly = true)
-    Pagina pagina() {
+    Pagina pagina(boolean modificabile, boolean conEmail) {
         List<RegolaDto> r = tutteLeRegole();
         String ora = orario.matches("0 0 \\d{1,2} \\* \\* \\*") ? "ogni giorno alle " + orario.split(" ")[2] + ":00" : orario.equals("-") ? "spento" : orario;
-        return new Pagina(r, posta.ultime(50), posta.configurata(), ora);
+        return new Pagina(r, conEmail ? posta.ultime(50) : List.of(), posta.configurata(), ora, modificabile);
     }
 
     /** Nell'ordine della pagina: per tipo, poi dai giorni più lontani ai più vicini. */

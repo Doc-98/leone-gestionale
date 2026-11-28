@@ -19,6 +19,9 @@ import org.junit.jupiter.api.TestMethodOrder;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class CassaTest extends ProvaApi {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    org.springframework.jdbc.core.JdbcTemplate db;
+
     private String persona(ClientApi segr, String nome) throws Exception {
         return creaId(segr, "/api/clienti", "{\"nome\":\"" + nome + "\",\"cognome\":\"Cassieri\",\"dataNascita\":\"1985-02-03\"}");
     }
@@ -506,7 +509,7 @@ class CassaTest extends ProvaApi {
 
     @Test
     @Order(6)
-    void leCasseSiRiordinanoESiEliminanoSoloSeMaiAperte() throws Exception {
+    void leCasseSiRiordinanoESiEliminanoSeNonSonoInCorso() throws Exception {
         var admin = come("admin@demo.leone");
         var segr = come("segreteria@demo.leone");
         var anonimo = anonimo();
@@ -517,7 +520,7 @@ class CassaTest extends ProvaApi {
         var uno = crea(admin, "/api/cassa/casse", "{\"nome\":\"" + nomeUno + "\"}");
         String nomeDue = "Cassa due " + java.util.UUID.randomUUID().toString().substring(0, 6);
         var due = crea(admin, "/api/cassa/casse", "{\"nome\":\"" + nomeDue + "\"}");
-        assertThat(uno).containsEntry("eliminabile", true).containsEntry("motivoBlocco", null);
+        assertThat(uno).containsEntry("eliminabile", true).containsEntry("motivoBlocco", null).containsEntry("sessioni", 0);
         List<String> prima = idCasse(admin);
         assertThat(prima).hasSizeGreaterThanOrEqualTo(3);
 
@@ -547,6 +550,7 @@ class CassaTest extends ProvaApi {
         assertThat(elenco(json(segr.get("/api/cassa")).get("casse"))).allSatisfy(x -> {
             assertThat(x.get("eliminabile")).isNull();
             assertThat(x.get("motivoBlocco")).isNull();
+            assertThat(x.get("sessioni")).isNull();
         });
         String urlUno = "/api/cassa/casse/" + uno.get("id");
         assertThat(segr.delete(urlUno).statusCode()).isEqualTo(403);
@@ -558,7 +562,7 @@ class CassaTest extends ProvaApi {
         var no = admin.delete("/api/cassa/casse/" + principale.get("id"));
         assertThat(no.statusCode()).isEqualTo(409);
         assertThat((String) json(no).get("detail")).isEqualTo(principale.get("motivoBlocco"))
-            .startsWith("Non si può eliminare: «" + principale.get("nome") + "» è la cassa principale.\n");
+            .isEqualTo("Non si può eliminare: «" + principale.get("nome") + "» è la cassa principale.\nPer eliminarla scegli prima un'altra cassa come principale.");
 
         // una cassa mai aperta si elimina; la seconda volta non c'è più
         assertThat(admin.delete(urlUno).statusCode()).isEqualTo(204);
@@ -567,28 +571,27 @@ class CassaTest extends ProvaApi {
         // il nome torna libero
         assertThat(admin.post("/api/cassa/casse", "{\"nome\":\"" + nomeUno + "\"}").statusCode()).isEqualTo(201);
 
-        // una cassa che è stata aperta ha uno storico: non si elimina, si spegne
+        // una cassa aperta non si elimina: prima si chiude
         String idDue = (String) due.get("id");
         String urlDue = "/api/cassa/casse/" + idDue;
         assertThat(segr.post("/api/cassa/casse/" + idDue + "/apri", "{}").statusCode()).isEqualTo(200);
         var aperta = admin.delete(urlDue);
         assertThat(aperta.statusCode()).isEqualTo(409);
-        assertThat((String) json(aperta).get("detail")).startsWith("Non si può eliminare: la cassa «" + nomeDue + "» ha 1 sessione nello storico.\nChiudila e poi puoi spegnerla:");
+        String testoAperta = "Non si può eliminare: «" + nomeDue + "» è aperta.\nChiudila e poi potrai eliminarla: le sessioni chiuse restano nello storico con il suo nome.";
+        assertThat((String) json(aperta).get("detail")).isEqualTo(testoAperta);
+        var dtoAperta = elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(x -> idDue.equals(x.get("id"))).findFirst().orElseThrow();
+        assertThat(dtoAperta).containsEntry("eliminabile", false).containsEntry("motivoBlocco", testoAperta).containsEntry("sessioni", 0);
         var chiusuraDue = segr.post("/api/cassa/casse/" + idDue + "/chiudi", "{\"contati\":150,\"lasciato\":150}");
         assertThat(chiusuraDue.statusCode()).isEqualTo(200);
         String sessioneChiusa = (String) json(chiusuraDue).get("id");
-        var chiusa = admin.delete(urlDue);
-        assertThat(chiusa.statusCode()).isEqualTo(409);
-        assertThat((String) json(chiusa).get("detail")).isEqualTo("Non si può eliminare: la cassa «" + nomeDue + "» ha 1 sessione nello storico.\n"
-            + "Puoi spegnerla: le sessioni restano com'erano, ma la cassa non verrà più proposta per le nuove.");
-        var conBlocco = elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(x -> idDue.equals(x.get("id"))).findFirst().orElseThrow();
-        assertThat(conBlocco).containsEntry("eliminabile", false).containsEntry("motivoBlocco", json(chiusa).get("detail"));
-        assertThat(admin.put(urlDue, "{\"attiva\":false}").statusCode()).isEqualTo(200);
-        assertThat((String) json(admin.delete(urlDue)).get("detail")).contains("\nÈ già spenta: le sessioni restano com'erano");
-        assertThat(idCasse(admin)).contains(idDue);
+
+        // chiusa e senza movimenti in sospeso, con una chiusura nello storico: si può eliminare (e il DTO dice quante sessioni restano)
+        var chiusa = elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(x -> idDue.equals(x.get("id"))).findFirst().orElseThrow();
+        assertThat(chiusa).containsEntry("eliminabile", true).containsEntry("motivoBlocco", null).containsEntry("sessioni", 1);
 
         // una cassa spenta non si propone più: un computer che l'aveva scelta paga lo stesso, e il movimento nuovo va nella principale;
         // le sessioni già chiuse della cassa spenta non cambiano
+        assertThat(admin.put(urlDue, "{\"attiva\":false}").statusCode()).isEqualTo(200);
         orologio.alle("2030-11-03T09:00"); // dopo le chiusure delle altre prove: la principale conta da lì
         String idPrincipale = (String) principale.get("id");
         double entratiPrima = num(conti(stato(admin, idPrincipale)).get("entrati"));
@@ -597,25 +600,223 @@ class CassaTest extends ProvaApi {
         assertThat(num(conti(stato(admin, idPrincipale)).get("entrati"))).isEqualTo(entratiPrima + 12);
         assertThat(json(admin.get("/api/cassa/sessioni/" + sessioneChiusa))).isEqualTo(chiusaPrima);
 
-        // una cassa mai aperta ma con pagamenti registrati sopra non si elimina: i pagamenti restano com'erano
+        // una cassa mai aperta ma con pagamenti non ancora in una chiusura non si elimina: prima si chiude
         String nomeTre = "Cassa tre " + java.util.UUID.randomUUID().toString().substring(0, 6);
         String idTre = (String) crea(admin, "/api/cassa/casse", "{\"nome\":\"" + nomeTre + "\"}").get("id");
         var segr3 = come("segreteria@demo.leone").dallaCassa(idTre);
         paga(segr3, persona(segr, "Tre"), "Contanti", 10);
         var conPagamento = admin.delete("/api/cassa/casse/" + idTre);
         assertThat(conPagamento.statusCode()).isEqualTo(409);
-        assertThat((String) json(conPagamento).get("detail")).isEqualTo("Non si può eliminare: la cassa «" + nomeTre + "» ha 1 pagamento registrato.\n"
-            + "Puoi spegnerla: i pagamenti restano com'erano, ma la cassa non verrà più proposta per i nuovi pagamenti.");
+        String testoTre = "Non si può eliminare: «" + nomeTre + "» ha 1 pagamento non ancora in una chiusura.\n"
+            + "Chiudila e poi potrai eliminarla: le sessioni chiuse restano nello storico con il suo nome.";
+        assertThat((String) json(conPagamento).get("detail")).isEqualTo(testoTre);
         var tre = elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(x -> idTre.equals(x.get("id"))).findFirst().orElseThrow();
-        assertThat(tre).containsEntry("eliminabile", false).containsEntry("motivoBlocco", json(conPagamento).get("detail"));
+        assertThat(tre).containsEntry("eliminabile", false).containsEntry("motivoBlocco", testoTre).containsEntry("sessioni", 0);
+        // spenta non si può chiudere: il messaggio dice di riaccenderla prima
         assertThat(admin.put("/api/cassa/casse/" + idTre, "{\"attiva\":false}").statusCode()).isEqualTo(200);
-        assertThat((String) json(admin.delete("/api/cassa/casse/" + idTre)).get("detail")).contains("\nÈ già spenta: i pagamenti restano com'erano");
+        assertThat((String) json(admin.delete("/api/cassa/casse/" + idTre)).get("detail")).isEqualTo("Non si può eliminare: «" + nomeTre
+            + "» ha 1 pagamento non ancora in una chiusura.\nRiaccendila, chiudila e poi potrai eliminarla: le sessioni chiuse restano nello storico con il suo nome.");
+        assertThat(admin.put("/api/cassa/casse/" + idTre, "{\"attiva\":true}").statusCode()).isEqualTo(200);
+        orologio.alle("2030-11-03T18:00");
+        assertThat(segr3.post("/api/cassa/casse/" + idTre + "/chiudi", "{\"contati\":160,\"lasciato\":150}").statusCode()).isEqualTo(200);
+        assertThat(admin.delete("/api/cassa/casse/" + idTre).statusCode()).isEqualTo(204);
 
-        // pulizia: la cassa ricreata (mai aperta), e si torna alle scelte di base; «Cassa due prova» resta spenta con il suo storico
+        // pulizia: la cassa ricreata e quella spenta (con il suo storico) si eliminano, e si torna alle scelte di base
         String ricreata = elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(x -> nomeUno.equals(x.get("nome"))).findFirst().orElseThrow()
             .get("id").toString();
         assertThat(admin.delete("/api/cassa/casse/" + ricreata).statusCode()).isEqualTo(204);
+        assertThat(admin.delete(urlDue).statusCode()).isEqualTo(204);
+        assertThat(idCasse(admin)).doesNotContain(idDue, idTre, ricreata);
         assertThat(admin.put("/api/cassa/impostazioni", "{\"casse\":\"UNICA\",\"fondo\":\"RIPORTATO\",\"importoFondo\":100,\"chiusura\":\"TURNO\"}").statusCode())
             .isEqualTo(200);
+    }
+
+    private static java.util.Map<String, String> corpiSessioni(ClientApi c, List<String> ids) throws Exception {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (String id : ids) {
+            var r = c.get("/api/cassa/sessioni/" + id);
+            assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+            out.put(id, r.body());
+        }
+        return out;
+    }
+
+    private static List<String> idSessioni(ClientApi c, String cassa) throws Exception {
+        return elenco(lista(c.get("/api/cassa/sessioni?da=2031-02-03&a=2031-02-06&cassaId=" + cassa))).stream().map(x -> (String) x.get("id")).toList();
+    }
+
+    /**
+     * Una cassa con la sua storia si elimina (ADR 0030): le chiusure restano com'erano, con il nome della cassa, e i suoi
+     * pagamenti non finiscono nei conti della principale.
+     */
+    @Test
+    @Order(7)
+    void unaCassaConLoStoricoSiEliminaEILeChiusureRestanoIdentiche() throws Exception {
+        var admin = come("admin@demo.leone");
+        var segr = come("segreteria@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        String regoleBorsellino = admin.get("/api/borsellino/regole").body();
+        try {
+            orologio.alle("2031-02-03T07:00");
+            String imp = "{\"casse\":\"PER_POSTAZIONE\",\"fondo\":\"FISSO\",\"importoFondo\":150,\"chiusura\":\"GIORNATA\",\"cieca\":false,\"banca\":true}";
+            assertThat(admin.put("/api/cassa/impostazioni", imp).statusCode()).isEqualTo(200);
+            String principale = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale")))
+                .findFirst().orElseThrow().get("id");
+            azzera(segr, principale);
+            String nome = "Segreteria 2 " + java.util.UUID.randomUUID().toString().substring(0, 6);
+            String due = (String) crea(admin, "/api/cassa/casse", "{\"nome\":\"" + nome + "\"}").get("id");
+            var segr2 = come("segreteria@demo.leone").dallaCassa(due);
+            String anna = persona(segr, "Anna");
+
+            // tre giorni: ogni cassa ha le sue entrate (la principale quelle dei computer senza cassa) e chiude la sera
+            orologio.alle("2031-02-03T09:00");
+            paga(segr2, anna, "Contanti", 40);
+            orologio.alle("2031-02-03T09:05");
+            paga(segr2, anna, "Bancomat", 25);
+            orologio.alle("2031-02-03T09:10");
+            paga(segr, anna, "Contanti", 30);
+            orologio.alle("2031-02-03T12:00");
+            assertThat(segr2.post("/api/cassa/casse/" + due + "/movimenti", "{\"tipo\":\"VERSAMENTO\",\"importo\":10}").statusCode()).isEqualTo(200);
+            orologio.alle("2031-02-03T19:00");
+            assertThat(segr2.post("/api/cassa/casse/" + due + "/chiudi", "{\"contati\":180,\"lasciato\":150}").statusCode()).isEqualTo(200);
+            orologio.alle("2031-02-03T19:05");
+            assertThat(segr.post("/api/cassa/casse/" + principale + "/chiudi", "{\"contati\":180,\"lasciato\":150}").statusCode()).isEqualTo(200);
+            orologio.alle("2031-02-04T10:00");
+            paga(segr2, anna, "Contanti", 15);
+            paga(segr, anna, "Contanti", 5);
+            orologio.alle("2031-02-04T19:00");
+            assertThat(segr2.post("/api/cassa/casse/" + due + "/chiudi", "{\"contati\":165,\"lasciato\":150}").statusCode()).isEqualTo(200);
+            assertThat(segr.post("/api/cassa/casse/" + principale + "/chiudi", "{\"contati\":155,\"lasciato\":150}").statusCode()).isEqualTo(200);
+            orologio.alle("2031-02-05T11:00");
+            paga(segr2, anna, "Contanti", 20);
+            paga(segr, anna, "Contanti", 10);
+            orologio.alle("2031-02-05T19:00");
+            assertThat(segr2.post("/api/cassa/casse/" + due + "/chiudi", "{\"contati\":170,\"lasciato\":150}").statusCode()).isEqualTo(200);
+            assertThat(segr.post("/api/cassa/casse/" + principale + "/chiudi", "{\"contati\":160,\"lasciato\":150}").statusCode()).isEqualTo(200);
+
+            // chiusa, senza niente in sospeso: si potrebbe eliminare; il quarto giorno ha pagamenti e un'uscita non ancora in una chiusura
+            var dto = elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(x -> due.equals(x.get("id"))).findFirst().orElseThrow();
+            assertThat(dto).containsEntry("eliminabile", true).containsEntry("sessioni", 3);
+            String rimborsabile = regoleBorsellino.replaceAll("\"restituibile\":(true|false)", "\"restituibile\":true")
+                .replaceAll("\"validitaEuroMesi\":(\\d+|null)", "\"validitaEuroMesi\":1");
+            assertThat(admin.put("/api/borsellino/regole", rimborsabile).statusCode()).isEqualTo(200);
+            String resto = creaId(segr, "/api/clienti", "{\"nome\":\"Resto\",\"cognome\":\"Cassieri\"}");
+            orologio.alle("2031-02-06T09:00");
+            paga(segr2, anna, "Contanti", 10);
+            orologio.alle("2031-02-06T09:05");
+            paga(segr2, anna, "Contanti", 20);
+            orologio.alle("2031-02-06T09:10");
+            paga(segr2, anna, "Contanti", 30);
+            orologio.alle("2031-02-06T09:15");
+            String annullato = paga(segr2, anna, "Contanti", 99);
+            assertThat(coord.post("/api/pagamenti/" + annullato + "/annulla", "{\"motivo\":\"Prova\"}").statusCode()).isEqualTo(204);
+            orologio.alle("2031-02-06T09:20");
+            assertThat(coord.post("/api/borsellino/persone/" + resto + "/correzioni", "{\"saldo\":\"EURO\",\"quantita\":10,\"motivo\":\"Rimborso lezione\"}").statusCode()).isEqualTo(204);
+            assertThat(coord.dallaCassa(due).post("/api/borsellino/persone/" + resto + "/restituzioni", "{\"importo\":3}").statusCode()).isEqualTo(204);
+            String urlDue = "/api/cassa/casse/" + due;
+            String sospesi = "Non si può eliminare: «" + nome + "» ha 3 pagamenti e 1 uscita non ancora in una chiusura.\n"
+                + "Chiudila e poi potrai eliminarla: le sessioni chiuse restano nello storico con il suo nome.";
+            var bloccata = admin.delete(urlDue);
+            assertThat(bloccata.statusCode()).isEqualTo(409);
+            assertThat((String) json(bloccata).get("detail")).isEqualTo(sospesi);
+            dto = elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(x -> due.equals(x.get("id"))).findFirst().orElseThrow();
+            assertThat(dto).containsEntry("eliminabile", false).containsEntry("motivoBlocco", sospesi).containsEntry("sessioni", 3);
+
+            // con una cassa sola i movimenti non ancora chiusi non bloccano
+            assertThat(admin.put("/api/cassa/impostazioni", "{\"casse\":\"UNICA\",\"fondo\":\"FISSO\",\"importoFondo\":150,\"chiusura\":\"GIORNATA\"}").statusCode()).isEqualTo(200);
+            dto = elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(x -> due.equals(x.get("id"))).findFirst().orElseThrow();
+            assertThat(dto).containsEntry("eliminabile", true).containsEntry("motivoBlocco", null);
+            assertThat(admin.put("/api/cassa/impostazioni", imp).statusCode()).isEqualTo(200);
+
+            // aperta non si elimina; si chiude e allora sì
+            orologio.alle("2031-02-06T09:30");
+            assertThat(segr2.post("/api/cassa/casse/" + due + "/apri", "{}").statusCode()).isEqualTo(200);
+            var aperta = admin.delete(urlDue);
+            assertThat(aperta.statusCode()).isEqualTo(409);
+            assertThat((String) json(aperta).get("detail")).isEqualTo("Non si può eliminare: «" + nome
+                + "» è aperta.\nChiudila e poi potrai eliminarla: le sessioni chiuse restano nello storico con il suo nome.");
+            orologio.alle("2031-02-06T19:00");
+            azzera(segr2, due);
+            dto = elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(x -> due.equals(x.get("id"))).findFirst().orElseThrow();
+            assertThat(dto).containsEntry("eliminabile", true).containsEntry("motivoBlocco", null).containsEntry("sessioni", 4);
+
+            // le chiusure di prima (della cassa e della principale), lo storico e la cassaforte, come sono prima dell'eliminazione
+            List<String> sueSessioni = idSessioni(admin, due), dellaPrincipale = idSessioni(admin, principale);
+            assertThat(sueSessioni).hasSize(4);
+            assertThat(dellaPrincipale).hasSizeGreaterThanOrEqualTo(3);
+            var tutteLeSessioni = new java.util.ArrayList<>(sueSessioni);
+            tutteLeSessioni.addAll(dellaPrincipale);
+            var corpiPrima = corpiSessioni(admin, tutteLeSessioni);
+            String storicoPrima = admin.get("/api/cassa/sessioni?da=2031-02-03&a=2031-02-06&cassaId=" + due).body();
+            var cassaforteDi = (java.util.function.Supplier<Object>) () -> {
+                try {
+                    var forte = json(admin.get("/api/cassa/cassaforte"));
+                    // alla stessa ora due chiusure non hanno un ordine fisso: si confrontano per id
+                    return List.of(forte.get("totale"), elenco(forte.get("chiusure")).stream().sorted(java.util.Comparator.comparing(x -> (String) x.get("id"))).toList());
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            };
+            Object cassafortePrima = cassaforteDi.get();
+            assertThat(cassafortePrima.toString()).contains(nome);
+            String ultima = sueSessioni.getFirst();
+
+            // l'eliminazione
+            assertThat(segr.delete(urlDue).statusCode()).isEqualTo(403);
+            assertThat(admin.delete(urlDue).statusCode()).isEqualTo(204);
+            assertThat(idCasse(admin)).doesNotContain(due);
+            assertThat(elenco(json(admin.get("/api/cassa")).get("stati")).stream().map(x -> mappa(x.get("cassa")).get("id"))).doesNotContain(due);
+            assertThat(admin.delete(urlDue).statusCode()).isEqualTo(404);
+            assertThat(db.queryForObject("select count(*) from sessione_cassa where cassa_id = ? and cassa_nome = ?", Long.class, java.util.UUID.fromString(due), nome)).isEqualTo(4);
+
+            // un computer che aveva scelto quella cassa paga lo stesso: il pagamento va nella principale, non nelle chiusure della cassa
+            double entratiPrima = num(conti(stato(admin, principale)).get("entrati"));
+            orologio.alle("2031-02-07T09:00");
+            paga(segr2, anna, "Contanti", 12);
+            assertThat(num(conti(stato(admin, principale)).get("entrati"))).isEqualTo(entratiPrima + 12);
+
+            // tutto come prima: ogni chiusura (sua e della principale, nello stesso periodo) è identica, anche il nome
+            assertThat(corpiSessioni(admin, tutteLeSessioni)).isEqualTo(corpiPrima);
+            assertThat(idSessioni(admin, due)).isEqualTo(sueSessioni);
+            assertThat(admin.get("/api/cassa/sessioni?da=2031-02-03&a=2031-02-06&cassaId=" + due).body()).isEqualTo(storicoPrima);
+            assertThat(cassaforteDi.get()).isEqualTo(cassafortePrima);
+            var dopo = json(admin.get("/api/cassa/sessioni/" + ultima));
+            assertThat(dopo).containsEntry("cassa", nome).containsEntry("cassaId", due);
+            assertThat(elenco(lista(admin.get("/api/cassa/sessioni?da=2031-02-03&a=2031-02-06"))).stream().filter(x -> due.equals(x.get("cassaId"))))
+                .hasSize(4).allSatisfy(x -> assertThat(x).containsEntry("cassa", nome));
+            var pdf = segr.scarica("/api/cassa/sessioni/" + ultima + "/pdf");
+            assertThat(pdf.statusCode()).isEqualTo(200);
+            assertThat(new String(pdf.body(), 0, 4)).isEqualTo("%PDF");
+            assertThat(pdf.headers().firstValue("Content-Disposition").orElse("")).contains("chiusura-segreteria-2-");
+
+            // il controllo di una chiusura funziona; riaprirla no (409 con il testo giusto)
+            var controllata = coord.post("/api/cassa/sessioni/" + ultima + "/controlla", "{\"nota\":\"Visto\"}");
+            assertThat(controllata.statusCode()).as(controllata.body()).isEqualTo(200);
+            assertThat(json(controllata)).containsEntry("cassa", nome).containsEntry("controllataDa", "Paolo Galli");
+            assertThat(segr.post("/api/cassa/sessioni/" + ultima + "/riapri", "{\"motivo\":\"Prova\"}").statusCode()).isEqualTo(403);
+            var riapri = coord.post("/api/cassa/sessioni/" + ultima + "/riapri", "{\"motivo\":\"Contati male\"}");
+            assertThat(riapri.statusCode()).isEqualTo(409);
+            assertThat((String) json(riapri).get("detail")).isEqualTo("Non si può riaprire: la cassa «" + nome + "» è stata eliminata.\nLa chiusura resta nello storico com'è.");
+
+            // su un id che non c'è più: 404, come per ogni cassa sconosciuta
+            for (String azione : List.of("apri", "confronta", "chiudi", "movimenti")) {
+                String corpo = switch (azione) {
+                    case "movimenti" -> "{\"tipo\":\"AGGIUNTA\",\"importo\":1}";
+                    case "apri" -> "{}";
+                    default -> "{\"contati\":0}";
+                };
+                var r = segr.post("/api/cassa/casse/" + due + "/" + azione, corpo);
+                assertThat(r.statusCode()).as(azione).isEqualTo(404);
+                assertThat((String) json(r).get("detail")).isEqualTo("Cassa non trovata.");
+            }
+
+            // il nome torna libero
+            String stessoNome = creaId(admin, "/api/cassa/casse", "{\"nome\":\"" + nome + "\"}");
+            assertThat(admin.delete("/api/cassa/casse/" + stessoNome).statusCode()).isEqualTo(204);
+        } finally {
+            assertThat(admin.put("/api/borsellino/regole", regoleBorsellino).statusCode()).isEqualTo(200);
+            assertThat(admin.put("/api/cassa/impostazioni", "{\"casse\":\"UNICA\",\"fondo\":\"RIPORTATO\",\"importoFondo\":100,\"chiusura\":\"TURNO\",\"banca\":false}")
+                .statusCode()).isEqualTo(200);
+        }
     }
 }

@@ -19,7 +19,10 @@
   }
   export interface Blocco {
     id: string;
-    postazioneId: string;
+    /** null = la postazione è stata eliminata (ADR 0030): il blocco sta nella fascia «Postazioni eliminate», in sola lettura */
+    postazioneId: string | null;
+    /** il nome (copiato) della postazione: serve ai blocchi di una postazione eliminata */
+    postazione?: string;
     colonna: string;
     inizio: string;
     fine: string;
@@ -49,15 +52,31 @@
   const perCella = $derived.by(() => {
     const m = new Map<string, Blocco[]>();
     for (const b of blocchi) {
+      if (b.postazioneId == null) continue;
       const k = `${b.postazioneId}|${b.colonna}`;
       m.set(k, [...(m.get(k) ?? []), b].sort((x, y) => x.inizio.localeCompare(y.inizio)));
     }
     return m;
   });
+  /** I turni di postazioni eliminate, una riga per nome copiato, solo nelle settimane in cui ce ne sono. */
+  const eliminate = $derived.by(() => {
+    const m = new Map<string, Blocco[]>();
+    for (const b of blocchi) {
+      if (b.postazioneId != null) continue;
+      const nome = b.postazione?.trim() || 'Postazione eliminata';
+      m.set(nome, [...(m.get(nome) ?? []), b]);
+    }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'it')).map(([nome, bl]) => ({
+      nome,
+      perCella: bl.reduce((c, b) => c.set(b.colonna, [...(c.get(b.colonna) ?? []), b].sort((x, y) => x.inizio.localeCompare(y.inizio))), new Map<string, Blocco[]>()),
+    }));
+  });
   const hhmm = (s: string) => s.slice(0, 5);
   const oreDi = (l: Blocco[]) => l.reduce((s, b) => s + oreTra(b.inizio, b.fine), 0);
   const oreColonna = (c: string) => oreDi(blocchi.filter((b) => b.colonna === c));
   const orePostazione = (id: string) => oreDi(blocchi.filter((b) => b.postazioneId === id));
+  const ariaBlocco = (nome: string, c: Colonna, b: Blocco) =>
+    `${nome}, ${c.giorno} ${c.numero ?? ''}, ${hhmm(b.inizio)}–${hhmm(b.fine)}, ${b.persona?.nome ?? 'scoperto'}${b.notifica ? `, ${b.notifica}` : ''}`;
 </script>
 
 <div class="card scorre">
@@ -91,7 +110,7 @@
               {#each qui as b (b.id)}
                 <button type="button" class="blk ar-{g.area}" class:vuoto={!b.persona} class:scelto={scelto === b.id}
                   class:spento={!!evidenzia && b.persona?.id !== evidenzia} onclick={() => apri(b.id)}
-                  aria-label={`${r.postazione.nome}, ${c.giorno} ${c.numero ?? ''}, ${hhmm(b.inizio)}–${hhmm(b.fine)}, ${b.persona?.nome ?? 'scoperto'}${b.notifica ? `, ${b.notifica}` : ''}`}>
+                  aria-label={ariaBlocco(r.postazione.nome, c, b)}>
                   <span class="o">{hhmm(b.inizio)}–{hhmm(b.fine)}</span>
                   <span class="p">{b.persona ? nomeCorto(b.persona.nome) : 'Scoperto'}</span>
                   {#if b.notifica}<span class="notifica" title={b.notifica}></span>{/if}
@@ -106,12 +125,34 @@
       {/each}
       {#if nuovaPostazione}
         <div class="riga-gr nuova" role="row">
-          <button type="button" class="nuova-post" onclick={() => nuovaPostazione(g)}><b><Icona nome="piu" /></b>Aggiungi una postazione a {g.nome[0].toLowerCase() + g.nome.slice(1)}</button>
+          <button type="button" class="nuova-post" aria-label={`Aggiungi una postazione a «${g.nome}»`} title={`Aggiungi una postazione a «${g.nome}»`} onclick={() => nuovaPostazione(g)}><b><Icona nome="piu" /></b><span class="t-np">Aggiungi una postazione</span></button>
         </div>
       {/if}
     {:else}
-      <p class="muted small nessuna">{caricamento ? '…' : 'Nessuna postazione: aggiungile da «Mansioni e postazioni».'}</p>
+      {#if !eliminate.length}<p class="muted small nessuna">{caricamento ? '…' : 'Nessuna postazione: aggiungile da «Mansioni e postazioni».'}</p>{/if}
     {/each}
+    {#if eliminate.length}
+      <div class="area-t eliminate" role="row"><span role="rowheader"><i></i>Postazioni eliminate</span></div>
+      {#each eliminate as e (e.nome)}
+        <div class="riga-gr" role="row">
+          <div class="nome-r" role="rowheader" title={e.nome}>
+            <span class="nome-e"><b>{e.nome}</b></span>
+            <span class="elim-r"><span class="tag t-soft">eliminata</span></span>
+          </div>
+          {#each colonne as c (c.chiave)}
+            <div class="cella" class:oggi={c.oggi} role="gridcell">
+              {#each e.perCella.get(c.chiave) ?? [] as b (b.id)}
+                <button type="button" class="blk elim" class:vuoto={!b.persona} class:scelto={scelto === b.id}
+                  class:spento={!!evidenzia && b.persona?.id !== evidenzia} onclick={() => apri(b.id)} aria-label={ariaBlocco(`${e.nome} (eliminata)`, c, b)}>
+                  <span class="o">{hhmm(b.inizio)}–{hhmm(b.fine)}</span>
+                  <span class="p">{b.persona ? nomeCorto(b.persona.nome) : 'Scoperto'}</span>
+                </button>
+              {/each}
+            </div>
+          {/each}
+        </div>
+      {/each}
+    {/if}
   </div>
 </div>
 
@@ -151,10 +192,20 @@
   .piu-c :global(.ic) { width: 16px; height: 16px; }
   .piu-c { flex: 1; min-height: 20px; border: 1px dashed transparent; border-radius: 8px; background: none; color: transparent; font: inherit; cursor: pointer; display: grid; place-items: center; }
   .cella:hover .piu-c, .piu-c:focus-visible { border-color: var(--line-dashed); color: var(--muted); }
+  /* postazioni eliminate: fascia e blocchi grigi, in sola lettura */
+  .area-t.eliminate { color: var(--muted); background: var(--surface-sunken); box-shadow: inset 4px 0 0 var(--line-dashed); }
+  .area-t.eliminate i { background: var(--line-dashed); }
+  .nome-r .nome-e { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; word-break: break-word; }
+  .nome-r .elim-r { display: flex; align-items: center; gap: var(--space-8); overflow: visible; }
+  .blk.elim { background: var(--surface-sunken); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+  .blk.elim.vuoto { background: var(--surface-sunken); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+  .blk.elim .p, .blk.elim.vuoto .p { color: var(--ink); }
+  .blk.elim.scelto { box-shadow: inset 0 0 0 2px var(--muted); }
   .riga-gr.nuova { display: block; }
   .nuova-post { display: inline-flex; align-items: center; gap: var(--space-6); margin: var(--space-6) var(--space-12) var(--space-10); padding: 5px 12px 5px 8px;
     border: 1px dashed color-mix(in srgb, var(--cloro) 55%, transparent); border-radius: var(--radius-pill); background: var(--surface); font: inherit; font-size: var(--text-sm);
-    font-weight: 600; color: var(--cloro); cursor: pointer; white-space: nowrap; }
+    font-weight: 600; color: var(--cloro); cursor: pointer; white-space: nowrap; max-width: calc(100% - 2 * var(--space-12)); min-width: 0; box-sizing: border-box; }
+  .t-np { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .nuova-post:hover { background: var(--cloro-soft); border-style: solid; }
   .nuova-post b { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--cloro-soft); }
   .nuova-post b :global(.ic) { width: 14px; height: 14px; }

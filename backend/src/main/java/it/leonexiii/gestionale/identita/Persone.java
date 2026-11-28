@@ -271,4 +271,14 @@ public class Persone {
     public boolean haPermesso(UUID personaId, Permesso permesso, UUID impiantoId) {
         return conPermesso(permesso, impiantoId).stream().anyMatch(p -> p.id().equals(personaId));
     }
+
+    /**
+     * Come {@link #haPermesso}, ma conta anche l'ADMIN, che ha ogni permesso «di potere» senza averlo scritto nel ruolo
+     * (es. «Ruoli e permessi», che segna la direzione).
+     */
+    @Transactional(readOnly = true)
+    public boolean puo(UUID personaId, Permesso permesso, UUID impiantoId) {
+        return haPermesso(personaId, permesso, impiantoId)
+            || (permesso.potere() && repo.haRuoloAdmin(personaId, LocalDate.now(UtenteService.FUSO)));
+    }
 }

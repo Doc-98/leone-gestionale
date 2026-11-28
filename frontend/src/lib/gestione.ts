@@ -107,9 +107,17 @@ export interface TurnoBreve {
   giorno: string;
   inizio: string;
   fine: string;
-  postazioneId: string;
+  /** null = la postazione è stata eliminata (ADR 0030): il turno si legge ma non si modifica */
+  postazioneId: string | null;
   persona: PersonaBreve | null;
 }
+
+/** Il turno è di una postazione eliminata: resta nello storico con il nome copiato e non si modifica più. */
+export const senzaPostazione = (t: { postazioneId: string | null }): boolean => t.postazioneId == null;
+
+/** «La postazione «X» è stata eliminata: il turno resta nello storico com'era.» */
+export const testoPostazioneEliminata = (nome: string): string =>
+  `La postazione «${nome}» è stata eliminata: il turno resta nello storico com'era.`;
 
 export const ore = (t: Pick<TurnoBreve, 'inizio' | 'fine'>) => oreTra(t.inizio, t.fine);
 
@@ -202,7 +210,7 @@ export function anteprima(
   righe: { postazioneId: string; giornoSettimana: number; inizio: string; fine: string; persona: PersonaBreve | null }[],
   giorni: string[],
   chiusure: { titolo: string; data: string; dataFine: string | null; inizio: string; fine: string }[],
-  esistenti: { postazioneId: string; data: string; inizio: string; fine: string }[],
+  esistenti: { postazioneId: string | null; data: string; inizio: string; fine: string }[],
 ): Anteprima {
   const hh = (s: string) => s.slice(0, 5);
   let nuovi = 0, oreTot = 0, scoperti = 0;

@@ -59,7 +59,7 @@ serve in un modo (2 rate, rimborso nel borsellino, credito di sospensione su tut
 - **Ruoli in lista.** I ruoli sono un elenco (predefiniti e creati dalla società) con i permessi del ruolo scelto a
   destra: la pagina regge anche 20 o 40 ruoli. Il confronto di 2–3 ruoli affiancati, con le differenze evidenziate, si
   apre a richiesta. Eliminando un ruolo assegnato si può dare un altro ruolo, nello stesso impianto, a chi lo aveva; i
-  ruoli predefiniti non si eliminano. Dove vale un ruolo si dice «in tutti gli impianti» o «solo nell'impianto X».
+  ruoli predefiniti non si eliminano. *Lotto 5:* eliminare un ruolo con persone apre la finestra di «eliminazione pesante» con la tendina «al suo posto» (ADR 0030); non si elimina un ruolo se chi elimina perderebbe «Ruoli e permessi» (auto-blocco). Dove vale un ruolo si dice «in tutti gli impianti» o «solo nell'impianto X».
 - **Aspetto.** Il tema (chiaro, scuro o come il sistema) è una scelta di chi usa il dispositivo, non della società:
   la pagina «Aspetto» la vede chiunque, la scelta vale subito e resta nel browser (`leone:tema`, letta da index.html
   prima del primo disegno, anche nella pagina di accesso). Con «Come il sistema» il tema segue il dispositivo anche
@@ -67,7 +67,7 @@ serve in un modo (2 rate, rimborso nel borsellino, credito di sospensione su tut
 - **Ore da coprire.** Ogni postazione può dire quante ore a settimana va coperta (V24, facoltativo). Nelle impostazioni
   la mansione mostra le ore da coprire e il costo stimato con la tariffa di base; in pianificazione ogni riga mostra
   «ore pianificate / ore da coprire», in arancio se sono meno, e le postazioni sotto le ore vanno in «Da sistemare».
-- **Promemoria.** Ogni email è una pillola sulla linea dei giorni intorno alla scadenza; l'editor del testo inserisce i
+- **Promemoria.** Senza il permesso «Promemoria email» (ADR 0013) la pagina è in sola lettura, con una riga corta e il fumetto «i». Ogni email è una pillola sulla linea dei giorni intorno alla scadenza; l'editor del testo inserisce i
   dati del cliente (le etichette `{nome}`, `{scadenza}`…) dove sta il cursore, con l'anteprima accanto.
 
 ## Conseguenze
@@ -84,3 +84,13 @@ Nomi cambiati, senza altre modifiche alla decisione: la pagina «Phon e docce» 
 tariffe» si chiama ora **«Mansioni e tariffe»**; i percorsi della ricerca usano i nomi
 delle aree e delle pagine («Prezzi e pagamenti › Listino», «Clienti e accessi › Regole del tornello»,
 «Clienti e accessi › Promemoria email», «La società › Dati, stagioni e gruppi»).
+
+## Nota di aggiornamento (blocco 7, lotto 5)
+
+- **Mansioni e tariffe** ha due viste, **Elenco** (un elenco modificabile per area) e **Tessere**, con uno switch; la scelta
+  resta nel browser (`vista-postazioni`). Le due viste usano gli stessi tre fogli: postazione, tariffa, mansione. Postazioni e
+  mansioni si eliminano sempre, con la finestra di eliminazione pesante se c'è qualcosa in corso (ADR 0030).
+- **Account e ruoli.** Sotto i 420 px il bottone «Nuovo account…» / «Nuovo ruolo…» mostra solo il «+» (l'etichetta resta per
+  lo screen reader). Il menu «⋯» di un account ha la voce «Disattiva l'account» con la conferma «Disattiva?».
+- **Cassa.** Una cassa si elimina anche con sessioni passate; per una cassa spenta con movimenti non chiusi il messaggio dice
+  di riaccenderla, chiuderla e poi eliminarla (ADR 0030).

@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
 interface SessioneRepository extends JpaRepository<Sessione, UUID> {
 
@@ -17,6 +19,14 @@ interface SessioneRepository extends JpaRepository<Sessione, UUID> {
 
     /** Quante volte una cassa è stata aperta (le sessioni dello storico, anche quella in corso). */
     long countByCassaId(UUID cassaId);
+
+    /** Le chiusure di una cassa nello storico (senza quella in corso). */
+    long countByCassaIdAndChiusaIlIsNotNull(UUID cassaId);
+
+    /** All'eliminazione di una cassa: il suo nome si copia in tutte le sue sessioni. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Sessione s set s.cassaNome = :nome where s.cassaId = :cassaId")
+    int copiaNomeCassa(UUID cassaId, String nome);
 
     List<Sessione> findByChiusaIlIsNull();
 

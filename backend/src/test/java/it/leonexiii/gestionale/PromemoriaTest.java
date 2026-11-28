@@ -169,6 +169,71 @@ class PromemoriaTest extends ProvaApi {
         }
     }
 
+    /** Il permesso «Promemoria email»: chi ha «Clienti» legge, ma cambiare e mandare chiede il permesso nuovo. */
+    @Test
+    void ilPermessoPromemoriaServePerCambiareEMandare() throws Exception {
+        var admin = come("admin@demo.leone");
+        var segr = come("segreteria@demo.leone");
+        // chi ha «Clienti» vede le ultime email (la demo ne ha già nel registro)
+        assertThat(elenco(json(segr.get("/api/promemoria")).get("ultimeEmail"))).isNotEmpty();
+        assertThat(elenco(json(admin.get("/api/promemoria")).get("ultimeEmail"))).isNotEmpty();
+        // la migrazione lo ha dato a chi aveva «Clienti»: segreteria e coordinatori
+        assertThat(segr.get("/api/me").body()).contains("\"PROMEMORIA\"");
+        assertThat(come("coordinatore@demo.leone").get("/api/me").body()).contains("\"PROMEMORIA\"");
+        assertThat(json(segr.get("/api/promemoria"))).containsEntry("modificabile", true);
+        assertThat(json(admin.get("/api/promemoria"))).containsEntry("modificabile", true);
+        assertThat(elenco(json(admin.get("/api/ruoli")).get("permessi")).stream().filter(x -> "PROMEMORIA".equals(x.get("codice"))).findFirst().orElseThrow())
+            .containsEntry("gruppo", "Clienti e accessi").containsEntry("nome", "Promemoria email").containsEntry("potere", true)
+            .containsEntry("descrizione", "Cambiare testi e giorni dei promemoria e mandare quelli di oggi");
+
+        // un ruolo con «Clienti» ma senza «Promemoria email»: legge (200, non modificabile), non cambia e non manda (403)
+        String codice = (String) crea(admin, "/api/ruoli", "{\"nome\":\"Solo clienti " + java.util.UUID.randomUUID().toString().substring(0, 6) + "\"}").get("codice");
+        assertThat(admin.put("/api/ruoli/" + codice, "{\"nome\":\"Solo clienti\",\"permessi\":[\"TURNI\",\"CLIENTI\"]}").statusCode()).isEqualTo(204);
+        String assegnazione = creaId(admin, "/api/ruoli/" + codice + "/assegnazioni", "{\"accountId\":\"00000000-0000-0000-0000-000000000205\"}");
+        try {
+            var marta = come("marta@demo.leone");
+            var pagina = marta.get("/api/promemoria");
+            assertThat(pagina.statusCode()).isEqualTo(200);
+            assertThat(json(pagina)).containsEntry("modificabile", false);
+            assertThat(marta.get("/api/scadenze").statusCode()).isEqualTo(200);
+            assertThat(marta.post("/api/promemoria", "{\"tipo\":\"TESSERAMENTO_MANCANTE\"}").statusCode()).isEqualTo(403);
+            assertThat(marta.put("/api/promemoria/" + UUID_QUALSIASI,
+                "{\"giorni\":7,\"maxInvii\":3,\"attivo\":false,\"oggetto\":\"Prova\",\"testo\":\"Prova\"}").statusCode()).isEqualTo(403);
+            assertThat(marta.put("/api/promemoria/tipi/CERTIFICATO", "{\"attivo\":false}").statusCode()).isEqualTo(403);
+            assertThat(marta.delete("/api/promemoria/" + UUID_QUALSIASI).statusCode()).isEqualTo(403);
+            assertThat(marta.post("/api/promemoria/esegui", "{}").statusCode()).isEqualTo(403);
+
+            // dato il permesso vale subito (qui con richieste che non fanno niente: un tipo che non c'è, 400)
+            assertThat(admin.put("/api/ruoli/" + codice, "{\"nome\":\"Solo clienti\",\"permessi\":[\"TURNI\",\"CLIENTI\",\"PROMEMORIA\"]}").statusCode()).isEqualTo(204);
+            assertThat(json(marta.get("/api/promemoria"))).containsEntry("modificabile", true);
+            assertThat(marta.put("/api/promemoria/tipi/FRIGO", "{\"attivo\":false}").statusCode()).isEqualTo(400);
+            assertThat(marta.post("/api/promemoria", "{}").statusCode()).isEqualTo(400);
+        } finally {
+            assertThat(admin.delete("/api/assegnazioni/" + assegnazione).statusCode()).isEqualTo(204);
+            assertThat(admin.delete("/api/ruoli/" + codice).statusCode()).isEqualTo(204);
+        }
+        // solo «Promemoria email», senza «Clienti»: la pagina si legge (e si può modificare), le scadenze no
+        String solo = (String) crea(admin, "/api/ruoli", "{\"nome\":\"Solo promemoria\"}").get("codice");
+        assertThat(admin.put("/api/ruoli/" + solo, "{\"nome\":\"Solo promemoria\",\"permessi\":[\"PROMEMORIA\"]}").statusCode()).isEqualTo(204);
+        String a2 = creaId(admin, "/api/ruoli/" + solo + "/assegnazioni", "{\"accountId\":\"00000000-0000-0000-0000-000000000205\"}");
+        try {
+            var marta = come("marta@demo.leone");
+            var soloPagina = json(marta.get("/api/promemoria"));
+            assertThat(soloPagina).containsEntry("modificabile", true);
+            // senza «Clienti» le ultime email non arrivano proprio (lista vuota, non assente)
+            assertThat(soloPagina).containsEntry("ultimeEmail", List.of());
+            assertThat(marta.put("/api/promemoria/tipi/FRIGO", "{\"attivo\":false}").statusCode()).isEqualTo(400);
+            assertThat(marta.get("/api/scadenze").statusCode()).isEqualTo(403);
+        } finally {
+            assertThat(admin.delete("/api/assegnazioni/" + a2).statusCode()).isEqualTo(204);
+            assertThat(admin.delete("/api/ruoli/" + solo).statusCode()).isEqualTo(204);
+        }
+        // senza il permesso nemmeno si legge: serve «Clienti»
+        assertThat(come("staff@demo.leone").get("/api/promemoria").statusCode()).isEqualTo(403);
+    }
+
+    private static final String UUID_QUALSIASI = "00000000-0000-0000-0000-00000000dead";
+
     private static String corpoRegola(Map<String, Object> x) {
         return "{\"giorni\":" + x.get("giorni") + ",\"maxInvii\":" + x.get("maxInvii") + ",\"attivo\":" + x.get("attivo")
             + ",\"oggetto\":" + testoJson((String) x.get("oggetto")) + ",\"testo\":" + testoJson((String) x.get("testo")) + "}";

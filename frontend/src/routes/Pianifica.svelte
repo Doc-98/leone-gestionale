@@ -9,7 +9,7 @@
   import Pianta from '../components/pianifica/Pianta.svelte';
   import { api, eAvviso, messaggioErrore, type PersonaStaff, type Postazione, type Richiesta, type Turno } from '../lib/api';
   import { aggiungiGiorni, dataAgenda, giornoEsteso, giornoTitolo, iso, lunedi, ora, titoloSettimana } from '../lib/date';
-  import { formatH, gruppi, gruppoDi, nomeNuovaPostazione, orePerPersona, scoperto, type Gruppo } from '../lib/gestione';
+  import { formatH, gruppi, gruppoDi, nomeNuovaPostazione, orePerPersona, scoperto, senzaPostazione, type Gruppo } from '../lib/gestione';
   import { quanti } from '../lib/plurali';
   import { cosaDaFare } from '../lib/richieste';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
@@ -70,7 +70,8 @@
 
   const giorni = $derived(Array.from({ length: 7 }, (_, i) => aggiungiGiorni(settimana, i)));
   const attivi = $derived(turni.filter((t) => t.stato === 'PIANIFICATO'));
-  const scoperti = $derived(attivi.filter((t) => !t.persona).sort((a, b) => a.data.localeCompare(b.data) || a.inizio.localeCompare(b.inizio)));
+  /** I turni scoperti da assegnare: quelli di una postazione eliminata restano nello storico e non si assegnano più. */
+  const scoperti = $derived(attivi.filter((t) => !t.persona && !senzaPostazione(t)).sort((a, b) => a.data.localeCompare(b.data) || a.inizio.localeCompare(b.inizio)));
   const oreTot = $derived(attivi.reduce((s, t) => s + Number(t.ore), 0));
   /** Le postazioni che dicono quante ore a settimana vanno coperte e nella settimana ne hanno meno (ADR 0024). */
   const sottoOre = $derived(!caricamento ? postazioni.filter((p) => p.oreSettimanali).map((p) => ({ p, ore: attivi.filter((t) => t.postazioneId === p.id).reduce((s, t) => s + Number(t.ore), 0) }))
@@ -83,7 +84,7 @@
   const colonne = $derived<Colonna[]>(giorni.map((g) => ({ chiave: g, giorno: giornoBreve(g).l, numero: giornoBreve(g).n, oggi: g === oggi })));
   const blocchi = $derived<Blocco[]>(attivi.map((t) => {
     const r = richiestaDi(t.id);
-    return { id: t.id, postazioneId: t.postazioneId, colonna: t.data, inizio: t.inizio, fine: t.fine, persona: t.persona, notifica: r ? cosaDaFare(r).toLowerCase() : undefined };
+    return { id: t.id, postazioneId: t.postazioneId, postazione: t.postazione, colonna: t.data, inizio: t.inizio, fine: t.fine, persona: t.persona, notifica: r ? cosaDaFare(r).toLowerCase() : undefined };
   }));
   const turnoAperto = $derived.by(() => {
     const a = aperto;
@@ -93,7 +94,7 @@
   const postazioniGriglia = $derived.by(() => {
     // anche le postazioni disattivate che hanno ancora turni nella settimana
     const extra = new Map<string, Postazione>();
-    for (const t of attivi) if (!postazioni.some((p) => p.id === t.postazioneId)) extra.set(t.postazioneId, { id: t.postazioneId, nome: t.postazione, mansione: t.mansione, impiantoId: t.impiantoId });
+    for (const t of attivi) if (t.postazioneId != null && !postazioni.some((p) => p.id === t.postazioneId)) extra.set(t.postazioneId, { id: t.postazioneId, nome: t.postazione, mansione: t.mansione, impiantoId: t.impiantoId });
     return [...postazioni, ...extra.values()];
   });
   const dove = (t: Turno) => {
@@ -110,7 +111,11 @@
   async function assegna(t: Turno, p: PersonaStaff | null, forza: boolean, da?: Turno): Promise<boolean> {
     errore = '';
     avviso = null;
-    const input = (x: Turno, personaId: string | null, f = false) => ({ postazioneId: x.postazioneId, data: x.data, inizio: ora(x.inizio), fine: ora(x.fine), personaId, note: x.note, forza: f });
+    if (senzaPostazione(t) || (da && senzaPostazione(da))) {
+      errore = `Non si può modificare: la postazione «${(senzaPostazione(t) ? t : da!).postazione}» è stata eliminata.`;
+      return false;
+    }
+    const input = (x: Turno, personaId: string | null, f = false) => ({ postazioneId: x.postazioneId!, data: x.data, inizio: ora(x.inizio), fine: ora(x.fine), personaId, note: x.note, forza: f });
     try {
       if (da) await api.modificaTurno(da.id, input(da, null));
       try {
@@ -142,6 +147,7 @@
 
   // telefono
   const delGiornoTel = $derived(attivi.filter((t) => t.data === giornoTel && (!soloScoperti || !t.persona)));
+  const eliminateTel = $derived(delGiornoTel.filter(senzaPostazione).sort((a, b) => a.inizio.localeCompare(b.inizio)));
   const gruppiTel = $derived(gruppi(postazioniGriglia).map((g) => ({ g, turni: delGiornoTel.filter((t) => g.righe.some((r) => r.postazione.id === t.postazioneId)).sort((a, b) => a.inizio.localeCompare(b.inizio)) })).filter((x) => x.turni.length));
 </script>
 
@@ -270,9 +276,24 @@
           {/each}
         </div>
       </section>
-    {:else}
-      <p class="muted vuoto-tel">{caricamento ? '' : soloScoperti ? 'Nessun turno scoperto in questo giorno.' : 'Nessun turno in questo giorno.'}</p>
     {/each}
+    {#if eliminateTel.length}
+      <section class="gruppo-tel eliminate">
+        <span class="nome-g"><i></i>Postazioni eliminate</span>
+        <div class="card elenco-tel">
+          {#each eliminateTel as t (t.id)}
+            <button type="button" class="rt" class:vuoto={!t.persona} onclick={() => ((aperto = { id: t.id }), (messaggio = ''))}>
+              <span class="o m">{ora(t.inizio)}–{ora(t.fine)}</span>
+              <span class="t"><b>{t.persona?.nome ?? 'Scoperto'}</b><span class="sub-e"><span class="nm">{t.postazione}</span><span class="tag t-soft">eliminata</span></span></span>
+              <Icona nome="dx" class="chev" />
+            </button>
+          {/each}
+        </div>
+      </section>
+    {/if}
+    {#if !gruppiTel.length && !eliminateTel.length}
+      <p class="muted vuoto-tel">{caricamento ? '' : soloScoperti ? 'Nessun turno scoperto in questo giorno.' : 'Nessun turno in questo giorno.'}</p>
+    {/if}
     <button type="button" class="btn btn-secondary" disabled={!postazioni.length} onclick={() => (aperto = { nuovo: { postazioneId: postazioni[0].id, data: giornoTel } })}><Icona nome="piu" />Nuovo turno…</button>
     <div class="card voci altre">
       <a class="voce" href="#/modelli"><span class="voce-txt"><span class="voce-nome">Settimana tipo e genera un mese</span></span><Icona nome="dx" class="chev" /></a>
@@ -348,6 +369,11 @@
   .rt .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .rt .t b { font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rt .t span { font-size: var(--text-xs); color: var(--muted); }
+  .rt .t .sub-e { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+  .sub-e .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rt .t .sub-e .tag { flex-shrink: 0; color: var(--cloro-ink); }
+  .gruppo-tel.eliminate .nome-g { color: var(--muted); }
+  .gruppo-tel.eliminate .nome-g i { background: var(--line-dashed); }
   .rt.vuoto { background: var(--ferma-bg); box-shadow: inset 4px 0 0 var(--ferma); }
   .rt.vuoto b { color: var(--ferma-fg); }
   .vuoto-tel { text-align: center; margin: var(--space-20) 0; }

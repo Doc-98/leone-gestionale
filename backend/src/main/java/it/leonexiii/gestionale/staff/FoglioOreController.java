@@ -33,7 +33,7 @@ class FoglioOreController {
 
     /** Le colonne del modello, da associare alle mansioni. */
     @GetMapping("/voci")
-    @PreAuthorize("@autorizzazioni.ha(authentication, 'ORE_STAFF')")
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'ORE_STAFF', 'PIANIFICAZIONE', 'ANAGRAFICHE_STAFF')")
     List<String> voci() {
         return service.voci();
     }

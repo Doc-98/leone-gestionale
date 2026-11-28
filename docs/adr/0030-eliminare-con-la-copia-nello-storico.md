@@ -1,6 +1,6 @@
 # 0030 · Eliminare sempre, con la copia nello storico
 
-**Stato:** accettata (applicata a metodi di pagamento, gruppi, servizi e macchine; postazioni, mansioni e casse seguono nel lotto 5). Sostituisce in parte l'ADR 0029: la regola «si elimina solo ciò che non è mai stato usato».
+**Stato:** accettata (applicata a metodi di pagamento, gruppi, servizi, macchine, postazioni, mansioni, casse e ruoli). Sostituisce in parte l'ADR 0029: la regola «si elimina solo ciò che non è mai stato usato».
 
 ## Contesto
 
@@ -60,11 +60,52 @@ può eliminare senza perdere nulla.
 - I testi «è stato usato N volte», «ha N utilizzi», «ha 3 macchine» e i ripieghi di `GestioneErrori` sulle chiavi di
   `utilizzo` non servono più.
 
+### Applicazione nel lotto 5: postazioni, mansioni, casse e ruoli
+
+- **Migrazione V37** (`turno`, `tariffa`). Il turno tiene `mansione_id` e `impianto_id` (riferimenti semplici, senza chiave
+  esterna: servono ai permessi, ai gruppi di staff e alle tariffe anche dopo l'eliminazione) e le copie `postazione_nome`,
+  `mansione_nome`, `voce_foglio_ore`. I nomi si copiano **all'eliminazione**, non alla creazione: finché la postazione esiste
+  il turno mostra il suo nome di adesso (come per i gruppi, V35). `turno.postazione_id` diventa facoltativo, con chiave
+  esterna `on delete set null` e un `check` (senza postazione serve la copia del nome). Un trigger (`turno_riferimenti`)
+  compila mansione e impianto per chi inserisce senza (i dati demo). Anche `tariffa` perde la chiave verso la mansione e
+  guadagna `mansione_nome`: le tariffe di una mansione eliminata restano, così ore e compensi dei mesi passati non cambiano.
+- **Postazioni e mansioni si eliminano sempre.** `GET /api/staff/postazioni/{id}/eliminazione` dà i numeri e le
+  `conseguenze` per la finestra di conferma; `DELETE …/postazioni/{id}` (e lo stesso per `/api/staff/mansioni/{id}`).
+  Se c'è qualcosa in corso (turni da adesso in poi, richieste aperte, righe delle settimane tipo; per la mansione, le sue
+  postazioni o i suoi turni) la `DELETE` semplice risponde 409 su due righe e rimanda alla finestra di «eliminazione
+  pesante»; con `?pesante=true` annulla i turni futuri, chiude le richieste e toglie le righe delle settimane tipo, in una
+  transazione. I turni passati restano con la copia del nome. Il riordino `PUT /postazioni/ordine` vuole **tutte** le
+  postazioni dell'impianto, una volta sola (400 altrimenti).
+- **Turno senza postazione: sola lettura.** Modificarlo, annullarlo o cambiarne la persona risponde 409 («Non si può …: la
+  postazione «X» è stata eliminata.» / «Il turno resta nello storico com'era.»). Nelle pagine dei turni compare in una
+  fascia «Postazioni eliminate» con l'etichetta «eliminata»; in Ore staff le mansioni eliminate hanno la stessa etichetta,
+  solo nei mesi in cui hanno turni.
+- **Tariffe.** Non si eliminano (durano nel tempo e si chiudono con una data di fine, ADR 0029): la regola vale per la
+  mansione, che le lascia nello storico con la copia del nome.
+- **Migrazione V38** (`sessione_cassa`, `assegnazione_ruolo`, permessi). La sessione tiene `cassa_nome`, scritto
+  all'eliminazione; `cassa_id` resta come vecchio id, senza chiave esterna, perché pagamenti e uscite lo conoscono già.
+  L'assegnazione tiene `ruolo_nome`; `ruolo` diventa facoltativo, con un `check` (senza ruolo l'assegnazione è chiusa e ha il
+  nome). La stessa migrazione crea il permesso `PROMEMORIA` (ADR 0013).
+- **Casse.** Si eliminano anche con sessioni passate (le sessioni chiuse restano con il nome, i conti non cambiano). Si
+  ferma solo: la **cassa principale** («Per eliminarla scegli prima un'altra cassa come principale»), una cassa **aperta**
+  («Chiudila e poi potrai eliminarla») e, con «Una cassa per postazione», una cassa con pagamenti o uscite non annullati
+  che non sono ancora in una chiusura. Per una cassa spenta con movimenti non chiusi la seconda riga dice «Riaccendila,
+  chiudila e poi potrai eliminarla». Una sessione di una cassa eliminata non si riapre (409); in lettura `cassa` è il nome
+  copiato e `cassaId` il vecchio id.
+- **Ruoli.** Si eliminano tutti tranne i quattro di sistema (ADMIN, COORDINATORE, SEGRETERIA, STAFF). Con persone dentro
+  serve la finestra di eliminazione pesante con la tendina «al suo posto»: `GET /api/ruoli/{codice}/eliminazione?sostituto=`
+  dà le conseguenze, `DELETE …?sostituto=&pesante=true` fa tutto in una transazione (chi aveva il ruolo passa al sostituto,
+  tranne chi lo ha già nello stesso impianto; senza sostituto resta senza ruolo). Le assegnazioni passate tengono
+  `ruolo_nome`. **Eccezione, l'auto-blocco:** non si elimina un ruolo se chi elimina, dopo, non avrebbe più «Ruoli e
+  permessi» (409: «Scegli al suo posto un ruolo con «Ruoli e permessi», o fatti dare prima un altro ruolo»), né si rimuove
+  il proprio ruolo di admin.
+- **Finestra con blocco.** `EliminazionePesante` ha la prop `blocco`: se c'è, il motivo compare sotto le conseguenze e il
+  pulsante rosso resta spento, senza conto alla rovescia (design system, «Eliminazione pesante»).
+
 ### Da fare
 
-- **Lotto 5, postazioni e mansioni.** I turni passati tengono il nome della postazione e della mansione.
-- **Casse da rivedere.** Una cassa si potrà eliminare anche con sessioni passate, purché non sia aperta, con il nome
-  copiato in sessioni e pagamenti. Oggi vale ancora la regola dell'ADR 0029.
+- Nessuna area di configurazione resta con la regola dell'ADR 0029, tranne le eccezioni sopra (serie di ricevute emesse,
+  offerte vendute, stagioni usate).
 
 ## Conseguenze
 

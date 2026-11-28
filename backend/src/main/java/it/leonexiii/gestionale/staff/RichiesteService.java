@@ -50,6 +50,7 @@ class RichiesteService {
         if (in.tipo() == null) throw new IllegalArgumentException("Indica il tipo di richiesta.");
         Turno t = turno(in.turnoId());
         if (!u.personaId().equals(t.getPersonaId())) throw new AccessDeniedException("Puoi fare richieste solo sui tuoi turni.");
+        PianificazioneService.controllaPostazioneViva(t, "chiedere");
         controllaFuturo(t);
         RichiestaTurno r = switch (in.tipo()) {
             case CAMBIO_ORARIO -> RichiestaTurno.cambioOrario(t, u.personaId(), in.nuovoInizio(), in.nuovoFine(), in.messaggio());
@@ -62,9 +63,10 @@ class RichiesteService {
                 Turno tc = turno(in.turnoCollegaId());
                 if (tc.getPersonaId() == null || tc.getPersonaId().equals(u.personaId())) throw new IllegalArgumentException("Scegli un turno di un collega.");
                 if (!tc.impiantoId().equals(t.impiantoId())) throw new IllegalArgumentException("Si scambiano turni dello stesso impianto.");
+                PianificazioneService.controllaPostazioneViva(tc, "chiedere");
                 controllaFuturo(tc);
                 var sessi = persone.sessi(List.of(u.personaId(), tc.getPersonaId()));
-                if (!tc.getPostazione().ammette(sessi.get(u.personaId())) || !t.getPostazione().ammette(sessi.get(tc.getPersonaId())))
+                if (!tc.ammette(sessi.get(u.personaId())) || !t.ammette(sessi.get(tc.getPersonaId())))
                     throw new IllegalArgumentException("Non si può: una delle due postazioni è riservata all'altro sesso.");
                 yield RichiestaTurno.scambio(t, u.personaId(), tc, in.messaggio());
             }
@@ -130,10 +132,10 @@ class RichiesteService {
         var staff = persone.conPermesso(Permesso.TURNI, t.impiantoId());
         var sessi = persone.sessi(staff.stream().map(PersonaBreve::id).toList());
         return staff.stream()
-            .filter(p -> !p.id().equals(r.getRichiedenteId()) && t.getPostazione().ammette(sessi.get(p.id())))
+            .filter(p -> !p.id().equals(r.getRichiedenteId()) && t.ammette(sessi.get(p.id())))
             .map(p -> new Candidato(p, turni.diPersona(p.id(), t.getData(), t.getData()).stream()
                 .filter(x -> x.pianificato() && x.getInizio().isBefore(t.getFine()) && x.getFine().isAfter(t.getInizio()))
-                .findFirst().map(x -> x.getInizio() + "–" + x.getFine() + " · " + x.getPostazione().getNome()).orElse(null)))
+                .findFirst().map(x -> x.getInizio() + "–" + x.getFine() + " · " + x.nomePostazione()).orElse(null)))
             .sorted(java.util.Comparator.comparing((Candidato c) -> c.occupato() != null).thenComparing(c -> c.persona().nome()))
             .toList();
     }

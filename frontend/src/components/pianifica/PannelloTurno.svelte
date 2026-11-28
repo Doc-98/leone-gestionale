@@ -3,7 +3,7 @@
   import Conferma from '../Conferma.svelte';
   import { api, eAvviso, messaggioErrore, type PersonaStaff, type Postazione, type Richiesta, type Turno } from '../../lib/api';
   import { giornoTitolo, ora } from '../../lib/date';
-  import { accavallato, candidati, formatH, gruppoDi, testoRiservata, type TurnoBreve } from '../../lib/gestione';
+  import { accavallato, candidati, formatH, gruppoDi, testoPostazioneEliminata, testoRiservata, type TurnoBreve } from '../../lib/gestione';
   import { areaDi } from '../../lib/turni';
   import { descriviRichiestaSulTurno } from '../../lib/richieste';
 
@@ -37,7 +37,9 @@
   // svelte-ignore state_referenced_locally
   let postazioneScelta = $state(nuovo?.postazioneId ?? '');
 
-  const postazioneId = $derived(turno?.postazioneId ?? postazioneScelta);
+  /** Il turno è di una postazione eliminata (ADR 0030): si legge, non si modifica. */
+  const eliminata = $derived(!!turno && turno.postazioneId == null);
+  const postazioneId = $derived(turno ? (turno.postazioneId ?? '') : postazioneScelta);
   const data = $derived(turno?.data ?? nuovo?.data ?? '');
   const postazione = $derived(postazioni.find((p) => p.id === postazioneId));
   const nomePost = $derived(postazione ? gruppoDi(postazione) : { nome: turno?.mansione ?? '', etichetta: turno?.postazione ?? '' });
@@ -50,12 +52,13 @@
   const visibili = $derived(mostraOccupati ? elenco : elenco.filter((c) => !c.occupato || c.attuale));
   const conflitto = $derived(turno?.persona ? accavallato(turno.persona.id, questo, tutti) : undefined);
   const orarioCambiato = $derived(!!turno && (inizio !== iniziale.inizio || fine !== iniziale.fine));
-  const nomePostazioneDi = (id: string) => {
-    const p = postazioni.find((x) => x.id === id);
-    return p ? `${gruppoDi(p).nome} · ${gruppoDi(p).etichetta}` : '';
+  const nomePostazioneDi = (t: TurnoBreve) => {
+    const p = postazioni.find((x) => x.id === t.postazioneId);
+    return p ? `${gruppoDi(p).nome} · ${gruppoDi(p).etichetta}` : (turni.find((x) => x.id === t.id)?.postazione ?? '');
   };
 
   async function salva(personaId: string | null, forza: boolean, messaggio: string) {
+    if (eliminata) return;
     errore = '';
     avviso = null;
     lavoro = true;
@@ -76,7 +79,7 @@
   const assegna = (p: PersonaStaff, forza: boolean) => salva(p.id, forza, `${turno ? 'Assegnato' : 'Turno creato e assegnato'} a ${p.nome}.`);
 
   async function annulla() {
-    if (!turno) return;
+    if (!turno || eliminata) return;
     lavoro = true;
     try {
       await api.annullaTurno(turno.id);
@@ -101,13 +104,16 @@
       <select class="inp" bind:value={postazioneScelta}>{#each postazioni as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select>
     </label>
   {:else}
-    <span class="dove"><i></i><b>{nomePost.nome} · {nomePost.etichetta}</b></span>
+    <span class="dove"><i></i><b>{eliminata && turno ? turno.postazione : `${nomePost.nome} · ${nomePost.etichetta}`}</b></span>
   {/if}
   <div class="due">
-    <label class="field"><span class="lbl">Inizio</span><input class="inp" type="time" bind:value={inizio} /></label>
-    <label class="field"><span class="lbl">Fine</span><input class="inp" type="time" bind:value={fine} /></label>
+    <label class="field"><span class="lbl">Inizio</span><input class="inp" type="time" bind:value={inizio} disabled={eliminata} /></label>
+    <label class="field"><span class="lbl">Fine</span><input class="inp" type="time" bind:value={fine} disabled={eliminata} /></label>
   </div>
-  {#if orarioCambiato}
+  {#if eliminata && turno}
+    <p class="sola-lettura" role="note"><Icona nome="info" /><span>{testoPostazioneEliminata(turno.postazione)}</span></p>
+  {/if}
+  {#if orarioCambiato && !eliminata}
     <button class="btn btn-secondary" type="button" disabled={lavoro} onclick={() => salva(turno?.persona?.id ?? null, false, 'Orario aggiornato.')}>Salva il nuovo orario</button>
   {/if}
 
@@ -116,10 +122,13 @@
   {/if}
 
   <span class="lbl">Chi lo fa</span>
+  {#if eliminata && turno}
+    <div class="cand" role="list" aria-label="Chi lo faceva"><div class="riga-c" role="listitem"><span class="n">{turno.persona?.nome ?? 'Scoperto'}</span></div></div>
+  {:else}
   <div class="cand" role="list" aria-label="Chi può fare il turno">
     {#each visibili as c (c.persona.id)}
       <div class="riga-c" role="listitem">
-        <span class="n" title={c.occupato ? `Ha già un turno ${c.occupato.inizio}–${c.occupato.fine} · ${nomePostazioneDi(c.occupato.postazioneId)}` : undefined}>{c.persona.nome}</span>
+        <span class="n" title={c.occupato ? `Ha già un turno ${c.occupato.inizio}–${c.occupato.fine} · ${nomePostazioneDi(c.occupato)}` : undefined}>{c.persona.nome}</span>
         <span class="ore-b" title="ore nella settimana"><i style="width: {Math.min(100, (c.ore / 20) * 100)}%"></i></span>
         <span class="m s muted ore">{formatH(c.ore).replace(' h', '')}</span>
         {#if c.attuale}<span class="azione-c ora">assegnato ora</span>
@@ -135,7 +144,7 @@
       {mostraOccupati ? 'Nascondi chi è già in turno' : `Mostra anche chi è già in turno (${occupati})`}</button>
   {/if}
   {#if conflitto && turno?.persona}
-    <span class="avviso">{turno.persona.nome} ha anche un turno che si accavalla: {nomePostazioneDi(conflitto.postazioneId)}, {conflitto.inizio}–{conflitto.fine}.</span>
+    <span class="avviso">{turno.persona.nome} ha anche un turno che si accavalla: {nomePostazioneDi(conflitto)}, {conflitto.inizio}–{conflitto.fine}.</span>
   {/if}
   {#if avviso}
     <div class="avviso con-azione" role="alert"><span>{avviso.testo}</span>
@@ -145,7 +154,10 @@
   {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
   {#if esito && !avviso && !errore}<span class="fatto" role="status">{esito}</span>{/if}
 
-  {#if turno}
+  {/if}
+  {#if eliminata}
+    <!-- niente azioni: il turno resta nello storico com'era -->
+  {:else if turno}
     <div class="fondo">
       <Conferma class="btn rosso-pieno" disabled={lavoro} domanda="Annulla?" onclick={annulla}>Annulla il turno</Conferma>
       {#if turno.persona}<button type="button" class="btn rosso-bordo" disabled={lavoro} onclick={() => salva(null, false, 'Il turno ora è scoperto.')}>Lascia scoperto</button>{/if}
@@ -161,6 +173,9 @@
   h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 800; }
   .dove { display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-md); }
   .dove i { width: 10px; height: 10px; border-radius: 3px; background: var(--a); flex-shrink: 0; }
+  .sola-lettura { margin: 0; display: flex; align-items: flex-start; gap: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md);
+    background: var(--surface-sunken); color: var(--ink); font-size: var(--text-sm); font-weight: 600; }
+  .sola-lettura :global(.ic) { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; color: var(--muted); }
   .richiesta { display: flex; gap: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn);
     font-size: var(--text-sm); font-weight: 600; text-decoration: none; }
   .cand { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }

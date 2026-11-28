@@ -32,4 +32,12 @@ interface PersonaRepository extends JpaRepository<Persona, UUID> {
         order by p.cognome, p.nome
         """)
     List<Persona> conPermesso(String permesso, UUID impiantoId, LocalDate giorno);
+
+    /** La persona ha oggi un account attivo con il ruolo di sistema ADMIN (vale in tutta la società). */
+    @Query("""
+        select count(r) > 0 from Account a, AssegnazioneRuolo r
+        where a.persona.id = :personaId and r.accountId = a.id and a.attivo = true and r.ruolo = 'ADMIN'
+          and r.dal <= :giorno and (r.al is null or r.al >= :giorno)
+        """)
+    boolean haRuoloAdmin(UUID personaId, LocalDate giorno);
 }

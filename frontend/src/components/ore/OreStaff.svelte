@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icona from '../Icona.svelte';
   import Azione from '../Azione.svelte';
+  import StatoVuoto from '../StatoVuoto.svelte';
   import { api, type GruppoRiepilogo, type Riepilogo } from '../../lib/api';
   import { formatOre } from '../../lib/date';
   import { euro, euroColonna } from '../../lib/numeri';
@@ -42,13 +43,16 @@
   };
 </script>
 
+{#if tutti.senzaGruppi}
+  <StatoVuoto testo="Nessuna mansione assegnata" sotto="Chiedi alla direzione di assegnartene una." />
+{:else}
 {#if piuGruppi}
   <div class="seg gruppi" role="group" aria-label="Gruppo di staff">
     <button type="button" aria-pressed={!gruppo} onclick={() => scegli(null)}>Tutti i gruppi</button>
-    {#each tutti.gruppi as g (g.id)}<button type="button" aria-pressed={gruppo === g.id} onclick={() => scegli(g.id)}>{g.nome}</button>{/each}
+    {#each tutti.gruppi as g (g.id)}<button type="button" aria-pressed={gruppo === g.id} onclick={() => scegli(g.id)}>{g.nome}{#if g.eliminato}<span class="tag t-soft">eliminata</span>{/if}</button>{/each}
   </div>
 {:else if tutti.gruppi.length === 1}
-  <span class="muted small">Gruppo: <b>{tutti.gruppi[0].nome}</b></span>
+  <span class="muted small">Gruppo: <b>{tutti.gruppi[0].nome}</b>{#if tutti.gruppi[0].eliminato} <span class="tag t-soft">eliminata</span>{/if}</span>
 {/if}
 
 <div class="tiles">
@@ -75,7 +79,7 @@
       <div class="gg intest lbl"><span>Gruppo</span><span>Coordina</span><span>Persone</span><span class="dx">Ore</span><span class="dx">Compensi</span><span>Quota</span><span></span></div>
       {#each tutti.gruppi as g, i (g.id)}
         <button type="button" class="gg riga" class:pari={i % 2 === 1} onclick={() => scegli(g.id)}>
-          <span class="chi"><b>{g.nome}</b><span class="small" class:warn={g.turniScoperti || g.tariffeMancanti}>{notaGruppo(g)}</span></span>
+          <span class="chi"><b class="nome-g"><span class="nm">{g.nome}</span>{#if g.eliminato}<span class="tag t-soft">eliminata</span>{/if}</b><span class="small" class:warn={g.turniScoperti || g.tariffeMancanti}>{notaGruppo(g)}</span></span>
           <span class="muted small nome">{g.coordinatori.length ? g.coordinatori.join(', ') : '—'}</span>
           <span class="m">{g.persone}</span>
           <span class="m dx">{formatOre(g.ore)} h</span>
@@ -87,10 +91,11 @@
     </div>
   </section>
 {/if}
+{/if}
 
 <section class="sezione">
   <div class="barra">
-    <h2 class="lbl">{scelto ? scelto.nome : piuGruppi ? 'Tutto il personale' : 'Lo staff'}</h2>
+    <h2 class="lbl">{#if scelto}{scelto.nome}{#if scelto.eliminato} <span class="tag t-soft">eliminata</span>{/if}{:else}{piuGruppi ? 'Tutto il personale' : 'Lo staff'}{/if}</h2>
     <span class="grow"></span>
     <input class="inp cerca" type="search" bind:value={cerca} placeholder="Cerca per nome" aria-label="Cerca per nome" />
   </div>
@@ -129,8 +134,12 @@
 </section>
 
 <style>
-  .gruppi { grid-template-columns: repeat(auto-fit, minmax(0, max-content)); align-self: flex-start; max-width: 100%; overflow-x: auto; }
+  .gruppi { grid-auto-flow: column; grid-auto-columns: max-content; grid-template-columns: none; align-self: flex-start; max-width: 100%; overflow-x: auto; }
   .gruppi button { white-space: nowrap; padding: 0 var(--space-14); }
+  .gruppi button .tag, .nome-g .tag, h2 .tag, .muted .tag { margin-left: var(--space-6); text-transform: none; letter-spacing: 0; vertical-align: middle; }
+  .nome-g { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); min-width: 0; }
+  .nome-g .nm { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; word-break: break-word; }
+  .nome-g .tag { flex-shrink: 0; margin-left: 0; }
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-10); }
   .tile .v { font-size: 26px; } /* un po' più piccola del .tile .v globale (28px) */
   .tile.arancio { background: var(--warn-bg); border-color: transparent; } .tile.arancio .v { color: var(--warn); }

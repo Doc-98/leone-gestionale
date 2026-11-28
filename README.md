@@ -256,7 +256,7 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
 - **Scadenze e promemoria** (ADR 0012, 0013): pagina «Scadenze» (certificati, abbonamenti, tesseramento mancante) e
   promemoria email automatici con testi modificabili; senza server di posta le email si registrano ma non partono.
   Account dello staff con password temporanea.
-- **Promemoria nelle Impostazioni** (da `admin@demo.leone` o dalla segreteria, permesso CLIENTI): «Quando partono» è una linea dei giorni con
+- **Promemoria nelle Impostazioni** (da `admin@demo.leone` o dalla segreteria, permesso «Promemoria email»; vedi anche «Eliminare postazioni, mansioni, casse e ruoli»): «Quando partono» è una linea dei giorni con
   una riga per tipo e le email come pillole; la linea scorre di lato dentro la card e i nomi restano fermi. Di partenza sono accesi
   «Certificato medico» (30 e 7 giorni prima), «Abbonamento» (15 giorni prima) e «Tesseramento mancante» (ogni 7 giorni, 3 volte);
   «Tesseramento in scadenza» e «Pagamento scaduto» sono spenti. L'interruttore di un tipo agisce subito su tutte le sue email.
@@ -329,12 +329,32 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
   «Nuova chiusura» (chiudilo senza aggiungere). In «Listino» i tipi di offerta sono schede e il tocco su un'offerta apre il foglio con
   le frequenze e i gruppi come chip. In «Regole di prezzo» scaglioni e rate sono righe: «Aggiungi uno scaglione» fa comparire la barra «1 modifica da salvare»
   (poi «Annulla»); scegli la stagione scorsa, che non ha un listino, per vedere «Nessun abbonamento nel listino.».
-- **Ricevute e Cassa nelle Impostazioni** (ADR 0029, da `admin@demo.leone`): in «Ricevute» le serie sono un elenco con foglio («Salva la serie»,
+- **Ricevute e Cassa nelle Impostazioni** (ADR 0029 per le serie, ADR 0030 per le casse; da `admin@demo.leone`): in «Ricevute» le serie sono un elenco con foglio («Salva la serie»,
   «Aggiungi la serie»). «Ricevute» (accesa) porta il tag «Richiesta dal sistema» e non ha cestino né interruttore: è l'ultima serie di ricevute accesa.
   «Fatture» è spenta e non ha mai emesso: il cestino la elimina davvero. Prova a spegnere «Ricevute»: il programma si ferma con il messaggio su due righe. Aggiungi una serie di tipo ricevuta e accendila: ora «Ricevute» si può spegnere. In «Cassa» c'è
   una sola cassa, «Segreteria», che è la principale e non ha cestino né interruttore; l'elenco delle casse compare scegliendo «Una per postazione» in «Quante casse». Aggiungi una cassa nuova («Aggiungi la cassa»): si elimina
   subito. Il riscontro con il POS non si sceglie più in Cassa: la riga dice «Si riscontrano: Bancomat» e il pulsante «Metodi di pagamento» porta al foglio
   del metodo (apri «Bancomat»: l'interruttore «Riscontro con il POS»; «Nel cassetto» e «Da incassare» non lo hanno).
+- **Eliminare postazioni, mansioni, casse e ruoli; promemoria in sola lettura** (ADR 0030, da `admin@demo.leone`). Prova nella demo:
+  - **Permessi dei ruoli demo.** Il nuovo permesso «Promemoria email» (area «Clienti e accessi») ce l'hanno di partenza l'admin (ha tutto),
+    il coordinatore e la segreteria, cioè chi ha «Clienti»; lo staff no. In «Account e ruoli → Ruoli» togli «Promemoria email» alla Segreteria e salva: entrando
+    come `segreteria@demo.leone`, «Promemoria email» si legge ma è in sola lettura (interruttori e campi spenti, niente «Manda i promemoria di
+    oggi», una riga corta con il fumetto «i»). Poi rimettilo.
+  - **Mansioni e tariffe.** Sotto il titolo lo switch «Elenco» / «Tessere» cambia come si vedono le postazioni (la scelta resta nel browser);
+    i fogli sono gli stessi. Le mansioni demo sono «Assistente spogliatoio» e «Assistente atrio».
+  - **Eliminare una postazione con turni.** Il cestino di «Spogliatoio piccoli · postazione 6» (ha turni passati e futuri il sabato e una riga nella settimana tipo)
+    apre la finestra di eliminazione pesante con i numeri veri: turni da adesso in poi che si annullano, righe della settimana tipo che spariscono, turni passati
+    che restano con il nome. Il pulsante rosso conta da 5. **Per provare non confermare** («Annulla» o Esc): confermando la postazione sparisce davvero
+    (si rimette con «Aggiungi una postazione…», ma i turni annullati non tornano). Per vedere cosa succede dopo, aggiungi una postazione tua, dagli un turno
+    da «Pianifica» e poi eliminala: nelle pagine dei turni il vecchio turno resta in una fascia «Postazioni eliminate», con l'etichetta «eliminata», e non si modifica.
+  - **Eliminare una mansione.** Lo stesso con una mansione tua (aggiungila e dalle una postazione): la finestra elenca le postazioni che si eliminano, e le sue tariffe
+    restano nello storico (in «Ore staff» il suo gruppo compare con «eliminata» solo nei mesi in cui ha turni). Non provare a eliminare «Assistente spogliatoio»:
+    porta con sé tutte le postazioni degli spogliatoi.
+  - **Casse.** «Segreteria» è la principale e non ha il cestino. In «Impostazioni → Cassa» scegli «Una per postazione», aggiungi una cassa e eliminala: una cassa nuova sparisce subito; se la apri, «Non si può eliminare: … è aperta» finché non la chiudi. La cassa «Segreteria» ha le chiusure delle ultime due settimane: restano
+    nello storico se una cassa viene eliminata.
+  - **Ruoli.** In «Account e ruoli → Ruoli» i quattro ruoli predefiniti non si eliminano. Crea un ruolo tuo (sarà un ruolo senza persone: il cestino a due tocchi), poi dallo a
+    una persona e riprova: si apre la finestra con la tendina «al suo posto» e le conseguenze («1 persona passa a …»). Per vedere l'auto-blocco: da `admin@demo.leone` crea un ruolo che dà «Ruoli e permessi» e daglielo su `segreteria@demo.leone`; entra come segreteria e prova a eliminare quel ruolo (è l'unico che le dà «Ruoli e permessi»): la finestra si apre, il pulsante resta spento e sotto compare il messaggio su due righe. Con un altro ruolo che le dà «Ruoli e permessi» l'eliminazione passa.
+  - **Telefono.** Sotto i 420 px in «Account e ruoli» il bottone «Nuovo account…» / «Nuovo ruolo…» mostra solo il «+».
 - La segreteria ha di partenza tutta la gestione; ruoli e permessi si cambiano dalla pagina «Ruoli e permessi» (admin).
 
 ## Provare l'NFC dal telefono
@@ -530,22 +550,23 @@ la CI su Windows.
 |---|---|---|
 | GET | `/api/auth/csrf` | tutti: imposta il cookie `XSRF-TOKEN` |
 | POST | `/api/auth/login` · `/api/auth/logout` | `{email, password}` → utente e ruoli |
-| GET | `/api/me` | collegati |
+| GET | `/api/me` | collegati; `ruoli[]` con `ruolo`, `impiantoId` e `nome` (il nome del ruolo com'è scritto) |
 | GET | `/api/turni/miei?da=&a=` | i propri turni (default: prossimi 30 giorni) |
 | GET | `/api/turni/staff?da=&a=` · `/api/staff/colleghi` | turni e colleghi degli impianti in cui si lavora |
 | GET | `/api/turni?da=&a=` | coordinatori: tutti i turni, anche scoperti |
-| POST · PUT | `/api/turni` · `/api/turni/{id}` · `/api/turni/{id}/annulla` | coordinatori |
+| POST · PUT | `/api/turni` · `/api/turni/{id}` · `/api/turni/{id}/annulla` | coordinatori; un turno di una postazione eliminata ha `postazioneId: null` e i nomi copiati, e non si modifica (409) |
 | GET | `/api/staff/postazioni` · `/api/staff/persone` | coordinatori |
 | GET · POST · PUT · DELETE | `/api/modelli` · `/{id}` · `/{id}/righe` · `/{id}/righe/{riga}` · `/{id}/genera` `{mese}` | coordinatori: settimana tipo |
 | GET | `/api/staff/impianti` · `/api/staff/spazi` | coordinatori |
-| GET · POST · PUT | `/api/staff/mansioni` · `/{id}` · `/{id}/postazioni` · `/api/staff/postazioni/{id}` · `/api/staff/postazioni/ordine` | coordinatori |
-| GET · POST · PUT | `/api/staff/tariffe` · `/{id}` | coordinatori: una nuova tariffa chiude la precedente |
+| GET · POST · PUT | `/api/staff/mansioni` · `/{id}` · `/{id}/postazioni` · `/api/staff/postazioni/{id}` · `PUT /api/staff/postazioni/ordine` `{ids}` | coordinatori. Mansioni e postazioni portano, per chi ha ANAGRAFICHE_STAFF nell'impianto, `eliminabile`, `motivoBlocco`, `eliminazionePesante` e `turni` (le postazioni anche `turniFuturi`); il riordino deve contenere, una volta sola, tutte le postazioni dell'impianto (400 altrimenti) e risponde con l'elenco delle mansioni |
+| GET · DELETE | `/api/staff/postazioni/{id}/eliminazione` · `DELETE /api/staff/postazioni/{id}?pesante=true` · idem per `/api/staff/mansioni/{id}` | ANAGRAFICHE_STAFF nell'impianto. Si eliminano sempre (ADR 0030): i turni passati restano con la copia del nome (la mansione eliminata tiene anche la colonna del foglio ore, le sue tariffe restano nello storico). Con qualcosa in corso (turni da adesso in poi, richieste aperte, righe delle settimane tipo; per la mansione postazioni o turni) la `DELETE` senza `pesante=true` risponde 409 su due righe e `…/eliminazione` dà i numeri e le `conseguenze` per la finestra di conferma (quella della mansione anche `coordinatoriSenzaGruppi: string[]`, i nomi di chi, senza quella mansione, non coordinerebbe più niente nell'impianto e non vedrebbe più le ore dello staff; non elenca chi ha RUOLI); con `pesante=true` annulla i turni futuri, chiude le richieste e toglie le righe della settimana tipo, tutto in una transazione |
+| GET · POST · PUT | `/api/staff/tariffe` · `/{id}` | coordinatori: una nuova tariffa chiude la precedente. La `GET` risponde a PIANIFICAZIONE o ANAGRAFICHE_STAFF, ma le tariffe con `persona` (compensi individuali) solo per gli impianti in cui l'utente ha ANAGRAFICHE_STAFF o ORE_STAFF; la tariffa della mansione la vede chi pianifica |
 | POST | `/api/richieste` | sui propri turni: `CAMBIO_ORARIO`, `SOSTITUZIONE`, `SCAMBIO` |
 | GET | `/api/richieste/mie` · `/api/richieste/aperte` | le proprie / le sostituzioni aperte |
 | POST | `/api/richieste/{id}/accetta` · `/rifiuta` · `/annulla` | collega / richiedente |
 | GET · POST | `/api/richieste` · `/{id}/approva` · `/{id}/respingi` | coordinatori |
 | GET | `/api/riepilogo/mio?mese=` | ore e compenso propri |
-| GET | `/api/riepilogo?mese=` · `/api/riepilogo/csv?mese=` | coordinatori |
+| GET | `/api/riepilogo?mese=` · `/api/riepilogo/csv?mese=` | coordinatori; i gruppi di mansioni eliminate compaiono con `eliminato: true` solo nei mesi in cui hanno turni, a chi vede tutti i gruppi dell'impianto; i totali dei mesi passati non cambiano. `senzaGruppi: boolean` (solo `/api/riepilogo`): chi ha smesso di coordinare l'ultima mansione di un impianto (eliminata, o tolta dai coordinatori) non è «direzione» e non vede nessuna ora di quell'impianto finché non torna coordinatore (eccetto chi ha RUOLI: direzione e admin); se questo vale per tutti i suoi impianti la risposta è vuota (niente 403) con `senzaGruppi: true` |
 | GET | `/api/piano?da=&a=` | tutti: spazi e occorrenze del periodo (max due mesi), con stato e sovrapposizioni |
 | GET · POST · PUT | `/api/corsi` · `/{id}` · `/{id}/lezioni` | lettura per tutti, modifiche coordinatori |
 | PUT · DELETE | `/api/lezioni/{id}` · POST `/api/lezioni/{id}/eccezioni` · DELETE `/api/eccezioni/{id}` | coordinatori: salti e spostamenti |
@@ -566,8 +587,8 @@ la CI su Windows.
 | GET · POST · PUT | `/api/account` · `/{id}/password` · `/{id}/disattiva` · `/{id}/riattiva` · `/{id}/email` | account dello staff (permesso ACCOUNT) |
 | PUT | `/api/me/password` `{attuale, nuova}` | la propria password |
 | GET · POST | `/api/scadenze?entro=` · `/api/scadenze/promemoria` | scadenze; promemoria a mano (permesso CLIENTI) |
-| GET · POST · PUT · DELETE | `/api/promemoria` · `/{id}` · `/esegui` | regole e testi dei promemoria, giro adesso |
-| PUT | `/api/promemoria/tipi/{tipo}` | accende o spegne tutte le regole di un tipo (`{"attivo": true}`), risponde con tutte le regole (permesso CLIENTI) |
+| GET · POST · PUT · DELETE | `/api/promemoria` · `/{id}` · `/esegui` | regole e testi dei promemoria, giro adesso; si legge con CLIENTI o PROMEMORIA, si cambia e si manda con PROMEMORIA («Promemoria email», dato all'inizio a chi ha CLIENTI); la pagina porta `modificabile`; `ultimeEmail` è vuota (lista vuota) per chi non ha CLIENTI |
+| PUT | `/api/promemoria/tipi/{tipo}` | accende o spegne tutte le regole di un tipo (`{"attivo": true}`), risponde con tutte le regole (permesso PROMEMORIA) |
 | PUT | `/api/clienti/{id}/contatti` `{email, telefono}` | contatti del cliente |
 | PUT | `/api/clienti/{id}/anagrafica` | anagrafica (codice fiscale controllato e unico) |
 | POST · PUT | `/api/clienti/{id}/tutori` · `/api/clienti/legami/{id}` · `/legami/{id}/chiudi` | tutori: aggiungi (esistente o nuovo), modifica, togli |
@@ -592,7 +613,7 @@ la CI su Windows.
 | GET · POST | `/api/pagamenti/incassi?da=&a=` · `/api/pagamenti/da-incassare` · `/api/pagamenti/metodi-usati/{id}/incassa` | incassi e bonifici da incassare (PAGAMENTI) |
 | GET · POST · PUT · DELETE | `/api/pagamenti/metodi` · `/{id}` · `PUT /ordine` `{ids}` | metodi di pagamento; il riordino è una chiamata sola; l'eliminazione risponde 409 col motivo se c'è qualcosa di aperto o se è il borsellino; la modifica cambia anche il tipo (`daIncassare`, `contanti`) dal pagamento successivo, azzera `riscontro` per i metodi da incassare o nel cassetto e risponde 409 se una cassa è aperta e `contanti` cambia; il `detail` dei 409 dei metodi arriva su due righe separate da `\n` («Non si può cambiare adesso: c'è una cassa aperta.» / «Chiudi la cassa: poi potrai spostare «Nome» da o verso «Nel cassetto».») (modifica: IMPOSTAZIONI) |
 | GET · PUT · POST · DELETE | `/api/ricevute/impostazioni` · `/serie` · `/serie/{id}` · `PUT /serie/ordine` `{ids}` | impostazioni e serie delle ricevute (modifica: IMPOSTAZIONI); il riordino è una chiamata sola e risponde con l'array delle serie; ogni serie ha `richiesta` (ultima serie `RICEVUTA` accesa: non si spegne né si elimina), e per chi ha IMPOSTAZIONI `eliminabile` e `motivoBlocco`; una serie si elimina solo se non ha mai emesso ricevute: 409 su due righe («Non si può eliminare: la serie «X» ha emesso N ricevute.» / «Puoi spegnerla: …»); 409 anche per l'ultima serie `RICEVUTA` accesa (eliminare o spegnere) |
-| GET · PUT · POST · DELETE | `/api/cassa` · `/impostazioni` · `/casse` · `/casse/{id}` · `PUT /casse/ordine` `{ids}` | la cassa e le casse (modifica: IMPOSTAZIONI); il riordino risponde con l'array delle casse; ogni cassa ha, per chi ha IMPOSTAZIONI, `eliminabile` e `motivoBlocco`; una cassa si elimina solo se non ha sessioni né pagamenti o uscite registrati: 409 su due righe («Non si può eliminare: la cassa «X» ha 58 sessioni nello storico.» / «Puoi spegnerla: …»); 409 anche per la cassa principale |
+| GET · PUT · POST · DELETE | `/api/cassa` · `/impostazioni` · `/casse` · `/casse/{id}` · `PUT /casse/ordine` `{ids}` | la cassa e le casse (modifica: IMPOSTAZIONI); il riordino risponde con l'array delle casse; ogni cassa ha, per chi ha IMPOSTAZIONI, `eliminabile`, `motivoBlocco` e `sessioni` (chiusure nello storico); `DELETE /casse/{id}` → 204: una cassa si elimina anche con sessioni passate (le chiuse tengono il nome in `cassa_nome`; conti identici), si ferma solo per la principale, se è aperta o (una cassa per postazione) se ha pagamenti o uscite non annullati non ancora in una chiusura: 409 su due righe. Per una cassa eliminata `cassa` è il nome copiato e `cassaId` il vecchio id; `POST /sessioni/{id}/riapri` → 409, apri/movimenti/confronta/chiudi → 404 |
 | GET | `/api/borsellino/persone/{id}` | saldi (euro e crediti), movimenti, a chi si può trasferire |
 | POST | `/api/borsellino/persone/{id}/ricariche` · `/trasferimenti` | ricarica dei crediti (pagata subito); euro a un familiare (BORSELLINO) |
 | POST | `/api/borsellino/persone/{id}/restituzioni` · `/correzioni` | credito restituito in denaro; correzioni a mano (BORSELLINO_RIMBORSI) |
@@ -602,7 +623,9 @@ la CI su Windows.
 | GET · POST · PUT · DELETE | `/api/dispositivi` · `/{id}` · `/api/dispositivi/{id}/chiave` | dispositivi (macchine e lettori) e chiavi; eliminazione sempre (200 `{utilizzi}` di quel momento; gli utilizzi tengono il nome); il tipo non si cambia (modifica: IMPOSTAZIONI) |
 | POST · GET | `/api/dispositivi/{id}/prova` · `/api/utilizzi?personaId=&dispositivoId=` | simulatore; utilizzi |
 | POST · GET | `/api/macchine/{id}/utilizzi` · `/api/macchine/{id}/saldo?codice=` | le macchine, con la chiave (vedi «Macchine di phon e docce») |
-| GET · POST · PUT · DELETE | `/api/ruoli` · `/{codice}` · `/{codice}/assegnazioni` · `/api/assegnazioni/{id}` | ruoli e permessi (permesso RUOLI) |
+| GET · POST · PUT · DELETE | `/api/ruoli` · `/{codice}` · `/{codice}/assegnazioni` · `/api/assegnazioni/{id}` | ruoli e permessi (permesso RUOLI); ogni ruolo ha `eliminabile`, `motivoBlocco` (solo i 4 di sistema non si eliminano) ed `eliminazionePesante` (ha persone) |
+| GET | `/api/ruoli/{codice}/eliminazione?sostituto=CODICE` | conseguenze dell'eliminazione (`pesante`, `bloccata`, `motivoBlocco`, `persone`, `giaSostituto`, `senzaRuoli`, `assegnazioniPassate`, `conseguenze[]`); sostituto facoltativo (RUOLI) |
+| DELETE | `/api/ruoli/{codice}?sostituto=CODICE&pesante=true` | elimina il ruolo in una transazione: chi lo ha passa al sostituto (se non lo ha già nello stesso impianto) o resta senza; le assegnazioni passate tengono `ruolo_nome`; con persone serve `pesante=true` (409 se no); 409 per i ruoli di sistema e se chi elimina perderebbe RUOLI (RUOLI) |
 | POST · GET | `/api/clienti` · `/{id}` | segreteria: nuovo cliente; scheda (registra la consultazione) |
 | POST | `/api/clienti/{id}/certificati` · `/tesseramenti` · `/abbonamenti` · `/abbonamenti/{id}/termina` · `/{tipo}/{id}/annulla` | segreteria |
 | GET | `/api/foglio-ore/mio?mese=` | il proprio foglio ore (.xlsx) |

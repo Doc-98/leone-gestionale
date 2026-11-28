@@ -42,7 +42,7 @@ class AccessoETurniTest extends ProvaApi {
 
         var me = c.get("/api/me");
         assertThat(me.statusCode()).isEqualTo(200);
-        assertThat(me.body()).contains("\"STAFF\"").doesNotContain("passwordHash");
+        assertThat(me.body()).contains("\"STAFF\"").contains("\"nome\":\"Staff\"").doesNotContain("passwordHash");
 
         var miei = c.get("/api/turni/miei");
         assertThat(miei.statusCode()).isEqualTo(200);

@@ -5,6 +5,7 @@
   import { schermo } from './lib/schermo.svelte';
   import { ambiente } from './lib/ambiente.svelte';
   import { quanti } from './lib/plurali';
+  import { PERMESSI_MANSIONI } from './lib/postazioni';
   import {
     cambiaServer, cercaAggiornamento, infoProgramma, installaAggiornamento, type AggiornamentoProgramma, type InfoProgramma,
   } from './lib/dispositivi';
@@ -110,12 +111,12 @@
       spiega: 'Casse, fondo e chiusura', dettaglio: 'Una cassa o una per postazione, il fondo per il resto e quando si chiude.' },
     { id: 'regole', nome: 'Regole del tornello', titolo: 'Regole del tornello', gruppo: 'Impostazioni', area: 'Clienti e accessi', permessi: ['REGOLE_TORNELLO', 'BRACCIALETTI'], larga: true, icona: 'regole',
       spiega: 'Cosa controlla il tornello', dettaglio: 'Cosa controlla il tornello a ogni passaggio, e quali regole fanno diventare rosso.' },
-    { id: 'promemoria', nome: 'Promemoria email', titolo: 'Promemoria email', gruppo: 'Impostazioni', area: 'Clienti e accessi', permessi: ['CLIENTI'], larga: true, icona: 'promemoria',
+    { id: 'promemoria', nome: 'Promemoria email', titolo: 'Promemoria email', gruppo: 'Impostazioni', area: 'Clienti e accessi', permessi: ['CLIENTI', 'PROMEMORIA'], larga: true, icona: 'promemoria',
       spiega: 'Email e lista d\'attesa', dettaglio: 'Le email che partono da sole prima (o dopo) una scadenza, e gli avvisi della lista d\'attesa.' },
     { id: 'servizi', nome: 'Macchine e crediti', titolo: 'Macchine e crediti', gruppo: 'Impostazioni', area: 'Clienti e accessi', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'macchine',
       spiega: 'Crediti, braccialetto, macchine', dettaglio: 'Crediti e servizi, il borsellino, il braccialetto e le macchine.' },
-    { id: 'postazioni', nome: 'Mansioni e tariffe', titolo: 'Mansioni e tariffe', gruppo: 'Impostazioni', area: 'Staff', permessi: ['ANAGRAFICHE_STAFF'], larga: true, icona: 'postazioni',
-      spiega: 'Mansioni, tariffe, postazioni', dettaglio: 'Ogni mansione è un ruolo pagato, con la sua tariffa; le postazioni sono le righe della pianificazione, divise per area.' },
+    { id: 'postazioni', nome: 'Mansioni e tariffe', titolo: 'Mansioni e tariffe', gruppo: 'Impostazioni', area: 'Staff', permessi: PERMESSI_MANSIONI, larga: true, icona: 'postazioni',
+      spiega: 'Mansioni, tariffe, postazioni', dettaglio: 'Ogni mansione è un ruolo pagato, con la sua tariffa e la sua colonna nel foglio ore; le postazioni sono le righe della pianificazione, divise per area, e il loro ordine qui è quello della pianificazione. Si eliminano sempre: i turni passati restano nello storico con il nome; se ci sono turni da oggi in poi o richieste aperte, prima compare l\'elenco di cosa succede.' },
     { id: 'account', nome: 'Account e ruoli', titolo: 'Account e ruoli', gruppo: 'Impostazioni', area: 'Sistema', permessi: ['ACCOUNT', 'RUOLI'], larga: true, icona: 'ruoli',
       spiega: 'Chi accede e cosa può fare', dettaglio: 'Chi accede al gestionale e cosa può fare, con i ruoli e i permessi.' },
     // di chi usa il dispositivo, non della società: la vedono tutti
@@ -226,6 +227,14 @@
     };
     setTimeout(cerca, 50);
   });
+  /** Un solo badge sul pulsante «Altro»: la somma di ciò che sta nel menu (richieste da gestire e avvisi della cassa). */
+  const nelAltro = $derived.by(() => {
+    const r = nelMenu.some((s) => s.id === 'approva') ? daApprovare : 0;
+    const a = nelMenu.some((s) => s.id === 'incassi') ? avvisiCassa : 0;
+    if (!r && !a) return null;
+    const testo = [r ? quanti(r, 'richiesta da gestire', 'richieste da gestire') : '', a ? quanti(a, 'avviso della cassa', 'avvisi della cassa') : ''].filter(Boolean).join(', ');
+    return { totale: r + a, avvisi: a, testo };
+  });
   const sezioniImpostazioni = $derived(impostazioni.map((s) => s.id));
   const gruppi = $derived(
     (['Il mio lavoro', 'Piscina', 'Accessi', 'Gestione'] as const)
@@ -258,7 +267,7 @@
   });
   const NOMI_RUOLI: Record<string, string> = { ADMIN: 'Admin', COORDINATORE: 'Coordinatore', SEGRETERIA: 'Segreteria', STAFF: 'Staff' };
   const ruolo = $derived(
-    [...new Set((sessione.utente?.ruoli ?? []).map((r) => NOMI_RUOLI[r.ruolo] ?? r.ruolo.charAt(0) + r.ruolo.slice(1).toLowerCase().replaceAll('_', ' ')))].join(' · ') || 'Nessun ruolo',
+    [...new Set((sessione.utente?.ruoli ?? []).map((r) => r.nome ?? NOMI_RUOLI[r.ruolo] ?? r.ruolo.charAt(0) + r.ruolo.slice(1).toLowerCase().replaceAll('_', ' ')))].join(' · ') || 'Nessun ruolo',
   );
 
   // il numero sulla voce Incassi si aggiorna a ogni cambio di pagina (es. dopo aver controllato una chiusura)
@@ -502,7 +511,7 @@
           </a>
         {/each}
           <button class:on={ambiente.menuAltro || inImpostazioni || nelMenu.some((s) => s.id === scheda)} aria-expanded={ambiente.menuAltro} aria-controls="menu-altro"
-                  onclick={() => (ambiente.menuAltro = !ambiente.menuAltro)}>Altro{#if nelMenu.some((s) => s.id === 'approva') && daApprovare}<span class="badge">{daApprovare}</span>{/if}{#if nelMenu.some((s) => s.id === 'incassi') && avvisiCassa}<span class="badge warn">{avvisiCassa}</span>{/if}</button>
+                  onclick={() => (ambiente.menuAltro = !ambiente.menuAltro)}>Altro{#if nelAltro}<span class="badge" class:warn={nelAltro.avvisi > 0} aria-label={nelAltro.testo}>{nelAltro.totale}</span>{/if}</button>
       </nav>
     {/if}
   </div>
@@ -610,5 +619,5 @@
   .altro button.sep { border-top: 1px solid var(--line-soft); border-radius: 0; margin-top: var(--space-4); }
   .altro a.on { background: var(--cloro-soft); color: var(--cloro-ink); }
   .badge.warn { background: var(--warn-bg); color: var(--warn); }
-  .badge { min-width: 18px; height: 18px; border-radius: 9px; background: var(--cloro); color: var(--on-cloro); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
+  .badge { flex-shrink: 0; min-width: 18px; height: 18px; border-radius: 9px; background: var(--cloro); color: var(--on-cloro); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
 </style>

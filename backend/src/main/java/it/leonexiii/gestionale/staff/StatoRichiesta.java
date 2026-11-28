@@ -8,6 +8,9 @@ public enum StatoRichiesta {
     RESPINTA,
     ANNULLATA;
 
+    /** Gli stati di una richiesta ancora aperta. */
+    static final java.util.List<StatoRichiesta> APERTE = java.util.List.of(IN_ATTESA_COLLEGA, IN_ATTESA_APPROVAZIONE);
+
     boolean aperta() {
         return this == IN_ATTESA_COLLEGA || this == IN_ATTESA_APPROVAZIONE;
     }

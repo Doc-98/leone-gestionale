@@ -10,7 +10,7 @@ export type Ruolo = string;
 export type Permesso =
   | 'TURNI' | 'PIANIFICAZIONE' | 'APPROVAZIONI' | 'ORE_STAFF' | 'ANAGRAFICHE_STAFF'
   | 'PIANO_MODIFICA' | 'ISCRIZIONI' | 'PRESENZE' | 'LIVELLI'
-  | 'CLIENTI' | 'BRACCIALETTI' | 'GOLDEN_PASS' | 'SCONTI' | 'PAGAMENTI' | 'PAGAMENTI_FLESSIBILI' | 'PAGAMENTI_ANNULLA' | 'BORSELLINO' | 'BORSELLINO_RIMBORSI'
+  | 'CLIENTI' | 'PROMEMORIA' | 'BRACCIALETTI' | 'GOLDEN_PASS' | 'SCONTI' | 'PAGAMENTI' | 'PAGAMENTI_FLESSIBILI' | 'PAGAMENTI_ANNULLA' | 'BORSELLINO' | 'BORSELLINO_RIMBORSI'
   | 'REGOLE_TORNELLO' | 'RUOLI' | 'ACCOUNT' | 'IMPOSTAZIONI';
 
 export interface Me {
@@ -19,7 +19,7 @@ export interface Me {
   email: string;
   nome: string;
   cognome: string;
-  ruoli: { ruolo: Ruolo; impiantoId: string | null }[];
+  ruoli: { ruolo: Ruolo; impiantoId: string | null; /** il nome del ruolo com'è scritto (maiuscole comprese), se il server lo manda */ nome?: string }[];
   permessi: Permesso[];
   admin: boolean;
   /** password temporanea: prima di tutto va cambiata */
@@ -108,6 +108,8 @@ export interface PaginaPromemoria {
   ultimeEmail: EmailBreve[];
   postaConfigurata: boolean;
   orario: string;
+  /** ha il permesso «Promemoria email» (modifiche e invio); senza, la pagina è in sola lettura */
+  modificabile?: boolean;
 }
 
 export interface PaginaRuoli {
@@ -118,6 +120,11 @@ export interface PaginaRuoli {
     descrizione: string | null;
     diSistema: boolean;
     modificabile: boolean;
+    /** false solo per i ruoli di sistema; `motivoBlocco` dice perché */
+    eliminabile: boolean;
+    motivoBlocco: string | null;
+    /** Ha almeno una persona: l'eliminazione chiede la finestra con il sostituto. */
+    eliminazionePesante: boolean;
     permessi: Permesso[];
     persone: { assegnazioneId: string; accountId: string; personaId: string; nome: string; cognome: string; email: string; impiantoId: string | null; dal: string }[];
   }[];
@@ -137,7 +144,8 @@ export interface Turno {
   fine: string;
   ore: number;
   impiantoId: string;
-  postazioneId: string;
+  /** null = la postazione è stata eliminata: il turno resta nello storico, con il nome copiato in `postazione` (ADR 0030) */
+  postazioneId: string | null;
   mansione: string;
   postazione: string;
   stato: 'PIANIFICATO' | 'ANNULLATO';
@@ -226,6 +234,14 @@ export interface PostazioneGestione {
   soloSesso: Sesso | null;
   /** quante ore a settimana va coperta (null = non indicato) */
   oreSettimanali: number | null;
+  /** Solo dove si ha ANAGRAFICHE_STAFF nell'impianto; altrimenti null/assenti (ADR 0030). */
+  eliminabile?: boolean | null;
+  motivoBlocco?: string | null;
+  /** Ha turni futuri, richieste aperte o righe nelle settimane tipo: l'eliminazione chiede la finestra con le conseguenze. */
+  eliminazionePesante?: boolean | null;
+  /** Turni che restano nello storico se la si elimina. */
+  turni?: number | null;
+  turniFuturi?: number | null;
 }
 
 export interface Mansione {
@@ -237,6 +253,58 @@ export interface Mansione {
   postazioni: PostazioneGestione[];
   /** chi coordina il gruppo di staff e ne vede le ore (ADR 0022) */
   coordinatori: PersonaBreve[];
+  eliminabile?: boolean | null;
+  motivoBlocco?: string | null;
+  /** Ha postazioni o turni. */
+  eliminazionePesante?: boolean | null;
+  turni?: number | null;
+}
+
+/** Cosa succede eliminando una postazione (`GET /api/staff/postazioni/{id}/eliminazione`). */
+export interface EliminazionePostazione {
+  nome: string;
+  pesante: boolean;
+  bloccata: boolean;
+  motivoBlocco: string | null;
+  turniPassati: number;
+  turniFuturi: number;
+  turniFuturiAssegnati: number;
+  richiesteAperte: number;
+  righeSettimaneTipo: number;
+  conseguenze: string[];
+}
+
+/** Cosa succede eliminando una mansione (`GET /api/staff/mansioni/{id}/eliminazione`). */
+export interface EliminazioneMansione {
+  nome: string;
+  pesante: boolean;
+  bloccata: boolean;
+  motivoBlocco: string | null;
+  postazioni: number;
+  nomiPostazioni: string[];
+  turniPassati: number;
+  turniFuturi: number;
+  turniFuturiAssegnati: number;
+  richiesteAperte: number;
+  righeSettimaneTipo: number;
+  tariffe: number;
+  coordinatori: number;
+  /** Nomi di chi resterebbe senza gruppi (non vedrebbe più le ore dello staff); assente = nessuno. */
+  coordinatoriSenzaGruppi?: string[];
+  conseguenze: string[];
+}
+
+/** Cosa succede eliminando un ruolo (`GET /api/ruoli/{codice}/eliminazione?sostituto=`). */
+export interface EliminazioneRuolo {
+  ruolo: string;
+  pesante: boolean;
+  bloccata: boolean;
+  motivoBlocco: string | null;
+  persone: number;
+  giaSostituto: number;
+  senzaRuoli: number;
+  assegnazioniPassate: number;
+  conseguenze: string[];
 }
 
 export interface Tariffa {
@@ -693,6 +761,8 @@ export interface GruppoRiepilogo {
   compenso: number;
   turniScoperti: number;
   tariffeMancanti: number;
+  /** la mansione non c'è più: i suoi turni restano nei mesi passati (ADR 0030) */
+  eliminato?: boolean;
 }
 
 export interface Riepilogo {
@@ -703,6 +773,8 @@ export interface Riepilogo {
   turniScoperti: number;
   /** i gruppi visibili (vuoto nel riepilogo personale) */
   gruppi: GruppoRiepilogo[];
+  /** Ha «Ore dello staff» ma ha smesso di coordinare l'ultima mansione: non vede nessun gruppo (campo assente = falso). */
+  senzaGruppi?: boolean;
 }
 
 export class NonAutenticato extends Error {}
@@ -916,6 +988,11 @@ export const api = {
     richiesta<PostazioneGestione>('POST', `/api/staff/mansioni/${mansioneId}/postazioni`, { nome, spazioId, soloSesso, oreSettimanali }),
   modificaPostazione: (id: string, nome: string, spazioId: string | null, attiva: boolean, soloSesso: Sesso | null, oreSettimanali: number | null) =>
     richiesta<{ postazione: PostazioneGestione; turniFuturi: number }>('PUT', `/api/staff/postazioni/${id}`, { nome, spazioId, attiva, soloSesso, oreSettimanali }),
+  eliminazionePostazione: (id: string) => richiesta<EliminazionePostazione>('GET', `/api/staff/postazioni/${id}/eliminazione`),
+  eliminaPostazione: (id: string, pesante = false) => richiesta<void>('DELETE', `/api/staff/postazioni/${id}${pesante ? '?pesante=true' : ''}`),
+  eliminazioneMansione: (id: string) => richiesta<EliminazioneMansione>('GET', `/api/staff/mansioni/${id}/eliminazione`),
+  eliminaMansione: (id: string, pesante = false) => richiesta<void>('DELETE', `/api/staff/mansioni/${id}${pesante ? '?pesante=true' : ''}`),
+  /** `ids` = TUTTE le postazioni di un impianto nel nuovo ordine (il server rifiuta un elenco parziale). */
   ordinaPostazioni: (ids: string[]) => richiesta<Mansione[]>('PUT', '/api/staff/postazioni/ordine', { ids }),
   tariffe: () => richiesta<Tariffa[]>('GET', '/api/staff/tariffe'),
   nuovaTariffa: (t: { mansioneId: string; personaId: string | null; euroOra: number; dal: string }) => richiesta<Tariffa>('POST', '/api/staff/tariffe', t),
@@ -1033,7 +1110,16 @@ export const api = {
   ruoli: () => richiesta<PaginaRuoli>('GET', '/api/ruoli'),
   creaRuolo: (r: { nome: string; descrizione: string | null; copiaDa: string | null }) => richiesta<{ codice: string }>('POST', '/api/ruoli', r),
   modificaRuolo: (codice: string, r: { nome: string; descrizione: string | null; permessi: Permesso[] }) => richiesta<void>('PUT', `/api/ruoli/${codice}`, r),
-  eliminaRuolo: (codice: string) => richiesta<void>('DELETE', `/api/ruoli/${codice}`),
+  eliminazioneRuolo: (codice: string, sostituto?: string | null) =>
+    richiesta<EliminazioneRuolo>('GET', `/api/ruoli/${codice}/eliminazione${sostituto ? `?sostituto=${encodeURIComponent(sostituto)}` : ''}`),
+  /** In una sola operazione sul server: col sostituto (facoltativo) le persone passano al suo posto. */
+  eliminaRuolo: (codice: string, o: { sostituto?: string | null; pesante?: boolean } = {}) => {
+    const q = new URLSearchParams();
+    if (o.sostituto) q.set('sostituto', o.sostituto);
+    if (o.pesante) q.set('pesante', 'true');
+    const qs = q.toString();
+    return richiesta<void>('DELETE', `/api/ruoli/${codice}${qs ? `?${qs}` : ''}`);
+  },
   assegnaRuolo: (codice: string, accountId: string, impiantoId: string | null) =>
     richiesta<{ id: string }>('POST', `/api/ruoli/${codice}/assegnazioni`, { accountId, impiantoId }),
   togliRuolo: (assegnazioneId: string) => richiesta<void>('DELETE', `/api/assegnazioni/${assegnazioneId}`),
@@ -2104,6 +2190,8 @@ export interface Cassa {
   /** solo per chi ha il permesso «Impostazioni»: se si può eliminare adesso (mai aperta) e, se no, perché */
   eliminabile?: boolean | null;
   motivoBlocco?: string | null;
+  /** sessioni chiuse nello storico (solo per chi ha «Impostazioni») */
+  sessioni?: number | null;
 }
 
 /** Con la conta alla cieca, finché la cassa è aperta, entrati, usciti e attesi sono null (e perMetodo è vuoto). */

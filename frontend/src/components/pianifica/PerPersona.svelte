@@ -2,7 +2,7 @@
   import Icona from '../Icona.svelte';
   import type { PersonaStaff, Postazione, Turno } from '../../lib/api';
   import { ora } from '../../lib/date';
-  import { ammessa, formatH, gruppoDi, orePerPersona, nomiBrevi, siAccavallano, testoRiservata } from '../../lib/gestione';
+  import { ammessa, formatH, gruppoDi, orePerPersona, nomiBrevi, senzaPostazione, siAccavallano, testoRiservata } from '../../lib/gestione';
   import { areaDi, giornoBreve } from '../../lib/turni';
 
   /**
@@ -75,9 +75,13 @@
         {#each giorni as g (g)}
           <div class="c" role="gridcell">
             {#each scoperti.filter((t) => t.data === g) as t (t.id)}
+              {#if senzaPostazione(t)}
+                <span class="blk vuoto ar-{areaDi(t.postazione)}" title="Scoperto: {ora(t.inizio)}–{ora(t.fine)} · {dove(t)} (postazione eliminata)"><span class="o">{ora(t.inizio)}–{ora(t.fine)}</span><span class="p" aria-hidden="true">{breve_(t.postazione)}</span><span class="sr">Scoperto, {dove(t)}, postazione eliminata</span></span>
+              {:else}
               <button type="button" class="blk vuoto ar-{areaDi(t.postazione)}" class:scelto={sceltoId === t.id} aria-pressed={sceltoId === t.id}
                 title="Scoperto: {ora(t.inizio)}–{ora(t.fine)} · {dove(t)}" aria-label="Scoperto: {ora(t.inizio)}–{ora(t.fine)} · {dove(t)}"
                 onclick={() => (sceltoId = sceltoId === t.id ? '' : t.id)}><span class="o">{ora(t.inizio)}–{ora(t.fine)}</span><span class="p">{breve_(t.postazione)}</span></button>
+              {/if}
             {/each}
           </div>
         {/each}

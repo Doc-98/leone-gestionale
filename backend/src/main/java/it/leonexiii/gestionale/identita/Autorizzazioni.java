@@ -14,6 +14,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Chi può fare cosa, impianto per impianto (ADR 0010). I ruoli di un account e i permessi di ogni ruolo si leggono
@@ -54,10 +56,43 @@ public class Autorizzazioni {
         this.account = account;
     }
 
-    /** Dopo ogni modifica a ruoli, permessi o assegnazioni. */
+    /**
+     * Dopo ogni modifica a ruoli, permessi o assegnazioni. Dentro una transazione la cache si svuota a transazione
+     * finita (commit o rollback): finché non c'è il commit gli altri leggono lo stato vecchio, che è quello vero, e uno
+     * stato non ancora confermato non finisce mai nella cache.
+     */
     void invalida() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    svuota();
+                }
+            });
+        } else {
+            svuota();
+        }
+    }
+
+    private void svuota() {
         cacheAccount.clear();
         cachePermessi = null;
+    }
+
+    /**
+     * Ha il permesso in almeno un impianto, letto dal database nella transazione in corso e senza passare dalla cache:
+     * serve a controllare l'effetto di una modifica non ancora confermata.
+     */
+    boolean puoDalVivo(Utente u, Permesso p) {
+        for (AssegnazioneRuolo a : assegnazioni.validi(u.accountId(), LocalDate.now(UtenteService.FUSO))) {
+            if (RuoloDefinito.ADMIN.equals(a.getRuolo())) {
+                if (p.potere()) return true;
+                continue;
+            }
+            for (RuoloPermesso rp : permessiRuoli.findAll())
+                if (rp.getChiave().ruolo().equals(a.getRuolo()) && rp.getChiave().permesso().equals(p.name())) return true;
+        }
+        return false;
     }
 
     /** I ruoli validi oggi dell'utente. */
