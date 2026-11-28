@@ -81,10 +81,16 @@ class ListinoTest extends ProvaApi {
         @SuppressWarnings("unchecked")
         var marta = ((List<Map<String, Object>>) (List<?>) JsonParserFactory.getJsonParser().parseList(admin.get("/api/account").body())).stream()
             .filter(a -> "marta@demo.leone".equals(a.get("email"))).findFirst().orElseThrow();
-        assertThat(admin.post("/api/ruoli/" + codice + "/assegnazioni", "{\"accountId\":\"" + marta.get("id") + "\"}").statusCode()).isEqualTo(201);
-        var cassa = come("marta@demo.leone");
-        assertThat(cassa.post("/api/clienti/" + persona + "/abbonamenti",
-            "{\"offertaId\":\"" + offerta + "\",\"volteASettimana\":1,\"dal\":\"2050-10-01\",\"importo\":1,\"motivoImporto\":\"Sconto\"}").statusCode()).isEqualTo(403);
+        String assegnazione = creaId(admin, "/api/ruoli/" + codice + "/assegnazioni", "{\"accountId\":\"" + marta.get("id") + "\"}");
+        try {
+            var cassa = come("marta@demo.leone");
+            assertThat(cassa.post("/api/clienti/" + persona + "/abbonamenti",
+                "{\"offertaId\":\"" + offerta + "\",\"volteASettimana\":1,\"dal\":\"2050-10-01\",\"importo\":1,\"motivoImporto\":\"Sconto\"}").statusCode()).isEqualTo(403);
+        } finally {
+            // marta è un account condiviso dai test: il ruolo di prova non deve restarle (altri test controllano i suoi permessi)
+            assertThat(admin.delete("/api/assegnazioni/" + assegnazione).statusCode()).isEqualTo(204);
+            assertThat(admin.delete("/api/ruoli/" + codice).statusCode()).isEqualTo(204);
+        }
 
         // la vendita ha creato due rate da 225 €; il rimborso si calcola su quanto è stato pagato
         @SuppressWarnings("unchecked")
