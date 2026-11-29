@@ -6,6 +6,8 @@
   import { crediti as nCrediti, quanti } from '../../lib/plurali';
   import { colore } from '../../lib/piano';
   import { adattaCifra } from '../../lib/adattaCifra';
+  import { iso } from '../../lib/date';
+  import { statoAbbonamento, tonoBraccialetto, tonoDaPagare } from '../../lib/scheda';
 
   /**
    * Sotto l'esito, il riepilogo di chi è appena passato: tesseramento e certificato, quanto deve, credito e crediti,
@@ -32,6 +34,12 @@
   const golden = $derived(accessi?.goldenPass.some((g) => g.attivo));
   const braccialetto = $derived(accessi?.braccialetti.find((b) => b.stato === 'ATTIVO') ?? accessi?.braccialetti[0]);
   const daPagare = $derived(conto?.totali.daPagare ?? 0);
+  const oggi = iso(new Date());
+  /** Stessa regola dei colori della scheda cliente (`lib/scheda.ts`): rosso se scaduto, ambra se da pagare o se manca il braccialetto a chi ha un abbonamento. */
+  const tonoPagare = $derived(tonoDaPagare(conto?.totali));
+  const tonoBracc = $derived(accessi && cliente
+    ? tonoBraccialetto((accessi.braccialetti.find((b) => b.stato === 'ATTIVO') ?? accessi.braccialetti.find((b) => b.stato === 'SMARRITO'))?.stato, cliente.abbonamenti.some((a) => statoAbbonamento(a, oggi).valido))
+    : '');
 </script>
 
 <section class="card riepilogo" aria-label="Riepilogo del cliente">
@@ -50,11 +58,11 @@
   </div>
 
   <div class="kpis">
-    <div class="kpi" class:warn={daPagare > 0}><span class="lbl">Da pagare</span><span class="v m" use:adattaCifra>{conto ? euro(daPagare) : '…'}</span>
+    <div class="kpi" class:warn={tonoPagare === 'warn'} class:ferma={tonoPagare === 'ferma'}><span class="lbl">Da pagare</span><span class="v m" use:adattaCifra>{conto ? euro(daPagare) : '…'}</span>
       <span class="n" use:adattaCifra>{!conto ? '' : daPagare > 0 ? 'da registrare' : 'in regola'}</span></div>
     <div class="kpi"><span class="lbl">Credito</span><span class="v m" use:adattaCifra>{borsellino ? euro(borsellino.saldo.euro) : '…'}</span><span class="n" use:adattaCifra>nel borsellino</span></div>
     <div class="kpi"><span class="lbl">Phon e docce</span><span class="v m" use:adattaCifra>{borsellino ? nCrediti(borsellino.saldo.crediti) : '…'}</span><span class="n" use:adattaCifra>{borsellino ? `= ${euro(borsellino.saldo.valoreCrediti)}` : ''}</span></div>
-    <div class="kpi" class:warn={accessi && braccialetto?.stato !== 'ATTIVO'}><span class="lbl">Braccialetto</span><span class="v m" use:adattaCifra>{accessi ? braccialetto?.codice ?? 'Nessuno' : '…'}</span>
+    <div class="kpi" class:warn={tonoBracc === 'warn'}><span class="lbl">Braccialetto</span><span class="v m" use:adattaCifra>{accessi ? braccialetto?.codice ?? 'Nessuno' : '…'}</span>
       <span class="n" use:adattaCifra>{braccialetto && braccialetto.stato !== 'ATTIVO' ? braccialetto.stato.toLowerCase() : ''}</span></div>
   </div>
 
@@ -77,6 +85,8 @@
   .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-8); }
   .kpi { display: flex; flex-direction: column; gap: 2px; padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--carta); min-width: 0; }
   .kpi.warn { background: var(--warn-bg); }
+  .kpi.ferma { background: var(--ferma-bg); }
+  .kpi.ferma :is(.lbl, .v, .n) { color: var(--ferma-fg); }
   .kpi .v { font-size: var(--text-md, 15px); font-weight: 700; white-space: nowrap; overflow: hidden; }
   .kpi .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kpi .n { font-size: var(--text-xs); color: var(--muted); min-height: 1em; white-space: nowrap; overflow: hidden; }

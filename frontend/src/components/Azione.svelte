@@ -19,6 +19,7 @@
     onclick,
     href,
     download,
+    target,
     disabled = false,
     tono,
     conferma,
@@ -31,6 +32,8 @@
     onclick?: () => unknown;
     href?: string;
     download?: boolean | string;
+    /** Per i link: `_blank` apre in un'altra scheda (con `rel="noopener"`). */
+    target?: '_blank';
     disabled?: boolean;
     tono?: 'danger' | 'cloro';
     conferma?: string;
@@ -53,7 +56,7 @@
 </script>
 
 {#if href}
-  <a class="azione" class:cornice class:danger={tono === 'danger'} class:cloro={tono === 'cloro'} {href} {download} aria-label={etichetta} title={etichetta}>
+  <a class="azione" class:cornice class:danger={tono === 'danger'} class:cloro={tono === 'cloro'} {href} {download} {target} rel={target === '_blank' ? 'noopener' : undefined} aria-label={etichetta} title={etichetta} onclick={() => onclick?.()}>
     <Icona nome={icona} />
   </a>
 {:else}

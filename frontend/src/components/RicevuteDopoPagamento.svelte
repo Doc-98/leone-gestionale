@@ -15,8 +15,10 @@
    * si fanno subito (una per famiglia o una per figlio, o si chiede), si mandano per email a chi paga, si aprono per la
    * stampa; con «niente» si fanno solo su richiesta.
    */
-  let { pagamentoIds, beneficiari = 1, appena = true, annullato = false, chiudi, cambiate }: {
+  let { pagamentoIds, beneficiari = 1, appena = true, annullato = false, chiudi, cambiate, mostrate }: {
     pagamentoIds: string[]; beneficiari?: number; appena?: boolean; annullato?: boolean; chiudi: () => void; cambiate?: () => void;
+    /** Dice alla pagina quali ricevute il riquadro mostra, così l'elenco «Ricevute» non le ripete. */
+    mostrate?: (ids: string[]) => void;
   } = $props();
 
   let imp = $state<ImpostazioniRicevute | null>(null);
@@ -32,6 +34,7 @@
 
   async function ricarica() {
     ricevute = (await Promise.all(ids.map((id) => api.ricevuteDiPagamento(id)))).flat();
+    mostrate?.(ricevute.map((r) => r.id));
     cambiate?.();
   }
 
@@ -93,7 +96,7 @@
       <span class="muted small grow corta">
         {#if !chiedi && appena}<span class="t-c">Ricevute su richiesta</span><Fumetto tema="le ricevute su richiesta">Così dicono le impostazioni delle ricevute: si fanno quando serve.</Fumetto>
         {:else if !chiedi}<span class="t-c">Ricevuta non ancora fatta</span>{/if}</span>
-      <button type="button" class="btn btn-primary" disabled={lavoro} onclick={() => fai(chiedi ? modo : undefined)}>
+      <button type="button" class="btn btn-secondary" disabled={lavoro} onclick={() => fai(chiedi ? modo : undefined)}>
         {lavoro ? 'Faccio…' : chiedi && modo === 'PERSONA' ? 'Fai le ricevute' : 'Fai la ricevuta'}</button>
     </div>
   {:else if annullato && !attive.length}

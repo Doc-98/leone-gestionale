@@ -1,0 +1,363 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api, type Abbonamento, type Braccialetto, type Conto, type Me, type Ricevuta, type SchedaAccessi, type SchedaCliente as DatiScheda } from '../lib/api';
+import { sessione } from '../lib/sessione.svelte';
+import SchedaCliente from './SchedaCliente.svelte';
+
+/**
+ * Lotto 3 della scheda: riquadri comuni nel riassunto (colori), un solo pulsante scuro, il «⋯» sulle righe dei
+ * braccialetti, degli abbonamenti e delle ricevute, la ricevuta mostrata una volta sola. Persone inventate.
+ */
+const utente: Me = { accountId: 'a1', personaId: 'p0', email: 'segreteria@esempio.test', nome: 'Sara', cognome: 'Prova', ruoli: [], permessi: ['PAGAMENTI', 'PAGAMENTI_ANNULLA', 'BORSELLINO'], admin: true, deveCambiarePassword: false };
+
+const abbonamento = {
+  id: 'ab1', tipo: 'CORSO', corsoId: 'c1', corso: 'Nuoto base', volteASettimana: 2, ingressi: null, usati: 0, residui: null, ultimoIngresso: null,
+  dal: '2026-09-01', al: '2099-06-30', alEffettivo: null, sospensioni: [], sospesoOggi: false, importo: 300, note: null, valido: true,
+  offertaId: null, importoListino: null, motivoImporto: null,
+} as Abbonamento;
+const datiScheda = (abbonamenti: Abbonamento[]) => ({
+  persona: { id: 'p1', nome: 'Elia', cognome: 'Prova', dataNascita: '1990-05-04', eta: 36 },
+  anagrafica: { sesso: 'M', luogoNascita: null, codiceFiscale: null },
+  contatti: { email: null, telefono: null },
+  famiglia: { tutori: [], assistiti: [], fratelli: [], destinatari: [] },
+  consensi: [], email: [], certificati: [], tesseramenti: [], abbonamenti, turni: [], attesa: [],
+  stagioneProposta: null, stagioniTesseramento: [], gruppi: [],
+}) as unknown as DatiScheda;
+const braccialetto = { id: 'b1', codice: 'BR-0001', decimale: null, stato: 'ATTIVO', statoDal: '2026-09-01T10:00:00', assegnatoIl: '2026-09-01T10:00:00', note: null, bannato: false } as Braccialetto;
+const datiAccessi = (braccialetti: Braccialetto[]) => ({
+  braccialetti, blocchi: [], goldenPass: [], autorizzazioni: [], passaggi: [],
+  adesso: { verde: true, verso: 'ENTRATA', persona: null, codice: null, motivi: [], goldenPass: false },
+}) as unknown as SchedaAccessi;
+const addebito = (stato: string) => ({ id: 'd1', personaId: 'p1', persona: 'Elia Prova', descrizione: 'Quota di prova', importo: 50, pagato: 0, residuo: 50, scadenza: '2099-01-01', stato, origine: 'ALTRO',
+  riferimentoId: null, rata: null, rate: null, note: null, annullatoIl: null, motivoAnnullamento: null, pagamenti: [] });
+const datiConto = (stato: string | null, totali: { daPagare: number; scaduto: number }, pagamenti: unknown[] = []) => ({
+  personaId: 'p1', totali: { ...totali, credito: 0, daIncassare: 0 },
+  addebiti: stato ? [addebito(stato)] : [], pagamenti, famiglia: [], paganti: [{ personaId: 'p1', nome: 'Elia Prova', relazione: null }], borsellini: [{ personaId: 'p1', euro: 0, crediti: 0 }],
+}) as unknown as Conto;
+
+const riassunto = () => document.querySelector('.riassunto') as HTMLElement;
+/** Apre la scheda e aspetta il riassunto (la scheda arriva dopo le letture). */
+async function apri(tab: string) {
+  sessionStorage.setItem('scheda-cliente', tab);
+  render(SchedaCliente, { props: { personaId: 'p1' } });
+  await waitFor(() => expect(riassunto()).not.toBeNull());
+}
+const tile = (nome: string) => within(riassunto()).getByText(nome, { selector: '.lbl' }).closest('.tile') as HTMLElement;
+
+beforeEach(() => {
+  sessione.utente = utente;
+  sessione.pronto = true;
+  vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda([]));
+  vi.spyOn(api, 'schedaAccessi').mockResolvedValue(datiAccessi([]));
+  vi.spyOn(api, 'corsi').mockResolvedValue([]);
+  vi.spyOn(api, 'gruppi').mockResolvedValue([]);
+  vi.spyOn(api, 'regoleBorsellino').mockRejectedValue(new Error('no'));
+  vi.spyOn(api, 'metodiPagamento').mockResolvedValue([]);
+  vi.spyOn(api, 'statoCreditiBraccialetto').mockRejectedValue(new Error('no'));
+  vi.spyOn(api, 'conto').mockResolvedValue(datiConto(null, { daPagare: 0, scaduto: 0 }));
+  vi.spyOn(api, 'borsellino').mockRejectedValue(new Error('no'));
+  vi.spyOn(api, 'societa').mockResolvedValue({ pagamentiFamiglia: 'A_SCELTA' } as never);
+  vi.spyOn(api, 'ricevuteDiPersona').mockResolvedValue([] as never);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  sessionStorage.clear();
+});
+
+describe('Riassunto – riquadri e pulsante scuro', () => {
+  it('con qualcosa da pagare «Registra un pagamento…» è l\'unico pulsante scuro del riassunto', async () => {
+    vi.spyOn(api, 'conto').mockResolvedValue(datiConto('DA_PAGARE', { daPagare: 50, scaduto: 0 }));
+    await apri('corsi');
+    await waitFor(() => expect(within(riassunto()).getByRole('button', { name: /Registra un pagamento/ })).toBeEnabled());
+    const scuri = riassunto().querySelectorAll('.btn-primary');
+    expect(scuri).toHaveLength(1);
+    expect(scuri[0]).toHaveTextContent('Registra un pagamento…');
+  });
+
+  it('senza niente da pagare il riassunto non ha pulsanti scuri né «Registra un pagamento…»', async () => {
+    await apri('corsi');
+    await within(riassunto()).findByText('In regola');
+    expect(riassunto().querySelectorAll('.btn-primary')).toHaveLength(0);
+    // senza addebiti non c'è un pagamento da registrare, nemmeno con «Acconti e pagamenti misti»: il pulsante non compare
+    expect(within(riassunto()).queryByRole('button', { name: /Registra un pagamento/ })).toBeNull();
+  });
+
+  it('anche con «Acconti e pagamenti misti» senza addebiti il pulsante non compare', async () => {
+    sessione.utente = { ...utente, permessi: [...utente.permessi, 'PAGAMENTI_FLESSIBILI'] };
+    await apri('corsi');
+    await within(riassunto()).findByText('In regola');
+    expect(within(riassunto()).queryByRole('button', { name: /Registra un pagamento/ })).toBeNull();
+  });
+
+  it('i riquadri sono i `.tile` comuni, la cifra nella classe `v`', async () => {
+    await apri('corsi');
+    await within(riassunto()).findByText('In regola');
+    expect(riassunto().querySelector('.riep')).not.toBeNull();
+    expect(riassunto().querySelectorAll('.tile')).toHaveLength(4);
+    expect(riassunto().querySelector('.kpi')).toBeNull();
+    expect(tile('Da pagare').querySelector('.v')).toHaveTextContent(/^0/);
+  });
+
+  it('da pagare: rosso se scaduto, ambra se solo da pagare, neutro se niente', async () => {
+    vi.spyOn(api, 'conto').mockResolvedValue(datiConto('SCADUTO', { daPagare: 50, scaduto: 50 }));
+    await apri('corsi');
+    await waitFor(() => expect(tile('Da pagare')).toHaveClass('t-ferma'));
+    expect(tile('Da pagare')).not.toHaveClass('t-warn');
+    cleanup();
+    vi.spyOn(api, 'conto').mockResolvedValue(datiConto('DA_PAGARE', { daPagare: 50, scaduto: 0 }));
+    await apri('corsi');
+    await waitFor(() => expect(tile('Da pagare')).toHaveClass('t-warn'));
+    cleanup();
+    vi.spyOn(api, 'conto').mockResolvedValue(datiConto(null, { daPagare: 0, scaduto: 0 }));
+    await apri('corsi');
+    await within(riassunto()).findByText('In regola');
+    expect(tile('Da pagare')).not.toHaveClass('t-warn');
+    expect(tile('Da pagare')).not.toHaveClass('t-ferma');
+  });
+
+  it('braccialetto: senza abbonamento neutro, con un abbonamento attivo ambra, smarrito ambra', async () => {
+    await apri('corsi');
+    await within(riassunto()).findByText('Da assegnare');
+    expect(tile('Braccialetto')).not.toHaveClass('t-warn');
+    cleanup();
+
+    vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda([abbonamento]));
+    await apri('corsi');
+    await within(riassunto()).findByText('Da assegnare');
+    expect(tile('Braccialetto')).toHaveClass('t-warn');
+    cleanup();
+
+    vi.spyOn(api, 'schedaAccessi').mockResolvedValue(datiAccessi([{ ...braccialetto, stato: 'SMARRITO' }]));
+    await apri('corsi');
+    await within(riassunto()).findByText('Smarrito', { selector: '.n' });
+    expect(tile('Braccialetto')).toHaveClass('t-warn');
+    cleanup();
+
+    vi.spyOn(api, 'schedaAccessi').mockResolvedValue(datiAccessi([braccialetto]));
+    await apri('corsi');
+    await within(riassunto()).findByText('Attivo', { selector: '.n' });
+    expect(tile('Braccialetto')).not.toHaveClass('t-warn');
+  });
+});
+
+describe('Righe con più azioni – azione frequente e «⋯»', () => {
+  it('braccialetto: «Riconsegna…» sulla riga; nel menu smarrito, ban e, per ultima, «Disattiva» a due tocchi', async () => {
+    vi.spyOn(api, 'schedaAccessi').mockResolvedValue(datiAccessi([braccialetto]));
+    const stato = vi.spyOn(api, 'statoBraccialetto').mockResolvedValue({ creditiPersi: 0 } as never);
+    await apri('accessi');
+    const riga = (await screen.findByText('BR-0001', { selector: '.codice' })).closest('li') as HTMLElement;
+    expect(within(riga).getByRole('button', { name: 'Riconsegna BR-0001' })).toHaveTextContent('Riconsegna…');
+    expect(within(riga).queryByRole('button', { name: /Disattiva|smarrito|Banna/ })).toBeNull();
+
+    await fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni per BR-0001' }));
+    const voci = screen.getAllByRole('menuitem').map((v) => v.textContent?.trim());
+    expect(voci).toEqual(['Segna come smarrito', 'Banna il braccialetto…', 'Disattiva il braccialetto']);
+
+    await fireEvent.click(screen.getByRole('menuitem', { name: /Disattiva il braccialetto/ }));
+    expect(stato).not.toHaveBeenCalled();
+    const armata = screen.getByRole('menuitem', { name: /Disattiva\?/ });
+    expect(armata).toHaveTextContent('Disattiva?');
+    await fireEvent.click(armata);
+    await waitFor(() => expect(stato).toHaveBeenCalledWith('b1', 'DISATTIVATO'));
+  });
+
+  it('braccialetto: «Segna come smarrito» dal menu agisce subito', async () => {
+    vi.spyOn(api, 'schedaAccessi').mockResolvedValue(datiAccessi([braccialetto]));
+    const stato = vi.spyOn(api, 'statoBraccialetto').mockResolvedValue({ creditiPersi: 0 } as never);
+    await apri('accessi');
+    await fireEvent.click(await screen.findByRole('button', { name: 'Altre azioni per BR-0001' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Segna come smarrito' }));
+    await waitFor(() => expect(stato).toHaveBeenCalledWith('b1', 'SMARRITO'));
+  });
+
+  it('braccialetto già bannato: il menu non offre un secondo ban', async () => {
+    vi.spyOn(api, 'schedaAccessi').mockResolvedValue(datiAccessi([{ ...braccialetto, bannato: true }]));
+    await apri('accessi');
+    await fireEvent.click(await screen.findByRole('button', { name: 'Altre azioni per BR-0001' }));
+    expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(['Segna come smarrito', 'Disattiva il braccialetto']);
+  });
+
+  it('abbonamento: «Sospendi…» sulla riga; nel menu «Termina…» e, per ultimo, «Annulla l\'abbonamento» a due tocchi', async () => {
+    vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda([abbonamento]));
+    const annulla = vi.spyOn(api, 'annullaVoce').mockResolvedValue(undefined as never);
+    await apri('corsi');
+    const riga = (await screen.findByText('Nuoto base', { selector: 'strong' })).closest('li') as HTMLElement;
+    expect(within(riga).getByRole('button', { name: "Sospendi l'abbonamento Nuoto base" })).toHaveTextContent('Sospendi…');
+    expect(within(riga).queryByRole('button', { name: /Termina|Annulla/ })).toBeNull();
+
+    await fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni per Nuoto base' }));
+    expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(["Termina l'abbonamento…", "Annulla l'abbonamento"]);
+
+    await fireEvent.click(screen.getByRole('menuitem', { name: "Annulla l'abbonamento" }));
+    expect(annulla).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('menuitem', { name: /Annulla\?/ }));
+    await waitFor(() => expect(annulla).toHaveBeenCalledWith('abbonamenti', 'ab1'));
+  });
+
+  it('abbonamento: «Termina l\'abbonamento…» dal menu apre il foglio', async () => {
+    vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda([abbonamento]));
+    vi.spyOn(api, 'recesso').mockResolvedValue(undefined);
+    await apri('corsi');
+    await fireEvent.click(await screen.findByRole('button', { name: 'Altre azioni per Nuoto base' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: "Termina l'abbonamento…" }));
+    expect(await screen.findByRole('dialog', { name: "Termina l'abbonamento Nuoto base" })).toBeInTheDocument();
+  });
+
+  it('abbonamento già finito: il menu ha solo l\'annullamento', async () => {
+    vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda([{ ...abbonamento, al: '2026-01-31' }]));
+    await apri('corsi');
+    await fireEvent.click(await screen.findByRole('button', { name: 'Altre azioni per Nuoto base' }));
+    expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(["Annulla l'abbonamento"]);
+  });
+});
+
+describe('Pagamenti e ricevute', () => {
+  const ricevuta = {
+    id: 'r1', numero: '2026/27-0001', serieId: 's1', serie: 'Ricevute', tipo: 'RICEVUTA', data: '2026-11-10', pagamentoId: 'pg1',
+    intestatario: { personaId: 'p1', nome: 'Elia Prova', email: 'elia@esempio.test', codiceFiscale: null }, beneficiari: [{ personaId: 'p1', nome: 'Elia Prova', email: null, codiceFiscale: null }],
+    righe: [{ addebitoId: 'd1', personaId: 'p1', descrizione: 'Quota di prova', per: 'Elia Prova', importo: 50 }], totale: 50, metodi: 'Contanti', bollo: null, dicitura: null,
+    creataIl: '2026-11-10T10:00:00', annullataIl: null, motivoAnnullamento: null, sostituitaDa: null, sostituitaDaNumero: null, stampataIl: null, inviataIl: null, inviataA: null,
+  } as unknown as Ricevuta;
+  const pagamento = {
+    id: 'pg1', data: '2026-11-10', importo: 50, paganteId: 'p1', pagante: 'Elia Prova', metodi: [{ id: 'mu1', metodo: 'Contanti', importo: 50, daIncassare: false, incassatoIl: null }],
+    voci: [{ addebitoId: 'd1', descrizione: 'Quota di prova', personaId: 'p1', persona: 'Elia Prova', importo: 50 }], note: null, registratoDa: null, registratoIl: '2026-11-10T10:00:00', annullatoIl: null, motivoAnnullamento: null,
+  };
+
+  beforeEach(() => {
+    vi.spyOn(api, 'conto').mockResolvedValue(datiConto(null, { daPagare: 0, scaduto: 0 }, [pagamento]));
+    vi.spyOn(api, 'ricevuteDiPersona').mockResolvedValue([ricevuta]);
+    vi.spyOn(api, 'ricevuteDiPagamento').mockResolvedValue([ricevuta]);
+    vi.spyOn(api, 'impostazioniRicevute').mockResolvedValue({ impostazioni: { intestata: 'PAGANTE', codiciFiscali: false, bollo: false, bolloSoglia: 77.47, bolloImporto: 2, dicitura: null, firma: false, dopo: 'CHIEDI', email: true, famiglia: 'CHIEDI' } } as never);
+  });
+
+  it('la scheda Pagamenti non ripete i totali del riassunto', async () => {
+    vi.spyOn(api, 'conto').mockResolvedValue(datiConto('DA_PAGARE', { daPagare: 50, scaduto: 0 }, [pagamento]));
+    await apri('pagamenti');
+    const conto = (await screen.findByRole('heading', { name: 'Pagamenti', level: 3 })).closest('section') as HTMLElement;
+    await within(conto).findByText('Pagamenti registrati');
+    expect(conto.querySelector('.totali')).toBeNull();
+    expect(within(conto).queryByText('Da pagare', { selector: '.lbl' })).toBeNull();
+    expect(within(conto).queryByText('Credito', { selector: '.lbl' })).toBeNull();
+    // nessun pulsante scuro nella card, e «Registra un pagamento…» resta solo nel riassunto finché non si spunta niente
+    expect(conto.querySelectorAll('.btn-primary')).toHaveLength(0);
+    expect(within(conto).queryByRole('button', { name: /Registra un pagamento/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Registra un pagamento/ })).toHaveLength(1);
+  });
+
+  it('spuntando una voce compare «Registra un pagamento (1)…», secondario', async () => {
+    vi.spyOn(api, 'conto').mockResolvedValue(datiConto('DA_PAGARE', { daPagare: 50, scaduto: 0 }));
+    await apri('pagamenti');
+    await fireEvent.click(await screen.findByRole('checkbox', { name: /Paga Quota di prova/ }));
+    const b = await screen.findByRole('button', { name: 'Registra un pagamento (1)…' });
+    expect(b).toHaveClass('btn-secondary');
+    expect(b).not.toHaveClass('btn-primary');
+  });
+
+  it('i totali che il riassunto non dice restano: bonifici da incassare', async () => {
+    const c = datiConto(null, { daPagare: 0, scaduto: 0 });
+    c.totali.daIncassare = 120;
+    vi.spyOn(api, 'conto').mockResolvedValue(c);
+    await apri('pagamenti');
+    expect(await screen.findByText('Bonifici da incassare')).toBeInTheDocument();
+  });
+
+  it('dopo aver aperto la ricevuta di un pagamento, la ricevuta compare una volta sola', async () => {
+    await apri('pagamenti');
+    await screen.findByText('Ricevute', { selector: '.lbl' });
+    expect(screen.getAllByText('Ricevuta 2026/27-0001')).toHaveLength(1);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Le ricevute di questo pagamento' }));
+    await screen.findByLabelText('Le ricevute del pagamento');
+    await waitFor(() => expect(screen.queryByText('Ricevute', { selector: '.lbl' })).toBeNull());
+    expect(screen.getAllByText('Ricevuta 2026/27-0001')).toHaveLength(1);
+    expect(within(screen.getByLabelText('Le ricevute del pagamento')).getByText('Ricevuta 2026/27-0001')).toBeInTheDocument();
+  });
+
+  it('la riga della ricevuta: stampa, PDF ed email sono icone, nessun pulsante scuro; l\'annullo sta nel «⋯» e apre il modulo di sempre', async () => {
+    await apri('pagamenti');
+    const riga = (await screen.findByText('Ricevuta 2026/27-0001')).closest('.ric') as HTMLElement;
+    const stampa = within(riga).getByRole('link', { name: 'Stampa la ricevuta' });
+    expect(stampa).toHaveAttribute('target', '_blank');
+    expect(stampa).toHaveAttribute('rel', 'noopener');
+    expect(within(riga).getByRole('link', { name: 'Scarica il PDF' })).toBeInTheDocument();
+    expect(within(riga).getByRole('button', { name: 'Manda la ricevuta a elia@esempio.test' })).toBeInTheDocument();
+    expect(riga.querySelectorAll('.btn-primary')).toHaveLength(0);
+    expect(within(riga).queryByRole('button', { name: /Annulla la ricevuta/ })).toBeNull();
+
+    await fireEvent.click(within(riga).getByRole('button', { name: /Altre azioni per la ricevuta/ }));
+    expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(['Annulla la ricevuta 2026/27-0001…']);
+    await fireEvent.click(screen.getByRole('menuitem'));
+    expect(await within(riga).findByText('Annullare la ricevuta 2026/27-0001?')).toBeInTheDocument();
+  });
+
+  it('chiudendo il riquadro della ricevuta, la ricevuta torna nell\'elenco, una volta sola', async () => {
+    await apri('pagamenti');
+    await fireEvent.click(await screen.findByRole('button', { name: 'Le ricevute di questo pagamento' }));
+    await screen.findByLabelText('Le ricevute del pagamento');
+    await waitFor(() => expect(screen.queryByText('Ricevute', { selector: '.lbl' })).toBeNull());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chiudi le ricevute' }));
+    await waitFor(() => expect(screen.queryByLabelText('Le ricevute del pagamento')).toBeNull());
+    expect(await screen.findByText('Ricevute', { selector: '.lbl' })).toBeInTheDocument();
+    expect(screen.getAllByText('Ricevuta 2026/27-0001')).toHaveLength(1);
+  });
+
+  it('«Rimanda la ricevuta» è segnato come già inviato (aria-pressed), «Manda» no', async () => {
+    vi.spyOn(api, 'ricevuteDiPersona').mockResolvedValue([{ ...ricevuta, inviataIl: '2026-11-10T11:00:00' }] as never);
+    await apri('pagamenti');
+    expect(await screen.findByRole('button', { name: 'Rimanda la ricevuta a elia@esempio.test' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('un pagamento con un bonifico da incassare: «Segna incassato» sulla riga, ricevute e annullo nel «⋯»', async () => {
+    const bonifico = { ...pagamento, metodi: [{ id: 'mu1', metodo: 'Bonifico', importo: 50, daIncassare: true, incassatoIl: null }] };
+    vi.spyOn(api, 'conto').mockResolvedValue(datiConto(null, { daPagare: 0, scaduto: 0 }, [bonifico]));
+    const incassa = vi.spyOn(api, 'incassa').mockResolvedValue(undefined as never);
+    await apri('pagamenti');
+    const riga = (await screen.findByText('Bonifico', { exact: false, selector: '.pill' })).closest('li') as HTMLElement;
+    expect(within(riga).queryByRole('button', { name: 'Annulla il pagamento' })).toBeNull();
+    expect(within(riga).queryByRole('button', { name: 'Le ricevute di questo pagamento' })).toBeNull();
+    await fireEvent.click(within(riga).getByRole('button', { name: /Segna incassato/ }));
+    await waitFor(() => expect(incassa).toHaveBeenCalledWith('mu1'));
+    await fireEvent.click(within(riga).getByRole('button', { name: /Altre azioni per il pagamento/ }));
+    expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(['Mostra le ricevute', 'Annulla il pagamento…']);
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Annulla il pagamento…' }));
+    expect(await within(riga).findByLabelText('Motivo')).toBeInTheDocument();
+  });
+
+  it('«Manda la ricevuta» dall\'icona spedisce l\'email', async () => {
+    const invia = vi.spyOn(api, 'inviaRicevuta').mockResolvedValue({ stato: 'INVIATA', errore: null } as never);
+    await apri('pagamenti');
+    await fireEvent.click(await screen.findByRole('button', { name: 'Manda la ricevuta a elia@esempio.test' }));
+    await waitFor(() => expect(invia).toHaveBeenCalledWith('r1', undefined));
+  });
+});
+
+describe('Borsellino', () => {
+  const borsellino = {
+    saldo: { euro: 12, crediti: 3, valoreCrediti: 6, inScadenza: 5, prossimaScadenza: '2099-03-31' },
+    regole: { valoreCredito: 2, ricaricaMinima: 4, trasferibile: false, restituibile: false },
+    movimenti: [], trasferibileA: [],
+  };
+
+  it('non ripete credito e crediti del riassunto né la «Ricarica i crediti…»: resta la scadenza del credito', async () => {
+    vi.spyOn(api, 'borsellino').mockResolvedValue(borsellino as never);
+    vi.spyOn(api, 'utilizzi').mockResolvedValue([]);
+    await apri('pagamenti');
+    const card = (await screen.findByRole('heading', { name: 'Borsellino', level: 3 })).closest('section') as HTMLElement;
+    expect(await within(card).findByText(/scadono il/)).toBeInTheDocument();
+    expect(within(card).queryByText('Credito', { selector: '.lbl' })).toBeNull();
+    expect(within(card).queryByText('Phon e docce', { selector: '.lbl' })).toBeNull();
+    expect(within(card).queryByRole('button', { name: /Ricarica i crediti/ })).toBeNull();
+    expect(card.querySelectorAll('.btn-primary')).toHaveLength(0);
+    // il riassunto ha i suoi numeri e il pulsante per ricaricare
+    expect(within(tile('Credito')).getByText(/12/)).toBeInTheDocument();
+    expect(within(riassunto()).getByRole('button', { name: /Ricarica i crediti/ })).toBeInTheDocument();
+  });
+
+  it('con i crediti sul braccialetto il riquadro «Phon e docce» dice «Ultima lettura»', async () => {
+    vi.spyOn(api, 'borsellino').mockResolvedValue(borsellino as never);
+    vi.spyOn(api, 'statoCreditiBraccialetto').mockResolvedValue({ sulBraccialetto: true } as never);
+    vi.spyOn(api, 'utilizzi').mockResolvedValue([]);
+    await apri('corsi');
+    await waitFor(() => expect(within(tile('Phon e docce')).getByText('Ultima lettura')).toBeInTheDocument());
+  });
+});

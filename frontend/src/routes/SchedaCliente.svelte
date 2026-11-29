@@ -37,7 +37,7 @@
   import LettoreTelefonoPc from '../components/LettoreTelefonoPc.svelte';
   import { nfcDisponibile } from '../lib/nfc';
   import { adattaCifra } from '../lib/adattaCifra';
-  import { conAvvisoAggiornamento, giorniTesto, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoQuota, statoTesseramento, type Esito, type Salva } from '../lib/scheda';
+  import { conAvvisoAggiornamento, giorniTesto, haDaPagare, nomeAbbonamento, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoQuota, statoTesseramento, tonoBraccialetto, tonoDaPagare, type Esito, type Salva } from '../lib/scheda';
   import { CARICO } from '../lib/testi';
   import type { VoceMenu } from '../lib/menu';
   import type { Scheda as SchedaTab } from '../lib/schede';
@@ -229,9 +229,18 @@
   const puoPagare = $derived(sessione.puo('PAGAMENTI'));
   const puoRicaricare = $derived(sessione.puo('BORSELLINO'));
   const daPagare = $derived(conto?.totali.daPagare ?? 0);
-  const qualcosaDaPagare = $derived(!!conto && (conto.addebiti.some((a) => a.stato === 'DA_PAGARE' || a.stato === 'SCADUTO') || conto.famiglia.some((f) => f.aperti.length > 0)));
+  const qualcosaDaPagare = $derived(haDaPagare(conto));
+  /**
+   * «Registra un pagamento…» c'è se la persona può incassare e il conto è in arrivo o ha qualcosa da pagare. Un pagamento si registra
+   * sempre su addebiti da scegliere (`NuovoPagamento.addebiti`; il foglio vuole almeno una voce): anche con «Acconti e pagamenti misti»
+   * senza addebiti non c'è niente da registrare, quindi senza niente da pagare il pulsante non compare.
+   */
+  const mostraPagamento = $derived(puoPagare && (!conto || qualcosaDaPagare));
   const braccialetto = $derived(accessi?.braccialetti.find((b) => b.stato === 'ATTIVO') ?? accessi?.braccialetti.find((b) => b.stato === 'SMARRITO'));
   const tesseramentoValido = $derived(cliente?.tesseramenti.find((t) => t.valido));
+  /** I colori dei riquadri (`lib/scheda.ts`): rosso se è scaduto qualcosa, ambra se c'è da pagare o manca il braccialetto a chi ne ha bisogno. */
+  const tonoPagare = $derived(tonoDaPagare(conto?.totali));
+  const tonoBracc = $derived(tonoBraccialetto(braccialetto?.stato, !!cliente?.abbonamenti.some((a) => statoAbbonamento(a, oggi).valido)));
 
   // i pannelli di pagamento e ricarica stanno nella scheda «Pagamenti e borsellino»: ci si va e si aprono
   let contoEl = $state<{ avviaPagamento: () => void }>();
@@ -289,6 +298,21 @@
 
   const schedeTab = $derived<SchedaTab<Scheda>[]>(SCHEDE.map((t) => ({ ...t, segno: segni[t.id] })));
 
+  /**
+   * Le voci del «⋯» di un braccialetto. Sulla riga resta l'azione di tutti i giorni (la riconsegna); qui le rare: «smarrito»,
+   * il ban (apre un foglio, non distrugge: colore normale) e, per ultima, la disattivazione a due tocchi.
+   */
+  const vociBraccialetto = (b: Braccialetto): VoceMenu[] => [
+    ...(b.stato === 'ATTIVO' ? [{ testo: 'Segna come smarrito', icona: 'smarrito', onclick: () => smarrito(b) } satisfies VoceMenu] : []),
+    ...(b.stato === 'ATTIVO' && !b.bannato ? [{ testo: 'Banna il braccialetto…', icona: 'divieto', onclick: () => (foglio = { tipo: 'banBraccialetto', braccialetto: b }) } satisfies VoceMenu] : []),
+    { testo: 'Disattiva il braccialetto', icona: 'spegni', elimina: 'Disattiva?', onclick: () => esegui('braccialetti', () => api.statoBraccialetto(b.id, 'DISATTIVATO'), `${b.codice} disattivato.`) },
+  ];
+  /** Le voci del «⋯» di un abbonamento: sulla riga «Sospendi…»; qui «Termina…» e, per ultimo, l'annullamento a due tocchi (registrato per errore). */
+  const vociAbbonamento = (a: Abbonamento): VoceMenu[] => [
+    ...(!a.al || a.al > oggi ? [{ testo: "Termina l'abbonamento…", icona: 'termina', onclick: () => (foglio = { tipo: 'termina', abbonamento: a }) } satisfies VoceMenu] : []),
+    { testo: "Annulla l'abbonamento", icona: 'annulla', elimina: 'Annulla?', onclick: () => esegui('abbonamenti', () => api.annullaVoce('abbonamenti', a.id), 'Abbonamento annullato.') },
+  ];
+
   // ── Altre azioni ──────────────────────────────────────────────────────
   function altra(s: Scheda, fai: () => void) {
     vai(s);
@@ -328,35 +352,36 @@
         <EsitoTornello esito={accessi.adesso} simulato />
       </div>
     </div>
-    <div class="kpis">
-      <div class="kpi" class:warn={daPagare > 0}>
-        <span class="lbl">Da pagare</span>
-        <span class="val m" use:adattaCifra>{conto ? euro(daPagare) : CARICO}</span>
-        <span class="kpi-nota" use:adattaCifra>{!conto ? '' : conto.totali.scaduto > 0 ? `${euro(conto.totali.scaduto)} scaduti` : daPagare > 0 ? 'Da registrare' : 'In regola'}</span>
+    <div class="riep riep-s">
+      <div class="tile" class:t-ferma={tonoPagare === 'ferma'} class:t-warn={tonoPagare === 'warn'}>
+        <span class="lbl" use:adattaCifra>Da pagare</span>
+        <span class="v" use:adattaCifra>{conto ? euro(daPagare) : CARICO}</span>
+        <span class="n" use:adattaCifra>{!conto ? '' : conto.totali.scaduto > 0 ? `${euro(conto.totali.scaduto)} scaduti` : daPagare > 0 ? 'Da registrare' : 'In regola'}</span>
       </div>
-      <div class="kpi">
-        <span class="lbl">Credito</span>
-        <span class="val m" use:adattaCifra>{borsellino ? euro(borsellino.saldo.euro) : CARICO}</span>
-        <span class="kpi-nota" use:adattaCifra title={borsellino?.saldo.inScadenza && borsellino.saldo.prossimaScadenza ? `${euro(borsellino.saldo.inScadenza)} entro il ${dataBreve(borsellino.saldo.prossimaScadenza)}` : undefined}>{borsellino?.saldo.inScadenza && borsellino.saldo.prossimaScadenza ? (borsellino.saldo.inScadenza >= borsellino.saldo.euro ? `Scade il ${dataBreve(borsellino.saldo.prossimaScadenza)}` : `${euro(borsellino.saldo.inScadenza)} entro ${dataBreve(borsellino.saldo.prossimaScadenza)}`) : 'Nel borsellino'}</span>
+      <div class="tile">
+        <span class="lbl" use:adattaCifra>Credito</span>
+        <span class="v" use:adattaCifra>{borsellino ? euro(borsellino.saldo.euro) : CARICO}</span>
+        <span class="n" use:adattaCifra title={borsellino?.saldo.inScadenza && borsellino.saldo.prossimaScadenza ? `${euro(borsellino.saldo.inScadenza)} entro il ${dataBreve(borsellino.saldo.prossimaScadenza)}` : undefined}>{borsellino?.saldo.inScadenza && borsellino.saldo.prossimaScadenza ? (borsellino.saldo.inScadenza >= borsellino.saldo.euro ? 'In scadenza' : `${euro(borsellino.saldo.inScadenza)} in scadenza`) : 'Nel borsellino'}</span>
       </div>
-      <div class="kpi">
-        <span class="lbl">Phon e docce</span>
-        <span class="val m" use:adattaCifra>{borsellino ? nCrediti(borsellino.saldo.crediti) : CARICO}</span>
-        <span class="kpi-nota" use:adattaCifra>{borsellino ? `= ${euro(borsellino.saldo.valoreCrediti)}` : ''}</span>
+      <div class="tile">
+        <span class="lbl" use:adattaCifra>Phon e docce</span>
+        <span class="v" use:adattaCifra>{borsellino ? nCrediti(borsellino.saldo.crediti) : CARICO}</span>
+        <span class="n" use:adattaCifra title={borsellino ? `= ${euro(borsellino.saldo.valoreCrediti)}` : undefined}>{!borsellino ? '' : chip?.sulBraccialetto ? 'Ultima lettura' : `= ${euro(borsellino.saldo.valoreCrediti)}`}</span>
       </div>
-      <div class="kpi" class:warn={!braccialetto || braccialetto.stato !== 'ATTIVO'}>
-        <span class="lbl">Braccialetto</span>
-        <span class="val m" use:adattaCifra>{braccialetto?.codice ?? 'Nessuno'}</span>
-        <span class="kpi-nota" use:adattaCifra>{braccialetto ? `${STATO_BRACCIALETTO[braccialetto.stato].nome} dal ${dataBreve(dataDi(braccialetto.statoDal))}` : 'Da assegnare'}</span>
+      <div class="tile" class:t-warn={tonoBracc === 'warn'}>
+        <span class="lbl" use:adattaCifra>Braccialetto</span>
+        <span class="v" use:adattaCifra>{accessi ? (braccialetto?.codice ?? 'Nessuno') : CARICO}</span>
+        <span class="n" use:adattaCifra title={braccialetto ? `${STATO_BRACCIALETTO[braccialetto.stato].nome} dal ${dataBreve(dataDi(braccialetto.statoDal))}` : undefined}>{braccialetto ? STATO_BRACCIALETTO[braccialetto.stato].nome : 'Da assegnare'}</span>
       </div>
     </div>
 
-    <div class="r-azioni">
-      {#if puoPagare}
-        <button class="btn btn-primary" disabled={!conto || !qualcosaDaPagare} title={conto && !qualcosaDaPagare ? 'Niente da pagare' : undefined} onclick={registraPagamento}><Icona nome="euro" />Registra un pagamento…</button>
+    <div class="r-azioni" class:senza={!mostraPagamento}>
+      {#if mostraPagamento}
+        <!-- l'unico pulsante scuro della pagina, e solo quando c'è qualcosa da pagare; col conto in arrivo resta spento, senza niente da pagare non c'è -->
+        <button class="btn pagamento {qualcosaDaPagare ? 'btn-primary' : 'btn-secondary'}" disabled={!conto} onclick={registraPagamento}><Icona nome="euro" />Registra un pagamento…</button>
       {/if}
-      <button class="btn btn-secondary" onclick={() => { vai('corsi'); foglio = { tipo: 'abbonamento' }; }}><Icona nome="piu" />Nuovo abbonamento…</button>
-      {#if puoRicaricare}<button class="btn btn-secondary" onclick={ricaricaCrediti}><Icona nome="macchine" />Ricarica i crediti…</button>{/if}
+      <button class="btn btn-secondary altra" onclick={() => { vai('corsi'); foglio = { tipo: 'abbonamento' }; }}><Icona nome="piu" />Nuovo abbonamento…</button>
+      {#if puoRicaricare}<button class="btn btn-secondary altra" onclick={ricaricaCrediti}><Icona nome="macchine" />Ricarica i crediti…</button>{/if}
       <span class="grow"></span>
       <MenuAltro voci={vociAltre} />
     </div>
@@ -373,7 +398,7 @@
           <TurniCliente cliente={cl} {corsi} esegui={eseguiTurni} salva={salvaTurni} esito={esiti.turni} />
         {:else if s === 'pagamenti'}
           <div class="largo-g"><ContoCliente bind:this={contoEl} personaId={id} {versione} inizio={azzeraEsiti} {attivo} cambiato={aggiornaDopoConti} /></div>
-          <div class="largo-g"><BorsellinoCliente bind:this={borsEl} personaId={id} {versione} inizio={azzeraEsiti} {attivo} cambiato={() => { versione++; return aggiornaDopoConti(); }} /></div>
+          <div class="largo-g"><BorsellinoCliente bind:this={borsEl} personaId={id} {versione} conRiassunto inizio={azzeraEsiti} {attivo} cambiato={() => { versione++; return aggiornaDopoConti(); }} /></div>
         {:else if s === 'accessi'}
           {@render sBraccialetti(cl, ac)}
           {@render sBan(cl, ac)}
@@ -487,18 +512,16 @@
               {#if b.decimale}<span class="m muted small" title="Lo stesso codice in decimale, come nel gestionale attuale">{b.decimale}</span>{/if}
               <span class="pill {STATO_BRACCIALETTO[b.stato].tono}">{STATO_BRACCIALETTO[b.stato].nome}</span>
               {#if b.bannato}<span class="pill ferma">Bannato</span>{/if}
-              <span class="muted small">dal {dataBreve(dataDi(b.statoDal))}</span>
+              <span class="muted small nowrap">dal {dataBreve(dataDi(b.statoDal))}</span>
             </div>
             {#if b.stato !== 'DISATTIVATO' && b.stato !== 'RESTITUITO'}
               <div class="azioni">
                 {#if b.stato === 'ATTIVO'}
-                  <Azione icona="smarrito" etichetta={`Segna ${b.codice} come smarrito`} onclick={() => smarrito(b)} />
-                  <Azione icona="riconsegna" etichetta={`Riconsegna ${b.codice}`} onclick={() => (foglio = { tipo: 'riconsegna', braccialetto: b })} />
-                  {#if !b.bannato}<Azione icona="divieto" etichetta={`Banna ${b.codice}`} onclick={() => (foglio = { tipo: 'banBraccialetto', braccialetto: b })} />{/if}
+                  <button type="button" class="btn btn-secondary btn-sm" aria-label={`Riconsegna ${b.codice}`} onclick={() => (foglio = { tipo: 'riconsegna', braccialetto: b })}>Riconsegna…</button>
                 {:else}
                   <Azione icona="ritrovato" tono="cloro" etichetta={`${b.codice} ritrovato: riattivalo`} onclick={() => esegui('braccialetti', () => api.statoBraccialetto(b.id, 'ATTIVO'), `${b.codice} ritrovato: di nuovo attivo.`)} />
                 {/if}
-                <Azione icona="spegni" tono="danger" etichetta={`Disattiva ${b.codice}`} conferma="Disattiva?" onclick={() => esegui('braccialetti', () => api.statoBraccialetto(b.id, 'DISATTIVATO'), `${b.codice} disattivato.`)} />
+                <MenuAltro voci={vociBraccialetto(b)} etichetta={`Braccialetto ${b.codice}`} pulsante={`Altre azioni per ${b.codice}`} />
               </div>
             {/if}
           </li>
@@ -507,7 +530,7 @@
         {/each}
       </ul>
       {#if regole?.creditiSmarrimento === 'PERSI' && accessi.braccialetti.some((b) => b.stato === 'ATTIVO')}
-        <p class="small nomargin avvertenza">Se lo segni smarrito, i crediti di phon e docce si perdono: se non ha altri braccialetti attivi.</p>
+        <p class="small nomargin avvertenza">Se lo segni smarrito, i crediti di phon e docce si perdono, se non ha altri braccialetti attivi.</p>
       {/if}
       <button type="button" class="aggiungi-riga" onclick={() => (foglio = { tipo: 'assegna' })}><Icona nome="piu" /><span>Assegna un braccialetto…</span></button>
       {#if !nfcDisponibile()}<LettoreTelefonoPc compatto />{/if}
@@ -629,12 +652,17 @@
       <ul class="righe">
         {#each cliente.abbonamenti as a (a.id)}
           {@const st = statoAbbonamento(a, oggi)}
-          <li class="voce-l">
-            <div class="grow dettaglio">
+          <li class="abb">
+            <strong class="abb-nome nome-2r">{a.tipo === 'CORSO' ? a.corso : `Carnet ${a.ingressi} ingressi`}</strong>
+            <span class="abb-az">
+              <button type="button" class="btn btn-secondary btn-sm" aria-label={`Sospendi l'abbonamento ${nomeAbbonamento(a)}`} onclick={() => (foglio = { tipo: 'sospendi', abbonamento: a })}>Sospendi…</button>
+              <MenuAltro voci={vociAbbonamento(a)} etichetta={nomeAbbonamento(a)} pulsante={`Altre azioni per ${nomeAbbonamento(a)}`} />
+            </span>
+            <div class="abb-dett">
               <span>
-              {#if a.tipo === 'CORSO'}<strong>{a.corso}</strong> · {a.volteASettimana === 1 ? 'una volta' : `${a.volteASettimana} volte`} a settimana
-              {:else}<strong>Carnet {a.ingressi} ingressi</strong> · {a.corso ? `negli orari di ${a.corso}` : 'entrata libera'} · {quanti(a.residui ?? 0, 'rimasto', 'rimasti')}{a.ultimoIngresso ? `, ultimo il ${dataBreve(dataDi(a.ultimoIngresso))}` : ''}{/if}
-              <span class="muted small"> · dal {dataBreve(a.dal)}{a.al ? ` al ${dataBreve(a.alEffettivo ?? a.al)}` : ''}{a.alEffettivo && a.al && a.alEffettivo !== a.al ? ` (allungato per le sospensioni)` : ''}{a.importo != null ? ` · ${euro(a.importo)}` : ''}</span></span>
+                <span class="pill {st.tono}">{st.nome}</span>
+                <span class="muted small">{#if a.tipo === 'CORSO'}{a.volteASettimana === 1 ? 'una volta' : `${a.volteASettimana} volte`} a settimana{:else}{a.corso ? `negli orari di ${a.corso}` : 'entrata libera'} · {quanti(a.residui ?? 0, 'rimasto', 'rimasti')}{a.ultimoIngresso ? `, ultimo il ${dataBreve(dataDi(a.ultimoIngresso))}` : ''}{/if}
+                  · <span class="nowrap">dal {dataBreve(a.dal)}{a.al ? ` al ${dataBreve(a.alEffettivo ?? a.al)}` : ''}</span>{a.alEffettivo && a.al && a.alEffettivo !== a.al ? ` (allungato per le sospensioni)` : ''}{a.importo != null ? ' · ' : ''}{#if a.importo != null}<span class="nowrap">{euro(a.importo)}</span>{/if}</span></span>
               {#if a.motivoImporto}<span class="small muted riga-info">Proposto {euro(a.importoListino)} · {a.motivoImporto}</span>{/if}
               {#each a.sospensioni as s (s.id)}
                 <span class="sosp small">Sospeso dal {dataBreve(s.dal)} al {dataBreve(s.al)}{s.motivo ? ` · ${s.motivo}` : ''}
@@ -642,14 +670,6 @@
                   <Azione icona="annulla" etichetta="Annulla la sospensione" conferma="Annulla?" onclick={() => esegui('abbonamenti', () => api.annullaSospensione(s.id), 'Sospensione annullata.')} /></span>
               {/each}
             </div>
-            <span class="pill {st.tono}">{st.nome}</span>
-            <span class="gruppo-azioni">
-              <Azione icona="pausa" etichetta="Sospendi l'abbonamento" onclick={() => (foglio = { tipo: 'sospendi', abbonamento: a })} />
-              {#if !a.al || a.al > oggi}
-                <Azione icona="termina" etichetta="Termina oggi l'abbonamento" onclick={() => (foglio = { tipo: 'termina', abbonamento: a })} />
-              {/if}
-              <Azione icona="annulla" etichetta="Annulla l'abbonamento (registrato per errore)" conferma="Annulla?" onclick={() => esegui('abbonamenti', () => api.annullaVoce('abbonamenti', a.id), 'Abbonamento annullato.')} />
-            </span>
           </li>
         {:else}
           <StatoVuoto come="li" testo="Nessun abbonamento." />
@@ -686,14 +706,40 @@
   .r-chi { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; flex: 1 1 260px; }
   .r-tag { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-top: var(--space-4); }
   .r-esito { flex: 0 1 340px; min-width: 260px; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-10); }
-  .kpi { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); background: var(--carta); min-width: 0; }
-  .kpi .val { font-size: var(--text-2xl); white-space: nowrap; overflow: hidden; }
-  .kpi-nota { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; overflow: hidden; }
-  .kpi.warn { background: var(--warn-bg); }
-  .kpi.warn .val, .kpi.warn .kpi-nota, .kpi.warn .lbl { color: var(--warn); }
+  /* i riquadri sono quelli comuni (`.riep`, `.tile`): due per riga, quattro quando la card è larga abbastanza */
+  .riassunto { container-type: inline-size; }
+  .riep-s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .riep-s .tile { padding-inline: var(--space-10); }
+  @container (min-width: 560px) { .riep-s { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .r-azioni { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
-  @media (max-width: 600px) { .r-azioni > .btn { flex: 1 1 100%; } .r-esito { flex-basis: 100%; min-width: 0; } }
+  /*
+   * Le azioni del riassunto seguono la larghezza della card, non quella dello schermo: se i tre pulsanti e il «⋯» ci stanno in una riga
+   * (computer), una riga sola. Altrimenti sempre la stessa disposizione: «Registra…» con il «⋯» accanto, sotto i due pulsanti
+   * affiancati; se anche così non ci stanno, uno per riga. Senza «Registra…» il «⋯» sta accanto al primo pulsante.
+   */
+  .r-azioni > .pagamento, .r-azioni > .altra { min-width: 0; }
+  @container (max-width: 759px) {
+    .r-azioni > .pagamento { order: 0; flex: 0 0 calc(100% - 44px - var(--space-8)); }
+    .r-azioni > :global(.mn-pulsante) { order: 1; flex: 0 0 44px; margin-left: auto; }
+    .r-azioni > .grow { display: none; }
+    .r-azioni > .altra { order: 2; flex: 1 1 calc(50% - var(--space-4)); }
+    /* senza «Registra…»: i due pulsanti e il «⋯» in una riga, se ci stanno */
+    .r-azioni.senza > .altra { flex: 1 1 0; }
+    .r-azioni.senza > :global(.mn-pulsante) { order: 3; }
+  }
+  @container (max-width: 459px) {
+    .r-azioni > .altra { padding-inline: var(--space-6); gap: 0; font-size: var(--text-sm); }
+    .r-azioni > .altra :global(.ic) { display: none; }
+    /* senza «Registra…» il primo pulsante prende il suo posto: con il «⋯» accanto, il secondo sotto */
+    .r-azioni.senza > .altra:first-of-type { order: 0; flex: 0 0 calc(100% - 44px - var(--space-8)); }
+    .r-azioni.senza > .altra:nth-of-type(2) { flex: 1 1 100%; }
+    .r-azioni.senza > :global(.mn-pulsante) { order: 1; }
+  }
+  @container (max-width: 289px) { .r-azioni:not(.senza) > .altra { flex-basis: 100%; } }
+  @media (max-width: 600px) {
+    .riassunto { padding: var(--space-14); }
+    .r-esito { flex-basis: 100%; min-width: 0; }
+  }
   .pannello { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: var(--space-14); align-items: start; }
   .largo-g { grid-column: 1 / -1; }
   .testa-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: 40px; margin: calc(-1 * var(--space-6)) 0; }
@@ -702,13 +748,18 @@
   .righe { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   .righe > li { padding: var(--space-8) 0; border-top: 1px solid var(--line-soft); }
   .righe > li:first-child { border-top: none; }
-  .riga-b { display: flex; flex-direction: column; gap: var(--space-6); }
-  .riga-testa { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
+  /* braccialetto: a sinistra codice, stato e data (vanno a capo da soli), a destra l'azione di tutti i giorni e il «⋯» */
+  .riga-b { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-6) var(--space-8); }
+  .riga-testa { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; min-width: 0; flex: 1 1 200px; }
   .codice { font-size: var(--text-lg); }
   .spento { opacity: 0.6; }
-  .azioni { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+  .azioni { display: flex; align-items: center; gap: var(--space-4); flex-shrink: 0; margin-left: auto; }
   .voce-l { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
-  .dettaglio { min-width: 0; }
+  /* abbonamento: nome (due righe al massimo) con le azioni a destra; sotto stato, dettagli e sospensioni a tutta larghezza */
+  .abb { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-8); }
+  .abb-nome { min-width: 0; font-size: var(--text-md); }
+  .abb-az { display: flex; align-items: center; gap: var(--space-4); }
+  .abb-dett { grid-column: 1 / -1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .ban { display: flex; align-items: center; justify-content: space-between; gap: var(--space-10); }
   .oro { display: flex; align-items: center; justify-content: space-between; gap: var(--space-10); padding: var(--space-8) var(--space-12);
     border-radius: var(--radius-md); background: var(--oro-bg); color: var(--oro-fg); border: 1px solid var(--oro); }

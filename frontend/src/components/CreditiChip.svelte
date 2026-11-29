@@ -240,7 +240,7 @@
           <span class="gruppo-pulsanti">
             {#if lettore}<button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} onclick={() => leggi(s)}><Icona nome="nfc" />Leggi i crediti</button>{/if}
             <button type="button" class="btn btn-secondary btn-sm" onclick={() => (passo = { tipo: 'display', b: s, crediti: '' })}>Inserisci dal display…</button>
-            {#if puoRicaricare}<button type="button" class="btn btn-primary btn-sm" disabled={!lettore || !!s.inSospeso} title={lettore ? '' : scelta.perche} onclick={() => apriRicarica(s)}>Ricarica i crediti…</button>{/if}
+            {#if puoRicaricare}<button type="button" class="btn btn-secondary btn-sm" disabled={!lettore || !!s.inSospeso} title={lettore ? '' : scelta.perche} onclick={() => apriRicarica(s)}>Ricarica i crediti…</button>{/if}
           </span>
         {/if}
       </li>
@@ -249,7 +249,7 @@
           <Icona nome="avviso" />
           <span class="grow small">Ricarica di {euro(s.inSospeso.importo)} in sospeso dal {dataBreve(dataDi(s.inSospeso.creataIl))}: forse è già sul braccialetto ({nCrediti(s.inSospeso.creditiDopo)}), ma non è pagata.</span>
           {#if puoRicaricare}
-            {#if lettore}<button type="button" class="btn btn-primary btn-sm" onclick={() => riprendi(s)}>Rileggi e registra…</button>{/if}
+            {#if lettore}<button type="button" class="btn btn-secondary btn-sm" onclick={() => riprendi(s)}>Rileggi e registra…</button>{/if}
             <Conferma class="btn btn-danger btn-sm" domanda="Annulla?" etichetta="Annulla la ricarica in sospeso" disabled={lavoro} onclick={() => annulla(s.inSospeso!.operazione)}>Annulla la ricarica</Conferma>
           {/if}
         </li>
