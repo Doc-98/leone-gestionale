@@ -208,10 +208,11 @@
 <section class="card blocco largo conto">
   <div class="testa">
     <h3>Pagamenti</h3>
-    <!-- «Da pagare», «Scaduto» e «Credito» stanno già nel riassunto: qui solo ciò che il riassunto non dice -->
-    {#if conto?.totali.daIncassare}
+    <!-- «Da pagare» e «Scaduto» stanno già nel riassunto: qui i bonifici da incassare e il credito nel conto (diverso dal borsellino) -->
+    {#if conto?.totali.daIncassare || conto?.totali.credito}
       <div class="totali">
-        <span class="tot"><span class="lbl">Bonifici da incassare</span><strong class="m">{euro(conto.totali.daIncassare)}</strong></span>
+        {#if conto.totali.daIncassare}<span class="tot"><span class="lbl">Bonifici da incassare</span><strong class="m">{euro(conto.totali.daIncassare)}</strong></span>{/if}
+        {#if conto.totali.credito}<span class="tot"><span class="lbl">Credito nel conto</span><strong class="m">{euro(conto.totali.credito)}</strong></span>{/if}
       </div>
     {/if}
   </div>

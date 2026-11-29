@@ -37,7 +37,7 @@
   import LettoreTelefonoPc from '../components/LettoreTelefonoPc.svelte';
   import { nfcDisponibile } from '../lib/nfc';
   import { adattaCifra } from '../lib/adattaCifra';
-  import { conAvvisoAggiornamento, giorniTesto, haDaPagare, nomeAbbonamento, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoQuota, statoTesseramento, tonoBraccialetto, tonoDaPagare, type Esito, type Salva } from '../lib/scheda';
+  import { conAvvisoAggiornamento, giorniTesto, abbonamentoNonFinito, daPagareConFamiglia, haDaPagare, NOTA_CON_FAMIGLIA, nomeAbbonamento, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoQuota, statoTesseramento, tonoBraccialetto, tonoDaPagare, type Esito, type Salva } from '../lib/scheda';
   import { CARICO } from '../lib/testi';
   import type { VoceMenu } from '../lib/menu';
   import type { Scheda as SchedaTab } from '../lib/schede';
@@ -228,7 +228,8 @@
   });
   const puoPagare = $derived(sessione.puo('PAGAMENTI'));
   const puoRicaricare = $derived(sessione.puo('BORSELLINO'));
-  const daPagare = $derived(conto?.totali.daPagare ?? 0);
+  const totaleDaPagare = $derived(daPagareConFamiglia(conto));
+  const daPagare = $derived(totaleDaPagare.daPagare);
   const qualcosaDaPagare = $derived(haDaPagare(conto));
   /**
    * «Registra un pagamento…» c'è se la persona può incassare e il conto è in arrivo o ha qualcosa da pagare. Un pagamento si registra
@@ -239,8 +240,8 @@
   const braccialetto = $derived(accessi?.braccialetti.find((b) => b.stato === 'ATTIVO') ?? accessi?.braccialetti.find((b) => b.stato === 'SMARRITO'));
   const tesseramentoValido = $derived(cliente?.tesseramenti.find((t) => t.valido));
   /** I colori dei riquadri (`lib/scheda.ts`): rosso se è scaduto qualcosa, ambra se c'è da pagare o manca il braccialetto a chi ne ha bisogno. */
-  const tonoPagare = $derived(tonoDaPagare(conto?.totali));
-  const tonoBracc = $derived(tonoBraccialetto(braccialetto?.stato, !!cliente?.abbonamenti.some((a) => statoAbbonamento(a, oggi).valido)));
+  const tonoPagare = $derived(tonoDaPagare(conto));
+  const tonoBracc = $derived(tonoBraccialetto(braccialetto?.stato, !!cliente?.abbonamenti.some((a) => abbonamentoNonFinito(a, oggi))));
 
   // i pannelli di pagamento e ricarica stanno nella scheda «Pagamenti e borsellino»: ci si va e si aprono
   let contoEl = $state<{ avviaPagamento: () => void }>();
@@ -356,7 +357,7 @@
       <div class="tile" class:t-ferma={tonoPagare === 'ferma'} class:t-warn={tonoPagare === 'warn'}>
         <span class="lbl" use:adattaCifra>Da pagare</span>
         <span class="v" use:adattaCifra>{conto ? euro(daPagare) : CARICO}</span>
-        <span class="n" use:adattaCifra>{!conto ? '' : conto.totali.scaduto > 0 ? `${euro(conto.totali.scaduto)} scaduti` : daPagare > 0 ? 'Da registrare' : 'In regola'}</span>
+        <span class="n" use:adattaCifra>{!conto ? '' : totaleDaPagare.scaduto > 0 ? `${euro(totaleDaPagare.scaduto)} scaduti` : daPagare > 0 ? (totaleDaPagare.dallaFamiglia > 0 ? NOTA_CON_FAMIGLIA : 'Da registrare') : 'In regola'}</span>
       </div>
       <div class="tile">
         <span class="lbl" use:adattaCifra>Credito</span>

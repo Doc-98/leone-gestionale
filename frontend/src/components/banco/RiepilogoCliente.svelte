@@ -7,7 +7,7 @@
   import { colore } from '../../lib/piano';
   import { adattaCifra } from '../../lib/adattaCifra';
   import { iso } from '../../lib/date';
-  import { statoAbbonamento, tonoBraccialetto, tonoDaPagare } from '../../lib/scheda';
+  import { abbonamentoNonFinito, daPagareConFamiglia, NOTA_CON_FAMIGLIA, tonoBraccialetto, tonoDaPagare } from '../../lib/scheda';
 
   /**
    * Sotto l'esito, il riepilogo di chi è appena passato: tesseramento e certificato, quanto deve, credito e crediti,
@@ -33,12 +33,13 @@
   const certificato = $derived(cliente?.certificati[0]);
   const golden = $derived(accessi?.goldenPass.some((g) => g.attivo));
   const braccialetto = $derived(accessi?.braccialetti.find((b) => b.stato === 'ATTIVO') ?? accessi?.braccialetti[0]);
-  const daPagare = $derived(conto?.totali.daPagare ?? 0);
+  const totaleDaPagare = $derived(daPagareConFamiglia(conto));
+  const daPagare = $derived(totaleDaPagare.daPagare);
   const oggi = iso(new Date());
   /** Stessa regola dei colori della scheda cliente (`lib/scheda.ts`): rosso se scaduto, ambra se da pagare o se manca il braccialetto a chi ha un abbonamento. */
-  const tonoPagare = $derived(tonoDaPagare(conto?.totali));
+  const tonoPagare = $derived(tonoDaPagare(conto));
   const tonoBracc = $derived(accessi && cliente
-    ? tonoBraccialetto((accessi.braccialetti.find((b) => b.stato === 'ATTIVO') ?? accessi.braccialetti.find((b) => b.stato === 'SMARRITO'))?.stato, cliente.abbonamenti.some((a) => statoAbbonamento(a, oggi).valido))
+    ? tonoBraccialetto((accessi.braccialetti.find((b) => b.stato === 'ATTIVO') ?? accessi.braccialetti.find((b) => b.stato === 'SMARRITO'))?.stato, cliente.abbonamenti.some((a) => abbonamentoNonFinito(a, oggi)))
     : '');
 </script>
 
@@ -59,7 +60,7 @@
 
   <div class="kpis">
     <div class="kpi" class:warn={tonoPagare === 'warn'} class:ferma={tonoPagare === 'ferma'}><span class="lbl">Da pagare</span><span class="v m" use:adattaCifra>{conto ? euro(daPagare) : '…'}</span>
-      <span class="n" use:adattaCifra>{!conto ? '' : daPagare > 0 ? 'da registrare' : 'in regola'}</span></div>
+      <span class="n" use:adattaCifra>{!conto ? '' : daPagare > 0 ? (totaleDaPagare.dallaFamiglia > 0 ? NOTA_CON_FAMIGLIA : 'da registrare') : 'in regola'}</span></div>
     <div class="kpi"><span class="lbl">Credito</span><span class="v m" use:adattaCifra>{borsellino ? euro(borsellino.saldo.euro) : '…'}</span><span class="n" use:adattaCifra>nel borsellino</span></div>
     <div class="kpi"><span class="lbl">Phon e docce</span><span class="v m" use:adattaCifra>{borsellino ? nCrediti(borsellino.saldo.crediti) : '…'}</span><span class="n" use:adattaCifra>{borsellino ? `= ${euro(borsellino.saldo.valoreCrediti)}` : ''}</span></div>
     <div class="kpi" class:warn={tonoBracc === 'warn'}><span class="lbl">Braccialetto</span><span class="v m" use:adattaCifra>{accessi ? braccialetto?.codice ?? 'Nessuno' : '…'}</span>
