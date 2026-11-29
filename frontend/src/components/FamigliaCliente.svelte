@@ -1,24 +1,27 @@
 <script lang="ts">
   import Icona from './Icona.svelte';
   import Azione from './Azione.svelte';
+  import Foglio from './Foglio.svelte';
   import Fumetto from './Fumetto.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
+  import ModuloFoglio from './ModuloFoglio.svelte';
   import RigaSwitch from './RigaSwitch.svelte';
   import StatoVuoto from './StatoVuoto.svelte';
   import { api, type Familiare, type PersonaScheda, type Relazione, type SchedaCliente } from '../lib/api';
   import { eta as etaAnni } from '../lib/attesa';
   import { dataBreve } from '../lib/date';
   import { impila } from '../lib/impila';
-  import { scorriQui } from '../lib/scorri';
-  import type { Esito } from '../lib/scheda';
+  import type { Esito, Salva } from '../lib/scheda';
 
   /**
    * Tutori e nucleo famiglia nella scheda: chi è responsabile della persona (riceve i promemoria, può venire a
    * prenderla all'uscita), di chi è tutore lei, e i fratelli (chi ha un tutore in comune). Il tutore è una persona come
    * le altre: se esiste già (stesso codice fiscale o scelto dalla ricerca) si collega, altrimenti si crea.
    */
-  let { cliente, esegui, esito = null }: {
+  let { cliente, esegui, salva, esito = null }: {
     cliente: SchedaCliente; esegui: (azione: () => Promise<unknown>, fatto: string) => Promise<boolean>;
+    /** Il salvataggio del foglio «Aggiungi un tutore»: l'errore risale al foglio, che resta aperto. */
+    salva: Salva;
     /** Il messaggio dell'ultima azione fatta in questa card. */
     esito?: Esito | null;
   } = $props();
@@ -57,14 +60,13 @@
     }
   }
 
-  async function salva() {
+  function aggiungi() {
     const t = nuovo!;
     const chi = t.modo === 'esistente' ? `${t.scelto!.nome} ${t.scelto!.cognome}` : `${t.nome} ${t.cognome}`;
-    const ok = await esegui(() => api.aggiungiTutore(id, t.modo === 'esistente'
+    return salva(() => api.aggiungiTutore(id, t.modo === 'esistente'
       ? { tutoreId: t.scelto!.id, relazione: t.relazione, comunicazioni: t.comunicazioni, delegatoRitiro: t.delegatoRitiro }
       : { nome: t.nome.trim(), cognome: t.cognome.trim(), codiceFiscale: t.codiceFiscale.trim() || null, email: t.email.trim() || null, telefono: t.telefono.trim() || null,
           relazione: t.relazione, comunicazioni: t.comunicazioni, delegatoRitiro: t.delegatoRitiro }), `${chi} aggiunto tra i tutori.`);
-    if (ok) nuovo = null;
   }
 
   const pronto = $derived(nuovo && (nuovo.modo === 'esistente' ? !!nuovo.scelto : !!nuovo.nome.trim() && !!nuovo.cognome.trim()));
@@ -117,8 +119,10 @@
     </ul>
   </div>
 
+  <button type="button" class="aggiungi-riga" onclick={apri}><Icona nome="piu" /><span>Aggiungi un tutore…</span></button>
   {#if nuovo}
-    <form class="modulo" onsubmit={(e) => { e.preventDefault(); salva(); }} use:scorriQui>
+    <Foglio titolo="Aggiungi un tutore" chiudi={() => (nuovo = null)}>
+      <ModuloFoglio primario="Aggiungi il tutore" lavoroTesto="Aggiungo…" chiudi={() => (nuovo = null)} onsalva={aggiungi} disabilitato={!pronto}>
       <div class="seg" style:--n={2} use:impila role="group" aria-label="Tutore">
         <button type="button" aria-pressed={nuovo.modo === 'nuovo'} onclick={() => (nuovo!.modo = 'nuovo')}>Persona nuova</button>
         <button type="button" aria-pressed={nuovo.modo === 'esistente'} onclick={() => (nuovo!.modo = 'esistente')}>Già in anagrafica</button>
@@ -161,13 +165,8 @@
       <RigaSwitch etichetta="Ritira all'uscita" nome="Può venire a prenderlo all'uscita" bind:acceso={nuovo.delegatoRitiro}>
         {#snippet spiega()}Può venire a prendere {cliente.persona.nome} all'uscita.{/snippet}
       </RigaSwitch>
-      <div class="row">
-        <button type="button" class="btn btn-secondary" onclick={() => (nuovo = null)}>Annulla</button>
-        <button class="btn btn-primary grow" disabled={!pronto}>Aggiungi il tutore</button>
-      </div>
-    </form>
-  {:else}
-    <button class="btn btn-secondary" onclick={apri}><Icona nome="piu" />Aggiungi un tutore…</button>
+      </ModuloFoglio>
+    </Foglio>
   {/if}
 
   {#if f.fratelli.length}
@@ -210,12 +209,10 @@
   /* su telefono e tablet il link del nome si tocca su 44px (la riga cresce un po', il nome resta com'è) */
   @media (max-width: 1023px) { .nome-link { min-height: 44px; } }
   .rel { width: auto; height: 36px; min-height: 36px; padding: 0 var(--space-8); appearance: auto; font-size: var(--text-sm); }
-  .rel-nuova { appearance: auto; }
   /* su telefono e tablet la tendina si tocca su 44px */
   @media (max-width: 1023px) { .rel { height: 44px; min-height: 44px; } }
   .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
   .destinatari { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
-  .modulo { display: flex; flex-direction: column; gap: var(--space-10); }
   .trovata { display: flex; justify-content: space-between; gap: var(--space-10); padding: var(--space-8) var(--space-10); border: 1px solid var(--line-soft);
     border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
   .trovata:hover { border-color: var(--cloro); }

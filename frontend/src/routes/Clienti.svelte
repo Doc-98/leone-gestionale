@@ -1,8 +1,10 @@
 <script lang="ts">
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
+  import Foglio from '../components/Foglio.svelte';
   import Fumetto from '../components/Fumetto.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import ModuloFoglio from '../components/ModuloFoglio.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import { onMount, tick } from 'svelte';
   import { api, messaggioErrore, type GiornataBanco, type PersonaScheda, type VoceScadenza } from '../lib/api';
@@ -46,6 +48,7 @@
     // «/» porta alla ricerca da qualsiasi punto della pagina, tranne quando si sta già scrivendo
     const tasto = (e: KeyboardEvent) => {
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[role=dialog][aria-modal=true]')) return; // con un foglio aperto «/» non fa niente
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
       e.preventDefault();
@@ -110,16 +113,12 @@
     }
   }
 
+  /** Crea il cliente e ne apre la scheda. Un errore resta nel foglio, che lo mostra. */
   async function crea() {
     if (!nuovo) return;
-    errore = '';
-    try {
-      const p = await api.nuovoCliente({ nome: nuovo.nome, cognome: nuovo.cognome, dataNascita: nuovo.dataNascita || null });
-      nuovo = null;
-      location.hash = `#/clienti/${p.id}`;
-    } catch (e) {
-      errore = messaggioErrore(e);
-    }
+    const p = await api.nuovoCliente({ nome: nuovo.nome, cognome: nuovo.cognome, dataNascita: nuovo.dataNascita || null });
+    nuovo = null;
+    location.hash = `#/clienti/${p.id}`;
   }
 
   // ── la pagina senza nessuno aperto ──
@@ -183,18 +182,16 @@
 
 {#snippet formNuovo()}
   {#if nuovo}
-    <form class="card nuovo" onsubmit={(e) => { e.preventDefault(); crea(); }}>
-      <h3 class="titolo-n">Nuovo cliente <Fumetto tema="il nuovo cliente">Contatti e tutori si aggiungono poi nella scheda.</Fumetto></h3>
-      <div class="due">
-        <label class="field"><span class="lbl">Nome</span><input class="inp" bind:value={nuovo.nome} /></label>
-        <label class="field"><span class="lbl">Cognome</span><input class="inp" bind:value={nuovo.cognome} /></label>
-      </div>
-      <label class="field"><span class="lbl">Data di nascita</span><input class="inp" type="date" bind:value={nuovo.dataNascita} max={oggi} /></label>
-      <div class="row a-capo">
-        <button type="button" class="btn btn-secondary" onclick={() => (nuovo = null)}>Annulla</button>
-        <button class="btn btn-primary grow" disabled={!nuovo.nome.trim() || !nuovo.cognome.trim()}>Crea il cliente</button>
-      </div>
-    </form>
+    <Foglio titolo="Nuovo cliente" chiudi={() => (nuovo = null)}>
+      {#snippet dopoTitolo()}<Fumetto tema="il nuovo cliente">Contatti e tutori si aggiungono poi nella scheda.</Fumetto>{/snippet}
+      <ModuloFoglio primario="Crea il cliente" lavoroTesto="Creo…" chiudi={() => (nuovo = null)} onsalva={crea} disabilitato={!nuovo.nome.trim() || !nuovo.cognome.trim()}>
+        <div class="due">
+          <label class="field"><span class="lbl">Nome</span><input class="inp" bind:value={nuovo.nome} /></label>
+          <label class="field"><span class="lbl">Cognome</span><input class="inp" bind:value={nuovo.cognome} /></label>
+        </div>
+        <label class="field"><span class="lbl">Data di nascita</span><input class="inp" type="date" bind:value={nuovo.dataNascita} max={oggi} /></label>
+      </ModuloFoglio>
+    </Foglio>
   {/if}
 {/snippet}
 
@@ -209,7 +206,7 @@
         </label>
         <MessaggioBlocco testo={errore} />
         {@render risultati()}
-        {#if !nuovo}<button class="btn btn-secondary" onclick={() => (nuovo = { nome: '', cognome: '', dataNascita: '' })}><Icona nome="piu" />Nuovo cliente…</button>{/if}
+        <button class="btn btn-secondary" onclick={() => (nuovo = { nome: '', cognome: '', dataNascita: '' })}><Icona nome="piu" />Nuovo cliente…</button>
         {@render formNuovo()}
       </aside>
     {/if}
@@ -306,10 +303,6 @@
   .risultati li:first-child a { border-top: none; }
   .risultati a.on { background: var(--cloro-soft); color: var(--cloro-ink); }
   .nome { font-weight: 600; min-width: 0; }
-  .titolo-n { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
-  .nuovo { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-14); text-align: left; }
-  .nuovo h3 { margin: 0; font-size: var(--text-lg); }
-  .due { grid-template-columns: 1fr 1fr; gap: var(--space-8); } /* colonne e gap diversi dal .due globale (minmax(0, 1fr), 10px) */
   .scheda { display: flex; flex-direction: column; gap: var(--space-10); min-width: 0; }
 
   .home { display: flex; flex-direction: column; gap: var(--space-20); }

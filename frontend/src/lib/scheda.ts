@@ -1,4 +1,4 @@
-import { type Abbonamento, type Certificato, type Rimborso, type StatoBraccialetto, type Tesseramento } from './api';
+import { type Abbonamento, type Certificato, type ModoRestituzione, type RegoleBorsellino, type Restituzione, type Rimborso, type StatoBraccialetto, type Tesseramento } from './api';
 import { euro, numero } from './numeri';
 
 /**
@@ -73,3 +73,62 @@ export function testoRimborso(r: Pick<Rimborso, 'importo' | 'modo'> | null | und
 
 /** Il calcolo del rimborso per il fumetto: «50 % di 100 € pagati». */
 export const calcoloRimborso = (r: Pick<Rimborso, 'percentuale' | 'base'>): string => `${numero(r.percentuale)} % di ${euro(r.base)} pagati`;
+
+/**
+ * Il nome di un abbonamento nei titoli dei fogli («Sospendi l'abbonamento Delfino Giallo»): il corso, o il carnet con i suoi ingressi.
+ */
+export function nomeAbbonamento(a: Pick<Abbonamento, 'tipo' | 'corso' | 'ingressi'>): string {
+  return a.tipo === 'CORSO' ? (a.corso ?? 'Corso') : `Carnet ${a.ingressi} ingressi`;
+}
+
+/** Un numero di giorni a parole: «un giorno», «14 giorni». */
+export const giorniTesto = (n: number): string => (n === 1 ? 'un giorno' : `${n} giorni`);
+
+/** Quanti giorni ci sono tra due date `aaaa-mm-gg`, estremi compresi. */
+export const giorniTra = (dal: string, al: string): number => Math.round((Date.parse(al) - Date.parse(dal)) / 86400000) + 1;
+
+/**
+ * Cosa succede sospendendo, in una riga corta e, se serve, il perché (va nel fumetto «i»). Senza regola (`r` nullo) si
+ * allungano tutti i giorni.
+ */
+export function testoRestituzione(s: { dal: string; al: string }, r: Restituzione | null): { riga: string; perche?: string } {
+  if (!r) return { riga: `La scadenza si allunga di ${giorniTesto(giorniTra(s.dal, s.al))}.` };
+  if (r.modo === 'NESSUNA') return { riga: 'Non si restituisce niente.', perche: r.perche ?? undefined };
+  const g = giorniTesto(r.giorniRestituiti);
+  if (r.modo === 'ALLUNGA') return { riga: `Si restituiscono ${g}: l'abbonamento si allunga di altrettanto.` };
+  if (r.modo === 'BORSELLINO') return { riga: `Si restituiscono ${g}: ${euro(r.importo)} nel borsellino.` };
+  return { riga: `Si restituiscono ${g}: il cliente sceglie come.` };
+}
+
+/**
+ * Salva dal foglio: fa l'azione, ricarica la scheda e scrive il «fatto» nella card da cui il foglio si era aperto. Se l'azione
+ * fallisce l'errore risale (il foglio lo mostra e resta aperto, con ciò che si era scritto). Il «fatto» può dipendere dall'esito
+ * dell'azione: passa comunque da `conAvvisoAggiornamento` (se la scheda non si aggiorna l'avviso resta).
+ */
+export type Salva = <T>(azione: () => Promise<T>, fatto: string | ((esito: T) => string)) => Promise<T>;
+
+/** Cosa si sceglie nel foglio della riconsegna: la cauzione, i crediti e, per i crediti sul braccialetto, come si conosce il saldo. */
+export interface ScelteRiconsegna {
+  cauzione: ModoRestituzione | 'TRATTIENI';
+  crediti: boolean;
+  modoCrediti: ModoRestituzione;
+  metodoId: string;
+  /** sul braccialetto: letto (o scritto dal display), oppure si rimborsa l'ultimo saldo visto */
+  saldoChip: 'da_leggere' | 'letto' | 'ultimo';
+}
+
+/**
+ * Le scelte con cui si apre la riconsegna, secondo le regole del borsellino: la cauzione e i crediti seguono la regola (a scelta:
+ * denaro per la cauzione, borsellino per i crediti); i crediti si rimborsano solo se è l'ultimo braccialetto attivo; se stanno
+ * sul braccialetto vanno prima letti.
+ */
+export function scelteRiconsegna(regole: Pick<RegoleBorsellino, 'cauzioneRiconsegna' | 'creditiRiconsegna'> | null, ultimoAttivo: boolean, creditiSulBraccialetto: boolean, metodoId: string): ScelteRiconsegna {
+  const regola = regole?.cauzioneRiconsegna ?? 'A_SCELTA';
+  return {
+    cauzione: regola === 'A_SCELTA' ? 'DENARO' : regola,
+    crediti: (regole?.creditiRiconsegna ?? true) && ultimoAttivo,
+    modoCrediti: regola === 'A_SCELTA' ? 'BORSELLINO' : regola,
+    metodoId,
+    saldoChip: creditiSulBraccialetto ? 'da_leggere' : 'letto',
+  };
+}

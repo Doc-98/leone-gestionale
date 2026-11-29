@@ -1,41 +1,60 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, setContext, type Snippet } from 'svelte';
+  import { CHIAVE_FOGLIO, type StatoFoglio } from '../lib/foglio';
 
   /**
    * Il foglio dei moduli: dal basso sul telefono, pannello a destra sul computer.
    * - `dalBasso`: il foglio sale dal basso, al centro, anche sul computer invece di aprirsi come pannello a destra
    *   (per i fogli corti, come quello del menu «⋯» sul telefono e sul tablet).
-   * - `troncaTitolo`: il titolo sta su una riga e, se è lungo, finisce nei puntini (il nome intero resta nell'etichetta e nel `title`).
+   * - `troncaTitolo`: il titolo sta su due righe al massimo e, se è più lungo, finisce nei puntini (il nome intero resta nell'etichetta e nel `title`).
    * - Fuoco: all'apertura passa al foglio (che si annuncia con il suo titolo, senza far comparire la tastiera del telefono);
-   *   alla chiusura torna a chi l'aveva, se c'è ancora.
+   *   alla chiusura torna a chi l'aveva, se c'è ancora; se non c'è più, al titolo della card da cui si era aperto.
+   * - `bloccato`: mentre salva Esc, velo e «Chiudi» non fanno niente (altrimenti un errore dopo la chiusura andrebbe perso).
    * - `dopoTitolo`: un pezzo accanto al titolo (la pillola «spento» di un elemento spento).
    */
-  let { titolo, chiudi, children, dalBasso = false, dopoTitolo, troncaTitolo = false }: {
-    titolo: string; chiudi: () => void; children: Snippet; dalBasso?: boolean; dopoTitolo?: Snippet; troncaTitolo?: boolean;
+  let { titolo, chiudi, children, dalBasso = false, dopoTitolo, troncaTitolo = false, bloccato = false }: {
+    bloccato?: boolean; titolo: string; chiudi: () => void; children: Snippet; dalBasso?: boolean; dopoTitolo?: Snippet; troncaTitolo?: boolean;
   } = $props();
+
+  // un `ModuloFoglio` dentro il foglio dice qui che sta salvando
+  const stato = $state<StatoFoglio>({ occupato: false });
+  setContext(CHIAVE_FOGLIO, stato);
+  const fermo = $derived(bloccato || stato.occupato);
 
   let foglio = $state<HTMLDivElement>();
   onMount(() => {
     const apriva = document.activeElement;
+    // la card da cui si era aperto: se chi aveva il fuoco sparisce (una riga «Aggiungi…» che non serve più, un'icona che
+    // non c'è più) il fuoco va al titolo della card, non a `body`
+    const card = apriva instanceof HTMLElement ? apriva.closest('section') : null;
     foglio?.focus({ preventScroll: true });
     return () => {
-      if (apriva instanceof HTMLElement && apriva !== document.body && document.contains(apriva)) apriva.focus({ preventScroll: true });
+      if (apriva instanceof HTMLElement && apriva !== document.body && document.contains(apriva)) {
+        apriva.focus({ preventScroll: true });
+        return;
+      }
+      const titolo = card && document.contains(card) ? card.querySelector<HTMLElement>('h2, h3') : null;
+      if (titolo) {
+        if (!titolo.hasAttribute('tabindex')) titolo.setAttribute('tabindex', '-1');
+        titolo.focus({ preventScroll: true });
+      }
     };
   });
 
+  const chiudiSeLibero = () => { if (!fermo) chiudi(); };
   function tasto(e: KeyboardEvent) {
-    if (e.key === 'Escape') chiudi();
+    if (e.key === 'Escape') chiudiSeLibero();
   }
 </script>
 
 <svelte:window onkeydown={tasto} />
 
-<div class="velo" class:dal-basso={dalBasso} role="presentation" onclick={chiudi}></div>
+<div class="velo" class:dal-basso={dalBasso} role="presentation" onclick={chiudiSeLibero}></div>
 <div class="foglio" class:dal-basso={dalBasso} role="dialog" aria-modal="true" aria-label={titolo} tabindex="-1" bind:this={foglio}>
   <header>
     <div class="tit"><h2 class:tronca={troncaTitolo} title={troncaTitolo ? titolo : undefined}>{titolo}</h2>{#if dopoTitolo}{@render dopoTitolo()}{/if}</div>
-    <Azione cornice icona="chiudi" etichetta="Chiudi" onclick={chiudi} />
+    <Azione cornice icona="chiudi" etichetta="Chiudi" onclick={chiudiSeLibero} />
   </header>
   <div class="corpo">{@render children()}</div>
 </div>
@@ -60,6 +79,7 @@
   header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); margin-bottom: var(--space-12); }
   .tit { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
   h2 { margin: 0; font-size: var(--text-xl); }
-  h2.tronca { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* il titolo lungo va su due righe al massimo, poi «…»: l'oggetto (il nome dell'abbonamento, del braccialetto) non deve sparire */
+  h2.tronca { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
   .corpo { display: flex; flex-direction: column; gap: var(--space-14); }
 </style>

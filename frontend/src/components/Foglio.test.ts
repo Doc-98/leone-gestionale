@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import Foglio from './Foglio.svelte';
 
 afterEach(cleanup);
@@ -45,5 +45,33 @@ describe('Foglio – fuoco', () => {
     const { unmount } = render(Foglio, { props: { titolo: 'Prova', chiudi: () => {}, children: figli } });
     apre.remove();
     expect(() => unmount()).not.toThrow();
+  });
+});
+
+describe('Foglio – bloccato', () => {
+  it('Esc, velo e «Chiudi» chiudono; con `bloccato` (sta salvando) non fanno niente', async () => {
+    const chiudi = vi.fn();
+    const { rerender } = render(Foglio, { props: { titolo: 'Prova', chiudi, children: figli } });
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await fireEvent.click(document.querySelector('.velo')!);
+    await fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+    expect(chiudi).toHaveBeenCalledTimes(3);
+    chiudi.mockClear();
+    await rerender({ titolo: 'Prova', chiudi, children: figli, bloccato: true });
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await fireEvent.click(document.querySelector('.velo')!);
+    await fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+    expect(chiudi).not.toHaveBeenCalled();
+  });
+
+  it('se chi aveva il fuoco sparisce, alla chiusura il fuoco va al titolo della card, non a body', async () => {
+    document.body.innerHTML = '<section><h3>Consensi</h3><button id="riga">Registra</button></section>';
+    const riga = document.getElementById('riga')!;
+    riga.focus();
+    const { unmount } = render(Foglio, { props: { titolo: 'Prova', chiudi: () => {}, children: figli } });
+    riga.remove();
+    unmount();
+    expect(document.activeElement).toBe(document.querySelector('h3'));
+    document.body.innerHTML = '';
   });
 });

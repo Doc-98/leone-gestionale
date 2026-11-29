@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ErroreApi } from './api';
-import { calcoloRimborso, conAvvisoAggiornamento, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoConsenso, statoQuota, statoTesseramento, testoRimborso } from './scheda';
+import { calcoloRimborso, conAvvisoAggiornamento, giorniTesto, giorniTra, nomeAbbonamento, scelteRiconsegna, testoRestituzione, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoConsenso, statoQuota, statoTesseramento, testoRimborso } from './scheda';
 
 const NB = ' ';
 const oggi = '2026-11-10';
@@ -70,5 +70,32 @@ describe('conAvvisoAggiornamento', () => {
   });
   it('se no, sotto il «fatto» c\'è una riga di avviso: la ricarica è registrata, la pagina no', () => {
     expect(conAvvisoAggiornamento('Ricarica di 5 €: 25 crediti.', false)).toBe('Ricarica di 5 €: 25 crediti.\nNon riesco ad aggiornare la scheda: ricarica la pagina.');
+  });
+});
+
+describe('testi dei fogli', () => {
+  it('nomeAbbonamento: il corso o il carnet', () => {
+    expect(nomeAbbonamento({ tipo: 'CORSO', corso: 'Nuoto base', ingressi: null })).toBe('Nuoto base');
+    expect(nomeAbbonamento({ tipo: 'CARNET', corso: null, ingressi: 10 })).toBe('Carnet 10 ingressi');
+  });
+  it('giorniTesto e giorniTra (estremi compresi)', () => {
+    expect(giorniTesto(1)).toBe('un giorno');
+    expect(giorniTesto(14)).toBe('14 giorni');
+    expect(giorniTra('2026-11-01', '2026-11-14')).toBe(14);
+    expect(giorniTra('2026-11-01', '2026-11-01')).toBe(1);
+  });
+  it('testoRestituzione: senza regola si allunga, poi per modo', () => {
+    const s = { dal: '2026-11-01', al: '2026-11-14' };
+    expect(testoRestituzione(s, null).riga).toBe('La scadenza si allunga di 14 giorni.');
+    const r = { modo: 'NESSUNA', giorniRestituiti: 0, importo: 0, perche: 'Senza certificato.' } as never;
+    expect(testoRestituzione(s, r)).toEqual({ riga: 'Non si restituisce niente.', perche: 'Senza certificato.' });
+    expect(testoRestituzione(s, { modo: 'ALLUNGA', giorniRestituiti: 7, importo: 0 } as never).riga).toContain("si allunga di altrettanto");
+    expect(testoRestituzione(s, { modo: 'BORSELLINO', giorniRestituiti: 7, importo: 20 } as never).riga).toContain('nel borsellino');
+    expect(testoRestituzione(s, { modo: 'A_SCELTA', giorniRestituiti: 1, importo: 5 } as never).riga).toBe('Si restituiscono un giorno: il cliente sceglie come.');
+  });
+  it('scelteRiconsegna: segue le regole; i crediti solo con l\'ultimo braccialetto; sul braccialetto vanno letti', () => {
+    expect(scelteRiconsegna(null, true, false, 'm1')).toEqual({ cauzione: 'DENARO', crediti: true, modoCrediti: 'BORSELLINO', metodoId: 'm1', saldoChip: 'letto' });
+    expect(scelteRiconsegna({ cauzioneRiconsegna: 'BORSELLINO', creditiRiconsegna: true } as never, false, true, '')).toMatchObject({ cauzione: 'BORSELLINO', crediti: false, modoCrediti: 'BORSELLINO', saldoChip: 'da_leggere' });
+    expect(scelteRiconsegna({ cauzioneRiconsegna: 'A_SCELTA', creditiRiconsegna: false } as never, true, false, '').crediti).toBe(false);
   });
 });

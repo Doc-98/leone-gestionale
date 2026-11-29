@@ -1,19 +1,23 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
+  import Foglio from './Foglio.svelte';
   import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
+  import ModuloFoglio from './ModuloFoglio.svelte';
   import { api, type Consenso, type SchedaCliente, type TipoConsenso } from '../lib/api';
   import { dataBreve, dataDi, iso } from '../lib/date';
-  import { scorriQui } from '../lib/scorri';
-  import { statoConsenso, type Esito } from '../lib/scheda';
+  import { impila } from '../lib/impila';
+  import { statoConsenso, type Esito, type Salva } from '../lib/scheda';
 
   /**
    * I consensi privacy firmati sul modulo cartaceo: trattamento dei dati per il servizio, comunicazioni promozionali
    * (con i canali) e foto e video. Per i minori firma un genitore. Un consenso revocato o scaduto resta nello storico.
    */
-  let { cliente, esegui, esito = null }: {
+  let { cliente, esegui, salva, esito = null }: {
     cliente: SchedaCliente; esegui: (azione: () => Promise<unknown>, fatto: string) => Promise<boolean>;
+    /** Il salvataggio del foglio «Registra un consenso»: l'errore risale al foglio, che resta aperto. */
+    salva: Salva;
     /** Il messaggio dell'ultima azione fatta in questa card. */
     esito?: Esito | null;
   } = $props();
@@ -34,19 +38,27 @@
   let mostraStorico = $state(false);
   let nuovo = $state<{ tipo: TipoConsenso; firmatoDa: string; datoIl: string; validoFino: string; email: boolean; sms: boolean; cartaceo: boolean } | null>(null);
 
-  function apri(tipo: TipoConsenso) {
+  /** I consensi ancora da registrare: un tipo già dato non si registra di nuovo (si revoca, poi si rifà). */
+  const mancanti = $derived(TIPI.filter((t) => !valido(t.id)));
+
+  function apri(tipo: TipoConsenso = mancanti[0]?.id ?? 'TRATTAMENTO') {
     const t = cliente.famiglia.tutori[0];
     const firmatario = minore && t ? `${t.nome} ${t.cognome} (${t.relazione === 'PADRE' ? 'padre' : t.relazione === 'MADRE' ? 'madre' : 'tutore'})`
       : `${cliente.persona.nome} ${cliente.persona.cognome}`;
     nuovo = { tipo, firmatoDa: firmatario, datoIl: oggi, validoFino: tipo === 'IMMAGINI' ? cliente.stagioneProposta?.al ?? '' : '', email: true, sms: false, cartaceo: false };
   }
 
-  async function salva() {
-    const n = nuovo!;
-    const ok = await esegui(() => api.nuovoConsenso(id, { tipo: n.tipo, firmatoDa: n.firmatoDa.trim() || null, datoIl: n.datoIl || null, validoFino: n.validoFino || null,
-      email: n.tipo === 'MARKETING' && n.email, sms: n.tipo === 'MARKETING' && n.sms, cartaceo: n.tipo === 'MARKETING' && n.cartaceo }), 'Consenso registrato.');
-    if (ok) nuovo = null;
+  /** Cambiando il tipo restano il nome e le date scritti; cambia solo la fine (il consenso alle immagini vale per la stagione). */
+  function scegliTipo(tipo: TipoConsenso) {
+    nuovo!.tipo = tipo;
+    nuovo!.validoFino = tipo === 'IMMAGINI' ? cliente.stagioneProposta?.al ?? '' : '';
   }
+
+  const registra = () => {
+    const n = nuovo!;
+    return salva(() => api.nuovoConsenso(id, { tipo: n.tipo, firmatoDa: n.firmatoDa.trim() || null, datoIl: n.datoIl || null, validoFino: n.validoFino || null,
+      email: n.tipo === 'MARKETING' && n.email, sms: n.tipo === 'MARKETING' && n.sms, cartaceo: n.tipo === 'MARKETING' && n.cartaceo }), 'Consenso registrato.');
+  };
 
   function revoca(c: Consenso) {
     esegui(() => api.revocaConsenso(c.id), 'Consenso revocato da oggi.');
@@ -69,8 +81,6 @@
           <span class="pill {st.tono}">{st.nome}</span>
           {#if c}
             <Azione icona="revoca" tono="danger" etichetta={`Revoca il consenso «${t.nome}»`} conferma="Revoca?" onclick={() => revoca(c)} />
-          {:else if !nuovo}
-            <Azione icona="firma" tono="cloro" etichetta={`Registra il consenso «${t.nome}»`} onclick={() => apri(t.id)} />
           {/if}
         </div>
         {#if c}
@@ -80,9 +90,21 @@
     {/each}
   </ul>
 
+  {#if mancanti.length}
+    <button type="button" class="aggiungi-riga" onclick={() => apri()}><Icona nome="piu" /><span>Registra un consenso…</span></button>
+  {/if}
   {#if nuovo}
-    <form class="modulo" onsubmit={(e) => { e.preventDefault(); salva(); }} use:scorriQui>
-      <div class="lbl">{nomeTipo(nuovo.tipo)}</div>
+    <Foglio titolo={mancanti.length === 1 ? `Registra il consenso «${nomeTipo(nuovo.tipo)}»` : 'Registra un consenso'} chiudi={() => (nuovo = null)} troncaTitolo>
+      <ModuloFoglio primario="Registra il consenso" lavoroTesto="Registro…" chiudi={() => (nuovo = null)} onsalva={registra}
+                    disabilitato={!nuovo.datoIl || (nuovo.tipo === 'MARKETING' && !nuovo.email && !nuovo.sms && !nuovo.cartaceo)}>
+        {#if mancanti.length > 1}
+          <div class="field">
+            <span class="lbl">Quale consenso</span>
+            <div class="seg" style:--n={mancanti.length} use:impila role="group" aria-label="Quale consenso">
+              {#each mancanti as t (t.id)}<button type="button" aria-pressed={nuovo.tipo === t.id} onclick={() => scegliTipo(t.id)}>{t.nome}</button>{/each}
+            </div>
+          </div>
+        {/if}
       <div class="field"><span class="lbl titolo-c">Firmato da
         {#if minore}<Fumetto tema="chi firma">Per un minore firma un genitore.</Fumetto>{/if}</span>
         <input class="inp" bind:value={nuovo.firmatoDa} aria-label="Firmato da" /></div>
@@ -100,11 +122,8 @@
           </div>
         </div>
       {/if}
-      <div class="row a-capo">
-        <button type="button" class="btn btn-secondary" onclick={() => (nuovo = null)}>Annulla</button>
-        <button class="btn btn-primary grow" disabled={!nuovo.datoIl || (nuovo.tipo === 'MARKETING' && !nuovo.email && !nuovo.sms && !nuovo.cartaceo)}>Registra il consenso</button>
-      </div>
-    </form>
+      </ModuloFoglio>
+    </Foglio>
   {/if}
 
   {#if storico.length}
@@ -134,5 +153,4 @@
     .riga { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'nome nome' 'pillola azione'; }
   }
   .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
-  .modulo { display: flex; flex-direction: column; gap: var(--space-10); padding-top: var(--space-10); border-top: 1px solid var(--line); }
 </style>

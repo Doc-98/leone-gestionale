@@ -1,21 +1,25 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
+  import Foglio from './Foglio.svelte';
   import Fumetto from './Fumetto.svelte';
+  import Icona from './Icona.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
+  import ModuloFoglio from './ModuloFoglio.svelte';
   import StatoVuoto from './StatoVuoto.svelte';
   import { api, eTurnoPieno, messaggioErrore, type Corso, type SchedaCliente, type TurnoFrequentato, type TurnoPosti } from '../lib/api';
   import { dataBreve, iso, turnoSettimanale } from '../lib/date';
   import { quanti } from '../lib/plurali';
-  import type { Esito } from '../lib/scheda';
-  import { scorriQui } from '../lib/scorri';
+  import type { Esito, Salva } from '../lib/scheda';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
    * I turni che la persona frequenta, con cambio di turno (anche di corso) e ritiro, l'iscrizione a un nuovo turno e
    * le liste d'attesa in cui si trova. Scegliendo il turno si vedono posti e attesa: se è pieno, si mette in attesa.
    */
-  let { cliente, corsi, esegui, esito = null }: {
+  let { cliente, corsi, esegui, salva, esito = null }: {
     cliente: SchedaCliente; corsi: Corso[]; esegui: (azione: () => Promise<unknown>, fatto: string) => Promise<boolean>;
+    /** Il salvataggio dentro il foglio (la lista d'attesa): l'errore risale al foglio, che resta aperto. */
+    salva: Salva;
     /** Il messaggio dell'ultima azione fatta in questa card. */
     esito?: Esito | null;
   } = $props();
@@ -26,6 +30,8 @@
 
   let scelta = $state<{ cambio: TurnoFrequentato | null; corsoId: string; dal: string; turni: TurnoPosti[] | null } | null>(null);
   let errore = $state('');
+  /** Una chiamata è in corso: i pulsanti dei turni e il foglio stanno fermi (niente doppio invio, niente chiusura che perda l'errore). */
+  let lavoro = $state(false);
   let pieno = $state<{ turno: TurnoPosti; riprova: () => Promise<void> } | null>(null);
 
   const quando = (t: { giornoSettimana: number; inizio: string; fine: string }) => turnoSettimanale(t.giornoSettimana, t.inizio, t.fine);
@@ -54,6 +60,7 @@
       ? ` L'abbonamento è per ${scelta.cambio.corso}: ricordati di aggiornarlo.` : '';
 
   async function scegli(t: TurnoPosti, forza = false) {
+    if (lavoro) return;
     const s = scelta!;
     errore = '';
     pieno = null;
@@ -63,6 +70,7 @@
     const fatto = s.cambio
       ? `Turno cambiato${forza ? ' in soprannumero' : ''}: dal ${dataBreve(s.dal)} ${t.corso} ${quando(t)}.${avvisoCorso(t)}`
       : `Iscritto${forza ? ' in soprannumero' : ''} a ${t.corso} ${quando(t)} dal ${dataBreve(s.dal)}.`;
+    lavoro = true;
     try {
       await azione();
     } catch (e) {
@@ -71,14 +79,26 @@
         pieno = { turno: t, riprova: () => scegli(t, true) };
       } else errore = messaggioErrore(e);
       return;
+    } finally {
+      lavoro = false;
     }
     scelta = null;
     await esegui(async () => {}, fatto);
   }
 
   async function attendi(t: TurnoPosti) {
-    const ok = await esegui(() => api.aggiungiAttesa(t.lezioneId, { personaId: id }), `In lista d'attesa per ${t.corso} ${quando(t)}.`);
-    if (ok) scelta = null;
+    if (lavoro) return;
+    errore = '';
+    lavoro = true;
+    try {
+      await salva(() => api.aggiungiAttesa(t.lezioneId, { personaId: id }), `In lista d'attesa per ${t.corso} ${quando(t)}.`);
+    } catch (e) {
+      errore = messaggioErrore(e); // l'opzione «in soprannumero» resta lì, se c'era
+      return;
+    } finally {
+      lavoro = false;
+    }
+    scelta = null;
   }
 
   function ritira(t: TurnoFrequentato) {
@@ -129,53 +149,51 @@
   {/if}
 
   {#if puo}
+    <button type="button" class="aggiungi-riga" onclick={() => apri(null)}><Icona nome="piu" /><span>Iscrivi a un turno…</span></button>
     {#if scelta}
-      <div class="modulo" use:scorriQui>
-        <div class="lbl">{scelta.cambio ? `Cambia turno: ${scelta.cambio.corso} ${quando(scelta.cambio)}` : 'Iscrivi a un turno'}</div>
-        <div class="due date">
-          <label class="field"><span class="lbl">Corso</span>
-            <select class="inp" bind:value={scelta.corsoId} onchange={caricaTurni}>
-              <option value="" disabled>Scegli il corso</option>
-              {#each corsi as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
-            </select>
-          </label>
-          <div class="field"><span class="lbl titolo-c">{scelta.cambio ? 'Nel nuovo turno dal' : 'Dal'}
-            {#if scelta.cambio}<Fumetto tema="il cambio di turno">Nel turno attuale l'ultimo giorno sarà il giorno prima.</Fumetto>{/if}</span>
-            <input class="inp" type="date" bind:value={scelta.dal} min={oggi} aria-label={scelta.cambio ? 'Nel nuovo turno dal' : 'Dal'} /></div>
-        </div>
-        {#if errore}
-          <MessaggioBlocco testo={errore} />
+      <Foglio titolo={scelta.cambio ? `Cambia turno di ${scelta.cambio.corso}` : 'Iscrivi a un turno'} chiudi={() => (scelta = null)} bloccato={lavoro} troncaTitolo>
+        <ModuloFoglio senzaPrimario chiudi={() => (scelta = null)}>
+          {#if scelta.cambio}<p class="small muted nomargin">Ora: {scelta.cambio.corso} · <span class="m nowrap">{quando(scelta.cambio)}</span></p>{/if}
+          <div class="due date">
+            <label class="field"><span class="lbl">Corso</span>
+              <select class="inp" bind:value={scelta.corsoId} onchange={caricaTurni}>
+                <option value="" disabled>Scegli il corso</option>
+                {#each corsi as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
+              </select>
+            </label>
+            <div class="field"><span class="lbl titolo-c">{scelta.cambio ? 'Nel nuovo turno dal' : 'Dal'}
+              {#if scelta.cambio}<Fumetto tema="il cambio di turno">Nel turno attuale l'ultimo giorno sarà il giorno prima.</Fumetto>{/if}</span>
+              <input class="inp" type="date" bind:value={scelta.dal} min={oggi} aria-label={scelta.cambio ? 'Nel nuovo turno dal' : 'Dal'} /></div>
+          </div>
+          {#if errore}<MessaggioBlocco testo={errore} />{/if}
           {#if pieno}
             {@const p = pieno}
             <div class="row a-capo">
-              <button class="btn btn-primary" onclick={() => attendi(p.turno)}>Metti in lista d'attesa</button>
-              <button class="btn btn-secondary" onclick={p.riprova}>{scelta.cambio ? 'Sposta' : 'Iscrivi'} in soprannumero</button>
+              <button type="button" class="btn btn-accent" disabled={lavoro} onclick={() => attendi(p.turno)}>Metti in lista d'attesa</button>
+              <button type="button" class="btn btn-secondary" disabled={lavoro} onclick={p.riprova}>{scelta.cambio ? 'Sposta' : 'Iscrivi'} in soprannumero</button>
             </div>
           {/if}
-        {/if}
-        {#if scelta.turni}
-          <ul class="turni">
-            {#each scelta.turni as t (t.lezioneId)}
-              {@const qui = giaQui(t)}
-              <li class:pieno={!libero(t)}>
-                <span class="m quando nowrap">{quando(t)}</span>
-                <span class="grow small">{posti(t)}{!libero(t) ? ' · al completo' : ''}{t.inAttesa ? ` · ${t.inAttesa} in attesa` : ''}
-                  {#if !libero(t) && t.liberoDal}<span class="muted"> · si libera dal {dataBreve(t.liberoDal)}</span>{/if}</span>
-                {#if qui}<span class="muted small">già qui</span>
-                {:else if libero(t)}<button class="btn btn-secondary btn-sm" aria-label={`${scelta.cambio ? 'Passa a' : 'Iscrivi a'} ${t.corso} ${quando(t)}`} onclick={() => scegli(t)}>{scelta.cambio ? 'Passa qui' : 'Iscrivi'}</button>
-                {:else}<button class="btn btn-secondary btn-sm" aria-label={`Metti in lista d'attesa per ${t.corso} ${quando(t)}`} onclick={() => attendi(t)}>Metti in lista d'attesa</button>{/if}
-              </li>
-            {:else}
-              <StatoVuoto come="li" testo="Questo corso non ha turni." />
-            {/each}
-          </ul>
-        {:else if scelta.corsoId}
-          <StatoVuoto caricamento />
-        {/if}
-        <button type="button" class="btn btn-secondary" onclick={() => (scelta = null)}>Annulla</button>
-      </div>
-    {:else}
-      <button class="btn btn-secondary" onclick={() => apri(null)}>Iscrivi a un turno…</button>
+          {#if scelta.turni}
+            <ul class="turni">
+              {#each scelta.turni as t (t.lezioneId)}
+                {@const qui = giaQui(t)}
+                <li class:pieno={!libero(t)}>
+                  <span class="m quando nowrap">{quando(t)}</span>
+                  <span class="grow small">{posti(t)}{!libero(t) ? ' · al completo' : ''}{t.inAttesa ? ` · ${t.inAttesa} in attesa` : ''}
+                    {#if !libero(t) && t.liberoDal}<span class="muted"> · si libera dal {dataBreve(t.liberoDal)}</span>{/if}</span>
+                  {#if qui}<span class="muted small">già qui</span>
+                  {:else if libero(t)}<button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} aria-label={`${scelta.cambio ? 'Passa a' : 'Iscrivi a'} ${t.corso} ${quando(t)}`} onclick={() => scegli(t)}>{scelta.cambio ? 'Passa qui' : 'Iscrivi'}</button>
+                  {:else}<button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} aria-label={`Metti in lista d'attesa per ${t.corso} ${quando(t)}`} onclick={() => attendi(t)}>Metti in lista d'attesa</button>{/if}
+                </li>
+              {:else}
+                <StatoVuoto come="li" testo="Questo corso non ha turni." />
+              {/each}
+            </ul>
+          {:else if scelta.corsoId}
+            <StatoVuoto caricamento />
+          {/if}
+        </ModuloFoglio>
+      </Foglio>
     {/if}
   {:else if !cliente.turni.length}
     <p class="muted small nomargin corta">Serve il permesso «Iscrizioni»
@@ -191,8 +209,6 @@
   .righe > li:first-child { border-top: none; }
   .voce-l { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
   .sotto { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-10); border-top: 1px solid var(--line); }
-  .modulo { display: flex; flex-direction: column; gap: var(--space-10); padding-top: var(--space-10); border-top: 1px solid var(--line); }
-  select.inp { appearance: auto; }
   .turni { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: var(--radius-md); overflow: hidden; }
   .turni li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-10); padding: var(--space-6) var(--space-10); border-top: 1px solid var(--line-soft); min-height: 48px; }
   .turni li:first-child { border-top: none; }
