@@ -416,6 +416,7 @@ label:has(.switch:disabled) { color: var(--muted); cursor: default; }
 .tile.t-cloro { background: var(--cloro-soft); border-color: color-mix(in srgb, var(--cloro) 35%, transparent); }
 .tile.t-cloro :is(.lbl, .v, .n) { color: var(--cloro-ink); }
 button.tile { font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
+a.tile { color: var(--ink); text-decoration: none; }
 /* pulsante a croce, per chiudere o togliere */
 .x-btn { position: relative; width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; border: none; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
 .x-btn:hover { background: var(--surface-sunken); color: var(--danger); }

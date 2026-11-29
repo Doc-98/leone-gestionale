@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BarraPagina from '../components/BarraPagina.svelte';
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
   import Foglio from '../components/Foglio.svelte';
@@ -82,6 +83,8 @@
       errore = messaggioErrore(e);
     }
   }
+
+  const apriNuovo = () => (nuovo = { nome: '', cognome: '', dataNascita: '' });
 
   function apri(id: string) {
     nuovo = null;
@@ -195,6 +198,13 @@
   {/if}
 {/snippet}
 
+<section class="page">
+  <BarraPagina titolo="Clienti">
+    {#snippet azioni()}
+      <!-- un solo pulsante principale per vista: sulla pagina iniziale è «Nuovo cliente…», con una scheda aperta il principale è della scheda -->
+      <button type="button" class="btn" class:btn-primary={!scelto} class:btn-secondary={!!scelto} onclick={apriNuovo}><Icona nome="piu" />Nuovo cliente…</button>
+    {/snippet}
+  </BarraPagina>
 {#if scelto}
   <div class="clienti" class:largo={schermo.larga}>
     {#if schermo.larga}
@@ -202,11 +212,10 @@
         <label class="field">
           <span class="lbl">Cerca un cliente <kbd>/</kbd></span>
           <input class="inp" type="search" bind:this={campo} bind:value={cerca} oninput={cercaPersone} onkeydown={tasti}
-                 placeholder="Nome, cognome o braccialetto" autocomplete="off" />
+                 placeholder="Nome o braccialetto" autocomplete="off" />
         </label>
         <MessaggioBlocco testo={errore} />
         {@render risultati()}
-        <button class="btn btn-secondary" onclick={() => (nuovo = { nome: '', cognome: '', dataNascita: '' })}><Icona nome="piu" />Nuovo cliente…</button>
         {@render formNuovo()}
       </aside>
     {/if}
@@ -217,16 +226,11 @@
   </div>
 {:else}
   <div class="home">
-    <div class="testa">
-      <span class="grow"></span>
-      <button class="btn btn-primary" onclick={() => (nuovo = { nome: '', cognome: '', dataNascita: '' })}><Icona nome="piu" />Nuovo cliente…</button>
-    </div>
-
     <div class="centro">
       <label class="cerca-g">
         <Icona nome="cerca" />
         <input class="inp" type="search" aria-label="Cerca un cliente" bind:this={campo} bind:value={cerca} oninput={cercaPersone} onkeydown={tasti}
-               placeholder="Nome, cognome o braccialetto" autocomplete="off" />
+               placeholder="Nome o braccialetto" autocomplete="off" />
         {#if schermo.larga}<kbd title="Premi / per iniziare a cercare">/</kbd>{/if}
       </label>
       <div class="sotto-ricerca"><MessaggioBlocco testo={errore} /></div>
@@ -263,7 +267,7 @@
 
       {#if scadenze}
         <section class="blocco">
-          <div class="blocco-testa"><h2 class="lbl">In scadenza questa settimana</h2><a href="#/scadenze" class="link-p">Scadenze →</a></div>
+          <div class="blocco-testa"><h2 class="lbl">Scadono entro 7 giorni</h2><a href="#/scadenze" class="link-p">Scadenze →</a></div>
           <ul class="card righe">
             {#each scadenze.slice(0, 6) as v (v.riferimento + v.personaId)}
               <li><a href={`#/clienti/${v.personaId}`} class="persona"><span class="av w" aria-hidden="true">{iniziali(v.nome, v.cognome)}</span>
@@ -278,16 +282,17 @@
     </div>
 
     {#if giornata}
-      <div class="kpi-oggi">
-        <a class="k" href="#/tornello"><span class="lbl">Entrati oggi</span><span class="v">{giornata.conteggi.entrati}</span>
-          <span class="nota">{giornata.conteggi.dentro == null ? 'persone diverse' : `${giornata.conteggi.dentro} dentro ora`}</span></a>
-        <a class="k" class:warn={giornata.daSistemare.length > 0} href="#/tornello"><span class="lbl">Da sistemare</span><span class="v">{giornata.daSistemare.length}</span><span class="nota">rimasti fuori</span></a>
-        {#if incassato}<a class="k" href="#/incassi"><span class="lbl">Incassato oggi</span><span class="v">{euro(incassato.totale)}</span><span class="nota">{incassato.pagamenti === 1 ? '1 pagamento' : `${incassato.pagamenti} pagamenti`}</span></a>{/if}
-        {#if scadenze}<a class="k" href="#/scadenze"><span class="lbl">In scadenza</span><span class="v">{scadenze.length}</span><span class="nota">nei prossimi 7 giorni</span></a>{/if}
+      <div class="riep riep-oggi">
+        <a class="tile" href="#/tornello"><span class="lbl">Entrati oggi</span><span class="v">{giornata.conteggi.entrati}</span>
+          <span class="n">{giornata.conteggi.dentro == null ? 'persone diverse' : `${giornata.conteggi.dentro} dentro ora`}</span></a>
+        <a class="tile" class:t-warn={giornata.daSistemare.length > 0} href="#/tornello"><span class="lbl">Da sistemare</span><span class="v">{giornata.daSistemare.length}</span><span class="n">rimasti fuori</span></a>
+        {#if incassato}<a class="tile" href="#/incassi"><span class="lbl">Incassato oggi</span><span class="v">{euro(incassato.totale)}</span><span class="n">{incassato.pagamenti === 1 ? '1 pagamento' : `${incassato.pagamenti} pagamenti`}</span></a>{/if}
+        {#if scadenze}<a class="tile" href="#/scadenze"><span class="lbl">In scadenza</span><span class="v">{scadenze.length}</span><span class="n">nei prossimi 7 giorni</span></a>{/if}
       </div>
     {/if}
   </div>
 {/if}
+</section>
 
 <style>
   .clienti { display: flex; flex-direction: column; gap: var(--space-16); }
@@ -306,13 +311,6 @@
   .scheda { display: flex; flex-direction: column; gap: var(--space-10); min-width: 0; }
 
   .home { display: flex; flex-direction: column; gap: var(--space-20); }
-  /* il pulsante sale sulla riga del titolo della pagina, senza coprirlo */
-  .testa { display: flex; align-items: center; min-height: 48px; }
-  /* da 1024 px (schermo.larga) la testata dell'app è libera a destra: il pulsante sale lì. Sotto, resta nel contenuto. */
-  @media (min-width: 1024px) {
-    .testa { margin: -64px 0 -16px; pointer-events: none; }
-    .testa .btn { pointer-events: auto; }
-  }
   .centro { display: flex; flex-direction: column; align-items: center; gap: var(--space-8); padding: var(--space-8) 0; }
   .cerca-g { position: relative; width: 100%; max-width: 640px; display: flex; align-items: center; }
   .cerca-g > :global(.ic) { position: absolute; left: var(--space-16); color: var(--muted); pointer-events: none; }
@@ -325,7 +323,7 @@
   .blocco { display: flex; flex-direction: column; gap: var(--space-8); }
   .blocco-testa { display: flex; align-items: center; justify-content: space-between; height: 24px; }
   .blocco-testa h2 { margin: 0; }
-  .link-p { display: inline-flex; align-items: center; font-size: var(--text-sm); font-weight: 600; color: var(--cloro); text-decoration: none; }
+  .link-p { display: inline-flex; align-items: center; font-size: var(--text-sm); font-weight: 600; color: var(--cloro); text-decoration: none; white-space: nowrap; flex-shrink: 0; }
   /* su telefono e tablet i link dell'intestazione si toccano su 44px */
   @media (max-width: 1023px) { .blocco-testa { height: auto; min-height: 44px; } .link-p { min-height: 44px; } }
   .righe { list-style: none; margin: 0; padding: var(--space-4) var(--space-14); flex: 1; }
@@ -345,12 +343,5 @@
   .scad { font-size: var(--text-xs); font-weight: 600; color: var(--muted); white-space: nowrap; }
   .scad.oggi { color: var(--warn); }
 
-  .kpi-oggi { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-8); width: 100%; max-width: 960px; align-self: center; }
-  .k { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-12) var(--space-14); border-radius: var(--radius-md); background: var(--surface);
-    border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
-  .k:hover { border-color: var(--line-strong); }
-  .k.warn { background: var(--warn-bg); border-color: transparent; }
-  .k .v { font-family: var(--font-display); font-size: var(--text-3xl); font-weight: 800; line-height: 1.1; }
-  .k.warn .v { color: var(--warn); }
-  .k .nota { font-size: var(--text-xs); color: var(--muted); }
+  .riep-oggi { width: 100%; max-width: 960px; align-self: center; }
 </style>

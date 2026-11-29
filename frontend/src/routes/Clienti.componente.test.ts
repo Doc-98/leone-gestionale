@@ -47,3 +47,52 @@ describe('Clienti – Nuovo cliente', () => {
     expect(location.hash).toBe('#/clienti/p9');
   });
 });
+
+const giornata = (daSistemare: number) => ({
+  conteggi: { entrati: 12, conCarnet: 1, dentro: 5, entrate: 12, uscite: 7, fermati: daSistemare },
+  linea: [], passaggi: [], turni: {}, arrivati: {}, sistemati: [],
+  daSistemare: Array.from({ length: daSistemare }, (_, i) => ({ passaggioId: `x${i}`, istante: '2026-11-30T10:00:00Z', primaVolta: '2026-11-30T10:00:00Z', volte: 1, codice: 'D1', persona: null, motivi: [] })),
+}) as never;
+
+describe('Clienti – «Nuovo cliente…» nella barra di pagina', () => {
+  it('sulla pagina iniziale sta nella barra, è l\'unico pulsante principale e non ha il margine negativo', async () => {
+    const { container } = render(Clienti, { props: {} });
+    const barra = container.querySelector('header')!;
+    const nuovo = within(barra).getByRole('button', { name: /Nuovo cliente…/ });
+    expect(nuovo).toHaveClass('btn-primary');
+    expect(container.querySelectorAll('.btn-primary')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /Nuovo cliente…/ })).toHaveLength(1);
+    expect(container.querySelector('.testa')).toBeNull();
+  });
+
+  it('con una scheda aperta sta nello stesso posto ma è secondario (il principale è della scheda)', async () => {
+    location.hash = '#/clienti/p1';
+    vi.spyOn(api, 'schedaCliente').mockRejectedValue(new Error('no'));
+    const { container } = render(Clienti, { props: {} });
+    const barra = container.querySelector('header')!;
+    const nuovo = within(barra).getByRole('button', { name: /Nuovo cliente…/ });
+    expect(nuovo).toHaveClass('btn-secondary');
+    expect(nuovo).not.toHaveClass('btn-primary');
+    expect(screen.getAllByRole('button', { name: /Nuovo cliente…/ })).toHaveLength(1);
+  });
+});
+
+describe('Clienti – riquadri della giornata', () => {
+  it('sono i riquadri comuni; solo «Da sistemare» ha il colore, e solo se c\'è qualcosa da fare', async () => {
+    vi.spyOn(api, 'giornataBanco').mockResolvedValue(giornata(2));
+    const { container } = render(Clienti, { props: {} });
+    await screen.findByText('Entrati oggi');
+    expect(container.querySelector('.kpi-oggi')).toBeNull();
+    const riep = container.querySelector('.riep')!;
+    expect(riep.querySelectorAll('a.tile')).toHaveLength(2);
+    expect(screen.getByText('Da sistemare').closest('.tile')).toHaveClass('t-warn');
+    expect(screen.getByText('Entrati oggi').closest('.tile')).not.toHaveClass('t-warn');
+  });
+
+  it('senza niente da sistemare nessun riquadro è colorato', async () => {
+    vi.spyOn(api, 'giornataBanco').mockResolvedValue(giornata(0));
+    const { container } = render(Clienti, { props: {} });
+    await screen.findByText('Da sistemare');
+    expect(container.querySelectorAll('.tile.t-warn, .tile.t-ferma')).toHaveLength(0);
+  });
+});
