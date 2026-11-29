@@ -1,4 +1,4 @@
-import { type Abbonamento, type Certificato, type ModoRestituzione, type RegoleBorsellino, type Restituzione, type Rimborso, type StatoBraccialetto, type Tesseramento } from './api';
+import { type Abbonamento, type Certificato, type Conto, type ModoRestituzione, type RegoleBorsellino, type Restituzione, type Rimborso, type StatoBraccialetto, type Tesseramento, type TotaliConto } from './api';
 import { euro, numero } from './numeri';
 
 /**
@@ -132,3 +132,31 @@ export function scelteRiconsegna(regole: Pick<RegoleBorsellino, 'cauzioneRiconse
     saldoChip: creditiSulBraccialetto ? 'da_leggere' : 'letto',
   };
 }
+
+/**
+ * I riquadri del riassunto (`.tile`): il colore dice se c'è qualcosa da fare. Vuoto = neutro, `warn` = ambra, `ferma` = rosso
+ * (le classi `.t-warn` e `.t-ferma` di `app.css`).
+ */
+export type TonoRiquadro = '' | 'warn' | 'ferma';
+
+/** «Da pagare»: rosso se c'è qualcosa di scaduto, ambra se c'è da pagare ma non è scaduto, neutro se non c'è niente (o il conto non è arrivato). */
+export function tonoDaPagare(t: Pick<TotaliConto, 'daPagare' | 'scaduto'> | null | undefined): TonoRiquadro {
+  if (!t) return '';
+  if (t.scaduto > 0) return 'ferma';
+  return t.daPagare > 0 ? 'warn' : '';
+}
+
+/**
+ * «Braccialetto»: ambra solo se è smarrito, oppure se la persona ha un abbonamento attivo e non ha un braccialetto (senza,
+ * non entra). Senza abbonamento, senza braccialetto non c'è niente da fare (un bambino di 2 anni non è ambra).
+ * `stato` è quello del braccialetto che conta (attivo, o smarrito se non c'è un attivo), `null` se non ne ha.
+ */
+export function tonoBraccialetto(stato: StatoBraccialetto | null | undefined, abbonamentoAttivo: boolean): TonoRiquadro {
+  if (stato === 'SMARRITO') return 'warn';
+  if (!stato && abbonamentoAttivo) return 'warn';
+  return '';
+}
+
+/** C'è qualcosa da registrare nel conto (suo o dei familiari): decide se «Registra un pagamento…» è il pulsante scuro del riassunto. */
+export const haDaPagare = (c: Pick<Conto, 'addebiti' | 'famiglia'> | null | undefined): boolean =>
+  !!c && (c.addebiti.some((a) => a.stato === 'DA_PAGARE' || a.stato === 'SCADUTO') || c.famiglia.some((f) => f.aperti.length > 0));

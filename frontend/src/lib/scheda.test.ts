@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ErroreApi } from './api';
-import { calcoloRimborso, conAvvisoAggiornamento, giorniTesto, giorniTra, nomeAbbonamento, scelteRiconsegna, testoRestituzione, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoConsenso, statoQuota, statoTesseramento, testoRimborso } from './scheda';
+import { calcoloRimborso, conAvvisoAggiornamento, giorniTesto, giorniTra, haDaPagare, nomeAbbonamento, scelteRiconsegna, testoRestituzione, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoConsenso, statoQuota, statoTesseramento, testoRimborso, tonoBraccialetto, tonoDaPagare } from './scheda';
 
 const NB = ' ';
 const oggi = '2026-11-10';
@@ -97,5 +97,44 @@ describe('testi dei fogli', () => {
     expect(scelteRiconsegna(null, true, false, 'm1')).toEqual({ cauzione: 'DENARO', crediti: true, modoCrediti: 'BORSELLINO', metodoId: 'm1', saldoChip: 'letto' });
     expect(scelteRiconsegna({ cauzioneRiconsegna: 'BORSELLINO', creditiRiconsegna: true } as never, false, true, '')).toMatchObject({ cauzione: 'BORSELLINO', crediti: false, modoCrediti: 'BORSELLINO', saldoChip: 'da_leggere' });
     expect(scelteRiconsegna({ cauzioneRiconsegna: 'A_SCELTA', creditiRiconsegna: false } as never, true, false, '').crediti).toBe(false);
+  });
+});
+
+describe('colori dei riquadri del riassunto', () => {
+  it('da pagare: scaduto rosso, da pagare ambra, niente neutro', () => {
+    expect(tonoDaPagare({ daPagare: 80, scaduto: 30 })).toBe('ferma');
+    expect(tonoDaPagare({ daPagare: 80, scaduto: 0 })).toBe('warn');
+    expect(tonoDaPagare({ daPagare: 0, scaduto: 0 })).toBe('');
+  });
+  it('da pagare: il conto non è arrivato, neutro', () => {
+    expect(tonoDaPagare(null)).toBe('');
+    expect(tonoDaPagare(undefined)).toBe('');
+  });
+  it('braccialetto smarrito è ambra, con o senza abbonamento', () => {
+    expect(tonoBraccialetto('SMARRITO', false)).toBe('warn');
+    expect(tonoBraccialetto('SMARRITO', true)).toBe('warn');
+  });
+  it('senza braccialetto è ambra solo con un abbonamento attivo', () => {
+    expect(tonoBraccialetto(null, true)).toBe('warn');
+    expect(tonoBraccialetto(undefined, true)).toBe('warn');
+    expect(tonoBraccialetto(null, false)).toBe('');
+  });
+  it('braccialetto attivo è neutro, anche con un abbonamento', () => {
+    expect(tonoBraccialetto('ATTIVO', true)).toBe('');
+    expect(tonoBraccialetto('ATTIVO', false)).toBe('');
+  });
+});
+
+describe('haDaPagare', () => {
+  const addebito = (stato: string) => ({ stato }) as never;
+  it('conto non arrivato o senza addebiti aperti: niente da pagare', () => {
+    expect(haDaPagare(null)).toBe(false);
+    expect(haDaPagare({ addebiti: [addebito('PAGATO'), addebito('ANNULLATO'), addebito('CREDITO')], famiglia: [] })).toBe(false);
+  });
+  it('un addebito da pagare o scaduto, suo o di un familiare', () => {
+    expect(haDaPagare({ addebiti: [addebito('DA_PAGARE')], famiglia: [] })).toBe(true);
+    expect(haDaPagare({ addebiti: [addebito('SCADUTO')], famiglia: [] })).toBe(true);
+    expect(haDaPagare({ addebiti: [], famiglia: [{ aperti: [addebito('DA_PAGARE')] } as never] })).toBe(true);
+    expect(haDaPagare({ addebiti: [], famiglia: [{ aperti: [] } as never] })).toBe(false);
   });
 });

@@ -2,16 +2,18 @@
   import Azione from './Azione.svelte';
   import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
+  import MenuAltro from './MenuAltro.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
   import RigaSwitch from './RigaSwitch.svelte';
   import { ErroreApi, api, messaggioErrore, type Ricevuta } from '../lib/api';
   import { nomeRicevuta, perChi, pillolaRicevuta } from '../lib/ricevute';
   import { scorriQui } from '../lib/scorri';
   import { sessione } from '../lib/sessione.svelte';
+  import type { VoceMenu } from '../lib/menu';
 
   /**
    * Una ricevuta con quello che ci si fa: stampa (apre il PDF), PDF da scaricare, email a chi paga (o a un altro
-   * indirizzo) e, con il permesso, annullare (e rifarla subito). «cambiata» avvisa chi la mostra.
+   * indirizzo), tutte come pulsanti-icona sulla riga, e, con il permesso, annullare (e rifarla subito) dal «⋯». «cambiata» avvisa chi la mostra.
    */
   let { ricevuta, cambiata, compatta = false }: { ricevuta: Ricevuta; cambiata?: (nuove?: Ricevuta[]) => void; compatta?: boolean } = $props();
 
@@ -24,6 +26,11 @@
   const attiva = $derived(!r.annullataIl);
   const puoPagare = $derived(sessione.puo('PAGAMENTI'));
   const puoAnnullare = $derived(sessione.puo('PAGAMENTI_ANNULLA'));
+
+  /** Sulla riga stampa, PDF ed email; l'annullamento è raro: sta nel «⋯» e apre il modulo di sempre. */
+  const vociAltre = $derived<VoceMenu[]>([
+    { testo: `Annulla la ${nomeRicevuta(r).toLowerCase()}…`, icona: 'annulla', rossa: true, onclick: () => (annulla = { motivo: '', rifai: true }) },
+  ]);
 
   async function fai(azione: () => Promise<Ricevuta[] | Ricevuta | void>) {
     errore = '';
@@ -60,17 +67,16 @@
     <span class="stato"><span class="pill {stato.tono}">{stato.nome}</span>{#if stato.dettaglio}<span class="det"> {stato.dettaglio}</span>{/if}</span>
   </span>
   <span class="azioni-r">
-    <a class="btn btn-secondary btn-sm" href={api.urlPdfRicevuta(r.id)} target="_blank" rel="noopener" onclick={stampata}><Icona nome="stampa" />Stampa la ricevuta</a>
-    <a class="btn btn-secondary btn-sm" href={api.urlPdfRicevuta(r.id, true)} download><Icona nome="scarica" />Scarica il PDF</a>
+    <Azione icona="stampa" etichetta="Stampa la ricevuta" href={api.urlPdfRicevuta(r.id)} target="_blank" onclick={stampata} />
+    <Azione icona="scarica" etichetta="Scarica il PDF" href={api.urlPdfRicevuta(r.id, true)} download />
     {#if attiva && puoPagare}
       {#if r.intestatario.email}
-        <button type="button" class="btn btn-sm {r.inviataIl ? 'btn-secondary' : 'btn-primary'}" disabled={lavoro} onclick={() => invia()}
-          title={`Manda a ${r.intestatario.email}`}><Icona nome="promemoria" />{r.inviataIl ? 'Rimanda la ricevuta' : 'Manda la ricevuta'}</button>
+        <Azione icona="promemoria" etichetta={r.inviataIl ? `Rimanda la ricevuta a ${r.intestatario.email}` : `Manda la ricevuta a ${r.intestatario.email}`} premuto={!!r.inviataIl} disabled={lavoro} onclick={() => invia()} />
       {:else if altraEmail === null}
-        <button type="button" class="btn btn-secondary btn-sm" onclick={() => (altraEmail = '')} title="Nella scheda di chi paga non c'è l'email"><Icona nome="promemoria" />Manda a un'altra email…</button>
+        <Azione icona="promemoria" etichetta="Manda la ricevuta a un'altra email…" onclick={() => (altraEmail = '')} />
       {/if}
       {#if puoAnnullare && !annulla}
-        <Azione icona="annulla" etichetta={`Annulla la ${nomeRicevuta(r).toLowerCase()}`} onclick={() => (annulla = { motivo: '', rifai: true })} />
+        <MenuAltro voci={vociAltre} etichetta={nomeRicevuta(r)} pulsante={`Altre azioni per la ${nomeRicevuta(r).toLowerCase()}`} />
       {/if}
     {/if}
   </span>
@@ -112,8 +118,7 @@
   .annullata .num { text-decoration: line-through; color: var(--muted); }
   .stato { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); }
   .det { color: var(--muted); }
-  .azioni-r { display: flex; gap: var(--space-6); flex-wrap: wrap; align-items: center; }
-  .azioni-r a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+  .azioni-r { display: flex; gap: var(--space-4); align-items: center; flex-shrink: 0; }
   .sotto { flex-basis: 100%; display: flex; gap: var(--space-8); flex-wrap: wrap; align-items: center; }
   .modulo-e, .annulla { flex-direction: column; align-items: stretch; }
   /* l'annullamento è armato: la domanda a parole dentro un bordo nel colore dell'azione (rosso `danger`), non un fondo di significato */

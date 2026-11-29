@@ -3,6 +3,7 @@
   import Foglio from './Foglio.svelte';
   import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
+  import MenuAltro from './MenuAltro.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
   import ModuloFoglio from './ModuloFoglio.svelte';
   import RicevuteCliente from './RicevuteCliente.svelte';
@@ -11,7 +12,8 @@
   import StatoVuoto from './StatoVuoto.svelte';
   import { untrack } from 'svelte';
   import { conAvvisoAggiornamento } from '../lib/scheda';
-  import { api, messaggioErrore, type Addebito, type Conto, type MetodoPagamento, type PagamentiFamiglia } from '../lib/api';
+  import type { VoceMenu } from '../lib/menu';
+  import { api, messaggioErrore, type Addebito, type Conto, type MetodoPagamento, type PagamentiFamiglia, type PagamentoRegistrato } from '../lib/api';
   import { dataBreve, iso } from '../lib/date';
   import { euro, euroColonna, numeroDa, perCampo } from '../lib/numeri';
   import { STATI_ADDEBITO, aperto, inOrdineDiScadenza, ripartisci, somma } from '../lib/pagamenti';
@@ -47,6 +49,8 @@
   /** Le ricevute di un pagamento appena registrato (o scelto nello storico), e la versione dell'elenco delle ricevute. */
   let ricevutePer = $state<{ ids: string[]; beneficiari: number; appena: boolean; annullato?: boolean } | null>(null);
   let versioneRicevute = $state(0);
+  /** Le ricevute che il riquadro «La ricevuta» mostra già: l'elenco «Ricevute» sotto non le ripete. */
+  let giaMostrate = $state<string[]>([]);
 
   const puoPagare = $derived(sessione.puo('PAGAMENTI'));
   const puoAnnullare = $derived(sessione.puo('PAGAMENTI_ANNULLA'));
@@ -164,6 +168,7 @@
     })).ids, persone > 1 && (famiglia === 'PER_PERSONA' || (famiglia === 'A_SCELTA' && m.separati))
       ? `Pagamento di ${euro(totale)} registrato: uno per ogni persona.` : `Pagamento di ${euro(totale)} registrato.`, true);
     // con un pagamento per persona, ognuno ha già un solo beneficiario
+    giaMostrate = [];
     ricevutePer = { ids, beneficiari: ids.length > 1 ? 1 : beneficiari, appena: true };
   }
 
@@ -184,19 +189,29 @@
     if (ok) annulla = null;
   }
 
+  /** Apre il riquadro con le ricevute di un pagamento dello storico. */
+  function apriRicevute(p: PagamentoRegistrato) {
+    giaMostrate = [];
+    ricevutePer = { ids: [p.id], beneficiari: new Set(p.voci.map((v) => v.personaId)).size, appena: false, annullato: !!p.annullatoIl };
+  }
+  /** Un metodo del pagamento (bonifico…) aspetta ancora di essere incassato. */
+  const incassoAperto = (p: PagamentoRegistrato) => puoPagare && !p.annullatoIl && p.metodi.some((m) => m.daIncassare && !m.incassatoIl);
+  /** Il «⋯» di un pagamento con un incasso aperto: le ricevute e, rossa, l'annullo (che apre il modulo di sempre). */
+  const vociPagamento = (p: PagamentoRegistrato): VoceMenu[] => [
+    { testo: 'Mostra le ricevute', icona: 'ricevuta', onclick: () => apriRicevute(p) },
+    ...(puoAnnullare && annulla?.id !== p.id ? [{ testo: 'Annulla il pagamento…', icona: 'annulla', rossa: true, onclick: () => (annulla = { tipo: 'pagamento', id: p.id, motivo: '' }) } satisfies VoceMenu] : []),
+  ];
+
   const pagamentiVisti = $derived(tuttoLoStorico ? conto?.pagamenti ?? [] : (conto?.pagamenti ?? []).slice(0, 5));
 </script>
 
 <section class="card blocco largo conto">
   <div class="testa">
     <h3>Pagamenti</h3>
-    {#if conto}
-      {@const t = conto.totali}
+    <!-- «Da pagare», «Scaduto» e «Credito» stanno già nel riassunto: qui solo ciò che il riassunto non dice -->
+    {#if conto?.totali.daIncassare}
       <div class="totali">
-        <span class="tot" class:zero={!t.daPagare}><span class="lbl">Da pagare</span><strong class="m">{euro(t.daPagare)}</strong></span>
-        {#if t.scaduto}<span class="tot avviso"><span class="lbl">Scaduto</span><strong class="m">{euro(t.scaduto)}</strong></span>{/if}
-        {#if t.credito}<span class="tot"><span class="lbl">Credito</span><strong class="m">{euro(t.credito)}</strong></span>{/if}
-        {#if t.daIncassare}<span class="tot"><span class="lbl">Bonifici da incassare</span><strong class="m">{euro(t.daIncassare)}</strong></span>{/if}
+        <span class="tot"><span class="lbl">Bonifici da incassare</span><strong class="m">{euro(conto.totali.daIncassare)}</strong></span>
       </div>
     {/if}
   </div>
@@ -205,7 +220,8 @@
   {#if ricevutePer}
     {#key ricevutePer.ids.join()}
       <RicevuteDopoPagamento pagamentoIds={ricevutePer.ids} beneficiari={ricevutePer.beneficiari} appena={ricevutePer.appena} annullato={ricevutePer.annullato}
-        chiudi={() => { ricevutePer = null; versioneRicevute++; }} cambiate={() => versioneRicevute++} />
+        mostrate={(ids) => (giaMostrate = ids)}
+        chiudi={() => { ricevutePer = null; giaMostrate = []; versioneRicevute++; }} cambiate={() => versioneRicevute++} />
     {/key}
   {/if}
 
@@ -231,11 +247,12 @@
     {/if}
 
     {#if puoPagare}
-      <div class="azioni">
-        <button class="btn btn-primary" disabled={!propri.length && !scelti.length} onclick={() => apriPagamento()}>
-          {scelti.length ? `Registra un pagamento (${scelti.length})…` : 'Registra un pagamento…'}
-        </button>
-      </div>
+      <!-- «Registra un pagamento…» senza scelta è quello del riassunto: qui compare solo con delle voci spuntate (non è scuro: il pulsante scuro è uno solo) -->
+      {#if scelti.length}
+        <div class="azioni">
+          <button class="btn btn-secondary" onclick={() => apriPagamento()}>Registra un pagamento ({scelti.length})…</button>
+        </div>
+      {/if}
       <button type="button" class="aggiungi-riga" onclick={() => (addebito = { descrizione: '', importo: '', scadenza: oggi, note: '' })}><Icona nome="piu" /><span>Aggiungi un addebito…</span></button>
     {/if}
 
@@ -322,21 +339,29 @@
         <ul class="righe">
           {#each pagamentiVisti as p (p.id)}
             <li class="pag" class:spento={p.annullatoIl}>
-              <div class="pag-testa">
-                <strong class="m">{euroColonna(p.importo)}</strong>
-                <span class="small">{dataBreve(p.data)} · {p.pagante}{p.paganteId === id ? '' : ' per la famiglia'}</span>
+              <strong class="m pag-imp">{euroColonna(p.importo)}</strong>
+              <span class="pag-az">
                 {#each p.metodi as m (m.id)}
-                  <span class="pill {m.daIncassare && !m.incassatoIl ? 'warn' : ''}">{m.metodo} {p.metodi.length > 1 ? euro(m.importo) : ''}{m.daIncassare ? (m.incassatoIl ? ' · incassato' : ' · da incassare') : ''}</span>
                   {#if m.daIncassare && !m.incassatoIl && !p.annullatoIl && puoPagare}
                     <Azione icona="incassato" tono="cloro" etichetta={`Segna incassato: ${m.metodo} di ${euro(m.importo)}`} onclick={() => esegui(() => api.incassa(m.id), `${m.metodo} di ${euro(m.importo)} segnato incassato.`)} />
                   {/if}
                 {/each}
-                <Azione icona="ricevuta" etichetta="Le ricevute di questo pagamento" premuto={ricevutePer?.ids.length === 1 && ricevutePer.ids[0] === p.id}
-                  onclick={() => (ricevutePer = { ids: [p.id], beneficiari: new Set(p.voci.map((v) => v.personaId)).size, appena: false, annullato: !!p.annullatoIl })} />
-                {#if p.annullatoIl}<span class="pill">Annullato</span>
-                {:else if puoAnnullare && annulla?.id !== p.id}<Azione icona="annulla" etichetta="Annulla il pagamento" onclick={() => (annulla = { tipo: 'pagamento', id: p.id, motivo: '' })} />{/if}
-              </div>
-              <div class="small muted">{p.voci.map((v) => `${v.personaId !== id && v.persona ? v.persona + ' · ' : ''}${v.descrizione}${p.voci.length > 1 ? ` (${euro(v.importo)})` : ''}`).join(' · ')}{p.note ? ` · ${p.note}` : ''}{p.annullatoIl && p.motivoAnnullamento ? ` · annullato: ${p.motivoAnnullamento}` : ''}</div>
+                {#if incassoAperto(p)}
+                  <!-- con un bonifico da incassare le azioni sono più di due: sulla riga «Segna incassato», il resto nel «⋯» -->
+                  <MenuAltro voci={vociPagamento(p)} etichetta="Il pagamento" pulsante={`Altre azioni per il pagamento di ${euro(p.importo)}`} />
+                {:else}
+                  <Azione icona="ricevuta" etichetta="Le ricevute di questo pagamento" premuto={ricevutePer?.ids.length === 1 && ricevutePer.ids[0] === p.id} onclick={() => apriRicevute(p)} />
+                  {#if !p.annullatoIl && puoAnnullare && annulla?.id !== p.id}<Azione icona="annulla" etichetta="Annulla il pagamento" onclick={() => (annulla = { tipo: 'pagamento', id: p.id, motivo: '' })} />{/if}
+                {/if}
+              </span>
+              <span class="pag-meta">
+                <span class="small">{dataBreve(p.data)} · {p.pagante}{p.paganteId === id ? '' : ' per la famiglia'}</span>
+                {#each p.metodi as m (m.id)}
+                  <span class="pill {m.daIncassare && !m.incassatoIl ? 'warn' : ''}">{m.metodo} {p.metodi.length > 1 ? euro(m.importo) : ''}{m.daIncassare ? (m.incassatoIl ? ' · incassato' : ' · da incassare') : ''}</span>
+                {/each}
+                {#if p.annullatoIl}<span class="pill">Annullato</span>{/if}
+              </span>
+              <div class="small muted pag-voci due-righe">{p.voci.map((v) => `${v.personaId !== id && v.persona ? v.persona + ' · ' : ''}${v.descrizione}${p.voci.length > 1 ? ` (${euro(v.importo)})` : ''}`).join(' · ')}{p.note ? ` · ${p.note}` : ''}{p.annullatoIl && p.motivoAnnullamento ? ` · annullato: ${p.motivoAnnullamento}` : ''}</div>
               {#if annulla?.id === p.id}{@render chiediMotivo()}{/if}
             </li>
           {:else}
@@ -354,7 +379,7 @@
         {/if}
       </div>
     {/if}
-    <RicevuteCliente personaId={id} versione={versioneRicevute + versione} />
+    <RicevuteCliente personaId={id} versione={versioneRicevute + versione} escludi={giaMostrate} />
   {:else if !errore}
     <StatoVuoto caricamento />
   {/if}
@@ -367,15 +392,18 @@
       <!-- una scelta multipla dall'elenco: resta la casella, con la zona di tocco da 44px (la label) -->
       <label class="casella"><input type="checkbox" checked={scelti.includes(a.id)} onchange={(e) => scegli(a, e.currentTarget.checked)} aria-label="Paga {a.descrizione}" /><span class="quadro" aria-hidden="true"></span></label>
     {/if}
-    <span class="grow">
-      {#if familiare}<strong>{a.persona}</strong>{' · '}{/if}{a.descrizione}
-      <span class="small muted"> · {a.stato === 'CREDITO' ? 'dal' : 'entro il'} {dataBreve(a.scadenza)}{a.pagato > 0 && a.residuo > 0 ? ` · pagati ${euro(a.pagato)} su ${euro(a.importo)}` : ''}{a.note ? ` · ${a.note}` : ''}{a.motivoAnnullamento ? ` · ${a.motivoAnnullamento}` : ''}</span>
+    <!-- in alto nome (due righe al massimo) e, a destra, importo e azione; sotto stato e data -->
+    <span class="v-nome due-righe">{#if familiare}<strong>{a.persona}</strong>{' · '}{/if}{a.descrizione}</span>
+    <span class="v-dx">
+      <span class="m">{euroColonna(a.stato === 'CREDITO' ? -a.importo : aperto(a) ? a.residuo : a.importo)}</span>
+      {#if aperto(a) && a.pagato === 0 && puoAnnullare && annulla?.id !== a.id}
+        <Azione icona="annulla" etichetta={`Annulla l'addebito «${a.descrizione}»`} onclick={() => (annulla = { tipo: 'addebito', id: a.id, motivo: '' })} />
+      {/if}
     </span>
-    <span class="m">{euroColonna(a.stato === 'CREDITO' ? -a.importo : aperto(a) ? a.residuo : a.importo)}</span>
-    <span class="pill {st.tono}">{st.nome}</span>
-    {#if aperto(a) && a.pagato === 0 && puoAnnullare && annulla?.id !== a.id}
-      <Azione icona="annulla" etichetta={`Annulla l'addebito «${a.descrizione}»`} onclick={() => (annulla = { tipo: 'addebito', id: a.id, motivo: '' })} />
-    {/if}
+    <span class="v-dett">
+      <span class="pill {st.tono}">{st.nome}</span>
+      <span class="small muted">{a.stato === 'CREDITO' ? 'dal' : 'entro il'} {dataBreve(a.scadenza)}{a.pagato > 0 && a.residuo > 0 ? ` · pagati ${euro(a.pagato)} su ${euro(a.importo)}` : ''}{a.note ? ` · ${a.note}` : ''}{a.motivoAnnullamento ? ` · ${a.motivoAnnullamento}` : ''}</span>
+    </span>
     {#if annulla?.id === a.id}{@render chiediMotivo()}{/if}
   </li>
 {/snippet}
@@ -398,12 +426,17 @@
   .totali { display: flex; gap: var(--space-8); flex-wrap: wrap; }
   .tot { display: flex; flex-direction: column; gap: 0; padding: var(--space-4) var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); }
   .tot strong { font-size: var(--text-lg); }
-  .tot.zero strong { color: var(--muted); }
-  .tot.avviso { background: var(--ferma-bg); color: var(--ferma-fg); }
   .righe { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   .righe > li { padding: var(--space-8) 0; border-top: 1px solid var(--line-soft); }
   .righe > li:first-child { border-top: none; }
-  .voce-addebito { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
+  /* un addebito: [casella] nome (due righe al massimo) | importo e azione, sotto stato e data */
+  .voce-addebito { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-2) var(--space-10); }
+  .voce-addebito > .casella { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .v-nome { grid-column: 2; min-width: 0; }
+  .v-dx { grid-column: 3; display: flex; align-items: center; gap: var(--space-4); }
+  .v-dett { grid-column: 2 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); min-width: 0; }
+  .voce-addebito > :global(.motivo) { grid-column: 1 / -1; }
+  .due-righe { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .casella { display: grid; place-items: center; width: 44px; height: 44px; margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-12)); cursor: pointer; }
   /* la casella vera copre tutta l'area da 44px (trasparente); si vede il quadro da 20px che la segue */
   .casella { position: relative; }
@@ -423,8 +456,12 @@
   .t-c { white-space: nowrap; }
   .riepilogo { display: flex; flex-direction: column; gap: 2px; }
   .voce-r { display: flex; justify-content: space-between; gap: var(--space-10); }
-  .pag { display: flex; flex-direction: column; gap: 2px; }
-  .pag-testa { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
+  /* un pagamento: importo | azioni in alto a destra; sotto data, chi e metodi; poi cosa copre (due righe al massimo) */
+  .pag { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-8); }
+  .pag-az { display: flex; align-items: center; gap: var(--space-4); }
+  .pag-meta { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); min-width: 0; }
+  .pag-voci { grid-column: 1 / -1; min-width: 0; }
+  .pag > :global(.motivo) { grid-column: 1 / -1; }
   .motivo { display: flex; flex-direction: column; gap: var(--space-8); width: 100%; margin-top: var(--space-4); }
   .chiusi summary { cursor: pointer; color: var(--muted); padding: var(--space-12) 0; }
 </style>

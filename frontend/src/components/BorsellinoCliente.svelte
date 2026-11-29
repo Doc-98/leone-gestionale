@@ -1,5 +1,4 @@
 <script lang="ts">
-  import AzioneIcona from './Azione.svelte';
   import ErroreCampo from './ErroreCampo.svelte';
   import Foglio from './Foglio.svelte';
   import Fumetto from './Fumetto.svelte';
@@ -23,8 +22,10 @@
    * trasferisce ai familiari) e crediti di phon e docce, che si ricaricano qui senza bisogno del braccialetto in mano.
    * Se i crediti stanno sul braccialetto (macchine non collegate, ADR 0025) la ricarica passa dal lettore (CreditiChip).
    */
-  let { personaId, versione = 0, cambiato, inizio, attivo }: {
+  let { personaId, versione = 0, cambiato, inizio, attivo, conRiassunto = false }: {
     personaId: string; versione?: number; cambiato?: () => void | Promise<boolean | void>;
+    /** Nella scheda cliente il riassunto in cima ha già credito, crediti e «Ricarica i crediti…»: qui non si ripetono. Altrove (il banco phon e docce) sì. */
+    conRiassunto?: boolean;
     /** Chiamata all'inizio di ogni azione, con il nome di chi agisce: la pagina madre azzera il messaggio delle altre card, così in tutta la pagina ce n'è uno solo. */
     inizio?: (chi: string) => void;
     /** Chi ha il messaggio in questo momento (la pagina madre): se non sono io, il mio sparisce. */
@@ -153,13 +154,16 @@
 <section class="card blocco largo">
   <div class="testa">
     <h3>Borsellino</h3>
-    {#if dati}
+    {#if dati && !conRiassunto}
       {@const s = dati.saldo}
       <div class="totali">
         <span class="tot"><span class="lbl">Credito</span><strong class="m">{euro(s.euro)}</strong>
           {#if s.prossimaScadenza && s.inScadenza > 0}<span class="small muted">{euro(s.inScadenza)} scadono il {dataBreve(s.prossimaScadenza)}</span>{/if}</span>
         <span class="tot"><span class="lbl">Phon e docce{sulBraccialetto ? ' · ultimo visto' : ''}</span><strong class="m">{nCrediti(s.crediti)}</strong><span class="small muted">= {euro(s.valoreCrediti)}</span></span>
       </div>
+    {:else if dati?.saldo.prossimaScadenza && dati.saldo.inScadenza > 0}
+      <!-- credito e crediti stanno già nel riassunto: qui solo ciò che il riassunto non dice -->
+      <span class="small muted">{euro(dati.saldo.inScadenza)} scadono il {dataBreve(dati.saldo.prossimaScadenza)}</span>
     {/if}
   </div>
   {#if messaggio}<MessaggioBlocco testo={conAvvisoAggiornamento(messaggio, aggiornato)} tipo={aggiornato ? 'ok' : 'avviso'} righeNormali={1} />{/if}
@@ -167,18 +171,18 @@
 
   {#if dati}
     {@const r = dati.regole}
-      <div class="azioni">
-        {#if puoRicaricare}
-          {#if !sulBraccialetto}<button class="btn btn-primary" onclick={apriRicarica}><Icona nome="macchine" />Ricarica i crediti…</button>{/if}
-          {#if r.trasferibile && dati.trasferibileA.length && dati.saldo.euro > 0}
-            <button class="btn btn-secondary" onclick={() => (azione = { tipo: 'trasferisci', a: dati!.trasferibileA[0].personaId, importo: '' })}>Trasferisci i crediti…</button>
+      <!-- con il riassunto «Ricarica i crediti…» è quella del riassunto (stessa azione, stesso foglio): qui restano le altre, tutte secondarie -->
+      {#if puoRimborsare || (puoRicaricare && (!conRiassunto && !sulBraccialetto || (r.trasferibile && dati.trasferibileA.length && dati.saldo.euro > 0)))}
+        <div class="azioni">
+          {#if puoRicaricare && !conRiassunto && !sulBraccialetto}<button class="btn btn-primary" onclick={apriRicarica}><Icona nome="macchine" />Ricarica i crediti…</button>{/if}          {#if puoRicaricare && r.trasferibile && dati.trasferibileA.length && dati.saldo.euro > 0}
+            <button class="btn btn-secondary btn-sm" onclick={() => (azione = { tipo: 'trasferisci', a: dati!.trasferibileA[0].personaId, importo: '' })}>Trasferisci i crediti…</button>
           {/if}
-        {/if}
-        {#if puoRimborsare && r.restituibile && dati.saldo.euro > 0}
-          <button class="btn btn-secondary" onclick={() => (azione = { tipo: 'restituisci', importo: perCampo(dati!.saldo.euro), metodoId: perRestituire[0]?.id ?? '' })}>Restituisci i crediti…</button>
-        {/if}
-        {#if puoRimborsare}<AzioneIcona icona="matita" etichetta="Correggi un saldo" onclick={() => (azione = { tipo: 'correggi', saldo: 'CREDITI', quantita: '', motivo: '' })} />{/if}
-      </div>
+          {#if puoRimborsare && r.restituibile && dati.saldo.euro > 0}
+            <button class="btn btn-secondary btn-sm" onclick={() => (azione = { tipo: 'restituisci', importo: perCampo(dati!.saldo.euro), metodoId: perRestituire[0]?.id ?? '' })}>Restituisci i crediti…</button>
+          {/if}
+          {#if puoRimborsare}<button class="btn btn-secondary btn-sm" onclick={() => (azione = { tipo: 'correggi', saldo: 'CREDITI', quantita: '', motivo: '' })}>Correggi il saldo…</button>{/if}
+        </div>
+      {/if}
 
     {#if azione}
       <Foglio titolo={verboConferma(azione)} chiudi={chiudiFoglio}>

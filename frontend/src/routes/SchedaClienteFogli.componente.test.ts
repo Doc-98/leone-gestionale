@@ -72,24 +72,24 @@ describe('SchedaCliente – i fogli', () => {
   it('la sospensione si apre dall\'icona dell\'abbonamento, Esc la chiude; salvando si chiude e il «fatto» sta nella card degli abbonamenti', async () => {
     vi.spyOn(api, 'sospendi').mockResolvedValue({ id: 's1' });
     apri('corsi');
-    await fireEvent.click(await screen.findByRole('button', { name: "Sospendi l'abbonamento" }));
+    await fireEvent.click(await screen.findByRole('button', { name: "Sospendi l'abbonamento Nuoto base" }));
     expect(await foglio("Sospendi l'abbonamento Nuoto base")).toBeInTheDocument();
     await fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    await fireEvent.click(screen.getByRole('button', { name: "Sospendi l'abbonamento" }));
+    await fireEvent.click(screen.getByRole('button', { name: "Sospendi l'abbonamento Nuoto base" }));
     await foglio("Sospendi l'abbonamento Nuoto base");
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Sospendi l'abbonamento" }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.sospendi).toHaveBeenCalledWith('ab1', expect.objectContaining({ dal: oggi }));
     const msg = await screen.findByText(/Abbonamento sospeso:/);
-    expect(within(cardDi(msg)).getByRole('button', { name: "Sospendi l'abbonamento" })).toBeInTheDocument();
+    expect(within(cardDi(msg)).getByRole('button', { name: "Sospendi l'abbonamento Nuoto base" })).toBeInTheDocument();
   });
 
   it('un errore della sospensione resta nel foglio, che resta aperto', async () => {
     vi.spyOn(api, 'sospendi').mockRejectedValue(new ErroreApi(409, 'Non si può sospendere: lo stop si sovrappone a un altro.\nCambia le date: scegli un periodo libero.'));
     apri('corsi');
-    await fireEvent.click(await screen.findByRole('button', { name: "Sospendi l'abbonamento" }));
+    await fireEvent.click(await screen.findByRole('button', { name: "Sospendi l'abbonamento Nuoto base" }));
     await foglio("Sospendi l'abbonamento Nuoto base");
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Sospendi l'abbonamento" }));
     const msg = await within(screen.getByRole('dialog')).findByRole('alert');
@@ -97,15 +97,15 @@ describe('SchedaCliente – i fogli', () => {
     expect(screen.queryByText(/Abbonamento sospeso:/)).toBeNull();
   });
 
-  it('termina: si apre dall\'icona, Esc chiude; salvando si chiude con il messaggio nella card; un errore resta nel foglio', async () => {
+  it('termina: si apre dal «⋯» della riga, Esc chiude; salvando si chiude con il messaggio nella card; un errore resta nel foglio', async () => {
     const termina = vi.spyOn(api, 'terminaAbbonamento').mockRejectedValueOnce(new ErroreApi(409, 'Non si può terminare: ci sono ingressi domani.\nControlla: il calendario.'));
     apri('corsi');
-    await fireEvent.click(await screen.findByRole('button', { name: "Termina oggi l'abbonamento" }));
+    await daMenu("Termina l'abbonamento…");
     expect(await foglio("Termina l'abbonamento Nuoto base")).toBeInTheDocument();
     await fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    await fireEvent.click(screen.getByRole('button', { name: "Termina oggi l'abbonamento" }));
+    await daMenu("Termina l'abbonamento…");
     await foglio("Termina l'abbonamento Nuoto base");
     const primario = () => within(screen.getByRole('dialog')).getByRole('button', { name: "Termina l'abbonamento" });
     await waitFor(() => expect(primario()).toBeEnabled());
@@ -116,11 +116,20 @@ describe('SchedaCliente – i fogli', () => {
     await fireEvent.click(primario());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const msg = await screen.findByText('Abbonamento terminato oggi.');
-    expect(within(cardDi(msg)).getByRole('button', { name: "Sospendi l'abbonamento" })).toBeInTheDocument();
+    expect(within(cardDi(msg)).getByRole('button', { name: "Sospendi l'abbonamento Nuoto base" })).toBeInTheDocument();
   });
 
+  /** Una voce del «⋯» dell'abbonamento Nuoto base. */
+  const daMenu = async (voce: string) => {
+    await fireEvent.click(await screen.findByRole('button', { name: 'Altre azioni per Nuoto base' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: voce }));
+  };
   const bottoniPagamento = () => screen.findAllByRole('button', { name: /Registra un pagamento/ });
-  const dalConto = async () => within(cardDi(await screen.findByRole('heading', { name: 'Pagamenti', level: 3 }))).findByRole('button', { name: /Registra un pagamento/ });
+  /** Nel conto «Registra un pagamento (n)…» compare solo con delle voci spuntate: senza, c'è quello del riassunto. */
+  const dalConto = async () => {
+    await fireEvent.click(await screen.findByRole('checkbox', { name: /Paga Quota di prova/ }));
+    return within(cardDi(await screen.findByRole('heading', { name: 'Pagamenti', level: 3 }))).findByRole('button', { name: /Registra un pagamento/ });
+  };
 
   it('il pagamento si apre dal riassunto e dal conto, Esc chiude; salvando si chiude con il messaggio nella card del conto', async () => {
     vi.spyOn(api, 'registraPagamento').mockResolvedValue({ id: 'g1', ids: ['g1'] });

@@ -12,6 +12,14 @@ export function corpoCheEntra(corpo: number, larghezzaTesto: number, larghezzaDi
 
 const MINIMO = 11;
 
+/** La larghezza vera del testo (con i decimali): `scrollWidth` è intero e non si accorge di uno sbordo di meno di un pixel, che però mette i puntini. */
+function larghezzaTesto(nodo: HTMLElement): number {
+  if (typeof document === 'undefined') return 0;
+  const r = document.createRange();
+  r.selectNodeContents(nodo);
+  return typeof r.getBoundingClientRect === 'function' ? r.getBoundingClientRect().width : 0;
+}
+
 export function adattaCifra(nodo: HTMLElement) {
   let inCorso = false;
   const adatta = () => {
@@ -19,8 +27,9 @@ export function adattaCifra(nodo: HTMLElement) {
     inCorso = true;
     nodo.style.fontSize = '';
     const corpo = parseFloat(getComputedStyle(nodo).fontSize);
-    if (nodo.clientWidth > 0 && nodo.scrollWidth > nodo.clientWidth) {
-      nodo.style.fontSize = `${corpoCheEntra(corpo, nodo.scrollWidth, nodo.clientWidth, MINIMO)}px`;
+    const larghezza = Math.max(nodo.scrollWidth, larghezzaTesto(nodo));
+    if (nodo.clientWidth > 0 && larghezza > nodo.clientWidth) {
+      nodo.style.fontSize = `${corpoCheEntra(corpo, larghezza, nodo.clientWidth, MINIMO)}px`;
     }
     inCorso = false;
   };
