@@ -277,20 +277,20 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
   «Squadra agonistica»); i gruppi si danno dalla scheda.
 - **Listino e regole di prezzo** (ADR 0018): «Impostazioni → Listino» con i prezzi della Leone (scuola nuoto mono 520 €, bi 795 €,
   alunni dell'Istituto 460 €, nuoto libero, carnet) e, in «Impostazioni → Regole di prezzo», le regole (riduzione tardiva, recesso, sospensione, rate). Cambia una percentuale: in fondo alla pagina compare la barra «1 modifica da salvare» con «Annulla» e «Salva»; scrivi 150 in una percentuale e «Salva» si spegne.
-  Nella scheda, «Nuovo abbonamento…» (scheda «Corsi e abbonamenti») vende dal listino con l'importo proposto; cambiarlo richiede il permesso
-  «Cambiare l'importo proposto» e un motivo. «Termina oggi» mostra il rimborso secondo la regola di recesso.
+  Nella scheda, «Nuovo abbonamento…» nel riassunto (o «Aggiungi un abbonamento…» in fondo alla scheda «Corsi e abbonamenti») apre il foglio che vende dal listino con l'importo proposto; cambiarlo richiede il permesso
+  «Cambiare l'importo proposto» e un motivo. Il pulsante «Termina oggi l'abbonamento» sulla riga di un abbonamento apre il foglio «Termina l'abbonamento»: l'interruttore «Recesso» e la riga del rimborso secondo la regola di recesso; «Torna indietro» esce senza fare niente.
 - **Addebiti e pagamenti** (ADR 0018, parte 5): nella scheda, «Pagamenti e borsellino» mostra cosa c'è da pagare e entro quando
-  (quota, rate, altri importi), i familiari con qualcosa da pagare e lo storico. «Registra un pagamento…» apre il modulo, che si chiude con «Annulla» e si conferma con «Registra il pagamento · importo»: chi paga (anche
+  (quota, rate, altri importi), i familiari con qualcosa da pagare e lo storico. «Registra un pagamento…» apre il foglio «Registra un pagamento», che si chiude con «Annulla» (o Esc) e si conferma con «Registra il pagamento · importo»: chi paga (anche
   il genitore, per più figli insieme), uno o più metodi (parte contanti, parte carta), anche un acconto. Il bonifico
   resta «da incassare» finché non si segna arrivato. Pagina «Incassi» con i totali per metodo, l'esportazione CSV e i
   bonifici da incassare; «Impostazioni → Metodi di pagamento». Annullare pagamenti e addebiti richiede il permesso
   «Annullare pagamenti» (demo: coordinatore) e il motivo; acconti e pagamenti divisi tra più metodi il permesso «Acconti
   e pagamenti misti». Per due fratelli insieme: un pagamento unico, uno per ciascuno o a scelta, secondo «Impostazioni →
   Metodi di pagamento» (campo «Per più familiari insieme», si salva dalla barra). In «Metodi di pagamento» prova a eliminare «Bonifico»: ci sono bonifici da incassare, e sotto la riga compare il messaggio su due righe («Non si può eliminare…» / «Puoi spegnerlo…»). Prova Tommaso Neri (`D0000002`): la seconda rata è scaduta,
-  la paga la mamma. Con «Termina oggi» e il recesso, le rate non pagate si annullano e il rimborso va nel borsellino.
+  la paga la mamma. Con «Termina l'abbonamento» e il recesso, le rate non pagate si annullano e il rimborso va nel borsellino.
 - **Borsellino, braccialetto, phon e docce** (ADR 0018, parti 7–9): nella scheda, in «Pagamenti e borsellino», il borsellino con il credito in euro
   (rimborsi; si usa per pagare con il metodo «Borsellino»; scade e si trasferisce ai familiari secondo le regole) e i
-  crediti di phon e docce, che si ricaricano dall'anagrafica senza il braccialetto in mano («Ricarica i crediti…», conferma «Ricarica i crediti · importo»). Il braccialetto nuovo
+  crediti di phon e docce, che si ricaricano dall'anagrafica senza il braccialetto in mano («Ricarica i crediti…» apre un foglio, conferma «Ricarica i crediti · importo»). Il braccialetto nuovo
   addebita la cauzione; «Riconsegna» (azione sulla riga del braccialetto, poi «Registra la riconsegna») la restituisce (in denaro o nel borsellino) con i crediti, se l'interruttore «Rimborsa i crediti» è acceso; «Segna come smarrito» li fa
   perdere se la regola lo dice. Pagina «Phon e docce» con un **simulatore** delle macchine (scrivi o leggi il codice,
   anche col telefono): prova Leonardo Ferri (`0C7A5CAE`, 37 crediti; la prima doccia del giorno è gratis). Regole in
@@ -360,7 +360,7 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
 ## Provare l'NFC dal telefono
 
 Il gestionale legge i braccialetti con l'NFC del telefono direttamente dal browser (Web NFC, ADR 0004): pagina
-«Tornello» → «Leggi i braccialetti con l'NFC», oppure il pulsante «NFC» accanto a «Assegna un braccialetto» nella scheda
+«Tornello» → «Leggi i braccialetti con l'NFC», oppure il pulsante «Leggi con NFC» nel foglio «Assegna un braccialetto» della scheda
 del cliente. Funziona solo con **Chrome su Android** e solo su indirizzi **sicuri** (https, oppure `localhost`).
 In sviluppo il telefono apre il gestionale dall'indirizzo del PC in rete (`http://192.168…`), che non è sicuro: si
 segna come sicuro una volta in Chrome. Passo passo:
@@ -382,7 +382,7 @@ segna come sicuro una volta in Chrome. Passo passo:
 4. Apri quell'indirizzo, entra come `segreteria@demo.leone` e vai su «Tornello» → «Leggi i braccialetti con l'NFC».
    Chrome chiede il permesso per l'NFC: consenti. Appoggia il braccialetto al retro del telefono.
 5. Un braccialetto nuovo risulta «sconosciuto» e il tornello mostra il suo codice. Per collegarlo a una persona demo:
-   «Clienti» → cerca la persona → «Assegna un braccialetto» → «NFC» → appoggia il braccialetto → «Assegna». Da lì il
+   «Clienti» → cerca la persona → «Assegna un braccialetto…» → «Leggi con NFC» → appoggia il braccialetto → «Assegna il braccialetto». Da lì il
    tornello lo riconosce.
 
 Se il pulsante NFC non compare, sotto al campo del codice c'è scritto il motivo (browser, indirizzo non sicuro, NFC spento).
@@ -400,12 +400,12 @@ clienti: manda solo i codici.
 
 1. Prepara il telefono come nei punti 1–3 qui sopra (frontend avviato con `npm run dev:telefono`, indirizzo del PC
    segnato come sicuro in Chrome).
-2. Sul PC apri «Tornello» (o la scheda di un cliente, «Assegna un braccialetto») e premi **Collega un telefono**:
+2. Sul PC apri «Tornello» (o la scheda di un cliente, «Assegna un braccialetto…») e premi **Collega un telefono**:
    compare un QR con un codice di 6 cifre.
 3. Sul telefono inquadra il QR con la fotocamera (oppure apri `http://<indirizzo del PC>:5173/#/lettore` e scrivi il
    codice). Sul PC compare «Telefono collegato».
 4. Sul telefono tocca **Inizia a leggere** e appoggia i braccialetti: sul PC il tornello mostra subito l'esito (nella
-   scheda, il codice finisce nel campo del braccialetto).
+   scheda, il codice finisce nel campo del foglio del braccialetto).
 5. Finito, «Scollega» sul PC (comunque l'abbinamento finisce da solo dopo qualche minuto senza il PC).
 
 Al tornello e in segreteria i lettori fissi da scrivania che «scrivono» il codice come una tastiera funzionano già: basta

@@ -4,6 +4,7 @@
   import Icona from './Icona.svelte';
   import Conferma from './Conferma.svelte';
   import ErroreCampo from './ErroreCampo.svelte';
+  import Foglio from './Foglio.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
   import StatoVuoto from './StatoVuoto.svelte';
   import { untrack } from 'svelte';
@@ -24,10 +25,12 @@
    * in due tempi: si scrive il saldo nuovo, si rilegge e solo allora si registra il pagamento.
    */
   let {
-    personaId, stato, regole, metodi, pagantiPossibili, euroDisponibili, cambiato, inizio,
+    personaId, stato, regole, metodi, pagantiPossibili, euroDisponibili, cambiato, inizio, attivo,
   }: {
-    /** Chiamata all'inizio di ogni azione: la pagina madre azzera il suo messaggio. */
+    /** Chiamata all'inizio di ogni azione, con il nome di chi agisce: la pagina madre azzera il messaggio delle altre card, così in tutta la pagina ce n'è uno solo. */
     inizio?: () => void;
+    /** Chi ha il messaggio in questo momento (la pagina madre): se non sono io, il mio sparisce. */
+    attivo?: string;
     personaId: string;
     stato: StatoCreditiBraccialetto;
     regole: RegoleBorsellino;
@@ -42,6 +45,9 @@
   let errore = $state('');
   let messaggio = $state('');
   let lavoro = $state(false);
+  $effect(() => {
+    if (attivo && attivo !== 'chip') untrack(() => { messaggio = ''; if (saldi.length) errore = ''; });
+  });
   const puoRicaricare = $derived(sessione.puo('BORSELLINO'));
   const scelta = $derived(lettoreChip(stato));
   const lettore = $derived(scelta.lettore);
@@ -65,6 +71,15 @@
     | { tipo: 'ricarica'; b: SaldoChip; letto: EsitoLetturaChip | null; importo: string; metodoId: string; paganteId: string }
     | { tipo: 'scrittura'; b: SaldoChip; preparata: RicaricaPreparata; importo: number; metodoId: string; paganteId: string; problema: string };
   let passo = $state<Passo | null>(null);
+  /** La ricarica (i due passi, leggere e scrivere) sta in un foglio; gli errori compaiono lì dentro, gli altri nella card. */
+  const nelFoglio = $derived(passo?.tipo === 'ricarica' || passo?.tipo === 'scrittura');
+  /** Chiudere il foglio (Esc, «Chiudi», «Annulla») lascia com'è: se la ricarica era già scritta resta in sospeso e la card lo dice. */
+  function chiudiRicarica() {
+    const inSospeso = passo?.tipo === 'scrittura';
+    passo = null;
+    errore = '';
+    if (inSospeso) carica();
+  }
   const metodoPredefinito = () => metodi.find((m) => !m.borsellino)?.id ?? '';
   /** L'importo scritto nel campo (con la virgola o col punto), 0 se è vuoto o non si capisce. */
   const importoN = (s: string) => numeroDa(s) ?? 0;
@@ -138,22 +153,21 @@
     const memoria = await leggiMemoria();
     const preparata = await api.preparaRicaricaChip(p.b.braccialettoId, memoria, importoN(p.importo));
     passo = { tipo: 'scrittura', b: p.b, preparata, importo: importoN(p.importo), metodoId: p.metodoId, paganteId: p.paganteId, problema: '' };
-    await scriviEConferma();
+    // si rilegge `passo` (il proxy reattivo) subito, prima degli `await`: se il foglio si chiude non c'è più
+    await scriviEConferma(passo as Extract<Passo, { tipo: 'scrittura' }>);
   });
 
-  async function scriviEConferma() {
-    const p = passo as Extract<Passo, { tipo: 'scrittura' }>;
+  async function scriviEConferma(p: Extract<Passo, { tipo: 'scrittura' }>) {
     try {
       await lettore!.scrivi(p.b.codice, p.preparata.scrivi, stato.accesso!);
     } catch (e) {
       p.problema = `La scrittura non è riuscita: ${String(e instanceof Error ? e.message : e).replace(/\.$/, '')}.\nRiappoggia il braccialetto: poi riprova, o annulla la ricarica.`;
       return;
     }
-    await conferma();
+    await conferma(p);
   }
 
-  async function conferma() {
-    const p = passo as Extract<Passo, { tipo: 'scrittura' }>;
+  async function conferma(p: Extract<Passo, { tipo: 'scrittura' }>) {
     try {
       const riletta = await leggiMemoria();
       await api.confermaRicaricaChip(p.preparata.operazione, { memoria: riletta, paganteId: p.paganteId, metodi: [{ metodoId: p.metodoId, importo: p.importo }] });
@@ -214,7 +228,7 @@
     <Fumetto tema="i crediti sul braccialetto">Le macchine non sono collegate: scalano i crediti sul braccialetto senza dirlo al gestionale. I crediti veri possono essere di meno.</Fumetto></p>
   {#if !lettore}<p class="muted small nomargin corta"><span class="t-c">Lettore non disponibile</span><Fumetto tema="il lettore">{scelta.perche}</Fumetto></p>{/if}
   {#if messaggio}<MessaggioBlocco testo={conAvvisoAggiornamento(messaggio, aggiornato)} tipo={aggiornato ? 'ok' : 'avviso'} righeNormali={1} />{/if}
-  {#if errore}<MessaggioBlocco testo={errore} />{/if}
+  {#if errore && !nelFoglio}<MessaggioBlocco testo={errore} />{/if}
 
   <ul class="righe">
     {#each saldi.filter((s) => s.attivo || s.inSospeso) as s (s.braccialettoId)}
@@ -247,15 +261,19 @@
 
   {#if passo?.tipo === 'display'}
     {@const p = passo}
-    <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaDisplay(); }} use:scorriQui>
+    <form class="modulo" use:scorriQui onsubmit={(e) => { e.preventDefault(); salvaDisplay(); }}>
       <div class="field"><span class="lbl titolo-c">Crediti sul display <Fumetto tema="il display">Avvicinando il braccialetto, la centralina dei phon e i lettori delle docce mostrano i crediti rimasti.</Fumetto></span>
         <input class="inp m corto" type="number" min="0" step="1" bind:value={p.crediti} required aria-label={`Crediti che mostra la macchina per ${p.b.codice}`} /></div>
       <div class="row a-capo"><button type="button" class="btn btn-secondary" onclick={() => (passo = null)}>Annulla</button>
         <button class="btn btn-primary grow" disabled={lavoro || p.crediti === '' || Number(p.crediti) < 0}>Salva il saldo</button></div>
     </form>
-  {:else if passo?.tipo === 'ricarica'}
+  {/if}
+
+  {#if passo?.tipo === 'ricarica' || passo?.tipo === 'scrittura'}
     {@const p = passo}
-    <form class="modulo" onsubmit={(e) => { e.preventDefault(); ricarica(); }} use:scorriQui>
+    <Foglio titolo={`Ricarica i crediti ${p.b.codice}`} chiudi={chiudiRicarica} bloccato={lavoro} troncaTitolo>
+      {#if p.tipo === 'ricarica'}
+    <form class="corpo-f" onsubmit={(e) => { e.preventDefault(); ricarica(); }}>
       <div class="passo"><span class="num">1</span><span class="grow">
         {#if p.letto}Sul braccialetto <strong>{p.b.codice}</strong> ci sono <strong>{nCrediti(p.letto.crediti)}</strong>{p.letto.consumati ? ` (${p.letto.consumati} consumati alle macchine)` : ''}.
         {:else}Appoggia il braccialetto <strong>{p.b.codice}</strong> sul lettore e leggilo.{/if}</span>
@@ -282,26 +300,29 @@
       </div>
       <span class="muted small corta"><span class="t-c">Tieni il braccialetto sul lettore</span>
         <Fumetto tema="la scrittura">Il pagamento si registra solo dopo aver scritto e riletto il braccialetto: tienilo sul lettore fino alla fine.</Fumetto></span>
-      <div class="row a-capo"><button type="button" class="btn btn-secondary" onclick={() => (passo = null)}>Annulla</button>
-        <button class="btn btn-primary grow" aria-label={!lavoro && importoN(p.importo) > 0 ? `Ricarica i crediti · ${euro(importoN(p.importo))}` : undefined} disabled={lavoro || !p.letto || !(importoN(p.importo) >= regole.ricaricaMinima && multiplo(p.importo) && p.metodoId)}>
+      {#if errore}<MessaggioBlocco testo={errore} />{/if}
+      <div class="row a-capo"><button type="button" class="btn btn-secondary" onclick={chiudiRicarica}>Annulla</button>
+        <button class="btn btn-accent grow" aria-label={!lavoro && importoN(p.importo) > 0 ? `Ricarica i crediti · ${euro(importoN(p.importo))}` : undefined} disabled={lavoro || !p.letto || !(importoN(p.importo) >= regole.ricaricaMinima && multiplo(p.importo) && p.metodoId)}>
           {#if lavoro}Scrivo…{:else}Ricarica i crediti{#if importoN(p.importo) > 0}<span class="solo-largo"> · {euro(importoN(p.importo))}</span>{/if}{/if}</button></div>
       {#if !lavoro && importoN(p.importo) > 0}<span class="muted small solo-stretto">{euro(importoN(p.importo))}</span>{/if}
     </form>
-  {:else if passo?.tipo === 'scrittura'}
-    {@const p = passo}
-    <div class="modulo">
+      {:else}
+    <div class="corpo-f">
       <div class="passo"><span class="num">2</span><span class="grow">Ricarica di <strong>{euro(p.importo)}</strong> sul braccialetto <strong>{p.b.codice}</strong>: da {p.preparata.creditiPrima} a {nCrediti(p.preparata.creditiDopo)}.</span></div>
       {#if p.problema}<MessaggioBlocco testo={p.problema} />{/if}
+      {#if errore}<MessaggioBlocco testo={errore} />{/if}
       <label class="field"><span class="lbl">Come si paga</span>
         <select class="inp" bind:value={p.metodoId}>{#each metodi as m (m.id)}<option value={m.id}>{m.borsellino ? `Borsellino (credito: ${euro(euroDisponibili)})` : m.nome}</option>{/each}</select></label>
       <div class="row azioni-passo">
         <Conferma class="btn btn-secondary grow" domanda="Annulla?" disabled={lavoro} onclick={() => annulla(p.preparata.operazione)}>Annulla la ricarica</Conferma>
         {#if Object.keys(p.preparata.scrivi).length}
-          <button type="button" class="btn btn-secondary grow" disabled={lavoro} onclick={() => fai(scriviEConferma)}>Riprova a scrivere</button>
+          <button type="button" class="btn btn-secondary grow" disabled={lavoro} onclick={() => fai(() => scriviEConferma(p))}>Riprova a scrivere</button>
         {/if}
-        <button type="button" class="btn btn-primary grow" disabled={lavoro || !p.metodoId} onclick={() => fai(conferma)}>Rileggi e registra il pagamento</button>
+        <button type="button" class="btn btn-accent grow" disabled={lavoro || !p.metodoId} onclick={() => fai(() => conferma(p))}>Rileggi e registra il pagamento</button>
       </div>
     </div>
+      {/if}
+    </Foglio>
   {/if}
 </div>
 
@@ -318,6 +339,7 @@
   .sospesa { color: var(--warn); background: var(--warn-bg); border-radius: var(--radius-sm); padding: var(--space-8) var(--space-10) !important; }
   .sospesa :global(.ic) { width: 18px; height: 18px; flex-shrink: 0; }
   .modulo { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-12); border-radius: var(--radius-md); background: var(--surface-sunken); }
+  .corpo-f { display: flex; flex-direction: column; gap: var(--space-14); }
   .passo { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
   .num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--on-fill); font-size: var(--text-xs); font-weight: 700; flex-shrink: 0; }
   .riga { display: flex; gap: var(--space-8); align-items: center; flex-wrap: wrap; }

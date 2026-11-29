@@ -401,7 +401,7 @@ class SchedaClientiService {
         if (in.dal().isBefore(a.getDal())) throw new IllegalArgumentException("La sospensione inizia prima dell'abbonamento.");
         boolean accavallata = sospensioni.findByAbbonamentoIdInOrderByDal(List.of(abbonamentoId)).stream()
             .anyMatch(x -> x.getAnnullataIl() == null && x.siAccavallaCon(in.dal(), in.al()));
-        if (accavallata) throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può sospendere: c'è già una sospensione in quei giorni.\nScegli altre date: oppure annulla l'altra sospensione.");
+        if (accavallata) throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può sospendere: c'è già una sospensione in quei giorni.\nScegli altre date: o annulla prima l'altra sospensione.");
         long giorni = java.time.temporal.ChronoUnit.DAYS.between(in.dal(), in.al()) + 1;
         BigDecimal credito = BigDecimal.ZERO;
         Listino.Restituzione r = restituzione(a, in.dal(), in.al(), Boolean.TRUE.equals(in.certificato())).orElse(null);

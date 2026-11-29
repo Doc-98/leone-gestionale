@@ -1,8 +1,10 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
+  import Foglio from './Foglio.svelte';
   import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
+  import ModuloFoglio from './ModuloFoglio.svelte';
   import RicevuteCliente from './RicevuteCliente.svelte';
   import RicevuteDopoPagamento from './RicevuteDopoPagamento.svelte';
   import RigaSwitch from './RigaSwitch.svelte';
@@ -21,10 +23,12 @@
    * da pagare (si paga tutto insieme, anche da un genitore), pagamenti misti, bonifici da incassare, annullamenti.
    * «versione» cambia quando la scheda registra qualcosa (es. un abbonamento): il conto si ricarica.
    */
-  let { personaId, versione = 0, cambiato, inizio }: {
+  let { personaId, versione = 0, cambiato, inizio, attivo }: {
     personaId: string; versione?: number; cambiato?: () => void | Promise<boolean | void>;
-    /** Chiamata all'inizio di ogni azione: la pagina madre azzera il suo messaggio, così in tutta la pagina ce n'è uno solo. */
-    inizio?: () => void;
+    /** Chiamata all'inizio di ogni azione, con il nome di chi agisce: la pagina madre azzera il messaggio delle altre card, così in tutta la pagina ce n'è uno solo. */
+    inizio?: (chi: string) => void;
+    /** Chi ha il messaggio in questo momento (la pagina madre): se non sono io, il mio sparisce. */
+    attivo?: string;
   } = $props();
   const id = untrack(() => personaId);
   const oggi = iso(new Date());
@@ -35,6 +39,10 @@
   let messaggio = $state('');
   /** Falso se l'azione è riuscita ma la scheda non si è ricaricata: il messaggio diventa un avviso. */
   let aggiornato = $state(true);
+  $effect(() => {
+    if (attivo && attivo !== 'conto') untrack(() => { messaggio = ''; if (conto) errore = ''; });
+  });
+
   let tuttoLoStorico = $state(false);
   /** Le ricevute di un pagamento appena registrato (o scelto nello storico), e la versione dell'elenco delle ricevute. */
   let ricevutePer = $state<{ ids: string[]; beneficiari: number; appena: boolean; annullato?: boolean } | null>(null);
@@ -68,23 +76,33 @@
   api.metodiPagamento().then((m) => (metodi = m)).catch(() => {});
   const attivi = $derived(metodi.filter((m) => m.attivo));
 
-  async function esegui(azione: () => Promise<unknown>, fatto: string) {
-    inizio?.();
+  /**
+   * Fa l'azione, ricarica il conto e scrive il «fatto» nella card. Con `nelFoglio` un errore dell'azione risale al foglio
+   * (che lo mostra e resta aperto); altrimenti sta nella card. Se l'azione è riuscita ma il ricaricamento no, lo dice la card.
+   */
+  async function esegui(azione: () => Promise<unknown>, fatto: string, nelFoglio = false) {
+    inizio?.('conto');
     errore = '';
     messaggio = '';
     aggiornato = true;
     try {
       await azione();
+    } catch (e) {
+      if (nelFoglio) throw e;
+      errore = messaggioErrore(e);
+      return false;
+    }
+    try {
       const mio = await carica();
       versioneRicevute++;
       const resto = await cambiato?.();
       messaggio = fatto;
       aggiornato = mio && resto !== false;
-      return true;
     } catch (e) {
       errore = messaggioErrore(e);
-      return false;
+      return nelFoglio;
     }
+    return true;
   }
 
   // ── Cosa si paga ──────────────────────────────────────────────────────
@@ -134,31 +152,28 @@
   const modValido = $derived(!!modulo && daPagare.length > 0 && totale > 0 && totale <= residuoScelto && (flessibile || totale === residuoScelto)
     && modulo.righe.every((r) => r.metodoId && (numeroDa(r.importo) ?? 0) > 0));
 
+  const chiudiPagamento = () => { modulo = null; scelti = []; };
   async function registra() {
     const m = modulo!;
     const beneficiari = persone;
     let ids: string[] = [];
-    const ok = await esegui(async () => ids = (await api.registraPagamento({
+    await esegui(async () => ids = (await api.registraPagamento({
       paganteId: m.paganteId, data: m.data, importo: totale, addebiti: daPagare.map((a) => a.id),
       metodi: m.righe.map((r) => ({ metodoId: r.metodoId, importo: numeroDa(r.importo) ?? 0, riferimento: r.riferimento.trim() || null })),
       note: m.note.trim() || null, separati: m.separati,
     })).ids, persone > 1 && (famiglia === 'PER_PERSONA' || (famiglia === 'A_SCELTA' && m.separati))
-      ? `Pagamento di ${euro(totale)} registrato: uno per ogni persona.` : `Pagamento di ${euro(totale)} registrato.`);
-    if (ok) {
-      modulo = null;
-      scelti = [];
-      // con un pagamento per persona, ognuno ha già un solo beneficiario
-      ricevutePer = { ids, beneficiari: ids.length > 1 ? 1 : beneficiari, appena: true };
-    }
+      ? `Pagamento di ${euro(totale)} registrato: uno per ogni persona.` : `Pagamento di ${euro(totale)} registrato.`, true);
+    // con un pagamento per persona, ognuno ha già un solo beneficiario
+    ricevutePer = { ids, beneficiari: ids.length > 1 ? 1 : beneficiari, appena: true };
   }
 
   // ── Addebito a mano ───────────────────────────────────────────────────
   let addebito = $state<{ descrizione: string; importo: string; scadenza: string; note: string } | null>(null);
-  async function salvaAddebito() {
+  const salvaAddebito = () => {
     const a = addebito!;
-    if (await esegui(() => api.nuovoAddebito({ personaId: id, descrizione: a.descrizione.trim(), importo: numeroDa(a.importo) ?? 0, scadenza: a.scadenza || null,
-      note: a.note.trim() || null }), `Addebito «${a.descrizione.trim()}» registrato.`)) addebito = null;
-  }
+    return esegui(() => api.nuovoAddebito({ personaId: id, descrizione: a.descrizione.trim(), importo: numeroDa(a.importo) ?? 0, scadenza: a.scadenza || null,
+      note: a.note.trim() || null }), `Addebito «${a.descrizione.trim()}» registrato.`, true);
+  };
 
   // ── Annullare ─────────────────────────────────────────────────────────
   let annulla = $state<{ tipo: 'pagamento' | 'addebito'; id: string; motivo: string } | null>(null);
@@ -215,93 +230,89 @@
       </div>
     {/if}
 
-    {#if puoPagare && !modulo && !addebito}
+    {#if puoPagare}
       <div class="azioni">
         <button class="btn btn-primary" disabled={!propri.length && !scelti.length} onclick={() => apriPagamento()}>
           {scelti.length ? `Registra un pagamento (${scelti.length})…` : 'Registra un pagamento…'}
         </button>
-        <button class="btn btn-secondary" onclick={() => (addebito = { descrizione: '', importo: '', scadenza: oggi, note: '' })}>Aggiungi un addebito…</button>
       </div>
+      <button type="button" class="aggiungi-riga" onclick={() => (addebito = { descrizione: '', importo: '', scadenza: oggi, note: '' })}><Icona nome="piu" /><span>Aggiungi un addebito…</span></button>
     {/if}
 
     <!-- Nuovo pagamento -->
     {#if modulo}
-      <form class="modulo" onsubmit={(e) => { e.preventDefault(); registra(); }} use:scorriQui>
-        <div class="due date">
-          <label class="field"><span class="lbl">Chi paga</span>
-            <select class="inp" bind:value={modulo.paganteId}>
-              {#each conto.paganti as p (p.personaId)}<option value={p.personaId}>{p.nome}{p.relazione ? ` (${p.relazione.toLowerCase()})` : ''}</option>{/each}
-            </select>
-          </label>
-          <label class="field"><span class="lbl">Data</span><input class="inp" type="date" bind:value={modulo.data} max={oggi} /></label>
-        </div>
-        {#if !daPagare.length}<p class="muted small nomargin">Nessuna voce spuntata.</p>{/if}
-        <div class="field">
-          <span class="lbl">Come si paga {modulo.righe.length > 1 ? `· totale ${euro(totale)}` : ''}</span>
-          {#each modulo.righe as r, i (i)}
-            <div class="riga-metodo">
-              <label class="field c-metodo"><span class="lbl">Metodo</span>
-                <select class="inp" bind:value={r.metodoId}>
-                  {#each attivi as m (m.id)}
-                    {@const disp = conto.borsellini.find((b) => b.personaId === modulo!.paganteId)?.euro ?? 0}
-                    <option value={m.id} disabled={m.borsellino && disp <= 0}>{m.borsellino ? `Borsellino (credito: ${euro(disp)})` : m.nome}</option>
-                  {/each}
-                </select>
-              </label>
-              <label class="field c-importo"><span class="lbl">Importo</span>
-                <input class="inp m" inputmode="decimal" bind:value={r.importo} aria-label="Importo in euro" readonly={!flessibile}
-                       title={flessibile ? '' : 'Per un acconto serve il permesso «Acconti e pagamenti misti»'} /></label>
-              {#if metodo(r.metodoId)?.daIncassare}<label class="field c-rif"><span class="lbl">Riferimento</span><input class="inp" bind:value={r.riferimento} placeholder="Es. CRO" maxlength="120" /></label>{/if}
-              {#if modulo.righe.length > 1}<Azione icona="cestino" tono="danger" etichetta="Rimuovi questo metodo" conferma="Rimuovi?" onclick={() => modulo!.righe.splice(i, 1)} />{/if}
-            </div>
-          {/each}
-          {#if flessibile}<button type="button" class="btn btn-secondary btn-sm sx" title="Es. parte in contanti, parte con la carta" onclick={() => modulo!.righe.push({ metodoId: attivi.find((m) => !modulo!.righe.some((x) => x.metodoId === m.id))?.id ?? attivi[0]?.id ?? '', importo: perCampo(Math.max(0, somma([residuoScelto, -totale]))), riferimento: '' })}>
-            <Icona nome="piu" />Aggiungi un altro metodo
-          </button>{/if}
-        </div>
-        {#if daPagare.length && totale > 0}
-          <div class="riepilogo small" aria-live="polite">
-            {#each daPagare as a (a.id)}
-              {@const q = quotaDi(a)}
-              <div class="voce-r"><span>{a.personaId !== id ? `${a.persona} · ` : ''}{a.descrizione}</span>
-                <span class="m">{q === 0 ? 'resta da pagare' : q < a.residuo ? `${euroColonna(q)} su ${euroColonna(a.residuo)}` : euroColonna(q)}</span></div>
-            {/each}
-            {#if totale > residuoScelto}<MessaggioBlocco testo={`Il pagamento supera il dovuto: restano da pagare ${euro(residuoScelto)}.\nAbbassa l'importo: al massimo ${euro(residuoScelto)}.`} />{/if}
+      <Foglio titolo="Registra un pagamento" chiudi={chiudiPagamento}>
+        <ModuloFoglio primario="Registra il pagamento" importo={totale > 0 ? euro(totale) : ''} lavoroTesto="Registro…" chiudi={chiudiPagamento} onsalva={registra} disabilitato={!modValido}>
+          <div class="due date">
+            <label class="field"><span class="lbl">Chi paga</span>
+              <select class="inp" bind:value={modulo.paganteId}>
+                {#each conto.paganti as p (p.personaId)}<option value={p.personaId}>{p.nome}{p.relazione ? ` (${p.relazione.toLowerCase()})` : ''}</option>{/each}
+              </select>
+            </label>
+            <label class="field"><span class="lbl">Data</span><input class="inp" type="date" bind:value={modulo.data} max={oggi} /></label>
           </div>
-        {/if}
-        {#if persone > 1 && famiglia === 'A_SCELTA'}
-          <RigaSwitch etichetta="Un pagamento per ogni persona" bind:acceso={modulo.separati}>
-            {#snippet spiega()}Si registra un pagamento per ogni persona, con le ricevute separate.{/snippet}
-          </RigaSwitch>
-        {:else if persone > 1}
-          <p class="muted small nomargin corta"><span class="t-c">{famiglia === 'PER_PERSONA' ? 'Un pagamento per ogni persona' : 'Un pagamento unico per la famiglia'}</span>
-            <Fumetto tema="il pagamento di famiglia">È l'impostazione della società: {famiglia === 'PER_PERSONA' ? 'si registra un pagamento per ogni persona.' : 'si registra un pagamento unico per la famiglia.'}</Fumetto></p>
-        {/if}
-        <label class="field"><span class="lbl">Note</span><input class="inp" bind:value={modulo.note} maxlength="300" /></label>
-        <div class="row a-capo">
-          <button type="button" class="btn btn-secondary" onclick={() => { modulo = null; scelti = []; }}>Annulla</button>
-          <button class="btn btn-primary grow" disabled={!modValido} aria-label={totale > 0 ? `Registra il pagamento · ${euro(totale)}` : undefined}>Registra il pagamento{#if totale > 0}<span class="solo-largo"> · {euro(totale)}</span>{/if}</button>
-        </div>
-        {#if totale > 0}<span class="muted small solo-stretto">{euro(totale)}</span>{/if}
-      </form>
+          {#if !daPagare.length}<p class="muted small nomargin">Nessuna voce spuntata.</p>{/if}
+          <div class="field">
+            <span class="lbl">Come si paga {modulo.righe.length > 1 ? `· totale ${euro(totale)}` : ''}</span>
+            {#each modulo.righe as r, i (i)}
+              <div class="riga-metodo">
+                <label class="field c-metodo"><span class="lbl">Metodo</span>
+                  <select class="inp" bind:value={r.metodoId}>
+                    {#each attivi as m (m.id)}
+                      {@const disp = conto.borsellini.find((b) => b.personaId === modulo!.paganteId)?.euro ?? 0}
+                      <option value={m.id} disabled={m.borsellino && disp <= 0}>{m.borsellino ? `Borsellino (credito: ${euro(disp)})` : m.nome}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label class="field c-importo"><span class="lbl">Importo</span>
+                  <input class="inp m" inputmode="decimal" bind:value={r.importo} aria-label="Importo in euro" readonly={!flessibile}
+                         title={flessibile ? '' : 'Per un acconto serve il permesso «Acconti e pagamenti misti»'} /></label>
+                {#if metodo(r.metodoId)?.daIncassare}<label class="field c-rif"><span class="lbl">Riferimento</span><input class="inp" bind:value={r.riferimento} placeholder="Es. CRO" maxlength="120" /></label>{/if}
+                {#if modulo.righe.length > 1}<Azione icona="cestino" tono="danger" etichetta="Rimuovi questo metodo" conferma="Rimuovi?" onclick={() => modulo!.righe.splice(i, 1)} />{/if}
+              </div>
+            {/each}
+            {#if flessibile}<button type="button" class="btn btn-secondary btn-sm sx" title="Es. parte in contanti, parte con la carta" onclick={() => modulo!.righe.push({ metodoId: attivi.find((m) => !modulo!.righe.some((x) => x.metodoId === m.id))?.id ?? attivi[0]?.id ?? '', importo: perCampo(Math.max(0, somma([residuoScelto, -totale]))), riferimento: '' })}>
+              <Icona nome="piu" />Aggiungi un altro metodo
+            </button>{/if}
+          </div>
+          {#if daPagare.length && totale > 0}
+            <div class="riepilogo small" aria-live="polite">
+              {#each daPagare as a (a.id)}
+                {@const q = quotaDi(a)}
+                <div class="voce-r"><span>{a.personaId !== id ? `${a.persona} · ` : ''}{a.descrizione}</span>
+                  <span class="m">{q === 0 ? 'resta da pagare' : q < a.residuo ? `${euroColonna(q)} su ${euroColonna(a.residuo)}` : euroColonna(q)}</span></div>
+              {/each}
+              {#if totale > residuoScelto}<MessaggioBlocco testo={`Il pagamento supera il dovuto: restano da pagare ${euro(residuoScelto)}.\nAbbassa l'importo: al massimo ${euro(residuoScelto)}.`} />{/if}
+            </div>
+          {/if}
+          {#if persone > 1 && famiglia === 'A_SCELTA'}
+            <RigaSwitch etichetta="Un pagamento per ogni persona" bind:acceso={modulo.separati}>
+              {#snippet spiega()}Si registra un pagamento per ogni persona, con le ricevute separate.{/snippet}
+            </RigaSwitch>
+          {:else if persone > 1}
+            <p class="muted small nomargin corta"><span class="t-c">{famiglia === 'PER_PERSONA' ? 'Un pagamento per ogni persona' : 'Un pagamento unico per la famiglia'}</span>
+              <Fumetto tema="il pagamento di famiglia">È l'impostazione della società: {famiglia === 'PER_PERSONA' ? 'si registra un pagamento per ogni persona.' : 'si registra un pagamento unico per la famiglia.'}</Fumetto></p>
+          {/if}
+          <label class="field"><span class="lbl">Note</span><input class="inp" bind:value={modulo.note} maxlength="300" /></label>
+        </ModuloFoglio>
+      </Foglio>
     {/if}
 
     <!-- Addebito a mano -->
     {#if addebito}
-      <form class="modulo" onsubmit={(e) => { e.preventDefault(); salvaAddebito(); }} use:scorriQui>
-        <div class="field"><span class="lbl titolo-c">Cosa
-          <Fumetto tema="l'addebito">Le offerte del listino (es. quota agonistica) si addebitano da «Nuovo abbonamento…».</Fumetto></span>
-          <input class="inp" bind:value={addebito.descrizione} placeholder="Es. cuffia, ingresso extra" maxlength="200" aria-label="Cosa" /></div>
-        <div class="due date">
-          <label class="field"><span class="lbl">Importo (€)</span><input class="inp m" inputmode="decimal" bind:value={addebito.importo} /></label>
-          <label class="field"><span class="lbl">Da pagare entro</span><input class="inp" type="date" bind:value={addebito.scadenza} /></label>
-        </div>
-        <label class="field"><span class="lbl">Note</span><input class="inp" bind:value={addebito.note} maxlength="300" /></label>
-        <div class="row a-capo">
-          <button type="button" class="btn btn-secondary" onclick={() => (addebito = null)}>Annulla</button>
-          <button class="btn btn-primary grow" disabled={!addebito.descrizione.trim() || !((numeroDa(addebito.importo) ?? 0) > 0)}>Aggiungi l'addebito</button>
-        </div>
-      </form>
+      <Foglio titolo="Aggiungi un addebito" chiudi={() => (addebito = null)}>
+        <ModuloFoglio primario="Aggiungi l'addebito" lavoroTesto="Aggiungo…" chiudi={() => (addebito = null)} onsalva={salvaAddebito}
+                      disabilitato={!addebito.descrizione.trim() || !((numeroDa(addebito.importo) ?? 0) > 0)}>
+          <div class="field"><span class="lbl titolo-c">Cosa
+            <Fumetto tema="l'addebito">Le offerte del listino (es. quota agonistica) si addebitano da «Aggiungi un abbonamento…».</Fumetto></span>
+            <input class="inp" bind:value={addebito.descrizione} placeholder="Es. cuffia, ingresso extra" maxlength="200" aria-label="Cosa" /></div>
+          <div class="due date">
+            <label class="field"><span class="lbl">Importo (€)</span><input class="inp m" inputmode="decimal" bind:value={addebito.importo} /></label>
+            <label class="field"><span class="lbl">Da pagare entro</span><input class="inp" type="date" bind:value={addebito.scadenza} /></label>
+          </div>
+          <label class="field"><span class="lbl">Note</span><input class="inp" bind:value={addebito.note} maxlength="300" /></label>
+        </ModuloFoglio>
+      </Foglio>
     {/if}
 
     <!-- Storico -->
@@ -403,8 +414,6 @@
   .spento { opacity: 0.6; }
   .fam, .storico { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-8); border-top: 1px solid var(--line); }
   .azioni { display: flex; gap: var(--space-10); flex-wrap: wrap; }
-  .modulo { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-12); border-radius: var(--radius-md); background: var(--surface-sunken); }
-  select.inp { appearance: auto; }
   .riga-metodo { display: flex; gap: var(--space-8); align-items: flex-end; flex-wrap: wrap; }
   .c-metodo { flex: 1 1 160px; min-width: 0; }
   .c-importo { flex: 0 0 120px; }

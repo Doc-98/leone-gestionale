@@ -73,7 +73,7 @@
           <span class="corta"><span class="t-c">{#if collegato}Collegato{#if l.ultimo} · ultimo letto <span class="m">{l.ultimo.codice}</span> alle {oraDi(new Date(l.ultimo.quando).toISOString())}{/if}
             {:else if inAttesa}Inquadra il QR con il telefono
             {:else}Un telefono Android con NFC{/if}</span>
-            {#if !collegato && !inAttesa}<Fumetto tema="il telefono come lettore">Legge i braccialetti e li manda qui, se il lettore da scrivania non c'è.</Fumetto>{/if}</span></span>
+            {#if !collegato && !inAttesa}<Fumetto tema="il telefono come lettore">Legge i braccialetti e li manda qui, se il lettore da scrivania non c'è. I codici vanno nel foglio «Assegna un braccialetto…».</Fumetto>{/if}</span></span>
         {#if !l.abbinamento}
           <button type="button" class="btn btn-primary btn-sm" onclick={collega}>Collega un telefono</button>
         {:else}

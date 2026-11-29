@@ -76,12 +76,39 @@ ClockWork (l'app personale per il foglio ore) resta un progetto separato e invar
   disegna. Un 409 può portare un campo facoltativo `codice` (`new Conflitto(messaggio, codice)`, per esempio
   `TURNO_PIENO`), proprietà del `ProblemDetail`: il frontend riconosce il caso senza leggere il testo
   (`eTurnoPieno` in `lib/api.ts`, che per un server più vecchio senza `codice` cerca «al completo» nel testo).
+  I moduli della scheda cliente (pagamento, abbonamento, tutore, turno, braccialetto, consenso e gli altri con più di un
+  campo) si aprono in un **foglio** (`Foglio.svelte`, con `ModuloFoglio.svelte` e il contesto `lib/foglio.ts`): un
+  errore del salvataggio resta nel foglio, il «fatto» va nella card da cui si era aperto, e durante il salvataggio il
+  foglio non si chiude. Le regole sono nel design system, «Foglio» e «Modulo nel foglio».
 - **Database**: PostgreSQL. Relazionale perché i dati sono fortemente collegati (bracciale → persona →
   iscrizioni → corso → lezioni → certificato → pagamenti) e servono vincoli e transazioni. Le parti
   meno strutturate (impostazioni, dettagli per disciplina) usano colonne JSONB.
 - **Un'unica applicazione divisa in moduli** (monolite modulare): più semplice da sviluppare e
   pubblicare dei microservizi, con confini verificati automaticamente da un test (Spring Modulith).
   Un modulo non legge le tabelle di un altro: lo usa tramite le sue classi pubbliche o tramite id.
+
+### Migrazioni e dati demo
+
+Lo schema cambia solo con nuove migrazioni Flyway in `db/migration` (`V<n>__descrizione.sql`), mai riscrivendo quelle
+pubblicate. I dati demo stanno in `db/demo` con versioni alte (`V1000` e oltre) e si applicano solo con il profilo
+`demo`. In quel profilo `out-of-order` è acceso (`application.yml`): una migrazione dello schema aggiunta dopo i dati demo
+si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazioni dello schema.
+
+- **V40, importi nei testi salvati.** Prima della correzione di `Importi.testo` il server scriveva gli importi nei testi
+  con `toString()`: «Ricarica di 1175.6 €», «Rimborso per recesso (50% di 120.00 €)». La V40 li riscrive nel formato di
+  oggi («1.175,60 €», «120 €»: virgola decimale, punto delle migliaia, due decimali solo se non è tondo, spazio non
+  divisibile prima di «€»). Tocca tre punti: le descrizioni dei movimenti del borsellino (`movimento_borsellino`,
+  «Ricarica di …» anche «scritta sul braccialetto», e «Rimborso per recesso»), le descrizioni degli addebiti di recesso
+  (`addebito.descrizione`) e il finale « (era X €)» delle note degli addebiti chiusi dopo un pagamento parziale
+  (`addebito.note`; si riscrive solo il finale e la nota resta nei 300 caratteri). Le espressioni regolari sono
+  ancorate ai modelli generati dal codice: il testo libero scritto dalle persone non si tocca. Si può rieseguire senza
+  danni, perché i testi già corretti non corrispondono più ai modelli. Le **ricevute emesse non si toccano**: sono
+  documenti già dati a chi ha pagato.
+- **V1026, perché esiste anche lei.** I dati demo scrivono ancora nel formato vecchio (la V1018 inserisce «Ricarica di
+  5.00 €»). Con `out-of-order` e su un database nuovo la V1018 gira dopo la V40 e rimetterebbe il formato inglese dopo la
+  correzione. La V1026 ripete la stessa riscrittura sui dati demo; su un database già corretto non cambia niente.
+- **Regola.** Una correzione ai dati salvati (`V<n>` in `db/migration`) si ripete come `V10xx` in `db/demo` quando i dati
+  demo scrivono nel formato vecchio. Le migrazioni demo già pubblicate non si modificano.
 
 ### Moduli
 

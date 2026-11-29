@@ -1,24 +1,25 @@
 <script lang="ts">
   import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
-  import MessaggioBlocco from './MessaggioBlocco.svelte';
+  import ModuloFoglio from './ModuloFoglio.svelte';
   import StatoVuoto from './StatoVuoto.svelte';
   import { untrack } from 'svelte';
   import { api, messaggioErrore, type Corso, type Offerta, type PropostaPrezzo, type SchedaCliente, type Stagione } from '../lib/api';
   import { dataBreve, iso } from '../lib/date';
   import { etichettaVolte } from '../lib/listino';
   import { euro, euroColonna, importoNonValido, numeroDa, perCampo } from '../lib/numeri';
-  import { scorriQui } from '../lib/scorri';
   import { impila } from '../lib/impila';
+  import type { Salva } from '../lib/scheda';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
    * Vendita dal listino (ADR 0018): si sceglie l'offerta della stagione e la frequenza; il gestionale propone l'importo
    * (prezzo per frequenza e gruppo, riduzione per iscrizione tardiva, rate). Chi ha il permesso lo può cambiare,
    * scrivendo il motivo. Gli «altri importi» del listino (es. quota agonistica) diventano un addebito da pagare.
+   * Sta dentro un `Foglio` (lo apre `FoglioAbbonamento`): salva con `salva` e il foglio si chiude da sé.
    */
-  let { cliente, corsi, esegui, chiudi, aMano }: {
-    cliente: SchedaCliente; corsi: Corso[]; esegui: (azione: () => Promise<unknown>, fatto: string) => Promise<boolean>;
+  let { cliente, corsi, salva, chiudi, aMano }: {
+    cliente: SchedaCliente; corsi: Corso[]; salva: Salva;
     chiudi: () => void; aMano: () => void;
   } = $props();
 
@@ -96,24 +97,24 @@
   const nomeCorso = (c: string) => corsi.find((x) => x.id === c)?.nome ?? 'corso';
   const nomeGruppo = (g: string | null) => cliente.gruppi.find((x) => x.gruppoId === g)?.nome ?? 'gruppo';
 
-  async function vendi() {
+  function vendi() {
     const o = offerta!;
     if (o.tipo === 'ALTRO') {
       const imp = cambiato ? (numeroDa(importo) ?? 0) : proposta!.proposto;
-      const ok = await esegui(() => api.nuovoAddebito({ personaId: id, descrizione: o.nome, importo: imp, scadenza: dal, offertaId: o.id,
+      return salva(() => api.nuovoAddebito({ personaId: id, descrizione: o.nome, importo: imp, scadenza: dal, offertaId: o.id,
         note: cambiato ? `Proposto ${euro(proposta!.proposto)} · ${motivo.trim()}` : null }), `${o.nome}: ${euro(imp)} da pagare.`);
-      if (ok) chiudi();
-      return;
     }
-    const ok = await esegui(() => api.nuovoAbbonamento(id, {
+    // il messaggio nomina il corso scelto («Abbonamento a Delfino Giallo»), non l'offerta del listino
+    const cosa = o.tipo === 'CORSO' && corsoId ? `Abbonamento a ${nomeCorso(corsoId)}` : o.nome;
+    return salva(() => api.nuovoAbbonamento(id, {
       offertaId: o.id, volteASettimana: o.tipo === 'CORSO' ? volte : null, corsoId: o.tipo === 'CORSO' ? corsoId || null : null,
       dal, al: al || null, importo: cambiato ? (numeroDa(importo) ?? 0) : null, motivoImporto: cambiato ? motivo : null,
-    }), `${o.nome} registrato: ${euro(cambiato ? (numeroDa(importo) ?? 0) : proposta!.proposto)}.`);
-    if (ok) chiudi();
+    }), `${cosa} registrato: ${euro(cambiato ? (numeroDa(importo) ?? 0) : proposta!.proposto)}.`);
   }
 </script>
 
-<form class="vendita" onsubmit={(e) => { e.preventDefault(); vendi(); }} use:scorriQui>
+<ModuloFoglio primario={offerta?.tipo === 'CORSO' ? "Registra l'abbonamento" : offerta?.tipo === 'CARNET' ? 'Registra il carnet' : "Registra l'importo"} {chiudi} onsalva={vendi}
+              {errore} lavoroTesto="Registro…" disabilitato={!proposta || importoErrato || (offerta?.tipo === 'CORSO' && !corsoId) || (cambiato && !motivo.trim())}>
   <div class="due date">
     <label class="field"><span class="lbl">Dal</span><input class="inp" type="date" bind:value={dal} /></label>
     <div class="field"><span class="lbl titolo-c">Offerta {#if stagione}<Fumetto tema="l'offerta">Il listino della stagione {stagione.nome}.</Fumetto>{/if}</span>
@@ -178,18 +179,12 @@
       <label class="field"><span class="lbl">Perché l'importo è diverso</span><input class="inp" bind:value={motivo} placeholder="Es. fratello già iscritto, accordo con la direzione" maxlength="300" /></label>
     {/if}
   {/if}
-  {#if errore}<MessaggioBlocco testo={errore} />{/if}
-
-  <div class="row a-capo">
-    <button type="button" class="btn btn-secondary" onclick={chiudi}>Annulla</button>
-    <button class="btn btn-primary grow" disabled={!proposta || importoErrato || (offerta?.tipo === 'CORSO' && !corsoId) || (cambiato && !motivo.trim())}>{offerta?.tipo === 'CORSO' ? 'Registra l\'abbonamento' : offerta?.tipo === 'CARNET' ? 'Registra il carnet' : 'Registra l\'importo'}</button>
-  </div>
-  <button type="button" class="btn btn-quieto btn-sm sx" onclick={aMano}><Icona nome="matita" />Registra a mano, senza listino</button>
-</form>
+  {#snippet sotto()}
+    <button type="button" class="btn btn-quieto btn-sm sx" onclick={aMano}><Icona nome="matita" />Registra a mano, senza listino</button>
+  {/snippet}
+</ModuloFoglio>
 
 <style>
-  .vendita { display: flex; flex-direction: column; gap: var(--space-10); }
-  select.inp { appearance: auto; }
   .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
   .conto { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--surface-sunken); }
   .voce-conto { display: flex; justify-content: space-between; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--space-12) var(--space-8) var(--space-14); border-top: 1px solid var(--line-soft); color: var(--ink); }
