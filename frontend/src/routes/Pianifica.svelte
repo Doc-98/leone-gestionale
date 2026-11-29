@@ -322,7 +322,6 @@
   .tondo::after { content: ''; position: absolute; inset: -3px; }
   .oggi { height: 38px; padding: 0 var(--space-10); }
   .genera { height: 40px; padding: 0 var(--space-14); text-decoration: none; }
-  a.tile { text-decoration: none; color: var(--ink); }
   button.tile:disabled { cursor: default; }
   .avviso-p { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; padding: var(--space-6) var(--space-6) var(--space-6) var(--space-14);
     border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn); font-weight: 600; }
