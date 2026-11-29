@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ErroreApi } from './api';
-import { calcoloRimborso, conAvvisoAggiornamento, giorniTesto, giorniTra, haDaPagare, nomeAbbonamento, scelteRiconsegna, testoRestituzione, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoConsenso, statoQuota, statoTesseramento, testoRimborso, tonoBraccialetto, tonoDaPagare } from './scheda';
+import { calcoloRimborso, conAvvisoAggiornamento, giorniTesto, giorniTra, haDaPagare, nomeAbbonamento, scelteRiconsegna, testoRestituzione, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoConsenso, statoQuota, statoTesseramento, testoRimborso, tonoBraccialetto, tonoDaPagare, daPagareConFamiglia, abbonamentoNonFinito } from './scheda';
 
 const NB = ' ';
 const oggi = '2026-11-10';
+/** Un conto con i totali suoi e quelli dei familiari: `[daPagare, scaduto]` per ciascuno. */
+const conto = (daPagare: number, scaduto: number, famiglia: [number, number][] = []) => ({
+  totali: { daPagare, scaduto },
+  famiglia: famiglia.map(([d, s]) => ({ totali: { daPagare: d, scaduto: s } })),
+});
 const abb = (extra: Record<string, unknown> = {}) => ({ sospesoOggi: false, dal: '2026-09-01', al: '2027-06-30', alEffettivo: null, tipo: 'CORSO' as const, residui: null, ...extra });
 
 describe('statoAbbonamento', () => {
@@ -102,9 +107,24 @@ describe('testi dei fogli', () => {
 
 describe('colori dei riquadri del riassunto', () => {
   it('da pagare: scaduto rosso, da pagare ambra, niente neutro', () => {
-    expect(tonoDaPagare({ daPagare: 80, scaduto: 30 })).toBe('ferma');
-    expect(tonoDaPagare({ daPagare: 80, scaduto: 0 })).toBe('warn');
-    expect(tonoDaPagare({ daPagare: 0, scaduto: 0 })).toBe('');
+    expect(tonoDaPagare(conto(80, 30))).toBe('ferma');
+    expect(tonoDaPagare(conto(80, 0))).toBe('warn');
+    expect(tonoDaPagare(conto(0, 0))).toBe('');
+  });
+  it('da pagare con la famiglia: solo debiti dei figli è ambra', () => {
+    expect(tonoDaPagare(conto(0, 0, [[40, 0]]))).toBe('warn');
+  });
+  it('da pagare con la famiglia: debiti misti sommati, ambra se nulla è scaduto', () => {
+    expect(tonoDaPagare(conto(20, 0, [[40, 0], [10, 0]]))).toBe('warn');
+    expect(daPagareConFamiglia(conto(20, 0, [[40, 0], [10, 0]]))).toEqual({ daPagare: 70, scaduto: 0, dallaFamiglia: 50 });
+  });
+  it('da pagare con la famiglia: lo scaduto di un figlio rende rosso', () => {
+    expect(tonoDaPagare(conto(20, 0, [[40, 15]]))).toBe('ferma');
+    expect(daPagareConFamiglia(conto(0, 0, [[40, 15]]))).toEqual({ daPagare: 40, scaduto: 15, dallaFamiglia: 40 });
+  });
+  it('da pagare con la famiglia: senza debiti dei figli resta neutro', () => {
+    expect(tonoDaPagare(conto(0, 0, [[0, 0]]))).toBe('');
+    expect(daPagareConFamiglia(null)).toEqual({ daPagare: 0, scaduto: 0, dallaFamiglia: 0 });
   });
   it('da pagare: il conto non è arrivato, neutro', () => {
     expect(tonoDaPagare(null)).toBe('');
@@ -125,6 +145,20 @@ describe('colori dei riquadri del riassunto', () => {
   });
 });
 
+describe('abbonamentoNonFinito (per il braccialetto)', () => {
+  it('valido oggi conta', () => expect(abbonamentoNonFinito(abb(), oggi)).toBe(true));
+  it('futuro (inizia dopo oggi) conta', () => expect(abbonamentoNonFinito(abb({ dal: '2026-12-01' }), oggi)).toBe(true));
+  it('sospeso conta', () => expect(abbonamentoNonFinito(abb({ sospesoOggi: true }), oggi)).toBe(true));
+  it('scaduto non conta, nemmeno se la fine allungata è passata', () => {
+    expect(abbonamentoNonFinito(abb({ al: '2026-10-31' }), oggi)).toBe(false);
+    expect(abbonamentoNonFinito(abb({ al: '2026-10-31', alEffettivo: '2026-11-05' }), oggi)).toBe(false);
+  });
+  it('carnet esaurito non conta, con ingressi residui sì', () => {
+    expect(abbonamentoNonFinito(abb({ tipo: 'CARNET', al: null, residui: 0 }), oggi)).toBe(false);
+    expect(abbonamentoNonFinito(abb({ tipo: 'CARNET', al: null, residui: 3 }), oggi)).toBe(true);
+  });
+});
+
 describe('haDaPagare', () => {
   const addebito = (stato: string) => ({ stato }) as never;
   it('conto non arrivato o senza addebiti aperti: niente da pagare', () => {
@@ -136,5 +170,11 @@ describe('haDaPagare', () => {
     expect(haDaPagare({ addebiti: [addebito('SCADUTO')], famiglia: [] })).toBe(true);
     expect(haDaPagare({ addebiti: [], famiglia: [{ aperti: [addebito('DA_PAGARE')] } as never] })).toBe(true);
     expect(haDaPagare({ addebiti: [], famiglia: [{ aperti: [] } as never] })).toBe(false);
+  });
+  it('stessa regola del riquadro: solo debiti dei figli, misti, scaduti dei figli', () => {
+    const fam = (...stati: string[]) => ({ aperti: stati.map(addebito) }) as never;
+    expect(haDaPagare({ addebiti: [], famiglia: [fam('DA_PAGARE')] })).toBe(true);
+    expect(haDaPagare({ addebiti: [addebito('PAGATO')], famiglia: [fam('DA_PAGARE'), fam()] })).toBe(true);
+    expect(haDaPagare({ addebiti: [], famiglia: [fam('SCADUTO')] })).toBe(true);
   });
 });
