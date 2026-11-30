@@ -4,6 +4,7 @@
  */
 
 import type { Ambito, CorpoAnnullo, LimitePagamenti, NuovaVoceMotivo, VoceMotivo, VoceScelta } from './annullo';
+import { urlCsvAnnullamenti, urlElencoAnnullamenti, type ElencoAnnullamenti, type FiltriAnnullamenti } from './annullamenti';
 
 /** Codice di un ruolo: i quattro di sistema o uno creato dagli admin. */
 export type Ruolo = string;
@@ -1230,6 +1231,9 @@ export const api = {
   registraPagamento: (p: NuovoPagamento) => richiesta<{ id: string; ids: string[] }>('POST', '/api/pagamenti', p),
   /** Le voci attive di un ambito, nell'ordine voluto: per il foglio «Annulla…». */
   motiviAnnullamento: (ambito: Ambito) => richiesta<VoceScelta[]>('GET', `/api/annullamenti/motivi?ambito=${ambito}`),
+  /** L'elenco «Annullamenti» di un periodo (ANNULLAMENTI_ELENCO); il CSV ha gli stessi filtri e si scarica con il link. */
+  annullamenti: (f: FiltriAnnullamenti) => richiesta<ElencoAnnullamenti>('GET', urlElencoAnnullamenti(f)),
+  urlCsvAnnullamenti,
   /** Impostazioni › Annullamenti: le voci dei motivi, il limite di tempo dei pagamenti. */
   vociMotivi: () => richiesta<VoceMotivo[]>('GET', '/api/impostazioni/motivi-annullamento'),
   creaVoceMotivo: (v: NuovaVoceMotivo) => richiesta<VoceMotivo>('POST', '/api/impostazioni/motivi-annullamento', v),
@@ -1948,6 +1952,10 @@ export interface PagamentoRegistrato {
   annulloAutomatico?: boolean;
   annullabile?: boolean | null;
   bloccoAnnullo?: string | null;
+  /** Annullato con i contanti restituiti (ADR 0031): resta tra le entrate del suo giorno, compensato dall'uscita di restituzione. */
+  annullatoDopo?: boolean;
+  /** Con `annullatoDopo`: l'importo pagato davvero; `importo` e `metodi` portano solo la parte in contanti (la carta è stornata sul POS). */
+  importoOriginale?: number | null;
 }
 
 export interface TotaliConto {
@@ -2018,7 +2026,9 @@ export interface Incassi {
   perMetodo: { metodoId: string | null; metodo: string; importo: number; daIncassare: number; uscite: number }[];
   pagamenti: PagamentoRegistrato[];
   /** soldi restituiti (cauzione, credito in denaro) */
-  uscite: { id: string; data: string; personaId: string; persona: string | null; metodoId: string | null; metodo: string; contanti: boolean; importo: number; descrizione: string; registratoDa: string | null; registratoIl: string }[];
+  uscite: { id: string; data: string; personaId: string; persona: string | null; metodoId: string | null; metodo: string; contanti: boolean; importo: number; descrizione: string; registratoDa: string | null; registratoIl: string;
+    /** per una restituzione: il pagamento annullato di cui rende i contanti (ADR 0031) */
+    pagamentoId?: string | null }[];
 }
 
 export interface DaIncassare {
@@ -2295,6 +2305,23 @@ export interface ContiCassa {
 }
 
 /** Un'apertura e chiusura; id vuoto = quella che si aprirebbe adesso. «contanti» e «movimenti» solo nel dettaglio. */
+/** Un'entrata o un'uscita in contanti della sessione. */
+export interface VoceContanti {
+  id: string;
+  tipo: 'ENTRATA' | 'USCITA';
+  istante: string;
+  metodo: string;
+  importo: number;
+  chi: string | null;
+  descrizione: string;
+  operatore: string | null;
+  aCassaChiusa: boolean;
+  /** (solo nell'elenco di una chiusura fatta) annullata dopo la chiusura, che però la conta com'era */
+  annullatoDopo?: boolean;
+  /** per un'uscita: il pagamento annullato di cui rende i contanti (ADR 0031) */
+  pagamentoId?: string | null;
+}
+
 export interface SessioneCassa {
   id: string | null;
   cassaId: string;
@@ -2314,7 +2341,7 @@ export interface SessioneCassa {
   versato: number | null;
   note: string | null;
   conti: ContiCassa;
-  contanti: { id: string; tipo: 'ENTRATA' | 'USCITA'; istante: string; metodo: string; importo: number; chi: string | null; descrizione: string; operatore: string | null; aCassaChiusa: boolean }[] | null;
+  contanti: VoceContanti[] | null;
   movimenti: { id: string; tipo: TipoMovimentoCassa; importo: number; descrizione: string; registratoDa: string | null; registratoIl: string; annullato: boolean }[] | null;
   /** conta alla cieca: gli importi si vedono al confronto */
   nascosti: boolean;

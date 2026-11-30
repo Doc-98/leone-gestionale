@@ -1,7 +1,7 @@
 import type { ControlloModo, ImpostazioniCassa, Incassi, PaginaCassa, PagamentoRegistrato, SessioneCassa, StatoCassa, TipoMovimentoCassa, TipoScadenza, VoceScadenza } from './api';
 import { aggiungiGiorni, daIso, iso, lunedi } from './date';
-import { numero } from './numeri';
-import { motivoInRiga } from './annullo';
+import { euroPerFile, numero } from './numeri';
+import { giornoMese, motivoInRiga } from './annullo';
 
 /**
  * Scadenze e incassi: le funzioni pure dietro le viste della segreteria (gruppi per urgenza, calendario, grafico per
@@ -68,13 +68,56 @@ export function perGiornoScadenze(voci: VoceScadenza[]): Map<string, VoceScadenz
 // ── Incassi ─────────────────────────────────────────────────────────────
 
 /** Come mostrare gli incassi: la cassa del giorno, il periodo con l'andamento, il registro. */
-export type VistaIncassi = 'cassa' | 'periodo' | 'registro' | 'chiusure';
+export type VistaIncassi = 'cassa' | 'periodo' | 'registro' | 'chiusure' | 'annullamenti';
 export const VISTE_INCASSI: { id: VistaIncassi; nome: string; spiega: string }[] = [
   { id: 'cassa', nome: 'Cassa del giorno', spiega: 'il totale di un giorno, i pagamenti e la chiusura' },
   { id: 'periodo', nome: 'Periodo', spiega: "un periodo con l'andamento giorno per giorno" },
   { id: 'registro', nome: 'Registro', spiega: 'entrate e uscite in ordine, come un libro cassa' },
   { id: 'chiusure', nome: 'Chiusure di cassa', spiega: 'le chiusure di un periodo, con le differenze e i riepiloghi da stampare' },
+  { id: 'annullamenti', nome: 'Annullamenti', spiega: 'cosa è stato annullato in un periodo, da chi e perché' },
 ];
+
+/** Le viste di Incassi che chi guarda può usare: «Annullamenti» solo con «Vedere gli annullamenti». */
+export const visteIncassiPer = (puoAnnullamenti: boolean) => VISTE_INCASSI.filter((v) => v.id !== 'annullamenti' || puoAnnullamenti);
+
+/**
+ * Un pagamento annullato con i contanti restituiti (ADR 0031) resta tra le entrate del suo giorno: l'uscita di restituzione lo
+ * compensa nel giorno dell'annullo. Lo dice il server con `annullatoDopo`; i totali sono i suoi, qui non si ricalcolano.
+ */
+export const annullatoDopo = (p: Pick<PagamentoRegistrato, 'annullatoIl' | 'annullatoDopo'>): boolean => !!p.annullatoIl && p.annullatoDopo === true;
+
+/** Il pagamento conta tra le entrate: non è annullato, o è annullato con i contanti restituiti. */
+export const traLeEntrate = (p: Pick<PagamentoRegistrato, 'annullatoIl' | 'annullatoDopo'>): boolean => !p.annullatoIl || annullatoDopo(p);
+
+/**
+ * Le righe del CSV «Scarica i pagamenti»: un pagamento per riga, poi le uscite del periodo con l'importo negativo, così su un
+ * periodo che contiene il pagamento e la sua restituzione la somma torna (come i totali del server). Intestazione compresa.
+ */
+export function righeCsvPagamenti(d: Pick<Incassi, 'pagamenti' | 'uscite'>): (string | null)[][] {
+  const pagato = new Map(d.pagamenti.map((p) => [p.id, p]));
+  const righe: (string | null)[][] = [['Data', 'Importo', 'Chi paga', 'Metodi', 'Per', 'Note', 'Annullato']];
+  for (const p of d.pagamenti)
+    righe.push([p.data, euroPerFile(p.importo), p.pagante, p.metodi.map((m) => `${m.metodo} ${euroPerFile(m.importo)}${m.daIncassare && !m.incassatoIl ? ' (da incassare)' : ''}`).join(' + '),
+      p.voci.map((v) => `${v.persona} · ${v.descrizione}`).join(' + '), p.note,
+      annullatoDopo(p) ? `${PILLOLA_ANNULLATO_DOPO}${motivoDelPagamento(p) ? `: ${motivoDelPagamento(p)}` : ''}` : p.annullatoIl ? (motivoDelPagamento(p) ?? 'sì') : '']);
+  for (const u of d.uscite)
+    righe.push([u.data, euroPerFile(-u.importo), u.persona, `${u.metodo} ${euroPerFile(-u.importo)}`, testoUscita(u, u.pagamentoId ? pagato.get(u.pagamentoId) : null), null, '']);
+  return righe;
+}
+
+/** La pillola grigia di un pagamento annullato con restituzione. */
+export const PILLOLA_ANNULLATO_DOPO = 'annullato dopo la chiusura';
+/** La stessa per un'uscita (una spesa, un movimento) annullata dopo la chiusura. */
+export const PILLOLA_ANNULLATA_DOPO = 'annullata dopo la chiusura';
+
+/**
+ * Come si legge un'uscita. Quella di restituzione dice «Contanti restituiti · pagamento del 12/11 annullato» (lo scrive il
+ * backend); se manca il testo si ricompone dal `pagamentoId`, con il giorno del pagamento se lo si conosce.
+ */
+export function testoUscita(u: { descrizione: string; pagamentoId?: string | null }, pagamento?: { data: string } | null): string {
+  if (!u.pagamentoId || u.descrizione.startsWith('Contanti restituiti')) return u.descrizione;
+  return `Contanti restituiti · pagamento ${pagamento ? `del ${giornoMese(pagamento.data)} ` : ''}annullato`;
+}
 
 /** I colori dei metodi, nell'ordine in cui la società li ha messi. */
 const COLORI = ['var(--passa)', 'var(--area-m)', 'var(--area-p)', 'var(--area-a)', 'var(--cloro)', 'var(--area-x)'];
@@ -86,7 +129,7 @@ const euro = (c: number) => c / 100;
 /** I contanti di un insieme di pagamenti e uscite: quanto è entrato e quanto è uscito in contanti. */
 export function contanti(d: Pick<Incassi, 'pagamenti' | 'uscite'>): { entrati: number; usciti: number } {
   let e = 0, u = 0;
-  for (const p of d.pagamenti) if (!p.annullatoIl) for (const m of p.metodi) if (m.contanti) e += cent(m.importo);
+  for (const p of d.pagamenti) if (traLeEntrate(p)) for (const m of p.metodi) if (m.contanti) e += cent(m.importo);
   for (const x of d.uscite) if (x.contanti) u += cent(x.importo);
   return { entrati: euro(e), usciti: euro(u) };
 }
@@ -121,7 +164,7 @@ export function andamento(pagamenti: PagamentoRegistrato[], metodi: string[] /* 
   }
   for (const c of out) if (per === 'settimana') c.etichetta = c.da === c.a ? String(daIso(c.da).getDate()) : `${daIso(c.da).getDate()}–${daIso(c.a).getDate()}`;
   for (const p of pagamenti) {
-    if (p.annullatoIl) continue;
+    if (!traLeEntrate(p)) continue;
     const c = out.find((x) => p.data >= x.da && p.data <= x.a);
     if (!c) continue;
     for (const m of p.metodi) {
@@ -144,6 +187,8 @@ export interface RigaRegistro {
   entrata: number | null;
   uscita: number | null;
   annullato: boolean;
+  /** annullato con i contanti restituiti: resta tra le entrate, con la pillola grigia */
+  annullatoDopo: boolean;
   motivo: string | null;
   /** contanti entrati meno usciti fino a questa riga compresa; null se la riga non tocca i contanti */
   contanti: number | null;
@@ -157,14 +202,15 @@ export function motivoDelPagamento(p: Pick<PagamentoRegistrato, 'motivoVoce' | '
 /** Entrate e uscite in ordine di tempo, con i contanti progressivi (gli annullati restano, ma non contano). */
 export function registro(d: Pick<Incassi, 'pagamenti' | 'uscite'>): RigaRegistro[] {
   const righe: Omit<RigaRegistro, 'contanti'>[] = [];
+  const pagato = new Map(d.pagamenti.map((p) => [p.id, p]));
   for (const p of d.pagamenti)
     righe.push({
-      id: p.id, istante: p.registratoIl, chi: p.pagante ?? '', annullato: !!p.annullatoIl, motivo: motivoDelPagamento(p),
+      id: p.id, istante: p.registratoIl, chi: p.pagante ?? '', annullato: !traLeEntrate(p), annullatoDopo: annullatoDopo(p), motivo: motivoDelPagamento(p),
       per: p.voci.map((v) => `${v.persona && v.persona !== p.pagante ? v.persona + ' · ' : ''}${v.descrizione}`).join(' · '),
       metodo: p.metodi.map((m) => m.metodo).join(' + '), chiave: p.metodi[0] ? chiaveMetodo(p.metodi[0]) : '', entrata: p.importo, uscita: null,
     });
   for (const u of d.uscite)
-    righe.push({ id: u.id, istante: u.registratoIl, chi: u.persona ?? '', per: u.descrizione, metodo: u.metodo, chiave: chiaveMetodo(u), entrata: null, uscita: u.importo, annullato: false, motivo: null });
+    righe.push({ id: u.id, istante: u.registratoIl, chi: u.persona ?? '', per: testoUscita(u, u.pagamentoId ? pagato.get(u.pagamentoId) : null), metodo: u.metodo, chiave: chiaveMetodo(u), entrata: null, uscita: u.importo, annullato: false, annullatoDopo: false, motivo: null });
   righe.sort((x, y) => x.istante.localeCompare(y.istante));
   let c = 0;
   const pag = new Map(d.pagamenti.map((p) => [p.id, p]));

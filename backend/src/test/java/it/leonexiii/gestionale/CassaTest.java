@@ -972,6 +972,12 @@ class CassaTest extends ProvaApi {
             // negli incassi del giorno l'uscita si riconosce dal pagamento
             var incassi = json(segr.get("/api/pagamenti/incassi?da=2031-03-04"));
             assertThat(elenco(incassi.get("uscite"))).hasSize(1).first().satisfies(u -> assertThat(u).containsEntry("pagamentoId", contanti).containsEntry("contanti", true));
+            // negli incassi del giorno del pagamento, il contante annullato dopo la chiusura c'è e dice «annullatoDopo»; quello annullato nella
+            // stessa sessione (niente uscita) c'è come annullato ma senza il segno; gli attivi no
+            var delGiorno = elenco(json(segr.get("/api/pagamenti/incassi?da=2031-03-03&a=2031-03-03")).get("pagamenti"));
+            assertThat(delGiorno).filteredOn(v -> contanti.equals(v.get("id"))).hasSize(1).first().satisfies(v -> assertThat(v).containsEntry("annullatoDopo", true));
+            assertThat(delGiorno).filteredOn(v -> nellaSessione.equals(v.get("id"))).hasSize(1).first().satisfies(v -> assertThat(v).containsEntry("annullatoDopo", false));
+            assertThat(delGiorno).filteredOn(v -> misto.equals(v.get("id"))).hasSize(1).first().satisfies(v -> assertThat(v).containsEntry("annullatoDopo", false));
 
             // misto: solo i contanti; bancomat e borsellino: nessuna uscita (al borsellino tornano gli euro)
             double euroPrima = euroBorsellino(segr, anna);
@@ -1059,8 +1065,11 @@ class CassaTest extends ProvaApi {
             assertThat(nuova.statusCode()).as(nuova.body()).isEqualTo(200);
             assertThat(num(json(nuova).get("differenza"))).isEqualTo(0);
             var dopo = json(segr.get("/api/cassa/sessioni/" + chiusa));
-            assertThat(elenco(dopo.get("contanti"))).hasSize(3).allSatisfy(v -> assertThat(v).containsEntry("annullatoDopo", false));
+            // il pagamento annullato dopo resta con la sua restituzione attiva: anche richiusa dopo la riapertura dice «annullatoDopo» (gli altri no)
+            assertThat(elenco(dopo.get("contanti"))).hasSize(3).allSatisfy(v -> assertThat(v).containsEntry("annullatoDopo", pagamento.equals(v.get("id"))));
             assertThat(elenco(dopo.get("contanti"))).extracting(v -> v.get("id")).contains(pagamento);
+            assertThat(elenco(json(segr.get("/api/pagamenti/incassi?da=2031-03-10&a=2031-03-10")).get("pagamenti"))).filteredOn(v -> pagamento.equals(v.get("id")))
+                .hasSize(1).first().satisfies(v -> assertThat(v).containsEntry("annullatoDopo", true));
         } finally {
             assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
         }
@@ -1439,5 +1448,89 @@ class CassaTest extends ProvaApi {
         } finally {
             assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
         }
+    }
+
+    /**
+     * Pagamento misto (30 € contanti + 15 € bancomat) annullato dopo la chiusura (decisione del 30/11/2026): resta tra le entrate del suo
+     * giorno solo per i contanti, compensato dall'uscita di restituzione; la parte su bancomat esce dai conti. Sul periodo i totali per metodo
+     * tornano a zero. La chiusura fatta non cambia; riaperta e richiusa, la sessione ha solo i 30 € in contanti.
+     */
+    @Test
+    @Order(16)
+    void unPagamentoMistoAnnullatoDopoLaChiusuraResteSoloPerIContanti() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var admin = come("admin@demo.leone");
+        try {
+            orologio.alle("2031-09-01T07:00");
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            impostaLimite(admin, "SEMPRE");
+            String cassa = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale"))).findFirst().orElseThrow().get("id");
+            azzera(segr, cassa);
+            String ugo = persona(segr, "Ugo");
+            orologio.alle("2031-09-01T08:00");
+            assertThat(segr.post("/api/cassa/casse/" + cassa + "/apri", "{}").statusCode()).isEqualTo(200);
+            orologio.alle("2031-09-01T09:00");
+            String misto = pagaMisto(segr, ugo, 30, 15);
+            orologio.alle("2031-09-01T18:00");
+            String chiusa = chiudiPari(segr, cassa, 100);
+            var prima = json(segr.get("/api/cassa/sessioni/" + chiusa));
+
+            orologio.alle("2031-09-02T10:00");
+            assertThat(coord.post("/api/pagamenti/" + misto + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+
+            // il giorno del pagamento: solo i contanti, con la pillola; il bancomat non c'è
+            var giorno1 = json(segr.get("/api/pagamenti/incassi?da=2031-09-01&a=2031-09-01"));
+            assertThat(totaleMetodo(giorno1, "Contanti", "importo")).isEqualTo(30);
+            assertThat(totaleMetodo(giorno1, "Contanti", "uscite")).isEqualTo(0);
+            assertThat(totaleMetodo(giorno1, "Bancomat", "importo")).isEqualTo(0);
+            assertThat(num(giorno1.get("totale"))).isEqualTo(30);
+            var pagamento = elenco(giorno1.get("pagamenti")).stream().filter(p -> misto.equals(p.get("id"))).findFirst().orElseThrow();
+            assertThat(pagamento).containsEntry("annullatoDopo", true);
+            assertThat(num(pagamento.get("importo"))).isEqualTo(30);
+            assertThat(num(pagamento.get("importoOriginale"))).isEqualTo(45);
+            assertThat(elenco(pagamento.get("metodi"))).hasSize(1).first().satisfies(m -> assertThat(m).containsEntry("metodo", "Contanti").containsEntry("contanti", true));
+
+            // il giorno dell'annullo: l'uscita di 30
+            var giorno2 = json(segr.get("/api/pagamenti/incassi?da=2031-09-02&a=2031-09-02"));
+            assertThat(totaleMetodo(giorno2, "Contanti", "uscite")).isEqualTo(30);
+            assertThat(totaleMetodo(giorno2, "Bancomat", "uscite")).isEqualTo(0);
+            assertThat(elenco(giorno2.get("uscite"))).hasSize(1).first().satisfies(u -> assertThat(num(u.get("importo"))).isEqualTo(30));
+
+            // sul periodo che li comprende: totale e metodi a zero (entrate meno restituzioni)
+            var periodo = json(segr.get("/api/pagamenti/incassi?da=2031-09-01&a=2031-09-02"));
+            assertThat(totaleMetodo(periodo, "Contanti", "importo") - totaleMetodo(periodo, "Contanti", "uscite")).isEqualTo(0);
+            assertThat(totaleMetodo(periodo, "Bancomat", "importo") - totaleMetodo(periodo, "Bancomat", "uscite")).isEqualTo(0);
+            assertThat(num(periodo.get("totale")) - elenco(periodo.get("uscite")).stream().mapToDouble(u -> num(u.get("importo"))).sum()).isEqualTo(0);
+
+            // la chiusura fatta non cambia: totali fotografati, attesi ed elenco (il pagamento intero, segnato annullato dopo)
+            var dopo = json(segr.get("/api/cassa/sessioni/" + chiusa));
+            assertThat(mappa(dopo.get("conti"))).isEqualTo(mappa(prima.get("conti")));
+            assertThat(dopo.get("attesi")).isEqualTo(prima.get("attesi"));
+            assertThat(elenco(mappa(dopo.get("conti")).get("perMetodo")).stream().filter(m -> "Bancomat".equals(m.get("metodo"))).findFirst().orElseThrow()).containsEntry("entrate", 15.0);
+            assertThat(elenco(dopo.get("contanti"))).extracting(v -> v.get("id")).containsExactly(misto);
+            assertThat(elenco(dopo.get("contanti")).getFirst()).containsEntry("annullatoDopo", true);
+
+            // riaperta e richiusa: la sessione ha solo i contanti (30 in entrata, il bancomat è stornato) e gli attesi tornano al cassetto
+            orologio.alle("2031-09-02T11:00");
+            assertThat(coord.post("/api/cassa/sessioni/" + chiusa + "/riapri", "{\"motivo\":\"Contati male\"}").statusCode()).isEqualTo(200);
+            var c = conti(stato(segr, cassa));
+            assertThat(num(c.get("entrati"))).isEqualTo(30);
+            assertThat(num(c.get("usciti"))).isEqualTo(30);
+            assertThat(num(c.get("attesi"))).isEqualTo(num(c.get("fondo")));
+            assertThat(elenco(c.get("perMetodo")).stream().filter(m -> "Bancomat".equals(m.get("metodo"))).mapToDouble(m -> num(m.get("entrate"))).sum()).isEqualTo(0);
+            orologio.alle("2031-09-02T11:10");
+            String richiusa = chiudiPari(segr, cassa, 100);
+            var nuova = json(segr.get("/api/cassa/sessioni/" + richiusa));
+            assertThat(num(mappa(nuova.get("conti")).get("entrati"))).isEqualTo(30);
+            assertThat(elenco(nuova.get("contanti"))).filteredOn(v -> misto.equals(v.get("id"))).hasSize(1).first().satisfies(v -> assertThat(v).containsEntry("annullatoDopo", true));
+        } finally {
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+        }
+    }
+
+    /** Un campo («importo», «uscite») della riga di un metodo nei totali degli incassi; 0 se la riga non c'è. */
+    private static double totaleMetodo(Map<String, Object> incassi, String metodo, String campo) {
+        return elenco(incassi.get("perMetodo")).stream().filter(m -> metodo.equals(m.get("metodo"))).mapToDouble(m -> num(m.get(campo))).sum();
     }
 }
