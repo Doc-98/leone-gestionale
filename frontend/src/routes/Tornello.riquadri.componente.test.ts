@@ -58,7 +58,8 @@ describe('Tornello – stati vuoti', () => {
   it('mentre carica i passaggi dice «Carico…», e non «Carico i passaggi…»', async () => {
     vi.spyOn(api, 'giornataBanco').mockReturnValue(new Promise(() => {}));
     render(Tornello);
-    expect(screen.getByRole('status')).toHaveTextContent('Carico…');
+    // i fumetti «i» hanno il loro `status` vuoto: si cerca quello che dice «Carico…»
+    expect(screen.getAllByRole('status').some((e) => e.textContent?.includes('Carico…'))).toBe(true);
     expect(screen.queryByText(/Carico i passaggi/)).toBeNull();
   });
 

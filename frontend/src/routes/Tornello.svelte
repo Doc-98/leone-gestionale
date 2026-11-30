@@ -23,6 +23,7 @@
   import RiepilogoCliente from '../components/banco/RiepilogoCliente.svelte';
   import { lettoreTelefono } from '../lib/lettore.svelte';
   import { adattaCifra } from '../lib/adattaCifra';
+  import { impila } from '../lib/impila';
 
   /**
    * Il banco del tornello. Sul telefono Android si leggono i braccialetti con l'NFC; sul PC un lettore da scrivania
@@ -170,7 +171,7 @@
 <div class="banco" class:largo={schermo.larga}>
   <BarraPagina titolo="Tornello" />
   <form class="card lettore" onsubmit={(e) => { e.preventDefault(); leggi(codice); }}>
-    <div class="seg lati" role="group" aria-label="Lato del tornello">
+    <div class="seg lati" style:--n={2} use:impila role="group" aria-label="Lato del tornello">
       <button type="button" aria-pressed={lato === 'ENTRATA'} onclick={() => cambiaLato('ENTRATA')}>Entrata</button>
       <button type="button" aria-pressed={lato === 'USCITA'} onclick={() => cambiaLato('USCITA')}>Uscita</button>
     </div>
@@ -182,13 +183,13 @@
         <button type="button" class="btn btn-accent grande" onclick={avviaNfc}>Leggi i braccialetti con NFC</button>
       {/if}
     {:else if !schermo.larga || /Android/i.test(navigator.userAgent)}
-      <p class="muted small nomargin">{motivoNfcAssente()}</p>
+      <p class="muted small nomargin riga-fum">NFC non disponibile. <Fumetto tema="l'NFC">{motivoNfcAssente()}</Fumetto></p>
     {/if}
     <div class="campo-codice">
       <Icona nome="braccialetto" />
       <input class="inp m grow" bind:this={campo} bind:value={codice} autocomplete="off" autocapitalize="characters" spellcheck="false"
-             placeholder={schermo.larga ? 'Passa il braccialetto sul lettore o scrivi il codice' : 'Codice del braccialetto'} aria-label="Codice del braccialetto" />
-      <button class="btn btn-primary" disabled={inCorso || !codice.trim()}>Controlla il codice</button>
+             placeholder={schermo.larga ? 'Passa il braccialetto o scrivi il codice' : schermo.stretta ? 'Codice' : 'Codice del braccialetto'} aria-label="Codice del braccialetto" />
+      <button class="btn btn-primary invia-codice" disabled={inCorso || !codice.trim()}>Controlla il codice</button>
     </div>
     {#if !nfc}<LettoreTelefonoPc />{/if}
     {#if errore}<div class="msg-lettore"><MessaggioBlocco testo={errore} /></div>{/if}
@@ -199,7 +200,7 @@
         <h2 class="lbl titolo-linea">La giornata · {conti?.entrati} entrati · {conti?.fermati} rossi
           <Azione icona={lineaAperta ? 'occhio' : 'occhio-no'} etichetta={lineaAperta ? 'Nascondi la linea della giornata' : 'Mostra la linea della giornata'}
                   onclick={() => (lineaAperta = !lineaAperta)} /></h2>
-        {#if lineaAperta && conti?.fermati}<span class="muted small">un clic su un segno rosso ne riapre l'esito</span>{/if}
+        {#if lineaAperta && conti?.fermati}<span class="muted small riga-fum">Tocca un segno rosso <Fumetto tema="i segni rossi">Un clic su un segno rosso della linea ne riapre l'esito.</Fumetto></span>{/if}
       </div>
       {#if lineaAperta}<LineaGiornata linea={giornata.linea} {adesso} onapri={apriId} />{/if}
     </section>
@@ -210,7 +211,8 @@
       {#if esito}
         <EsitoTornelloView {esito} schedaHref={href(esito.persona?.id)} />
         {#if esito.persona && vedeSchede}<RiepilogoCliente personaId={esito.persona.id} turni={giornata?.turni[esito.persona.id] ?? []} />{/if}
-        <p class="muted small nomargin">{esito.passaggioId === scelto && scelto ? `Letto alle ${oraDi(esito.istante)}.` : ''} Resta l'ultimo letto finché non ne passa un altro; un clic su un passaggio ne riapre l'esito.</p>
+        <p class="muted small nomargin riga-fum">Letto alle {oraDi(esito.istante)}.
+          <Fumetto tema="l'ultimo letto">Resta l'ultimo letto finché non ne passa un altro; un clic su un passaggio ne riapre l'esito.</Fumetto></p>
       {:else}
         <div class="attesa card">
           <Icona nome="telefono" />
@@ -261,10 +263,14 @@
   .banco { display: flex; flex-direction: column; gap: var(--space-16); }
   .lettore { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-14) var(--space-16); }
   .largo .lettore { flex-direction: row; align-items: center; flex-wrap: wrap; }
-  .lati { grid-template-columns: 1fr 1fr; min-width: 200px; }
-  .campo-codice { display: flex; align-items: center; gap: var(--space-10); min-width: 0; }
+  .lati { min-width: 200px; }
+  /* con `use:impila` le due voci riempiono la riga; se non ci stanno, `data-impilato` le mette una sotto l'altra */
+  .lati:not([data-impilato]) { grid-template-columns: repeat(2, minmax(var(--col, 0px), 1fr)); }
+  .campo-codice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-10); min-width: 0; }
   .largo .campo-codice { flex: 1 1 320px; }
-  .campo-codice .inp { min-width: 0; }
+  .campo-codice .inp { flex: 1 1 0; min-width: 0; }
+  /* sul telefono il campo prende tutta la riga e «Controlla il codice» va sotto, largo quanto la riga */
+  @media (max-width: 479px) { .campo-codice .invia-codice { flex: 1 1 100%; } }
   .campo-codice > :global(.ic) { color: var(--muted); flex-shrink: 0; }
   .campo-codice .inp { font-size: var(--text-lg); letter-spacing: 0.04em; }
   .grande { min-height: 56px; font-size: var(--text-lg); }
@@ -288,6 +294,7 @@
   .attesa { display: flex; align-items: center; justify-content: center; gap: var(--space-10); min-height: 160px; color: var(--muted); background: var(--surface-sunken); }
   .attesa :global(.ic) { width: 26px; height: 26px; }
   .msg-lettore { flex: 1 1 100%; min-width: 0; }
+  .riga-fum { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
   .titolo-fum { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
 
   /* tre riquadri comuni in fila; sul telefono tre righe: etichetta e nota a sinistra, la cifra a destra */

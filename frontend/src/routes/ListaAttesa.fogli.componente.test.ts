@@ -271,6 +271,16 @@ describe('Rimuovi?', () => {
 describe('Persone in attesa · selezione multipla', () => {
   const vistaPersone = () => localStorage.setItem('leone:a1:attesa.vista', 'persone');
 
+  it('la casella sta dentro una label da 44px (area di tocco), con il quadro che si vede', async () => {
+    vistaPersone();
+    vi.spyOn(api, 'paginaAttesa').mockResolvedValue(conPosto());
+    render(ListaAttesa);
+    const casella = await screen.findByRole('checkbox', { name: 'Seleziona Anna Prova' });
+    const label = casella.closest('label');
+    expect(label).toHaveClass('casella');
+    expect(label?.querySelector('.quadro')).not.toBeNull();
+  });
+
   it('la barra scura sta sopra l\'elenco (non fra i filtri), con il conto, l\'azione e «Deseleziona tutto»', async () => {
     vistaPersone();
     vi.spyOn(api, 'paginaAttesa').mockResolvedValue(conPosto());

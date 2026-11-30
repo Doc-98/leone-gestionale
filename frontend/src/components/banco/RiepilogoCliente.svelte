@@ -53,7 +53,7 @@
         {#if cliente}
           {#if tesserato}<span class="tag t-soft">Tesserato {tesserato.stagione}</span>{:else}<span class="tag t-warn">Non tesserato</span>{/if}
           {#if !certificato}<span class="tag t-warn">Senza certificato</span>{:else if !certificato.valido}<span class="tag t-warn">Certificato scaduto</span>{/if}
-          {#if golden}<span class="tag oro">Golden pass</span>{/if}
+          {#if golden}<span class="pill oro">Golden pass</span>{/if}
         {:else}<span class="muted small">{CARICO}</span>{/if}
       </div>
     </div>
@@ -98,7 +98,6 @@
   .riepilogo { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-16); }
   .testa { display: flex; align-items: center; gap: var(--space-10); }
   .tag-riga { display: flex; gap: var(--space-6); flex-wrap: wrap; margin-top: 4px; }
-  .oro { background: var(--oro-bg); color: var(--oro-fg); }
   /* i riquadri sono quelli comuni (`.riep`, `.tile`), come nella scheda cliente: quattro in fila, due per riga sul telefono */
   .riep-r { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-8); }
   .riep-r .tile { padding-inline: var(--space-10); }

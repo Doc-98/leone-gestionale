@@ -230,7 +230,7 @@
             {@const q = quando(v)}
             {@const t = tipoBreve(v.tipo)}
             <li class="riga-scadenza" class:largo={schermo.larga} class:scelta={scelte[chiave(v)]}>
-              <input type="checkbox" checked={!!scelte[chiave(v)]} onchange={() => scegli(v)} aria-label="Scegli {v.nome} {v.cognome}" />
+              <label class="casella"><input type="checkbox" checked={!!scelte[chiave(v)]} onchange={() => scegli(v)} aria-label="Scegli {v.nome} {v.cognome}" /><span class="quadro" aria-hidden="true"></span></label>
               <span class="ico-t {t}" aria-hidden="true"><Icona nome={ICONE[t]} /></span>
               <span class="col">
                 <a href={`#/clienti/${v.personaId}`} class="nome">{v.nome} {v.cognome}</a>
@@ -361,10 +361,11 @@
   .link-btn { white-space: nowrap; border: none; background: none; padding: 0; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--cloro); cursor: pointer; }
   .elenco { list-style: none; margin: 0; padding: 0; overflow: hidden; }
   .riga-scadenza { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-10) var(--space-14); border-top: 1px solid var(--line-soft); }
-  .riga-scadenza.largo { display: grid; grid-template-columns: 22px 32px minmax(0, 1.3fr) minmax(0, 1.2fr) 150px minmax(0, 1fr) 236px; gap: var(--space-14); }
+  .riga-scadenza.largo { display: grid; grid-template-columns: 24px 32px minmax(0, 1.3fr) minmax(0, 1.2fr) 150px minmax(0, 1fr) 236px; gap: var(--space-14); }
   .riga-scadenza:first-child { border-top: none; }
   .riga-scadenza.scelta { background: var(--cloro-soft); }
-  .riga-scadenza input { width: 18px; height: 18px; margin: 0; accent-color: var(--cloro); }
+  /* l'area di tocco è da 44px ma la riga non cresce: margini negativi, il quadro resta da 20px */
+  .riga-scadenza > .casella { margin: calc(-1 * var(--space-10)); }
   .col { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
   .nome { font-weight: 700; color: var(--ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nome:hover { text-decoration: underline; }

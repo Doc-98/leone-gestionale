@@ -17,6 +17,7 @@
   import { daRicaricare, ESITI_MACCHINA, statoMacchina } from '../lib/macchine';
   import { lettoreTelefono } from '../lib/lettore.svelte';
   import { codiceValido, leggiConNfc, nfcDisponibile, normalizzaCodice } from '../lib/nfc';
+  import { schermo } from '../lib/schermo.svelte';
   import { sessione } from '../lib/sessione.svelte';
   import type { MessaggioPagina } from '../lib/messaggio';
 
@@ -201,7 +202,7 @@
       <label class="campo-codice"><span class="sr">Braccialetto o cliente</span>
         <Icona nome="braccialetto" />
         <input bind:this={campo} class="inp" type="search" bind:value={cerca} oninput={cercaPersone} onkeydown={tasti} autocomplete="off"
-          placeholder="Passa il braccialetto o scrivi un nome" role="combobox" aria-expanded={trovate.length > 0} aria-controls="trovate-pd" />
+          placeholder={schermo.stretta ? 'Braccialetto o nome' : 'Passa il braccialetto o scrivi un nome'} role="combobox" aria-expanded={trovate.length > 0} aria-controls="trovate-pd" />
       </label>
       {#if trovate.length}
         <ul class="card trovate" id="trovate-pd" role="listbox" aria-label="Clienti trovati">
@@ -228,7 +229,7 @@
         <div class="card chi-c">
           <span class="av grande" aria-hidden="true">{iniziali(p.nome, p.cognome)}</span>
           <span class="chi-t"><a class="nome-g" href={`#/clienti/${p.id}`}>{p.nome} {p.cognome}</a><span class="muted small">{chi}</span></span>
-          <a class="btn btn-secondary btn-sm" href={`#/clienti/${p.id}`}>Scheda completa</a>
+          <a class="btn btn-secondary btn-sm" href={`#/clienti/${p.id}`}><Icona nome="freccia" />Scheda completa</a>
           <button type="button" class="mini-btn" aria-label="Chiudi questo cliente" onclick={() => { scelta = null; campo?.focus(); }}><Icona nome="chiudi" /></button>
         </div>
         {#if respinta}
@@ -253,8 +254,8 @@
     <aside class="lato-m">
       {#if !sulBraccialetto}
         <section class="blocco-l" aria-label="Da ricaricare">
-          <div class="titolo-v"><h2 class="lbl" class:arancio={coda.length > 0}>Da ricaricare · crediti finiti oggi</h2>
-            <Fumetto tema="chi è da ricaricare">Chi oggi ha provato a usare una macchina e ha trovato i crediti finiti. Un tocco apre il suo borsellino.</Fumetto></div>
+          <div class="titolo-v"><h2 class="lbl" class:arancio={coda.length > 0}>Da ricaricare</h2>
+            <Fumetto tema="chi è da ricaricare">Chi oggi ha provato a usare una macchina e ha trovato i crediti finiti: resta qui finché non ricarica. Un tocco apre il suo borsellino.</Fumetto></div>
           {#if !coda.length}
             <div class="card"><StatoVuoto testo="Nessuno da ricaricare." /></div>
           {:else}
@@ -273,8 +274,8 @@
       {#if dispositivi.length}
         <section class="card blocco-m" aria-label="Macchine">
           <div class="testa-m"><h2 class="lbl">Macchine</h2><span class="grow"></span>
-            {#if puoImpostare}<a class="link-m" href="#/servizi">Impostazioni →</a>{/if}</div>
-          {#if sulBraccialetto}<p class="muted small nomargin">Le macchine non sono collegate: qui si vedono solo quelle che chiamano il gestionale.</p>{/if}
+            {#if puoImpostare}<a class="btn btn-secondary btn-sm" href="#/servizi"><Icona nome="freccia" />Impostazioni</a>{/if}</div>
+          {#if sulBraccialetto}<p class="muted small nomargin riga-fum">Macchine non collegate. <Fumetto tema="le macchine non collegate">Qui si vedono solo quelle che chiamano il gestionale.</Fumetto></p>{/if}
           <ul class="macchine">
             {#each dispositivi as d (d.id)}
               {@const s = statoMacchina(d, adesso)}
@@ -288,27 +289,27 @@
         <summary><Icona nome="macchine" />Prova una macchina (simulatore)</summary>
         {#if sulBraccialetto}
           {#if lettoreSim.lettore}
-            <p class="muted small nomargin">Come una centralina vera: legge i crediti dal braccialetto (simulato su questo dispositivo), li scala e li riscrive. Al gestionale non arriva niente.</p>
+            <p class="muted small nomargin riga-fum">Prova come una centralina. <Fumetto tema="il simulatore">Come una centralina vera: legge i crediti dal braccialetto (simulato su questo dispositivo), li scala e li riscrive. Al gestionale non arriva niente.</Fumetto></p>
             <label class="field"><span class="lbl">Servizio</span>
               <select class="inp" bind:value={servizioSim}>{#each servizi as v (v.id)}<option value={v.id}>{v.nome} · {v.crediti} cr.</option>{/each}</select></label>
             <form class="riga" onsubmit={(e) => { e.preventDefault(); usaOffline(); }}>
-              <input class="inp m grow" bind:value={codiceSim} placeholder="Codice del braccialetto" aria-label="Codice del braccialetto da provare" autocomplete="off" />
-              <button class="btn btn-primary" disabled={!servizioSim || normalizzaCodice(codiceSim).length < 4 || attesa}>Appoggia</button>
+              <input class="inp m grow" bind:value={codiceSim} placeholder={schermo.stretta ? 'Codice' : 'Codice del braccialetto'} aria-label="Codice del braccialetto da provare" autocomplete="off" />
+              <button class="btn btn-secondary appoggia" disabled={!servizioSim || normalizzaCodice(codiceSim).length < 4 || attesa}>Appoggia</button>
             </form>
             <div class="display" class:via={esitoSim?.via} class:no={esitoSim && !esitoSim.via} aria-live="polite">
               <span class="d1">{nomeServizio}</span><span class="d2">{esitoSim ? (esitoSim.via ? esitoSim.messaggio : `${esitoSim.messaggio} · ${esitoSim.crediti} cr.`) : 'Avvicinare card'}</span>
             </div>
           {:else}
-            <p class="muted small nomargin">{lettoreSim.perche}</p>
+            <p class="muted small nomargin riga-fum">Il lettore non è disponibile. <Fumetto tema="il lettore del simulatore">{lettoreSim.perche}</Fumetto></p>
           {/if}
         {:else}
-          <p class="muted small nomargin">Fa quello che farebbe la macchina: scala davvero i crediti (l'utilizzo resta segnato come simulato).</p>
+          <p class="muted small nomargin riga-fum">Scala davvero i crediti. <Fumetto tema="il simulatore">Fa quello che farebbe la macchina: scala davvero i crediti. L'utilizzo resta segnato come simulato.</Fumetto></p>
           <label class="field"><span class="lbl">Macchina</span>
             <select class="inp" bind:value={sceltoSim}>{#each dispositivi as d (d.id)}<option value={d.id}>{d.nome}{d.attivo ? '' : ' (spenta)'}</option>{/each}</select></label>
           <form class="riga" onsubmit={(e) => { e.preventDefault(); prova(dispositivo?.tipo === 'SALDO' ? 'SALDO' : 'USA'); }}>
-            <input class="inp m grow" bind:value={codiceSim} placeholder="Codice del braccialetto" aria-label="Codice del braccialetto da provare" autocomplete="off" />
+            <input class="inp m grow" bind:value={codiceSim} placeholder={schermo.stretta ? 'Codice' : 'Codice del braccialetto'} aria-label="Codice del braccialetto da provare" autocomplete="off" />
             {#if dispositivo?.tipo === 'SERVIZIO'}<input class="inp m post" bind:value={postazione} placeholder="N°" aria-label="Numero del phon o della doccia" maxlength="20" />{/if}
-            <button class="btn btn-primary" disabled={!sceltoSim || normalizzaCodice(codiceSim).length < 4 || attesa}>{dispositivo?.tipo === 'SALDO' ? 'Leggi il saldo' : 'Appoggia'}</button>
+            <button class="btn btn-secondary appoggia" disabled={!sceltoSim || normalizzaCodice(codiceSim).length < 4 || attesa}>{dispositivo?.tipo === 'SALDO' ? 'Leggi il saldo' : 'Appoggia'}</button>
           </form>
           <div class="display" class:via={risposta?.via} class:no={risposta && !risposta.via && risposta.esito !== 'SALDO'} aria-live="polite">
             <span class="d1">{risposta?.nome ? `Ciao ${risposta.nome}` : (dispositivo?.nome ?? '')}</span>
@@ -328,6 +329,7 @@
 </div>
 
 <style>
+  .riga-fum { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
   .pagina { display: flex; flex-direction: column; gap: var(--space-14); }
   .barra { display: flex; gap: var(--space-10); align-items: flex-start; flex-wrap: wrap; }
   .cerca-c { position: relative; flex: 1 1 360px; max-width: 620px; }
@@ -369,7 +371,6 @@
   .blocco-m { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-14) var(--space-16); }
   .testa-m { display: flex; align-items: center; }
   .testa-m h2 { margin: 0; }
-  .link-m { font-size: var(--text-sm); font-weight: 600; color: var(--cloro); text-decoration: none; }
   .macchine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-8); }
   .macchine li { display: flex; align-items: center; gap: var(--space-10); font-size: var(--text-md); font-weight: 600; }
   .macchine li.spenta .grow { opacity: 0.55; }
@@ -383,7 +384,10 @@
   .sim summary :global(.ic) { color: var(--muted); }
   .sim[open] summary { border-bottom: 1px solid var(--line-soft); margin-bottom: var(--space-4); }
   .riga { display: flex; gap: var(--space-8); align-items: center; flex-wrap: wrap; }
+  .riga > .grow { flex: 1 1 160px; min-width: 0; } /* il campo del codice non si stringe: se non c'è posto, il pulsante va sotto */
   .post { width: 64px; }
+  /* sul telefono «Appoggia» prende tutta la riga, come «Controlla il codice» */
+  @media (max-width: 479px) { .riga > .appoggia { flex: 1 1 100%; } }
   select.inp { appearance: auto; }
   /* come il display verde della centralina */
   .display { display: flex; flex-direction: column; gap: 2px; padding: var(--space-12) var(--space-14); border-radius: var(--radius-md); background: #1f2a1a;

@@ -592,7 +592,7 @@ la CI su Windows.
 | GET · POST | `/api/lezioni/{id}/iscritti?data=` | lista: istruttore del turno, coordinatori, segreteria; iscrive la segreteria |
 | POST · PUT | `/api/iscrizioni/{id}/termina` · `/api/lezioni/{id}/presenze` `{data, presenze}` | ritiro (segreteria); presenze (istruttore) |
 | GET | `/api/persone?q=` | ricerca nell'anagrafica (segreteria, coordinatori) |
-| POST · GET | `/api/accessi/passaggi` `{codice}` · `?quanti=` | tutti: passaggio al tornello (esito, persona, motivi); passaggi di oggi |
+| POST · GET | `/api/accessi/passaggi` `{codice}` · `?quanti=` | tutti: passaggio al tornello (esito, persona, motivi); passaggi di oggi. I motivi parlano all'operatore, con gli importi a due decimali («Da pagare 35,00 €, scaduto dal 03/11/2026.» / «Pagare in segreteria (scheda del cliente, «Pagamenti»).») |
 | GET | `/api/accessi/persone/{id}` | segreteria: braccialetti, ban, golden pass, passaggi, esito «adesso» |
 | POST · PUT | `/api/accessi/persone/{id}/braccialetti` · `/api/accessi/braccialetti/{id}/stato` | segreteria: assegna; ATTIVO, SMARRITO, DISATTIVATO |
 | POST | `/api/accessi/ban` `{tipo: BAN \| SORVEGLIANZA, personaId \| braccialettoId, motivo, al}` · `/ban/{id}/revoca` | segreteria |
@@ -691,7 +691,7 @@ senza servizio: «Macchina non configurata»); `via` dice se accendere il phon o
 e senza nome, crediti né euro: «Lettore non disponibile» per il lettore del saldo, «Servizio non disponibile» per le altre; una
 macchina senza servizio risponde «Macchina non configurata», pure senza dati. Una macchina e un servizio si
 eliminano sempre (ADR 0030): gli utilizzi restano nello storico con il nome di allora, e le macchine di un servizio eliminato
-restano senza servizio finché non se ne sceglie un altro. Chiave sbagliata: 401. Sul display solo il nome di battesimo, mai il cognome.
+restano senza servizio finché non se ne sceglie un altro. Chiave sbagliata: 401. Sul display solo il nome di battesimo, mai il cognome. Il saldo mostra gli importi a due decimali («Crediti: 25 · credito 12,00 €»).
 
 ## Posta (promemoria)
 

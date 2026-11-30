@@ -155,7 +155,7 @@ class ServiziService {
         if (t.isEmpty()) return new Risposta(false, Utilizzo.Esito.SCONOSCIUTO.name(), "Braccialetto non registrato", null, null, 0, null, null);
         var s = borsellino.saldo(t.get().personaId());
         return new Risposta(false, t.get().attivo() ? "SALDO" : Utilizzo.Esito.NON_ATTIVO.name(),
-            t.get().attivo() ? "Crediti: " + s.crediti() + (s.euro().signum() > 0 ? " · credito " + Importi.testo(s.euro()).replace('\u00a0', ' ') : "") : "Braccialetto non attivo",
+            t.get().attivo() ? "Crediti: " + s.crediti() + (s.euro().signum() > 0 ? " · credito " + Importi.colonna(s.euro()).replace('\u00a0', ' ') : "") : "Braccialetto non attivo",
             t.get().nome(), s.crediti(), 0, null, s.euro());
     }
 
