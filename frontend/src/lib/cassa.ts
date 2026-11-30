@@ -1,5 +1,5 @@
 import type { ControlloModo, ImpostazioniCassa, Incassi, PaginaCassa, PagamentoRegistrato, SessioneCassa, StatoCassa, TipoMovimentoCassa, TipoScadenza, VoceScadenza } from './api';
-import { aggiungiGiorni, daIso, iso, lunedi } from './date';
+import { aggiungiGiorni, dataBreve, daIso, dataDi, iso, lunedi, oraDi } from './date';
 import { euroPerFile, numero } from './numeri';
 import { giornoMese, motivoInRiga } from './annullo';
 
@@ -326,3 +326,48 @@ export function testoCassaEliminata(nome: string, sessioni: number): string {
     ? `«${nome}» eliminata: la sua sessione resta nello storico.`
     : `«${nome}» eliminata: le sue ${numero(sessioni)} sessioni restano nello storico.`;
 }
+
+// ── Moduli della cassa nel foglio e testi dei «fatto» (Incassi, blocco 7 · Accessi · lotto 6) ──────────
+
+/** «12/11 delle 18:37»: quando è stata fatta una chiusura. */
+const quandoChiusa = (chiusaIl: string): string => {
+  const [, m, g] = dataDi(chiusaIl).split('-');
+  return `${g}/${m} delle ${oraDi(chiusaIl)}`;
+};
+
+/** Il titolo del foglio «Riapri la cassa»: la domanda intera, con il giorno e l'ora della chiusura. */
+export const titoloRiapertura = (chiusaIl: string): string => `Riaprire la chiusura del ${quandoChiusa(chiusaIl)}?`;
+
+/** La conseguenza del riaprire, in una riga; il resto sta nel fumetto «i». */
+export const CONSEGUENZA_RIAPERTURA = {
+  testo: 'La cassa torna aperta, con i soldi passati dopo.',
+  dettaglio: 'Si riapre l\'ultima chiusura (per esempio perché i contanti erano contati male): i soldi passati dopo la chiusura finiscono in questa. Resta la nota con chi l\'ha riaperta e perché.',
+};
+
+/** Il motivo della riapertura è un testo libero (l'API vuole `motivo`): al massimo questi caratteri. */
+export const MAX_MOTIVO_RIAPERTURA = 300;
+
+/** Il «fatto» dopo la riapertura, nella card della cassa. */
+export const fattoRiapertura = (chiusaIl: string): string => `Chiusura del ${quandoChiusa(chiusaIl)} riaperta: la cassa è di nuovo aperta.`;
+
+/** Il «fatto» dopo un movimento a mano («Versamento di 50 €: registrato.»), come quello dell'annullo. */
+export const fattoMovimento = (nome: string, importo: number, euroFn: (n: number) => string): string => `${nome} di ${euroFn(importo)}: registrato.`;
+
+/** Il «fatto» dopo aver portato i contanti in banca. */
+export const fattoVersamento = (importo: number, data: string, euroFn: (n: number) => string): string => `Versati in banca ${euroFn(importo)}, il ${dataBreve(data)}.`;
+
+/** Il «fatto» dopo aver segnato incassato un pagamento da incassare (come nella scheda del cliente). */
+export const fattoIncasso = (x: { metodo: string; importo: number; pagante: string | null }, euroFn: (n: number) => string): string =>
+  `${x.metodo} di ${euroFn(x.importo)}${x.pagante ? ` da ${x.pagante}` : ''} segnato incassato.`;
+
+// ── Da incassare ────────────────────────────────────────────────────────
+
+/** Da quanti giorni un pagamento aspetta di essere incassato; dopo questi giorni la riga è ambra (avviso). */
+export const GIORNI_PRIMA_DELL_AVVISO = 3;
+export const giorniInAttesa = (oggi: string, data: string): number => Math.round((new Date(oggi).getTime() - new Date(data).getTime()) / 86_400_000);
+/** In attesa da molti giorni: ambra, mai rossa (il rosso è l'esito del tornello). */
+export const attesaLunga = (giorni: number): boolean => giorni >= GIORNI_PRIMA_DELL_AVVISO;
+export const testoAttesa = (giorni: number): string => (giorni <= 0 ? 'registrato oggi' : giorni === 1 ? 'in attesa da ieri' : `in attesa da ${giorni} giorni`);
+
+/** L'importo di un'uscita: solo il «−» davanti, nessun colore. */
+export const importoUscita = (importo: number, euroFn: (n: number) => string): string => `−${euroFn(importo)}`;

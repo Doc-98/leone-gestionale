@@ -35,24 +35,24 @@ const tile = (nome: string) => [...document.querySelectorAll('.riep .tile')].fin
 const cardDaIncassare = () => [...document.querySelectorAll('h2')].find((h) => h.textContent?.startsWith('Da incassare'))!.closest('section') as HTMLElement;
 
 describe('Incassi – messaggio nella card giusta', () => {
-  it('«segnato arrivato» compare nella card «Da incassare», uno solo, non in cima', async () => {
+  it('«segnato incassato» compare nella card «Da incassare», uno solo, non in cima', async () => {
     prepara('periodo', [bonifico]);
     vi.spyOn(api, 'incassa').mockResolvedValue(undefined);
     render(Incassi);
-    await fireEvent.click(await screen.findByRole('button', { name: /È arrivato/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Segna incassato/ }));
     const daIncassare = cardDaIncassare();
     await waitFor(() => expect(document.querySelector('.msg.ok')).not.toBeNull());
     expect(daIncassare.contains(document.querySelector('.msg.ok'))).toBe(true);
-    expect(document.querySelector('.msg.ok')).toHaveTextContent('Bonifico di 120 € da Luca Prova segnato arrivato.');
+    expect(document.querySelector('.msg.ok')).toHaveTextContent('Bonifico di 120 € da Luca Prova segnato incassato.');
     expect(document.querySelectorAll('.msg').length).toBe(1);
     expect(document.querySelector('.pagina > .msg')).toBeNull();
   });
 
-  it('un errore di «È arrivato» sta nella stessa card, e sostituisce il precedente', async () => {
+  it('un errore di «Segna incassato» sta nella stessa card, e sostituisce il precedente', async () => {
     prepara('periodo', [bonifico]);
     vi.spyOn(api, 'incassa').mockRejectedValue(new Error('no'));
     render(Incassi);
-    await fireEvent.click(await screen.findByRole('button', { name: /È arrivato/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Segna incassato/ }));
     const allarme = await screen.findByRole('alert');
     expect(allarme.closest('section')).toBe(cardDaIncassare());
     expect(document.querySelectorAll('.msg').length).toBe(1);
@@ -68,7 +68,7 @@ describe('Incassi – messaggio nella card giusta', () => {
 });
 
 describe('Incassi – un solo messaggio in tutta la vista cassa', () => {
-  it('l\'errore della cassa di oggi viene tolto da «segnato arrivato» in «Da incassare», e viceversa', async () => {
+  it('l\'errore della cassa di oggi viene tolto da «segnato incassato» in «Da incassare», e viceversa', async () => {
     prepara('periodo', [bonifico]);
     localStorage.setItem('leone:a1:incassi.vista', 'cassa');
     vi.spyOn(api, 'cassa').mockRejectedValue(new Error('no'));
@@ -79,7 +79,7 @@ describe('Incassi – un solo messaggio in tutta la vista cassa', () => {
     expect(screen.queryByText('Carico…')).toBeNull();
     expect(document.querySelectorAll('.msg').length).toBe(1);
 
-    await fireEvent.click(await screen.findByRole('button', { name: /È arrivato/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Segna incassato/ }));
     await waitFor(() => expect(document.querySelector('.msg.ok')).not.toBeNull());
     expect(cardDaIncassare().contains(document.querySelector('.msg.ok'))).toBe(true);
     // anche se la cassa ricarica (e fallisce di nuovo) il «fatto» dell'altra card resta: uno solo in pagina
@@ -95,7 +95,7 @@ describe('Incassi – il messaggio non resta dopo un cambio', () => {
     prepara('periodo', [bonifico]);
     vi.spyOn(api, 'incassa').mockResolvedValue(undefined);
     render(Incassi);
-    await fireEvent.click(await screen.findByRole('button', { name: /È arrivato/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Segna incassato/ }));
     await waitFor(() => expect(document.querySelector('.msg.ok')).not.toBeNull());
     await fireEvent.change(screen.getByRole('combobox', { name: 'Come mostrare gli incassi' }), { target: { value: 'registro' } });
     await waitFor(() => expect(document.querySelectorAll('.msg').length).toBe(0));
@@ -107,7 +107,7 @@ describe('Incassi – il messaggio non resta dopo un cambio', () => {
     vi.spyOn(api, 'cassa').mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, 'incassa').mockResolvedValue(undefined);
     render(Incassi);
-    await fireEvent.click(await screen.findByRole('button', { name: /È arrivato/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Segna incassato/ }));
     await waitFor(() => expect(document.querySelector('.msg.ok')).not.toBeNull());
     await fireEvent.click(screen.getByRole('button', { name: 'Giorno precedente' }));
     await waitFor(() => expect(document.querySelectorAll('.msg').length).toBe(0));

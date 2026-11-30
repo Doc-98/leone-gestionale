@@ -87,7 +87,7 @@
         {/each}
       </div>
       {#if s.conti.perMetodo.length}
-        <span class="metodi">{#each s.conti.perMetodo as m, i (i)}<span class="tag-m">{m.metodo} <b class="m">{euro(m.entrate)}</b>{m.uscite ? ` · −${euro(m.uscite)}` : ''}</span>{/each}</span>
+        <span class="metodi">{#each s.conti.perMetodo as m, i (i)}<span class="pill">{m.metodo} <b class="m">{euro(m.entrate)}</b>{m.uscite ? ` · −${euro(m.uscite)}` : ''}</span>{/each}</span>
       {/if}
       {#if dettaglio?.contanti?.length}
         <span class="lbl nomargin">Contanti della sessione</span>
@@ -103,7 +103,7 @@
       {#if puoControllare}
         <form class="controlla" onsubmit={(ev) => { ev.preventDefault(); controlla(); }}>
           <input class="inp" bind:value={nota} maxlength="500" placeholder="Cosa hai verificato (facoltativo)" aria-label="Nota del controllo" />
-          <button class="btn btn-primary btn-sm" disabled={lavoro}><Icona nome="check" />Segna come controllata</button>
+          <button class="btn btn-secondary btn-sm" disabled={lavoro}><Icona nome="check" />{lavoro ? 'Segno…' : 'Segna come controllata'}</button>
         </form>
       {/if}
       <span class="bottoni">
@@ -133,7 +133,6 @@
   .fatto { display: flex; flex-direction: column; gap: 2px; padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); background: var(--carta); font-size: var(--text-sm); color: var(--muted); }
   .fatto b { font-size: var(--text-md); color: var(--ink); font-weight: 500; }
   .metodi { display: flex; gap: var(--space-6); flex-wrap: wrap; }
-  .tag-m { display: inline-flex; align-items: center; gap: var(--space-4); height: 24px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--surface-sunken); font-size: var(--text-xs); }
   .note { white-space: pre-line; padding: var(--space-8) var(--space-10); border-radius: var(--radius-sm); background: var(--carta); }
   .note.avv { background: var(--warn-bg); color: var(--warn); }
   .ok-c { display: flex; gap: var(--space-6); align-items: center; padding: var(--space-8) var(--space-10); border-radius: var(--radius-sm); background: var(--passa-bg); color: var(--passa-fg); font-weight: 600; }
