@@ -6,9 +6,9 @@ import { dataAgenda, dataBreve, dataDi, GIORNI_BREVI, GIORNI_ESTESI, ora } from 
  * posto, con chi tocca e cosa fare) e «Persone in attesa» (una riga per persona, con tutti i turni che aspetta).
  */
 export type VistaAttesa = 'posti' | 'persone';
-export const VISTE_ATTESA: { id: VistaAttesa; nome: string }[] = [
-  { id: 'posti', nome: 'Posti da assegnare' },
-  { id: 'persone', nome: 'Persone in attesa' },
+export const VISTE_ATTESA: { id: VistaAttesa; nome: string; breve: string }[] = [
+  { id: 'posti', nome: 'Posti da assegnare', breve: 'Posti' },
+  { id: 'persone', nome: 'Persone in attesa', breve: 'Persone' },
 ];
 
 /** A che punto è una voce: mai avvisata, avvisata (entro i giorni per rispondere), non ha risposto in tempo, saltata. */

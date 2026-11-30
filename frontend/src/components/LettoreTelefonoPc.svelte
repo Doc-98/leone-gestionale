@@ -28,6 +28,14 @@
   const collegato = $derived(adesso > 0 && l.collegato);
   const inAttesa = $derived(!!l.abbinamento && !collegato);
   let mostraQr = $state(true);
+  let chip = $state<HTMLButtonElement>();
+
+  /** Esc chiude il pannello e il fuoco torna al pulsante «Lettori». */
+  function tasto(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !aperto) return;
+    aperto = false;
+    chip?.focus();
+  }
 
   $effect(() => {
     if (!link) return void (qr = '');
@@ -54,8 +62,10 @@
   const riassunto = $derived(collegato ? 'Telefono collegato' : inAttesa ? 'In attesa del telefono…' : 'Lettori');
 </script>
 
+<svelte:window onkeydown={tasto} />
+
 <div class="lettori-pc" class:compatto>
-  <button type="button" class="chip-l" class:ok={collegato} class:attesa={inAttesa} aria-expanded={aperto} onclick={() => (aperto = !aperto)}>
+  <button type="button" bind:this={chip} class="chip-l" class:ok={collegato} class:attesa={inAttesa} aria-expanded={aperto} onclick={() => (aperto = !aperto)}>
     <i></i>{riassunto}<Icona nome={aperto ? 'su' : 'giu'} />
   </button>
 
@@ -75,7 +85,7 @@
             {:else}Un telefono Android con NFC{/if}</span>
             {#if !collegato && !inAttesa}<Fumetto tema="il telefono come lettore">Legge i braccialetti e li manda qui, se il lettore da scrivania non c'è. I codici vanno nel foglio «Assegna un braccialetto…».</Fumetto>{/if}</span></span>
         {#if !l.abbinamento}
-          <button type="button" class="btn btn-primary btn-sm" onclick={collega}>Collega un telefono</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick={collega}>Collega un telefono</button>
         {:else}
           <span class="azioni-l">
             {#if collegato}<button type="button" class="btn btn-secondary btn-sm" aria-pressed={mostraQr} onclick={() => (mostraQr = !mostraQr)}>{mostraQr ? 'Nascondi il QR' : 'Mostra il QR'}</button>{/if}
