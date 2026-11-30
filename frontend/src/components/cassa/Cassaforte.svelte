@@ -1,18 +1,30 @@
 <script lang="ts">
+  import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import Azione from '../Azione.svelte';
   import { api, messaggioErrore, type Cassaforte } from '../../lib/api';
   import { dataBreve, dataOra, iso } from '../../lib/date';
   import { euro, euroColonna } from '../../lib/numeri';
   import { sessione } from '../../lib/sessione.svelte';
+  import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
 
   /**
    * I contanti in cassaforte (se nelle impostazioni si tiene il conto): quello messo da parte alle chiusure e non ancora
    * portato in banca; «Portati in banca» con il giorno e la distinta; gli ultimi versamenti (un responsabile li annulla).
    */
-  let { cambiata }: { cambiata?: () => void } = $props();
+  let { cambiata, messaggio = null, segnala }: {
+    cambiata?: () => void;
+    /** Il messaggio della pagina e come cambiarlo: così in tutta la pagina ce n'è uno solo, nella card dove si è agito */
+    messaggio?: MessaggioPagina | null; segnala?: (m: MessaggioPagina | null) => void;
+  } = $props();
+  const DOVE = 'cassaforte';
+  /** Il messaggio: della pagina se c'è `segnala` (uno solo in tutta la pagina), altrimenti locale */
+  let locale = $state<MessaggioPagina | null>(null);
+  const msg = $derived(messaggioIn(segnala ? messaggio : locale, DOVE));
+  function metti(tipo: 'err' | 'ok', testo: string) {
+    const m = testo ? { dove: DOVE, tipo, testo } : null;
+    if (segnala) segnala(m); else locale = m;
+  }
   let cf = $state<Cassaforte | null>(null);
-  let errore = $state('');
-  let fatto = $state('');
   let lavoro = $state(false);
   let banca = $state<{ data: string; distinta: string; note: string } | null>(null);
   const puoAnnullare = $derived(sessione.puo('PAGAMENTI_ANNULLA'));
@@ -22,23 +34,22 @@
     try {
       cf = await api.cassaforte();
     } catch (e) {
-      errore = messaggioErrore(e);
+      metti('err', messaggioErrore(e));
     }
   }
   carica();
 
   async function fai(azione: () => Promise<unknown>, detto = '') {
-    errore = '';
-    fatto = '';
+    metti('ok', '');
     lavoro = true;
     try {
       await azione();
       banca = null;
       await carica();
       cambiata?.();
-      fatto = detto;
+      if (detto) metti('ok', detto);
     } catch (e) {
-      errore = messaggioErrore(e);
+      metti('err', messaggioErrore(e));
     } finally {
       lavoro = false;
     }
@@ -47,8 +58,7 @@
 
 <section class="card pann" aria-label="Contanti in cassaforte">
   <span class="lbl">Contanti in cassaforte</span>
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
-  {#if fatto}<p class="msg ok nomargin" role="status">{fatto}</p>{/if}
+  {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
   {#if cf}
     <span class="v">{euro(cf.totale)}</span>
     {#if cf.chiusure.length}

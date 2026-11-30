@@ -1,6 +1,9 @@
 <script lang="ts">
   import BorsellinoCliente from '../components/BorsellinoCliente.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
   import LettoreTelefonoPc from '../components/LettoreTelefonoPc.svelte';
   import { onDestroy, tick } from 'svelte';
@@ -15,6 +18,7 @@
   import { lettoreTelefono } from '../lib/lettore.svelte';
   import { codiceValido, leggiConNfc, nfcDisponibile, normalizzaCodice } from '../lib/nfc';
   import { sessione } from '../lib/sessione.svelte';
+  import type { MessaggioPagina } from '../lib/messaggio';
 
   /**
    * Phon e docce al banco (variante B del mockup): si passa il braccialetto, o si cerca per nome, e si vede subito il
@@ -31,7 +35,9 @@
   let cerca = $state('');
   let trovate = $state<PersonaScheda[]>([]);
   let attivo = $state(0);
-  let errore = $state('');
+  /** Un solo messaggio per pagina, nella card dove si è agito: «banco» (ricerca e lettura) o «simulatore» */
+  let msg = $state<MessaggioPagina | null>(null);
+  const errore = (dove: 'banco' | 'simulatore', testo: string) => { msg = { dove, tipo: 'err', testo }; };
   let scelta = $state<SchedaCliente | null>(null);
   let codiceLetto = $state('');
   let versione = $state(0);
@@ -39,7 +45,7 @@
   let campo = $state<HTMLInputElement | null>(null);
 
   async function apri(personaId: string, codice = '') {
-    errore = '';
+    msg = null;
     cerca = '';
     trovate = [];
     try {
@@ -49,7 +55,7 @@
       // al banco si viene quasi sempre per ricaricare: la ricarica è già aperta
       if (sessione.puo('BORSELLINO')) borsellino?.avviaRicarica();
     } catch (e) {
-      errore = messaggioErrore(e, 'Non riesco ad aprire questo cliente.');
+      errore('banco', messaggioErrore(e, 'Non riesco ad aprire questo cliente.'));
     }
   }
 
@@ -62,7 +68,7 @@
       if (r.personaId) await apri(r.personaId, c);
       else {
         cerca = '';
-        errore = `Il braccialetto ${c} non è di nessun cliente: si assegna dalla scheda del cliente.`;
+        errore('banco', `Il braccialetto ${c} non è di nessun cliente: si assegna dalla scheda del cliente.`);
       }
       return true;
     } catch {
@@ -80,7 +86,7 @@
       const r = await api.cercaPersone(q);
       if (n === ultima) trovate = r.slice(0, 8);
     } catch (e) {
-      errore = messaggioErrore(e);
+      errore('banco', messaggioErrore(e));
     }
   }
 
@@ -107,7 +113,7 @@
       await leggiConNfc((c) => void braccialetto(c), nfc.signal);
     } catch {
       nfcAttivo = false;
-      errore = "Non riesco ad avviare l'NFC.";
+      errore('banco', "Non riesco ad avviare l'NFC.");
     }
   }
   onDestroy(() => nfc?.abort());
@@ -154,14 +160,14 @@
   let attesa = $state(false);
   const dispositivo = $derived(dispositivi.find((d) => d.id === sceltoSim));
   async function prova(azione: 'USA' | 'SALDO') {
-    errore = '';
+    msg = null;
     attesa = true;
     try {
       risposta = await api.provaDispositivo(sceltoSim, normalizzaCodice(codiceSim), azione, postazione || null);
       await caricaMacchine();
       versione++;
     } catch (e) {
-      errore = messaggioErrore(e);
+      errore('simulatore', messaggioErrore(e));
     } finally {
       attesa = false;
     }
@@ -173,7 +179,7 @@
   const lettoreSim = $derived(lettoreChip(chip));
   const nomeServizio = $derived(servizi.find((v) => v.id === servizioSim)?.nome ?? '');
   async function usaOffline() {
-    errore = '';
+    msg = null;
     attesa = true;
     try {
       lettoreSimulato.appoggia(codiceSim);
@@ -181,7 +187,7 @@
       esitoSim = await api.macchinaSimulata(servizioSim, memoria);
       if (esitoSim.via) await lettoreSimulato.scrivi(memoria.uid, esitoSim.scrivi, chip!.accesso!);
     } catch (e) {
-      errore = e instanceof ErroreApi || !(e instanceof Error) ? messaggioErrore(e) : e.message;
+      errore('simulatore', e instanceof ErroreApi || !(e instanceof Error) ? messaggioErrore(e) : e.message);
     } finally {
       attesa = false;
     }
@@ -213,7 +219,7 @@
       <LettoreTelefonoPc />
     {/if}
   </div>
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if msg?.dove === 'banco'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
 
   <div class="corpo">
     <section class="princ" aria-label="Il cliente al banco">
@@ -236,11 +242,10 @@
             {suoiOggi.filter((u) => u.esito === 'GRATIS').length} gratis.</p>
         {/if}
       {:else}
-        <div class="card vuoto">
-          <Icona nome="braccialetto" />
-          <b>Passa il braccialetto sul lettore</b>
-          <span class="muted">Oppure scrivi il nome qui sopra. Si apre il borsellino del cliente, con la ricarica dei crediti di phon e docce già pronta.</span>
-          {#if sulBraccialetto}<span class="muted small">I crediti stanno sul braccialetto: per ricaricare serve il lettore della memoria (lo trovi nel borsellino del cliente).</span>{/if}
+        <div class="card al-banco">
+          <div class="titolo-v"><h2 class="lbl">Il cliente al banco</h2>
+            <Fumetto tema="il cliente al banco">Passa il braccialetto sul lettore o scrivi il nome: si apre il borsellino del cliente, con la ricarica dei crediti di phon e docce già pronta.{sulBraccialetto ? ' I crediti stanno sul braccialetto: per ricaricare serve il lettore della memoria (lo trovi nel borsellino del cliente).' : ''}</Fumetto></div>
+          <StatoVuoto testo="Nessun cliente al banco." />
         </div>
       {/if}
     </section>
@@ -248,17 +253,20 @@
     <aside class="lato-m">
       {#if !sulBraccialetto}
         <section class="blocco-l" aria-label="Da ricaricare">
-          <h2 class="lbl arancio">Da ricaricare · crediti finiti oggi</h2>
+          <div class="titolo-v"><h2 class="lbl" class:arancio={coda.length > 0}>Da ricaricare · crediti finiti oggi</h2>
+            <Fumetto tema="chi è da ricaricare">Chi oggi ha provato a usare una macchina e ha trovato i crediti finiti. Un tocco apre il suo borsellino.</Fumetto></div>
+          {#if !coda.length}
+            <div class="card"><StatoVuoto testo="Nessuno da ricaricare." /></div>
+          {:else}
           <ul class="coda">
             {#each coda as c (c.personaId ?? c.codice)}
               <li><button type="button" aria-pressed={c.personaId === scelta?.persona.id} disabled={!c.personaId} onclick={() => c.personaId && apri(c.personaId)}>
                 <span class="av" aria-hidden="true">{c.nome ? c.nome.split(' ').map((x) => x[0]).slice(0, 2).join('') : '?'}</span>
                 <span class="grow"><b>{c.nome ?? c.codice}</b><span class="muted small">{c.dove}{c.tentativi > 1 ? ` · ${c.tentativi} tentativi` : ''}</span></span>
                 <span class="m muted small">{oraDi(c.ultimo)}</span></button></li>
-            {:else}
-              <li class="muted small nessuno">Nessuno, per ora.</li>
             {/each}
           </ul>
+          {/if}
         </section>
       {/if}
 
@@ -313,6 +321,7 @@
             {/each}
           </ul>
         {/if}
+        {#if msg?.dove === 'simulatore'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
       </details>
     </aside>
   </div>
@@ -345,12 +354,11 @@
   .chi-c a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .avviso-r { display: flex; align-items: center; gap: var(--space-10); margin: 0; padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg);
     color: var(--warn); font-weight: 600; font-size: var(--text-md); }
-  .vuoto { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-8); padding: var(--space-20); }
-  .vuoto > :global(.ic) { width: 36px; height: 36px; color: var(--cloro); }
-  .vuoto b { font-size: var(--text-lg); }
-  .vuoto .muted { max-width: 440px; }
+  .al-banco { padding: var(--space-14) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); }
+  .titolo-v { display: flex; align-items: center; gap: var(--space-6); min-height: 28px; }
+  .titolo-v h2 { margin: 0; }
   .blocco-l { display: flex; flex-direction: column; gap: var(--space-8); }
-  .blocco-l h2 { margin: 0; min-height: 28px; display: flex; align-items: center; }
+  .blocco-l h2 { margin: 0; }
   .lbl.arancio { color: var(--warn); }
   .coda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-6); }
   .coda button { width: 100%; display: flex; align-items: center; gap: var(--space-10); padding: var(--space-10) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-md);
@@ -358,7 +366,6 @@
   .coda button[aria-pressed='true'] { background: var(--cloro-soft); border-color: var(--cloro); box-shadow: inset 0 0 0 1px var(--cloro); }
   .coda button:disabled { cursor: default; }
   .coda .grow { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
-  .nessuno { padding: var(--space-6) 0; }
   .blocco-m { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-14) var(--space-16); }
   .testa-m { display: flex; align-items: center; }
   .testa-m h2 { margin: 0; }

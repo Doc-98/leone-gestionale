@@ -270,7 +270,8 @@ export function descriviEvento(e: EventoAttesa, oggi: string): { chi: string; co
 
 /** Le azioni che la pagina offre alle due viste (ricaricano la pagina e mostrano l'esito). */
 export interface AzioniAttesa {
-  iscrivi: (v: VoceAttesa, t: TurnoPosti) => Promise<void>;
-  esegui: (azione: () => Promise<unknown>, fatto: string) => Promise<boolean>;
-  fatto: (messaggio: string) => void;
+  /** `dove` è la card dove si è agito (là compare il messaggio); `forza` iscrive in soprannumero. */
+  iscrivi: (v: VoceAttesa, t: TurnoPosti, dove?: string, forza?: boolean) => Promise<void>;
+  esegui: (azione: () => Promise<unknown>, fatto: string, dove?: string) => Promise<boolean>;
+  fatto: (messaggio: string, dove?: string) => void;
 }

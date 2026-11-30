@@ -1,20 +1,33 @@
 <script lang="ts">
+  import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import Icona from '../Icona.svelte';
   import { api, messaggioErrore, type SessioneCassa } from '../../lib/api';
   import { conSegno, esitoDifferenza, MOVIMENTI, statoChiusura } from '../../lib/cassa';
   import { dataBreve, dataDi, dataOra, dataOraFrase, oraDi } from '../../lib/date';
   import { euro, euroColonna } from '../../lib/numeri';
   import { sessione } from '../../lib/sessione.svelte';
+  import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
 
   /**
    * Una chiusura di cassa nello storico: quando, chi, attesi, contati, differenza e stato (da controllare, controllata,
    * torna, non torna). Si apre per il dettaglio (primo conteggio, riscontri, movimenti, note), il PDF e, per un
    * responsabile, «Segna come controllata». «cambiata» avvisa chi la mostra.
    */
-  let { chiusura, conCassa = false, cambiata }: { chiusura: SessioneCassa; conCassa?: boolean; cambiata?: (s: SessioneCassa) => void } = $props();
+  let { chiusura, conCassa = false, cambiata, messaggio = null, segnala }: {
+    chiusura: SessioneCassa; conCassa?: boolean; cambiata?: (s: SessioneCassa) => void;
+    /** Il messaggio della pagina e come cambiarlo: così in tutta la pagina ce n'è uno solo, nella card dove si è agito */
+    messaggio?: MessaggioPagina | null; segnala?: (m: MessaggioPagina | null) => void;
+  } = $props();
+  const DOVE = $derived(`chiusura:${chiusura.id}`);
+  /** Il messaggio: della pagina se c'è `segnala` (uno solo in tutta la pagina), altrimenti locale */
+  let locale = $state<MessaggioPagina | null>(null);
+  const msg = $derived(messaggioIn(segnala ? messaggio : locale, DOVE));
+  function metti(tipo: 'err' | 'ok', testo: string) {
+    const m = testo ? { dove: DOVE, tipo, testo } : null;
+    if (segnala) segnala(m); else locale = m;
+  }
   let aperta = $state(false);
   let dettaglio = $state<SessioneCassa | null>(null);
-  let errore = $state('');
   let nota = $state('');
   let lavoro = $state(false);
   const s = $derived(dettaglio ?? chiusura);
@@ -30,19 +43,19 @@
       try {
         dettaglio = await api.chiusuraCassa(chiusura.id!);
       } catch (x) {
-        errore = messaggioErrore(x);
+        metti('err', messaggioErrore(x));
       }
   }
 
   async function controlla() {
-    errore = '';
+    metti('ok', '');
     lavoro = true;
     try {
       dettaglio = await api.controllaChiusura(s.id!, nota.trim());
       nota = '';
       cambiata?.(dettaglio);
     } catch (x) {
-      errore = messaggioErrore(x);
+      metti('err', messaggioErrore(x));
     } finally {
       lavoro = false;
     }
@@ -60,7 +73,7 @@
   </button>
   {#if aperta}
     <div class="dett">
-      {#if errore}<p class="msg err nomargin">{errore}</p>{/if}
+      {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
       <span class="small muted">Dal {dataBreve(dataDi(s.dal))} alle {oraDi(s.dal)}{s.esplicita && s.apertaDa ? ` · aperta da ${s.apertaDa} alle ${oraDi(s.apertaIl!)}` : ''}</span>
       <div class="fatti">
         <span class="fatto">Fondo · lasciato<b class="m">{euro(s.fondo)} · {euro(s.lasciato ?? 0)}</b></span>

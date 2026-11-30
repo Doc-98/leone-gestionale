@@ -4,6 +4,8 @@
   import MenuAltro from '../components/MenuAltro.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
   import Icona from '../components/Icona.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import { api, messaggioErrore, type Scadenze, type VoceScadenza } from '../lib/api';
   import {
     nelFiltro, perGiornoScadenze, promemoriaPossibile, quando, RIMEDI, settimane, tipoBreve, urgenza, URGENZE,
@@ -16,6 +18,8 @@
   import { ENTRO_PARTENZA, ENTRO_SCADENZE, VISTE_SCADENZE } from '../lib/scadenze';
   import { leggiPreferenza } from '../lib/preferenze';
   import { schermo } from '../lib/schermo.svelte';
+  import { CARICO } from '../lib/testi';
+  import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
 
   /**
    * Le scadenze per la segreteria: chi frequenta e ha il certificato, l'abbonamento, il carnet o il tesseramento
@@ -28,10 +32,10 @@
   let dati = $state<Scadenze | null>(null);
   let filtro = $state<FiltroTipo>('tutti');
   let cerca = $state('');
-  let errore = $state('');
-  /** Al posto dei numeri finché i dati non ci sono: «…» mentre si carica, «—» se il caricamento è fallito */
-  const segnaposto = $derived(errore && !dati ? '—' : '…');
-  let messaggio = $state('');
+  /** Un solo messaggio per pagina (errore o «fatto»), nella card dove si è agito: il più recente toglie il precedente */
+  let msg = $state<MessaggioPagina | null>(null);
+  /** Al posto dei numeri finché i dati non ci sono: «Carico…» mentre si carica, «—» se il caricamento è fallito */
+  const segnaposto = $derived(msg?.tipo === 'err' && !dati ? '—' : CARICO);
   let inviando = $state('');
   let scelte = $state<Record<string, boolean>>({});
   /** quante righe per gruppo: i gruppi lunghi si aprono a richiesta */
@@ -40,12 +44,15 @@
 
   // il calendario mostra cinque settimane: chiede le scadenze fino alla fine dell'ultima
   const giorniRichiesti = $derived(vista === 'calendario' ? 36 : entro);
-  async function carica() {
-    errore = '';
+  /** `true` se ha caricato */
+  async function carica(): Promise<boolean> {
     try {
       dati = await api.scadenze(giorniRichiesti);
+      if (msg?.dove === 'pagina' && msg.tipo === 'err') msg = null;
+      return true;
     } catch (e) {
-      errore = messaggioErrore(e, 'Non riesco a caricare le scadenze.');
+      msg = { dove: 'pagina', tipo: 'err', testo: messaggioErrore(e, 'Non riesco a caricare le scadenze.') };
+      return false;
     }
   }
   $effect(() => {
@@ -61,6 +68,8 @@
   });
   const filtrate = $derived(cercate.filter((v) => nelFiltro(v, filtro)).sort((a, b) => (a.giorni ?? -9999) - (b.giorni ?? -9999)));
   const gruppi = $derived(URGENZE.map((u) => ({ ...u, voci: filtrate.filter((v) => urgenza(v) === u.id) })).filter((g) => g.voci.length));
+  /** Dove si disegna il messaggio: se il gruppo della riga non c'è più (la riga è cambiata gruppo) passa sopra l'elenco */
+  const dove = $derived(msg?.dove.startsWith('gruppo:') && !gruppi.some((g) => `gruppo:${g.id}` === msg?.dove) ? 'pagina' : msg?.dove);
   const conta = (u: string) => tutte.filter((v) => urgenza(v) === u).length;
   const FILTRI: { id: FiltroTipo; nome: string }[] = [
     { id: 'tutti', nome: 'Tutte' }, { id: 'cert', nome: 'Certificati' }, { id: 'abb', nome: 'Abbonamenti e carnet' }, { id: 'tess', nome: 'Tesseramento' },
@@ -80,21 +89,23 @@
     scelte = s;
   }
 
-  function esito(v: VoceScadenza, stato: string, err: string | null): string {
-    return stato === 'INVIATA' ? `Promemoria inviato a ${v.email}.`
-      : stato === 'NON_INVIATA' ? 'Promemoria registrato, ma non partito: il server di posta non è configurato.'
-      : stato === 'SENZA_EMAIL' ? `${v.nome} ${v.cognome} non ha un'email nella scheda.`
-      : `Invio non riuscito: ${err ?? 'errore del server di posta'}.`;
+  /** Dove compare il messaggio di una riga: sotto il suo gruppo (elenco) o nella card del giorno (calendario) */
+  const doveRiga = (v: VoceScadenza) => (vista === 'calendario' ? 'dettaglio' : `gruppo:${urgenza(v)}`);
+  function esito(v: VoceScadenza, stato: string, err: string | null): Omit<MessaggioPagina, 'dove'> {
+    return stato === 'INVIATA' ? { tipo: 'ok', testo: `Promemoria inviato a ${v.email}.` }
+      : stato === 'NON_INVIATA' ? { tipo: 'avviso', testo: 'Promemoria registrato, ma non partito: il server di posta non è configurato.' }
+      : stato === 'SENZA_EMAIL' ? { tipo: 'err', testo: `${v.nome} ${v.cognome} non ha un'email nella scheda.\nAggiungila dalla scheda del cliente, poi riprova.` }
+      : { tipo: 'err', testo: `Invio non riuscito: ${err ?? 'errore del server di posta'}.` };
   }
   async function invia(v: VoceScadenza) {
     inviando = chiave(v);
-    errore = messaggio = '';
+    const dove = doveRiga(v);
+    msg = null;
     try {
       const r = await api.inviaPromemoria({ personaId: v.personaId, tipo: v.tipo, riferimento: v.riferimento });
-      messaggio = esito(v, r.stato, r.errore);
-      await carica();
+      if (await carica()) msg = { dove, ...esito(v, r.stato, r.errore) };
     } catch (e) {
-      errore = messaggioErrore(e);
+      msg = { dove, tipo: 'err', testo: messaggioErrore(e) };
     } finally {
       inviando = '';
     }
@@ -102,7 +113,7 @@
   async function inviaScelte() {
     const lista = daInviare;
     inviando = 'tutte';
-    errore = messaggio = '';
+    msg = null;
     let ok = 0, ko = 0;
     for (const v of lista) {
       try {
@@ -112,10 +123,16 @@
         ko++;
       }
     }
-    messaggio = `${ok === 1 ? '1 promemoria registrato' : `${ok} promemoria registrati`}${ko ? `, ${ko} non riusciti` : ''}${dati && !dati.postaConfigurata ? ' (il server di posta non è configurato: non partono)' : ''}.`;
+    const senzaPosta = !!dati && !dati.postaConfigurata;
+    const registrati = ok === 1 ? '1 promemoria registrato' : `${ok} promemoria registrati`;
+    const righe = [
+      ko ? `${ko === 1 ? 'Promemoria non riuscito' : 'Promemoria non riusciti'}: ${ko} su ${ok + ko}.` : `${registrati}.`,
+      ...(senzaPosta ? ['Non partono: il server di posta non è configurato.'] : ko && ok ? [`${registrati}.`] : []),
+    ];
+    const tipo = ko || senzaPosta ? 'avviso' : 'ok';
     scelte = {};
     inviando = '';
-    await carica();
+    if (await carica()) msg = { dove: vista === 'calendario' ? 'dettaglio' : 'pagina', tipo, testo: righe.join('\n') };
   }
 
   /** L'elenco mostrato in CSV (per le telefonate, o per Excel). */
@@ -143,7 +160,7 @@
 </script>
 
 {#snippet vistaBarra()}
-  <SceltaVista opzioni={VISTE_SCADENZE} bind:valore={() => vista, (v) => (vista = v as VistaScadenze)} etichetta="Come mostrare le scadenze" preferenza="scadenze.vista" />
+  <SceltaVista opzioni={VISTE_SCADENZE} bind:valore={() => vista, (v) => { vista = v as VistaScadenze; msg = null; }} etichetta="Come mostrare le scadenze" preferenza="scadenze.vista" />
 {/snippet}
 {#snippet azioniBarra()}
   <Azione cornice icona="scarica" etichetta="Scarica l'elenco (.csv)" disabled={!filtrate.length} onclick={scarica} />
@@ -164,14 +181,12 @@
   {#if dati && !dati.postaConfigurata}
     <p class="hint nomargin">Il server di posta non è ancora configurato: i promemoria si registrano (si vedono nella scheda e nei promemoria) ma non partono.</p>
   {/if}
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
 
   {#if vista === 'elenco'}
     <div class="riep">
-      <div class="tile rosso"><span class="lbl">Scaduti</span><span class="v">{dati ? conta('scaduti') : segnaposto}</span><span class="n">o mancanti</span></div>
-      <div class="tile arancio"><span class="lbl">Scadono oggi</span><span class="v">{dati ? conta('oggi') : segnaposto}</span><span class="n">poi rossi al tornello</span></div>
-      <div class="tile"><span class="lbl">Entro 7 giorni</span><span class="v">{dati ? conta('settimana') : segnaposto}</span><span class="n">fino a {oggi ? dataBreve(aggiungiGiorni(oggi, 7)) : '…'}</span></div>
+      <div class="tile" class:t-ferma={dati && conta('scaduti') > 0}><span class="lbl">Scaduti</span><span class="v">{dati ? conta('scaduti') : segnaposto}</span><span class="n">o mancanti</span></div>
+      <div class="tile" class:t-warn={dati && conta('oggi') > 0}><span class="lbl">Scadono oggi</span><span class="v">{dati ? conta('oggi') : segnaposto}</span><span class="n">poi rossi al tornello</span></div>
+      <div class="tile"><span class="lbl">Entro 7 giorni</span><span class="v">{dati ? conta('settimana') : segnaposto}</span><span class="n">{oggi ? `fino a ${dataBreve(aggiungiGiorni(oggi, 7))}` : ''}</span></div>
       <div class="tile"><span class="lbl">Più avanti</span><span class="v">{dati ? conta('avanti') : segnaposto}</span><span class="n">entro {entro} giorni</span></div>
     </div>
   {/if}
@@ -179,7 +194,7 @@
   <div class="barra">
     <div class="filtri" role="group" aria-label="Quali scadenze">
       {#each FILTRI as f (f.id)}
-        <button type="button" class="chip" aria-pressed={filtro === f.id} onclick={() => (filtro = f.id)}>{f.nome}<span class="m conto">{dati ? cercate.filter((v) => nelFiltro(v, f.id)).length : segnaposto}</span></button>
+        <button type="button" class="chip" aria-pressed={filtro === f.id} onclick={() => (filtro = f.id)}>{f.nome}<span class="m conto">{dati ? cercate.filter((v) => nelFiltro(v, f.id)).length : ''}</span></button>
       {/each}
     </div>
     <span class="grow"></span>
@@ -187,8 +202,10 @@
   </div>
 
   {#if !dati}
-    {#if !errore}<p class="muted">Caricamento…</p>{/if}
+    {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />
+    {:else}<div class="card"><StatoVuoto caricamento /></div>{/if}
   {:else if vista === 'elenco'}
+    {#if dove === 'pagina' && msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
     {#if selezionate.length}
       <div class="bulk" role="region" aria-label="Azioni sulle scadenze scelte">
         <strong>{selezionate.length === 1 ? '1 scelta' : `${selezionate.length} scelte`}</strong>
@@ -236,16 +253,18 @@
             </li>
           {/each}
         </ul>
+        {#if messaggioIn(msg, `gruppo:${g.id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
         {#if g.voci.length > (aperti[g.id] ?? PASSO)}
           <button type="button" class="btn btn-secondary btn-sm altri-btn" onclick={() => (aperti = { ...aperti, [g.id]: (aperti[g.id] ?? PASSO) + 100 })}>
             Mostra altre {Math.min(100, g.voci.length - (aperti[g.id] ?? PASSO))} di {g.voci.length - (aperti[g.id] ?? PASSO)}</button>
         {/if}
       </section>
     {:else}
-      <p class="muted vuoto card">{cerca ? 'Nessuno con questo nome.' : 'Niente in scadenza: tutti in regola.'}</p>
+      <div class="card"><StatoVuoto testo={cerca ? 'Nessuno con questo nome.' : 'Nessuna scadenza nel periodo.'} /></div>
     {/each}
     <p class="muted small nomargin">I promemoria automatici partono ogni mattina (Impostazioni › Promemoria email). Quelli inviati da qui si vedono nella scheda del cliente.</p>
   {:else}
+    {#if dove === 'pagina' && msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
     <div class="calendario">
       <section class="scadute">
         <h2 class="lbl scaduti">Già scaduti o mancanti · {scadute.length}</h2>
@@ -257,7 +276,7 @@
               <span class="col"><a href={`#/clienti/${v.personaId}`} class="nome">{v.nome} {v.cognome}</a><span class="rosso-t">{v.descrizione} · {quando(v).testo.toLowerCase()}</span></span>
             </li>
           {:else}
-            <li class="muted small">Nessuno.</li>
+            <StatoVuoto come="li" testo="Nessuno." />
           {/each}
           {#if scadute.length > 12}<li><button type="button" class="link-btn" onclick={() => (vista = 'elenco')}>E altri {scadute.length - 12}: vedili nell'elenco →</button></li>{/if}
         </ul>
@@ -274,7 +293,7 @@
             {#each s as d, i (d)}
               {@const voci = perGiorno.get(d) ?? []}
               <button type="button" class="giorno" class:passato={d < oggi} class:oggi={d === oggi} aria-pressed={d === giornoScelto}
-                      aria-label="{giornoEsteso(d)}: {voci.length === 1 ? '1 scadenza' : `${voci.length} scadenze`}" onclick={() => (giorno = d)}>
+                      aria-label="{giornoEsteso(d)}: {voci.length === 1 ? '1 scadenza' : `${voci.length} scadenze`}" onclick={() => { giorno = d; msg = null; }}>
                 <span class="g-testa"><span class="m num" class:festivo={i >= 5}>{numero(d)}</span>{#if d === oggi}<span class="oggi-t">oggi</span>{/if}
                   <span class="grow"></span>{#if voci.length}<span class="m conto">{voci.length}</span>{/if}</span>
                 {#each voci.slice(0, 3) as v (chiave(v))}<span class="nome-g {tipoBreve(v.tipo)}"><i></i>{v.nome} {v.cognome}</span>{/each}
@@ -295,6 +314,7 @@
                 <Icona nome="promemoria" />Manda un promemoria a tutti</button>
             {/if}
           </div>
+          {#if messaggioIn(msg, 'dettaglio')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
           {#each vociGiorno as v (chiave(v))}
             {@const t = tipoBreve(v.tipo)}
             <div class="d-riga">
@@ -308,7 +328,7 @@
               </span>
             </div>
           {:else}
-            <span class="muted small">Niente in scadenza questo giorno.</span>
+            <StatoVuoto testo="Niente in scadenza questo giorno." />
           {/each}
         </div>
       </section>
@@ -324,10 +344,6 @@
   .filtri { display: flex; gap: var(--space-6); flex-wrap: wrap; }
   .conto { margin-left: var(--space-6); opacity: 0.65; }
   .cerca { width: 240px; }
-
-  .riep { grid-template-columns: repeat(4, minmax(0, 1fr)); } /* quattro riquadri sempre in fila (il globale va a capo da solo) */
-  .tile.rosso { background: var(--ferma-bg); border-color: transparent; } .tile.rosso .v { color: var(--ferma); }
-  .tile.arancio { background: var(--warn-bg); border-color: transparent; } .tile.arancio .v { color: var(--warn); }
 
   .bulk { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); background: var(--hero); color: var(--on-ink); }
   .bulk-n { font-size: var(--text-sm); opacity: 0.75; }
@@ -365,7 +381,6 @@
   .quando.rosso { background: var(--ferma-bg); color: var(--ferma-fg); }
   .quando.arancio { background: var(--warn-bg); color: var(--warn); }
   .quando.neutro { background: var(--surface-sunken); color: var(--seg-fg); }
-  .vuoto { padding: var(--space-20); text-align: center; margin: 0; }
   .altri-btn { align-self: center; }
 
   .ico-t { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; }
