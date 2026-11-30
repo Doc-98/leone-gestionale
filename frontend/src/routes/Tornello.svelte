@@ -2,7 +2,10 @@
   import Azione from '../components/Azione.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import { onDestroy, onMount, tick } from 'svelte';
   import { api, messaggioErrore, type EsitoTornello, type GiornataBanco, type Passaggio, type Verso } from '../lib/api';
   import { quanti as nQuanti } from '../lib/plurali';
@@ -35,6 +38,8 @@
   let errore = $state('');
   let inCorso = $state(false);
   let giornata = $state<GiornataBanco | null>(null);
+  /** La giornata non è arrivata (e non ce n'è una vecchia da mostrare): al posto di «Carico…» una riga che lo dice */
+  let giornataNonArrivata = $state(false);
   let quanti = $state(60);
   let nfcAttivo = $state(false);
   let campo = $state<HTMLInputElement | null>(null);
@@ -73,9 +78,11 @@
   async function caricaGiornata() {
     try {
       giornata = await api.giornataBanco(quanti);
+      giornataNonArrivata = false;
       adesso = new Date();
     } catch {
       /* la giornata è un di più: il tornello funziona anche senza */
+      giornataNonArrivata = !giornata;
     }
   }
 
@@ -184,8 +191,8 @@
       <button class="btn btn-primary" disabled={inCorso || !codice.trim()}>Controlla il codice</button>
     </div>
     {#if !nfc}<LettoreTelefonoPc />{/if}
+    {#if errore}<div class="msg-lettore"><MessaggioBlocco testo={errore} /></div>{/if}
   </form>
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
   {#if giornata && schermo.larga}
     <section class="blocco">
       <div class="blocco-testa">
@@ -214,7 +221,8 @@
       {#if giornata}
         <section class="blocco">
           <div class="blocco-testa">
-            <h2 class="lbl">Da sistemare · {giornata.daSistemare.length ? `${nQuanti(giornata.daSistemare.length, 'rimasto', 'rimasti')} fuori` : 'nessuno'}</h2>
+            <div class="titolo-fum"><h2 class="lbl">Da sistemare · {giornata.daSistemare.length ? `${nQuanti(giornata.daSistemare.length, 'rimasto', 'rimasti')} fuori` : 'nessuno'}</h2>
+              <Fumetto tema="i da sistemare">Chi prende un rosso compare qui finché non ripassa in verde.</Fumetto></div>
             <SceltaVista opzioni={VISTE_SISTEMARE} bind:valore={() => vistaSistemare, (v) => (vistaSistemare = v as VistaSistemare)} etichetta="Come mostrare i da sistemare" preferenza="tornello.sistemare" />
           </div>
           <DaSistemare fuori={giornata.daSistemare} sistemati={giornata.sistemati} vista={vistaSistemare} {scelto} {adesso} onapri={apriId} schede={vedeSchede} />
@@ -224,10 +232,10 @@
 
     <aside class="dx">
       {#if conti}
-        <div class="kpi-oggi">
-          <div class="k"><span class="lbl">Entrati oggi</span><span class="v">{conti.entrati}</span><span class="n" use:adattaCifra>{conti.conCarnet ? `di cui ${conti.conCarnet} col carnet` : 'persone diverse'}</span></div>
-          <div class="k"><span class="lbl">Dentro ora</span><span class="v">{conti.dentro ?? '–'}</span><span class="n" use:adattaCifra>{conti.dentro == null ? 'uscita non registrata' : 'entrati e non usciti'}</span></div>
-          <div class="k" class:warn={giornata!.daSistemare.length > 0}><span class="lbl">Da sistemare</span><span class="v">{giornata!.daSistemare.length}</span><span class="n" use:adattaCifra>rimasti fuori oggi</span></div>
+        <div class="riep riep-t">
+          <div class="tile"><span class="lbl" use:adattaCifra>Entrati oggi</span><span class="v">{conti.entrati}</span><span class="n" use:adattaCifra>{conti.conCarnet ? `di cui ${conti.conCarnet} col carnet` : 'persone diverse'}</span></div>
+          <div class="tile"><span class="lbl" use:adattaCifra>Dentro ora</span><span class="v">{conti.dentro ?? '–'}</span><span class="n" use:adattaCifra>{conti.dentro == null ? 'uscita non registrata' : 'entrati e non usciti'}</span></div>
+          <div class="tile" class:t-warn={giornata!.daSistemare.length > 0}><span class="lbl" use:adattaCifra>Da sistemare</span><span class="v">{giornata!.daSistemare.length}</span><span class="n" use:adattaCifra>rimasti fuori oggi</span></div>
         </div>
       {/if}
       <section class="blocco">
@@ -242,7 +250,7 @@
           <PassaggiOggi {giornata} vista={vistaPassaggi} {scelto} {adesso} onapri={apri}
                         altri={giornata.passaggi.length >= quanti && quanti < 200 ? () => { quanti = 200; caricaGiornata(); } : null} />
         {:else}
-          <p class="muted small">Carico i passaggi…</p>
+          <div class="card"><StatoVuoto testo="Non riesco a caricare i passaggi." caricamento={!giornataNonArrivata} /></div>
         {/if}
       </section>
     </aside>
@@ -276,23 +284,19 @@
   .colonne { display: flex; flex-direction: column; gap: var(--space-20); }
   .largo .colonne { display: grid; grid-template-columns: minmax(0, 7fr) minmax(340px, 5fr); align-items: start; gap: var(--space-20); }
   .sx, .dx { display: flex; flex-direction: column; gap: var(--space-14); min-width: 0; }
-  .attesa { display: flex; align-items: center; justify-content: center; gap: var(--space-10); min-height: 160px; color: var(--muted);
-    border-style: dashed; border-color: var(--line-dashed); background: transparent; }
+  /* il posto fermo dove compare l'esito: resta grande (160px) apposta, ma con lo sfondo tenue dei riquadri comuni, senza tratteggio */
+  .attesa { display: flex; align-items: center; justify-content: center; gap: var(--space-10); min-height: 160px; color: var(--muted); background: var(--surface-sunken); }
   .attesa :global(.ic) { width: 26px; height: 26px; }
+  .msg-lettore { flex: 1 1 100%; min-width: 0; }
+  .titolo-fum { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
 
-  .kpi-oggi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
-  .k { display: flex; flex-direction: column; gap: 2px; padding: var(--space-12) var(--space-14); border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); min-width: 0; }
-  .k.warn { background: var(--warn-bg); border-color: transparent; }
-  .k .v { font-family: var(--font-display); font-size: 28px; font-weight: 800; line-height: 1.1; }
-  .k.warn .v { color: var(--warn); }
-  .k .n { font-size: var(--text-xs); color: var(--muted); }
-  .k .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .k .n { white-space: nowrap; overflow: hidden; }
-  /* sul telefono i tre riquadri sono tre righe: etichetta e nota a sinistra, la cifra a destra */
+  /* tre riquadri comuni in fila; sul telefono tre righe: etichetta e nota a sinistra, la cifra a destra */
+  .riep-t { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
+  .riep-t .tile { padding-inline: var(--space-12); }
   @media (max-width: 640px) {
-    .kpi-oggi { grid-template-columns: minmax(0, 1fr); }
-    .k { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-12); align-items: center; padding: var(--space-8) var(--space-14); }
-    .k .lbl, .k .n { grid-column: 1; }
-    .k .v { grid-column: 2; grid-row: 1 / span 2; }
+    .riep-t { grid-template-columns: minmax(0, 1fr); }
+    .riep-t .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-12); align-items: center; padding: var(--space-8) var(--space-14); }
+    .riep-t .tile .lbl, .riep-t .tile .n { grid-column: 1; }
+    .riep-t .tile .v { grid-column: 2; grid-row: 1 / span 2; }
   }
 </style>

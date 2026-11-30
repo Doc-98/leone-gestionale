@@ -2,11 +2,13 @@
   import BarraPagina from '../components/BarraPagina.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import PersoneInAttesa from '../components/attesa/PersoneInAttesa.svelte';
   import PostiDaAssegnare from '../components/attesa/PostiDaAssegnare.svelte';
   import { api, eTurnoPieno, messaggioErrore, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../lib/api';
   import { postoLibero, quandoTurno, VISTE_ATTESA, type AzioniAttesa, type VistaAttesa } from '../lib/attesa';
   import { dataBreve } from '../lib/date';
+  import type { MessaggioPagina } from '../lib/messaggio';
   import { leggiPreferenza } from '../lib/preferenze';
   import { sessione } from '../lib/sessione.svelte';
 
@@ -16,69 +18,68 @@
    * riga per persona con tutti i turni che aspetta). La scelta resta per account.
    */
   let pagina = $state<PaginaAttesa | null>(null);
-  let errore = $state('');
-  let messaggio = $state('');
+  /** Un solo messaggio per pagina, nella card dove si è agito («turno:…», «persona:…», «completo») o sopra l'elenco («pagina») */
+  let msg = $state<MessaggioPagina | null>(null);
   let cerca = $state('');
+  /** Il turno pieno dove l'iscrizione si ferma: sotto il messaggio compare «Iscrivi in soprannumero» */
   let soprannumero = $state<{ voce: VoceAttesa; turno: TurnoPosti } | null>(null);
   let vista = $state<VistaAttesa>(leggiPreferenza<VistaAttesa>('attesa.vista', 'posti', ['posti', 'persone']));
 
   const schede = $derived(sessione.puo('CLIENTI'));
 
-  async function carica() {
+  /** `true` se ha caricato */
+  async function carica(): Promise<boolean> {
     try {
       pagina = await api.paginaAttesa();
+      return true;
     } catch (e) {
-      errore = messaggioErrore(e, 'Non riesco a caricare le liste d\'attesa.');
+      msg = { dove: 'pagina', tipo: 'err', testo: messaggioErrore(e, 'Non riesco a caricare le liste d\'attesa.') };
+      return false;
     }
   }
   carica();
 
-  async function esegui(azione: () => Promise<unknown>, fatto: string) {
-    errore = '';
-    messaggio = '';
+  async function esegui(azione: () => Promise<unknown>, fatto: string, dove = 'pagina') {
+    msg = null;
     soprannumero = null;
     try {
       await azione();
-      await carica();
-      messaggio = fatto;
+      if (await carica()) msg = { dove, tipo: 'ok', testo: fatto };
       return true;
     } catch (e) {
-      errore = messaggioErrore(e);
+      msg = { dove, tipo: 'err', testo: messaggioErrore(e) };
       return false;
     }
   }
 
   /** Iscrive dal primo giorno con un posto; se il turno è pieno propone il soprannumero. */
-  async function iscrivi(v: VoceAttesa, t: TurnoPosti, forza = false) {
-    errore = '';
-    messaggio = '';
+  async function iscrivi(v: VoceAttesa, t: TurnoPosti, dove = `turno:${t.lezioneId}`, forza = false) {
+    msg = null;
     soprannumero = null;
     const dal = postoLibero(t, pagina!.oggi).dal;
     try {
       await api.iscriviDaAttesa(v.id, { dal, forza });
-      await carica();
-      messaggio = `${v.nome} ${v.cognome} iscritto a ${t.corso} (${quandoTurno(t)}) dal ${dataBreve(dal)}${forza ? ', in soprannumero' : ''}.`;
+      if (await carica()) msg = { dove, tipo: 'ok', testo: `${v.nome} ${v.cognome} iscritto a ${t.corso} (${quandoTurno(t)}) dal ${dataBreve(dal)}${forza ? ', in soprannumero' : ''}.` };
     } catch (e) {
       if (eTurnoPieno(e)) {
-        errore = e.message;
+        msg = { dove, tipo: 'err', testo: e.message };
         soprannumero = { voce: v, turno: t };
-      } else errore = messaggioErrore(e);
+      } else msg = { dove, tipo: 'err', testo: messaggioErrore(e) };
     }
   }
 
   const azioni: AzioniAttesa = {
-    iscrivi: (v, t) => iscrivi(v, t),
+    iscrivi: (v, t, dove, forza) => iscrivi(v, t, dove, forza),
     esegui,
-    fatto: (m) => {
-      errore = '';
-      messaggio = m;
-      carica();
+    fatto: async (m, dove = 'pagina') => {
+      msg = null;
+      if (await carica()) msg = { dove, tipo: 'ok', testo: m };
     },
   };
 </script>
 
 {#snippet vistaBarra()}
-  <SceltaVista opzioni={VISTE_ATTESA} bind:valore={() => vista, (v) => (vista = v as VistaAttesa)} etichetta="Come mostrare le liste d'attesa" preferenza="attesa.vista" />
+  <SceltaVista opzioni={VISTE_ATTESA} bind:valore={() => vista, (v) => { vista = v as VistaAttesa; msg = null; soprannumero = null; }} etichetta="Come mostrare le liste d'attesa" preferenza="attesa.vista" />
 {/snippet}
 
 <section class="page">
@@ -87,29 +88,21 @@
   <input class="inp cerca" type="search" bind:value={cerca} placeholder="Cerca un corso o un nome" aria-label="Cerca un corso o un nome" />
 </div>
 
-{#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-{#if errore}
-  <MessaggioBlocco testo={errore} />
-  {#if soprannumero}
-    {@const s = soprannumero}
-    <button class="btn btn-secondary sx" onclick={() => iscrivi(s.voce, s.turno, true)}>Iscrivi in soprannumero</button>
-  {/if}
-{/if}
-
 {#if pagina}
   {#if vista === 'posti'}
-    <PostiDaAssegnare {pagina} {cerca} {schede} {azioni} />
+    <PostiDaAssegnare {pagina} {cerca} {schede} {azioni} messaggio={msg} {soprannumero} />
   {:else}
-    <PersoneInAttesa {pagina} {cerca} {schede} {azioni} />
+    <PersoneInAttesa {pagina} {cerca} {schede} {azioni} messaggio={msg} {soprannumero} />
   {/if}
-{:else if !errore}
-  <p class="muted">Caricamento…</p>
+{:else if msg?.dove === 'pagina'}
+  <MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />
+{:else}
+  <div class="card"><StatoVuoto caricamento /></div>
 {/if}
 </section>
 
 <style>
   .barra { display: flex; flex-wrap: wrap; gap: var(--space-12); align-items: center; }
   .cerca { width: 260px; }
-  .sx { align-self: flex-start; }
   @media (max-width: 700px) { .cerca { width: 100%; } }
 </style>

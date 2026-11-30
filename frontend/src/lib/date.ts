@@ -88,6 +88,17 @@ export function dataBreve(s: string): string {
   return `${g}/${m}/${a}`;
 }
 
+/**
+ * L'etichetta di un periodo dentro un riquadro, corta: «Dal 01/11 al 29/11» (stesso anno), «Dal 01/11/25 al 03/01/26»
+ * (anni diversi), «Il 29/11» (un giorno solo). L'anno si legge dal titolo della pagina.
+ */
+export function periodoBreve(da: string, a: string): string {
+  const [ya, ma, ga] = da.slice(0, 10).split('-');
+  const [yb, mb, gb] = a.slice(0, 10).split('-');
+  if (da.slice(0, 10) === a.slice(0, 10)) return `Il ${ga}/${ma}`;
+  return ya === yb ? `Dal ${ga}/${ma} al ${gb}/${mb}` : `Dal ${ga}/${ma}/${ya.slice(2)} al ${gb}/${mb}/${yb.slice(2)}`;
+}
+
 /** Ora locale di un istante ISO («2026-10-19T15:04:00Z» → «17:04» a Roma). */
 export function oraDi(istante: string): string {
   return new Date(istante).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });

@@ -1,23 +1,38 @@
 <script lang="ts">
+  import Fumetto from '../Fumetto.svelte';
   import Icona from '../Icona.svelte';
+  import MessaggioBlocco from '../MessaggioBlocco.svelte';
+  import StatoVuoto from '../StatoVuoto.svelte';
   import type { DaIncassare } from '../../lib/api';
   import { dataBreve } from '../../lib/date';
+  import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
   import { euroColonna } from '../../lib/numeri';
 
   /**
    * I pagamenti con un metodo «da incassare» (bonifici) non ancora arrivati: si segnano quando arrivano sul conto.
    * Più vecchi sono, più si colorano: arancio dopo 3 giorni, rosso dopo 7.
    */
-  let { aperti, oggi, onincassa }: { aperti: DaIncassare[]; oggi: string; onincassa: (x: DaIncassare) => void } = $props();
+  let { aperti, oggi, onincassa, messaggio = null }: {
+    aperti: DaIncassare[]; oggi: string; onincassa: (x: DaIncassare) => void;
+    /** Il messaggio della pagina, se è per questa card («è arrivato» segnato, errore): compare sotto il titolo */
+    messaggio?: MessaggioPagina | null;
+  } = $props();
 
   const giorni = (d: string) => Math.round((new Date(oggi).getTime() - new Date(d).getTime()) / 86_400_000);
   let quanti = $state(5);
+  const mio = $derived(messaggioIn(messaggio, 'da-incassare'));
   const totale = $derived(aperti.reduce((t, x) => t + Math.round(x.importo * 100), 0) / 100);
 </script>
 
 <section class="blocco">
-  <div class="testa"><h2 class="lbl">Da incassare{aperti.length ? ` · ${aperti.length}` : ''}</h2><span class="grow"></span>
+  <div class="testa"><h2 class="lbl">Da incassare{aperti.length ? ` · ${aperti.length}` : ''}</h2>
+    <Fumetto tema="i pagamenti da incassare">Bonifici e simili registrati come «da incassare»: si segnano arrivati quando i soldi sono sul conto. Dopo 3 giorni la riga diventa ambra, dopo 7 rossa.</Fumetto>
+    <span class="grow"></span>
     {#if aperti.length}<span class="m tot">{euroColonna(totale)}</span>{/if}</div>
+  {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} />{/if}
+  {#if !aperti.length}
+    <div class="card"><StatoVuoto testo="Niente da incassare." /></div>
+  {:else}
   <ul class="lista">
     {#each aperti.slice(0, quanti) as x (x.id)}
       {@const g = giorni(x.data)}
@@ -29,16 +44,15 @@
           <button class="btn btn-secondary btn-sm" onclick={() => onincassa(x)}><Icona nome="check" />È arrivato</button>
         </span>
       </li>
-    {:else}
-      <li class="vuoto muted small">Niente da incassare.</li>
     {/each}
   </ul>
+  {/if}
   {#if aperti.length > quanti}<button class="btn btn-secondary btn-sm tutti" onclick={() => (quanti = aperti.length)}>Mostra tutti i {aperti.length}</button>{/if}
 </section>
 
 <style>
   .blocco { display: flex; flex-direction: column; gap: var(--space-8); }
-  .testa { display: flex; align-items: center; min-height: 28px; }
+  .testa { display: flex; align-items: center; gap: var(--space-6); min-height: 28px; }
   .testa h2 { margin: 0; }
   .tot { font-weight: 700; color: var(--warn); font-size: var(--text-md); }
   .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-8); }
@@ -51,5 +65,4 @@
   .medio .quando { color: var(--warn); }
   .vecchio .quando { color: var(--ferma); }
   .tutti { align-self: center; }
-  .vuoto { padding: var(--space-12); border: 1px dashed var(--line-dashed); border-radius: var(--radius-md); }
 </style>

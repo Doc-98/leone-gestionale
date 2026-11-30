@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icona from '../Icona.svelte';
+  import StatoVuoto from '../StatoVuoto.svelte';
   import { daQuanto, motivoBreve, PROBLEMI, problema, rimedio, type DaSistemare, type Sistemato, type VistaSistemare } from '../../lib/banco';
   import { oraDi } from '../../lib/date';
 
@@ -64,7 +65,7 @@
 {/if}
 
 {#if !fuori.length && !(vista === 'motivi' && vediSistemati)}
-  <p class="nessuno muted small">Nessuno è rimasto fuori. Chi prende un rosso compare qui finché non ripassa in verde.</p>
+  <div class="card"><StatoVuoto testo="Nessuno è rimasto fuori." /></div>
 {:else if vista === 'schede'}
   <ul class="schede">
     {#each fuori as d (d.passaggioId)}
@@ -121,7 +122,7 @@
             <span class="v-motivo">{motivoBreve(d.motivi)}</span>
           </button>
         {:else}
-          <span class="muted small">Nessuno.</span>
+          <StatoVuoto testo="Nessuno." />
         {/each}
       </div>
     {/each}
@@ -134,7 +135,7 @@
       {/each}
     </ul>
   {:else}
-    <p class="nessuno muted small">Nessuno sistemato, per ora.</p>
+    <div class="card"><StatoVuoto testo="Nessuno sistemato, per ora." /></div>
   {/if}
 {/if}
 
@@ -144,7 +145,6 @@
   button.nome { border: none; background: none; padding: 0; cursor: pointer; color: var(--ink); }
   button.nome:hover { text-decoration: underline; }
   .ora { font-size: var(--text-xs); color: var(--muted); font-weight: 400; }
-  .nessuno { margin: 0; padding: var(--space-12) var(--space-14); border: 1px dashed var(--line-dashed, var(--line)); border-radius: var(--radius-md); }
   .scelto { outline: 2px solid var(--cloro); outline-offset: -2px; }
   .iniziali { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--ferma); color: var(--surface); font-size: 11px; font-weight: 700; }
   .ico { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; background: var(--ferma-bg); color: var(--ferma); }
