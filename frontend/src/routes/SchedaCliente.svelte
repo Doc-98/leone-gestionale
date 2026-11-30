@@ -1,5 +1,6 @@
 <script lang="ts">
   import Azione from '../components/Azione.svelte';
+  import FoglioAnnulla from '../components/FoglioAnnulla.svelte';
   import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
   import MenuAltro from '../components/MenuAltro.svelte';
@@ -9,9 +10,10 @@
   import { tick, untrack } from 'svelte';
   import {
     api, messaggioErrore,
-    type Abbonamento, type Braccialetto, type Conto, type Corso, type GruppoClienti, type MetodoPagamento, type RegoleBorsellino,
+    type Abbonamento, type Annullato, type Braccialetto, type Certificato, type Conto, type Corso, type GruppoClienti, type MetodoPagamento, type RegoleBorsellino,
     type SchedaAccessi, type SchedaBorsellino, type SchedaCliente, type StatoCreditiBraccialetto,
   } from '../lib/api';
+  import { conseguenzaAnnullo, pillolaNonValido, rigaNonValido, storicoDi, titoloAnnullo, type Ambito } from '../lib/annullo';
   import { dataBreve, dataDi, dataOra, iso } from '../lib/date';
   import { euro } from '../lib/numeri';
   import { crediti as nCrediti, quanti } from '../lib/plurali';
@@ -30,6 +32,7 @@
   import FoglioBanPersona from '../components/cliente/FoglioBanPersona.svelte';
   import FoglioCertificato from '../components/cliente/FoglioCertificato.svelte';
   import FoglioGoldenPass from '../components/cliente/FoglioGoldenPass.svelte';
+  import FoglioNonValido from '../components/cliente/FoglioNonValido.svelte';
   import FoglioPermesso from '../components/cliente/FoglioPermesso.svelte';
   import FoglioRiconsegna from '../components/cliente/FoglioRiconsegna.svelte';
   import FoglioSospensione from '../components/cliente/FoglioSospensione.svelte';
@@ -79,7 +82,9 @@
     | { tipo: 'anagrafica' | 'assegna' | 'golden' | 'permesso' | 'certificato' | 'abbonamento' }
     | { tipo: 'banPersona'; ban: 'BAN' | 'SORVEGLIANZA' }
     | { tipo: 'banBraccialetto' | 'riconsegna'; braccialetto: Braccialetto }
-    | { tipo: 'sospendi' | 'termina'; abbonamento: Abbonamento };
+    | { tipo: 'sospendi' | 'termina'; abbonamento: Abbonamento }
+    | { tipo: 'nonValido'; certificato: Certificato }
+    | { tipo: 'annulla'; cosa: 'certificati' | 'tesseramenti' | 'abbonamenti'; id: string; ambito: Ambito; titolo: string; dove: Card; fatto: string };
   let foglio = $state<FoglioAperto | null>(null);
   const chiudiFoglio = () => (foglio = null);
 
@@ -311,8 +316,21 @@
   /** Le voci del «⋯» di un abbonamento: sulla riga «Sospendi…»; qui «Termina…» e, per ultimo, l'annullamento a due tocchi (registrato per errore). */
   const vociAbbonamento = (a: Abbonamento): VoceMenu[] => [
     ...(!a.al || a.al > oggi ? [{ testo: "Termina l'abbonamento…", icona: 'termina', onclick: () => (foglio = { tipo: 'termina', abbonamento: a }) } satisfies VoceMenu] : []),
-    { testo: "Annulla l'abbonamento", icona: 'annulla', elimina: 'Annulla?', onclick: () => esegui('abbonamenti', () => api.annullaVoce('abbonamenti', a.id), 'Abbonamento annullato.') },
+    { testo: "Annulla l'abbonamento…", icona: 'annulla', rossa: true, onclick: () => annullaVoce('abbonamenti', a.id, 'ABBONAMENTO', titoloAnnullo('ABBONAMENTO', { descrizione: nomeAbbonamento(a) }), 'abbonamenti', 'Abbonamento annullato.') },
   ];
+  /** Le voci del «⋯» di un certificato: «Annulla…» (registrato per errore) e, per ultima e rossa, «Segna non più valido…»; con lo stato già segnato, la voce che lo toglie (due tocchi color cloro: rimette com'era, non distrugge). */
+  const vociCertificato = (c: Certificato): VoceMenu[] => [
+    { testo: 'Annulla il certificato…', icona: 'annulla', onclick: () => annullaVoce('certificati', c.id, 'CERTIFICATO', titoloAnnullo('CERTIFICATO', { scadenza: c.scadenza }), 'certificato', 'Certificato annullato.') },
+    ...(c.nonValidoDal
+      ? [{ testo: 'Rimuovi lo stato «non più valido»', icona: 'annulla', elimina: 'Rimuovi?', tono: 'cloro', onclick: () => esegui('certificato', () => api.togliNonValido(c.id), 'Stato «non più valido» tolto.') } satisfies VoceMenu]
+      : c.valido ? [{ testo: 'Segna non più valido…', icona: 'divieto', rossa: true, onclick: () => (foglio = { tipo: 'nonValido', certificato: c }) } satisfies VoceMenu] : []),
+  ];
+  /** Apre il foglio «Annulla…» di una registrazione della scheda (motivo facoltativo). */
+  function annullaVoce(cosa: 'certificati' | 'tesseramenti' | 'abbonamenti', idVoce: string, ambito: Ambito, titolo: string, dove: Card, fatto: string) {
+    foglio = { tipo: 'annulla', cosa, id: idVoce, ambito, titolo, dove, fatto };
+  }
+  /** Le registrazioni annullate di un tipo, dal più recente: sbiadite nella loro card, con la riga dello storico. */
+  const annullatiDi = (tipo: Annullato['tipo']) => cliente?.annullati?.filter((x) => x.tipo === tipo) ?? [];
 
   // ── Altre azioni ──────────────────────────────────────────────────────
   function altra(s: Scheda, fai: () => void) {
@@ -440,6 +458,13 @@
       <FoglioSospensione abbonamento={foglio.abbonamento} salva={salvaAbbonamenti} chiudi={chiudiFoglio} />
     {:else if foglio.tipo === 'termina'}
       <FoglioTermina abbonamento={foglio.abbonamento} salva={salvaAbbonamenti} chiudi={chiudiFoglio} />
+    {:else if foglio.tipo === 'nonValido'}
+      <FoglioNonValido certificato={foglio.certificato} salva={salvaCertificato} chiudi={chiudiFoglio} />
+    {:else if foglio.tipo === 'annulla'}
+      {@const f = foglio}
+      <!-- motivo facoltativo; un 409 (ci sono pagamenti) resta dentro il foglio, su due righe -->
+      <FoglioAnnulla ambito={f.ambito} titolo={f.titolo} conseguenza={conseguenzaAnnullo(f.ambito)} chiudi={chiudiFoglio}
+                     onannulla={(corpo) => salvaIn(f.dove, () => api.annullaVoce(f.cosa, f.id, corpo), f.fatto)} />
     {/if}
   {/if}
 {:else if errore}
@@ -594,14 +619,21 @@
       {@render esito('certificato')}
       <ul class="righe">
         {#each cliente.certificati as c, i (c.id)}
-          {@const st = statoCertificato(c)}
-          <li class="voce-l" class:spento={i > 0}>
-            <span class="grow">{TIPI_CERT[c.tipo]} · scade il <strong>{dataBreve(c.scadenza)}</strong>{c.firmatoDa ? ` · firmato da ${c.firmatoDa}` : ''}</span>
-            {#if i === 0}<span class="pill {st.tono}">{st.nome}</span>{/if}
-            <Azione icona="annulla" etichetta="Annulla il certificato (registrato per errore)" conferma="Annulla?" onclick={() => esegui('certificato', () => api.annullaVoce('certificati', c.id), 'Certificato annullato.')} />
+          {@const st = statoCertificato(c, oggi)}
+          {@const sotto = c.nonValidoDal ? rigaNonValido(c) : ''}
+          <li class="voce-g" class:spento={i > 0 && !c.nonValidoDal}>
+            <span class="grow col">
+              <span>{TIPI_CERT[c.tipo]} · scade il <strong>{dataBreve(c.scadenza)}</strong>{c.firmatoDa ? ` · firmato da ${c.firmatoDa}` : ''}</span>
+              {#if sotto}<span class="small muted">{sotto}</span>{/if}
+            </span>
+            {#if i === 0 || c.nonValidoDal}<span class="stati"><span class="pill {st.tono}">{st.nome}</span></span>{/if}
+            <span class="az-g"><MenuAltro voci={vociCertificato(c)} etichetta={`Certificato ${TIPI_CERT[c.tipo].toLowerCase()}`} pulsante={`Altre azioni per il certificato ${TIPI_CERT[c.tipo].toLowerCase()}`} /></span>
           </li>
         {:else}
-          <StatoVuoto come="li" testo="Nessun certificato." />
+          {#if !annullatiDi('CERTIFICATO').length}<StatoVuoto come="li" testo="Nessun certificato." />{/if}
+        {/each}
+        {#each annullatiDi('CERTIFICATO') as x (x.id)}
+          {@render annullata(x, `${TIPI_CERT[x.dettaglio as keyof typeof TIPI_CERT] ?? x.dettaglio} · scade il ${x.al ? dataBreve(x.al) : ''}`)}
         {/each}
       </ul>
       <button type="button" class="aggiungi-riga" onclick={() => (foglio = { tipo: 'certificato' })}><Icona nome="piu" /><span>Aggiungi un certificato…</span></button>
@@ -617,14 +649,16 @@
         {#each cliente.tesseramenti as t (t.id)}
           {@const st = statoTesseramento(t, oggi)}
           {@const quota = statoQuota(t, t.pagatoIl ? dataBreve(t.pagatoIl) : '')}
-          <li class="voce-l">
-            <span class="grow"><strong>{t.stagione}</strong> · {dataBreve(t.dal)} – {dataBreve(t.al)}{t.importo != null ? ` · ${euro(t.importo)}` : ''}</span>
-            {#if quota}<span class="pill {quota.tono}">{quota.nome}</span>{/if}
-            <span class="pill {st.tono}">{st.nome}</span>
-            <Azione icona="annulla" etichetta={`Annulla il tesseramento ${t.stagione} (registrato per errore)`} conferma="Annulla?" onclick={() => esegui('tesseramento', () => api.annullaVoce('tesseramenti', t.id), 'Tesseramento annullato.')} />
+          <li class="voce-g">
+            <span class="grow col"><span><strong>{t.stagione}</strong> · {dataBreve(t.dal)} – {dataBreve(t.al)}{t.importo != null ? ` · ${euro(t.importo)}` : ''}</span></span>
+            <span class="stati">{#if quota}<span class="pill {quota.tono}">{quota.nome}</span>{/if}<span class="pill {st.tono}">{st.nome}</span></span>
+            <span class="az-g"><Azione icona="annulla" etichetta={`Annulla il tesseramento ${t.stagione} (registrato per errore)`} onclick={() => annullaVoce('tesseramenti', t.id, 'TESSERAMENTO', titoloAnnullo('TESSERAMENTO', { stagione: t.stagione }), 'tesseramento', 'Tesseramento annullato.')} /></span>
           </li>
         {:else}
-          <StatoVuoto come="li" testo="Nessun tesseramento." />
+          {#if !annullatiDi('TESSERAMENTO').length}<StatoVuoto come="li" testo="Nessun tesseramento." />{/if}
+        {/each}
+        {#each annullatiDi('TESSERAMENTO') as x (x.id)}
+          {@render annullata(x, `${x.dettaglio}${x.dal && x.al ? ` · ${dataBreve(x.dal)} – ${dataBreve(x.al)}` : ''}`)}
         {/each}
       </ul>
       {#each daTesserare as s (s.stagione)}
@@ -673,11 +707,25 @@
             </div>
           </li>
         {:else}
-          <StatoVuoto come="li" testo="Nessun abbonamento." />
+          {#if !annullatiDi('ABBONAMENTO').length}<StatoVuoto come="li" testo="Nessun abbonamento." />{/if}
+        {/each}
+        {#each annullatiDi('ABBONAMENTO') as x (x.id)}
+          {@render annullata(x, `${x.dettaglio === 'CARNET' ? (`${x.ingressi ? `Carnet ${x.ingressi} ingressi` : 'Carnet'}${x.corso ? ` · ${x.corso}` : ''}`) : (x.corso ?? 'Corso')}${x.dal ? ` · dal ${dataBreve(x.dal)}${x.al ? ` al ${dataBreve(x.al)}` : ''}` : ''}`)}
         {/each}
       </ul>
       <button type="button" class="aggiungi-riga" onclick={() => (foglio = { tipo: 'abbonamento' })}><Icona nome="piu" /><span>Aggiungi un abbonamento…</span></button>
     </section>
+{/snippet}
+
+{#snippet annullata(x: Annullato, testo: string)}
+  <!-- una registrazione annullata (ADR 0031): sbiadita, pillola «Annullato» e sotto «annullato il 12/11 da Giulia Rossi · Persona sbagliata» -->
+  <li class="voce-g spento">
+    <span class="grow col">
+      <span>{testo}</span>
+      <span class="riga-annullo nome-2r">{storicoDi(x)}</span>
+    </span>
+    <span class="stati"><span class="pill">Annullato</span></span>
+  </li>
 {/snippet}
 
 {#snippet sPassaggi(cliente: SchedaCliente, accessi: SchedaAccessi)}
@@ -729,6 +777,9 @@
     .r-azioni.senza > :global(.mn-pulsante) { order: 3; }
   }
   @container (max-width: 459px) {
+    /* «Registra un pagamento…» sta in una riga, senza tagli: meno aria e senza icona, come gli altri due pulsanti */
+    .r-azioni > .pagamento { padding-inline: var(--space-6); gap: 0; font-size: var(--text-sm); white-space: nowrap; }
+    .r-azioni > .pagamento :global(.ic) { display: none; }
     .r-azioni > .altra { padding-inline: var(--space-6); gap: 0; font-size: var(--text-sm); }
     .r-azioni > .altra :global(.ic) { display: none; }
     /* senza «Registra…» il primo pulsante prende il suo posto: con il «⋯» accanto, il secondo sotto */
@@ -756,6 +807,19 @@
   .spento { opacity: 0.6; }
   .azioni { display: flex; align-items: center; gap: var(--space-4); flex-shrink: 0; margin-left: auto; }
   .voce-l { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
+  /* una riga con dato, stato e azione: da 480px in una riga (dato | pillole | azione); sotto, la pillola va su una riga sua sotto il dato e l'azione resta accanto al dato */
+  .voce-g { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-4) var(--space-10); }
+  .voce-g > .col { grid-column: 1; grid-row: 1; }
+  .voce-g > .stati { grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+  .voce-g > .stati :global(.pill) { flex-shrink: 0; }
+  .voce-g > .az-g { grid-column: 3; grid-row: 1; display: flex; align-items: center; }
+  @media (max-width: 479px) {
+    .voce-g { grid-template-columns: minmax(0, 1fr) auto; }
+    .voce-g > .az-g { grid-column: 2; grid-row: 1; }
+    .voce-g > .stati { grid-column: 1 / -1; grid-row: 2; }
+  }
+  /* due righe nella riga: il dato e, sotto, chi/quando (stato segnato, annullo) */
+  .col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   /* abbonamento: nome (due righe al massimo) con le azioni a destra; sotto stato, dettagli e sospensioni a tutta larghezza */
   .abb { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-8); }
   .abb-nome { min-width: 0; font-size: var(--text-md); }

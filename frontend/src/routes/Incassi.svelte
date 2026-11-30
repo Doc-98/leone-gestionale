@@ -10,7 +10,7 @@
   import CassaforteBox from '../components/cassa/Cassaforte.svelte';
   import DaIncassareLista from '../components/cassa/DaIncassare.svelte';
   import { api, messaggioErrore, type AvvisiCassa, type DaIncassare, type Incassi, type SessioneCassa } from '../lib/api';
-  import { andamento, chiaveMetodo, coloreMetodo, conSegno, contanti, perPersona, registro, statoChiusura, VISTE_INCASSI, type VistaIncassi } from '../lib/cassa';
+  import { andamento, chiaveMetodo, coloreMetodo, conSegno, contanti, motivoDelPagamento, perPersona, registro, statoChiusura, VISTE_INCASSI, type VistaIncassi } from '../lib/cassa';
   import { aggiungiGiorni, dataBreve, giornoEsteso, giornoTitolo, iso, oraDi } from '../lib/date';
   import { euro, euroColonna, euroPerFile } from '../lib/numeri';
   import { quanti as nQuanti } from '../lib/plurali';
@@ -106,7 +106,7 @@
     const righe = [['Data', 'Importo', 'Chi paga', 'Metodi', 'Per', 'Note', 'Annullato'].map(q).join(';')];
     for (const p of d.pagamenti)
       righe.push([p.data, euroPerFile(p.importo), p.pagante, p.metodi.map((m) => `${m.metodo} ${euroPerFile(m.importo)}${m.daIncassare && !m.incassatoIl ? ' (da incassare)' : ''}`).join(' + '),
-        p.voci.map((v) => `${v.persona} · ${v.descrizione}`).join(' + '), p.note, p.annullatoIl ? (p.motivoAnnullamento ?? 'sì') : ''].map(q).join(';'));
+        p.voci.map((v) => `${v.persona} · ${v.descrizione}`).join(' + '), p.note, p.annullatoIl ? (motivoDelPagamento(p) ?? 'sì') : ''].map(q).join(';'));
     const url = URL.createObjectURL(new Blob(['﻿' + righe.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: `incassi-${d.da}${d.a !== d.da ? '-' + d.a : ''}.csv` });
     link.click();
@@ -215,7 +215,7 @@
                 <span class="col"><strong class="tronca">{p.pagante}</strong><span class="muted small tronca">{per(p)}{p.note ? ` · ${p.note}` : ''}</span></span>
                 <span class="tags">
                   {#each p.metodi as m (m.id)}<span class="tag-m" class:da={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}{p.metodi.length > 1 ? ` ${euro(m.importo)}` : ''}</span>{/each}
-                  {#if p.annullatoIl}<span class="tag-m" title={p.motivoAnnullamento ?? ''}>annullato</span>{/if}
+                  {#if p.annullatoIl}<span class="tag-m" title={motivoDelPagamento(p) ?? ''}>annullato</span>{/if}
                 </span>
               </li>
             {:else}

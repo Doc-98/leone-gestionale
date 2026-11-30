@@ -31,14 +31,14 @@ export function perChi(r: Pick<Ricevuta, 'beneficiari' | 'righe' | 'totale'>): s
   return [nomi, r.righe.length > 1 ? `${r.righe.length} righe` : null, euro(r.totale)].filter(Boolean).join(' · ');
 }
 
-/** Cosa è successo a una ricevuta, dal più importante: annullata (e rifatta), inviata, stampata, ancora da consegnare. */
-export function statoRicevuta(r: Pick<Ricevuta, 'annullataIl' | 'motivoAnnullamento' | 'sostituitaDaNumero' | 'inviataIl' | 'inviataA' | 'stampataIl'>): {
+/** Cosa è successo a una ricevuta, dal più importante: annullata (e rifatta), inviata, stampata, ancora da consegnare. Di un'annullata chi, quando e perché sono nella riga dello storico (`storicoDi`). */
+export function statoRicevuta(r: Pick<Ricevuta, 'annullataIl' | 'sostituitaDaNumero' | 'inviataIl' | 'inviataA' | 'stampataIl'>): {
   testo: string;
   tono: 'annullata' | 'fatto' | 'da';
 } {
   if (r.annullataIl) {
-    const rifatta = r.sostituitaDaNumero ? ` · rifatta come ${r.sostituitaDaNumero}` : '';
-    return { testo: `Annullata il ${dataBreve(dataDi(r.annullataIl))}${r.motivoAnnullamento ? `: ${r.motivoAnnullamento}` : ''}${rifatta}`, tono: 'annullata' };
+    // chi, quando e perché stanno nella riga sotto (`storicoDi`, ADR 0031): qui solo se è stata rifatta
+    return { testo: `Annullata${r.sostituitaDaNumero ? ` · rifatta come ${r.sostituitaDaNumero}` : ''}`, tono: 'annullata' };
   }
   if (r.inviataIl) return { testo: `Inviata a ${r.inviataA} il ${dataBreve(dataDi(r.inviataIl))}`, tono: 'fatto' };
   if (r.stampataIl) return { testo: `Stampata il ${dataBreve(dataDi(r.stampataIl))}`, tono: 'fatto' };
@@ -52,7 +52,7 @@ export function statoRicevuta(r: Pick<Ricevuta, 'annullataIl' | 'motivoAnnullame
 export function pillolaRicevuta(r: Parameters<typeof statoRicevuta>[0]): { nome: string; tono: '' | 'cloro' | 'ferma'; dettaglio: string } {
   const s = statoRicevuta(r);
   const senza = (nome: string) => s.testo.slice(nome.length).trim();
-  if (s.tono === 'annullata') return { nome: 'Annullata', tono: 'ferma', dettaglio: senza('Annullata') };
+  if (s.tono === 'annullata') return { nome: 'Annullata', tono: 'ferma', dettaglio: senza('Annullata').replace(/^·\s*/, '') };
   if (s.tono === 'fatto') {
     const nome = s.testo.startsWith('Inviata') ? 'Inviata' : 'Stampata';
     return { nome, tono: 'cloro', dettaglio: senza(nome) };

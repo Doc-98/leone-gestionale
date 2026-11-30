@@ -39,6 +39,9 @@ describe('altri stati', () => {
   it('certificato e tesseramento scaduti sono rossi', () => {
     expect(statoCertificato({ valido: true })).toEqual({ nome: 'Valido', tono: 'cloro' });
     expect(statoCertificato({ valido: false }).tono).toBe('ferma');
+    // segnato «non più valido» dal medico: rosso come «Scaduto», con la data
+    expect(statoCertificato({ valido: false, nonValidoDal: '2026-12-03' }, '2026-12-10')).toEqual({ nome: 'Non più valido dal 03/12/2026', tono: 'ferma' });
+    expect(statoCertificato({ valido: true, nonValidoDal: '2026-12-03' }, '2026-12-01').tono).toBe('warn');
     expect(statoTesseramento({ valido: false, dal: '2025-09-01' }, oggi)).toEqual({ nome: 'Scaduto', tono: 'ferma' });
     expect(statoTesseramento({ valido: false, dal: '2027-09-01' }, oggi)).toEqual({ nome: 'Non iniziato', tono: '' });
   });

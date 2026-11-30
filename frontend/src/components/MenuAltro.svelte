@@ -14,7 +14,7 @@
    * - Sul computer (`schermo.larga`, da 1024 px) un pannello sotto il pulsante, in <body> (esce dalle card) e sempre dentro i
    *   margini; sul telefono e sul tablet un foglio dal basso con `etichetta` per titolo.
    * - Al massimo 7 voci; in fondo la voce che elimina (rossa, con i due tocchi dentro la voce, `elimina`) e prima di lei la
-   *   voce rossa che apre un modulo (`rossa`, niente due tocchi). `separatore` mette una linea sopra la voce.
+   *   voce rossa che apre un modulo (`rossa`, niente due tocchi). `tono: 'cloro'` per la voce a due tocchi che rimette com'era. `separatore` mette una linea sopra la voce.
    * - Tastiera da menu: all'apertura il focus va alla prima voce; su e giù a giro, Inizio e Fine; Esc chiude e rimette il focus
    *   sul pulsante; Tab chiude; un tocco fuori chiude. Scegliere una voce chiude il menu, rimette il focus sul pulsante e
    *   poi esegue l'azione (che può spostare il focus altrove, per esempio in un modulo).
@@ -148,7 +148,7 @@
     {#each ordinate as v, k (`${k}-${v.testo}`)}
       {#if v.separatore}<div class="mn-sep" role="separator"></div>{/if}
       {#if v.elimina}
-        <Conferma role="menuitem" class="mn-voce rossa" domanda={v.elimina} disabled={v.disabled} onclick={() => scegli(v)}>
+        <Conferma role="menuitem" class={v.tono === 'cloro' ? 'mn-voce' : 'mn-voce rossa'} tono={v.tono ?? 'danger'} domanda={v.elimina} disabled={v.disabled} onclick={() => scegli(v)}>
           <Icona nome={v.icona ?? 'cestino'} />{v.testo}
         </Conferma>
       {:else}

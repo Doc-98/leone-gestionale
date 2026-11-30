@@ -3,7 +3,7 @@
  * per le richieste che modificano dati si rimanda il token CSRF letto dal cookie XSRF-TOKEN.
  */
 
-import type { Ambito, LimitePagamenti, NuovaVoceMotivo, VoceMotivo, VoceScelta } from './annullo';
+import type { Ambito, CorpoAnnullo, LimitePagamenti, NuovaVoceMotivo, VoceMotivo, VoceScelta } from './annullo';
 
 /** Codice di un ruolo: i quattro di sistema o uno creato dagli admin. */
 export type Ruolo = string;
@@ -960,7 +960,13 @@ export interface Ricevuta {
   dicitura: string | null;
   creataIl: string;
   annullataIl: string | null;
+  /** il testo libero di prima (annulli vecchi); i nuovi hanno `motivoVoce` e, con «Altro», `motivoTesto` */
   motivoAnnullamento: string | null;
+  /** chi ha annullato (nome), la voce scelta e il testo libero (ADR 0031); `annulloAutomatico`: annullata col suo pagamento */
+  annullatoDa?: string | null;
+  motivoVoce?: string | null;
+  motivoTesto?: string | null;
+  annulloAutomatico?: boolean;
   sostituitaDa: string | null;
   sostituitaDaNumero: string | null;
   stampataIl: string | null;
@@ -1234,7 +1240,7 @@ export const api = {
   eliminaVoceMotivo: (id: string) => richiesta<void>('DELETE', `/api/impostazioni/motivi-annullamento/${id}`),
   impostazioniAnnullamenti: () => richiesta<ImpostazioniAnnullamenti>('GET', '/api/impostazioni/annullamenti'),
   cambiaImpostazioniAnnullamenti: (i: ImpostazioniAnnullamenti) => richiesta<ImpostazioniAnnullamenti>('PUT', '/api/impostazioni/annullamenti', i),
-  annullaPagamento: (id: string, motivo: string) => richiesta<void>('POST', `/api/pagamenti/${id}/annulla`, { motivo }),
+  annullaPagamento: (id: string, corpo: CorpoAnnullo) => richiesta<void>('POST', `/api/pagamenti/${id}/annulla`, corpo),
   // Ricevute (ADR 0018, parte 10)
   impostazioniRicevute: () => richiesta<PaginaRicevute>('GET', '/api/ricevute/impostazioni'),
   modificaImpostazioniRicevute: (i: ImpostazioniRicevute) => richiesta<ImpostazioniRicevute>('PUT', '/api/ricevute/impostazioni', i),
@@ -1247,13 +1253,13 @@ export const api = {
   emettiRicevute: (pagamentoId: string, modo?: 'FAMIGLIA' | 'PERSONA') => richiesta<Ricevuta[]>('POST', '/api/ricevute', { pagamentoId, modo: modo ?? null }),
   ricevuteDiPagamento: (pagamentoId: string) => richiesta<Ricevuta[]>('GET', `/api/ricevute?pagamentoId=${pagamentoId}`),
   ricevuteDiPersona: (personaId: string) => richiesta<Ricevuta[]>('GET', `/api/ricevute?personaId=${personaId}`),
-  annullaRicevuta: (id: string, motivo: string, rifai: boolean) => richiesta<Ricevuta[]>('POST', `/api/ricevute/${id}/annulla`, { motivo, rifai }),
+  annullaRicevuta: (id: string, corpo: CorpoAnnullo, rifai: boolean) => richiesta<Ricevuta[]>('POST', `/api/ricevute/${id}/annulla`, { ...corpo, rifai }),
   inviaRicevuta: (id: string, email?: string) => richiesta<{ stato: StatoEmail; errore: string | null; ricevuta: Ricevuta }>('POST', `/api/ricevute/${id}/invia`, { email: email ?? null }),
   ricevutaStampata: (id: string) => richiesta<Ricevuta>('POST', `/api/ricevute/${id}/stampata`, {}),
   urlPdfRicevuta: (id: string, scarica = false) => `/api/ricevute/${id}/pdf${scarica ? '?scarica=true' : ''}`,
   nuovoAddebito: (a: { personaId: string; descrizione: string; importo: number; scadenza?: string | null; offertaId?: string | null; note?: string | null }) =>
     richiesta<{ id: string }>('POST', '/api/pagamenti/addebiti', a),
-  annullaAddebito: (id: string, motivo: string) => richiesta<void>('POST', `/api/pagamenti/addebiti/${id}/annulla`, { motivo }),
+  annullaAddebito: (id: string, corpo: CorpoAnnullo) => richiesta<void>('POST', `/api/pagamenti/addebiti/${id}/annulla`, corpo),
   incassa: (metodoUsatoId: string, il?: string) => richiesta<void>('POST', `/api/pagamenti/metodi-usati/${metodoUsatoId}/incassa`, { il: il ?? null }),
   incassi: (da: string, a: string) => richiesta<Incassi>('GET', `/api/pagamenti/incassi?da=${da}&a=${a}`),
   cassa: () => richiesta<PaginaCassa>('GET', '/api/cassa'),
@@ -1289,7 +1295,13 @@ export const api = {
   ordinaMetodiPagamento: (ids: string[]) => richiesta<MetodoPagamento[]>('PUT', '/api/pagamenti/metodi/ordine', { ids }),
   /** Elimina un metodo; 409 col messaggio di cosa manca («Satispay ha ancora 2 pagamenti da incassare») o se è il borsellino. */
   eliminaMetodoPagamento: (id: string) => richiesta<void>('DELETE', `/api/pagamenti/metodi/${id}`),
-  annullaVoce: (cosa: 'certificati' | 'tesseramenti' | 'abbonamenti', id: string) => richiesta<void>('POST', `/api/clienti/${cosa}/${id}/annulla`, {}),
+  /** Il motivo è facoltativo (corpo vuoto = senza motivo); per `certificati` mai un testo (400). */
+  annullaVoce: (cosa: 'certificati' | 'tesseramenti' | 'abbonamenti', id: string, corpo: CorpoAnnullo = { motivoId: null, testo: null }) =>
+    richiesta<void>('POST', `/api/clienti/${cosa}/${id}/annulla`, corpo),
+  /** Il certificato non vale più dal giorno `dal` (sospeso o revocato dal medico): non è un annullamento, e non torna valido. */
+  segnaNonValido: (id: string, dal: string, perche: PercheNonValido) => richiesta<void>('POST', `/api/clienti/certificati/${id}/non-valido`, { dal, perche }),
+  /** Lo stato era segnato per errore: il certificato torna a valere fino alla sua scadenza. */
+  togliNonValido: (id: string) => richiesta<void>('DELETE', `/api/clienti/certificati/${id}/non-valido`),
   generaMese: (modelloId: string, mese: string) => richiesta<EsitoGenerazione>('POST', `/api/modelli/${modelloId}/genera`, { mese }),
   creaRichiesta: (r: NuovaRichiesta) => richiesta<Richiesta>('POST', '/api/richieste', r),
   richiesteMie: () => richiesta<Richiesta[]>('GET', '/api/richieste/mie'),
@@ -1455,6 +1467,34 @@ export interface Certificato {
   note: string | null;
   firmatoDa: string | null;
   valido: boolean;
+  /** «Non più valido» (sospeso o revocato dal medico): dal giorno, il perché e chi/quando l'ha segnato (ADR 0031). Se tolto, restano chi e quando. */
+  nonValidoDal?: string | null;
+  nonValidoPerche?: PercheNonValido | null;
+  nonValidoSegnatoDa?: string | null;
+  nonValidoSegnatoIl?: string | null;
+  nonValidoToltoDa?: string | null;
+  nonValidoToltoIl?: string | null;
+}
+
+export type PercheNonValido = 'SOSPESO' | 'REVOCATO';
+
+/** Una registrazione della scheda annullata (certificato, tesseramento, abbonamento): in un elenco a parte, accanto ai validi. Dal più recente. */
+export interface Annullato {
+  tipo: 'CERTIFICATO' | 'TESSERAMENTO' | 'ABBONAMENTO';
+  id: string;
+  /** il tipo del certificato o dell'abbonamento, la stagione del tesseramento */
+  dettaglio: string;
+  /** abbonamento: il nome del corso, se c'è (anche un carnet legato a un corso) */
+  corso?: string | null;
+  /** abbonamento a carnet: gli ingressi */
+  ingressi?: number | null;
+  dal: string | null;
+  al: string | null;
+  annullatoIl: string;
+  annullatoDa: string | null;
+  motivoVoce: string | null;
+  /** solo con «Altro»; mai per il certificato */
+  motivoTesto: string | null;
 }
 
 export interface Tesseramento {
@@ -1515,6 +1555,8 @@ export interface SchedaCliente {
   certificati: Certificato[];
   tesseramenti: Tesseramento[];
   abbonamenti: Abbonamento[];
+  /** certificati, tesseramenti e abbonamenti annullati: non contano per validità, tornello e scadenze */
+  annullati?: Annullato[];
   turni: TurnoFrequentato[];
   attesa: InAttesa[];
   /** la stagione in corso (o la prossima, se non ce n'è una in corso); null se la società non ne ha impostate */
@@ -1863,6 +1905,14 @@ export interface Addebito {
   note: string | null;
   annullatoIl: string | null;
   motivoAnnullamento: string | null;
+  /** ADR 0031: chi ha annullato, la voce scelta, il testo libero (con «Altro»), annullato a catena */
+  annullatoDa?: string | null;
+  motivoVoce?: string | null;
+  motivoTesto?: string | null;
+  annulloAutomatico?: boolean;
+  /** Solo per chi ha PAGAMENTI_ANNULLA: si può annullare adesso? `bloccoAnnullo` dice perché no (due righe) e cosa fare. */
+  annullabile?: boolean | null;
+  bloccoAnnullo?: string | null;
   pagamenti: { pagamentoId: string; data: string; importo: number }[];
 }
 
@@ -1892,6 +1942,12 @@ export interface PagamentoRegistrato {
   registratoIl: string;
   annullatoIl: string | null;
   motivoAnnullamento: string | null;
+  annullatoDa?: string | null;
+  motivoVoce?: string | null;
+  motivoTesto?: string | null;
+  annulloAutomatico?: boolean;
+  annullabile?: boolean | null;
+  bloccoAnnullo?: string | null;
 }
 
 export interface TotaliConto {

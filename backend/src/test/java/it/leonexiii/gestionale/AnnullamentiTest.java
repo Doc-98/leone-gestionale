@@ -296,21 +296,18 @@ class AnnullamentiTest extends ProvaApi {
     }
 
     @Test
-    void ilCorpoVecchioConSoloIlMotivoDiventaAltro() throws Exception {
+    void ilCorpoVecchioConIlSoloMotivoNonSiAccettaPiu() throws Exception {
         var segr = come("segreteria@demo.leone");
         var coord = come("coordinatore@demo.leone");
         String[] x = pagamento(segr);
-        assertThat(coord.post("/api/pagamenti/" + x[2] + "/annulla", "{\"motivo\":\"Errore di cassa\"}").statusCode()).isEqualTo(204);
-        assertThat(pagamentoNelConto(segr, x[0], x[2])).containsEntry("motivoVoce", "Altro").containsEntry("motivoTesto", "Errore di cassa")
-            .containsEntry("motivoAnnullamento", "Errore di cassa");
-        // vuoto o troppo lungo: 400 come con il corpo nuovo
-        String[] y = pagamento(segr);
-        assertThat(coord.post("/api/pagamenti/" + y[2] + "/annulla", "{\"motivo\":\"  \"}").statusCode()).isEqualTo(400);
-        assertThat(coord.post("/api/pagamenti/" + y[2] + "/annulla", "{\"motivo\":\"" + "a".repeat(301) + "\"}").statusCode()).isEqualTo(400);
-        // lo stesso per l'addebito
-        String a = addebito(segr, y[0], 7);
-        assertThat(coord.post("/api/pagamenti/addebiti/" + a + "/annulla", "{\"motivo\":\"Già data\"}").statusCode()).isEqualTo(204);
-        assertThat(addebitoNelConto(segr, y[0], a)).containsEntry("motivoVoce", "Altro").containsEntry("motivoTesto", "Già data").containsEntry("annullatoDa", "Paolo Galli");
+        // senza motivoId: 400 su due righe, anche se c'è il vecchio {motivo}
+        var r = coord.post("/api/pagamenti/" + x[2] + "/annulla", "{\"motivo\":\"Errore di cassa\"}");
+        assertThat(r.statusCode()).isEqualTo(400);
+        assertThat(String.valueOf(json(r).get("detail"))).isEqualTo("Scegli il motivo dell'annullamento.\nTocca una voce dell'elenco.");
+        assertThat(coord.post("/api/pagamenti/" + x[2] + "/annulla", "{}").statusCode()).isEqualTo(400);
+        String a = addebito(segr, x[0], 7);
+        assertThat(coord.post("/api/pagamenti/addebiti/" + a + "/annulla", "{\"motivo\":\"Già data\"}").statusCode()).isEqualTo(400);
+        assertThat(coord.post("/api/ricevute/" + UUID.randomUUID() + "/annulla", "{\"motivo\":\"x\"}").statusCode()).isEqualTo(400);
     }
 
     @Test
@@ -418,10 +415,10 @@ class AnnullamentiTest extends ProvaApi {
         assertThat(rifatta.statusCode()).as(rifatta.body()).isEqualTo(200);
         assertThat(lista(rifatta)).hasSize(1);
         assertThat(testoDelPdf(segr.scarica("/api/ricevute/" + r2 + "/pdf").body())).contains("Annullata: Dati sbagliati");
-        // il corpo vecchio: «Altro» con quel testo; nel PDF solo «Altro»
+        // con «Altro» e il suo testo: nel PDF solo la voce, mai il testo libero
         String[] z = pagamento(segr);
         String r3 = (String) lista(segr.post("/api/ricevute", "{\"pagamentoId\":\"" + z[2] + "\"}")).stream().map(ProvaApi::mappa).findFirst().orElseThrow().get("id");
-        assertThat(coord.post("/api/ricevute/" + r3 + "/annulla", "{\"motivo\":\"Indirizzo sbagliato\"}").statusCode()).isEqualTo(200);
+        assertThat(coord.post("/api/ricevute/" + r3 + "/annulla", annulloAltro(coord, "RICEVUTA", "Indirizzo sbagliato")).statusCode()).isEqualTo(200);
         assertThat(testoDelPdf(segr.scarica("/api/ricevute/" + r3 + "/pdf").body())).contains("Annullata: Altro").doesNotContain("Indirizzo sbagliato");
     }
 

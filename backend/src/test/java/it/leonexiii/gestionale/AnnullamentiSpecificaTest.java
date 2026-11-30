@@ -435,21 +435,6 @@ class AnnullamentiSpecificaTest extends ProvaApi {
     }
 
     @Test
-    void ilCorpoVecchioConIlSoloMotivoDiventaAltro() throws Exception {
-        var segr = come("segreteria@demo.leone");
-        var coord = come("coordinatore@demo.leone");
-        orologio.alle("2029-04-09T10:00");
-        String anna = persona(segr, "Passaggio");
-        String pag = paga(segr, anna, "Contanti", 20);
-        assertThat(coord.post("/api/pagamenti/" + pag + "/annulla", "{\"motivo\":\"Errore di cassa\"}").statusCode()).isEqualTo(204);
-        assertThat(pagamentoDi(coord, anna, pag)).containsEntry("motivoVoce", "Altro").containsEntry("motivoTesto", "Errore di cassa");
-        // il vecchio corpo vuoto o con spazi resta un errore
-        String altro = persona(segr, "Passaggio due");
-        String pag2 = paga(segr, altro, "Contanti", 20);
-        assertThat(coord.post("/api/pagamenti/" + pag2 + "/annulla", "{\"motivo\":\"  \"}").statusCode()).isEqualTo(400);
-    }
-
-    @Test
     void unTestoSenzaAltroNonDiventaUnMotivo() throws Exception {
         var segr = come("segreteria@demo.leone");
         var coord = come("coordinatore@demo.leone");
@@ -528,10 +513,6 @@ class AnnullamentiSpecificaTest extends ProvaApi {
         String pagato = addebito(segr, anna, "Gara", 10);
         crea(segr, "/api/pagamenti", "{\"paganteId\":\"" + anna + "\",\"addebiti\":[\"" + pagato + "\"],\"metodi\":[{\"metodoId\":\"" + metodoPagamento(segr, "Contanti") + "\",\"importo\":10}]}");
         assertBloccoADueRighe(coord.post("/api/pagamenti/addebiti/" + pagato + "/annulla", corpo(rinuncia, null)));
-        // vecchio corpo
-        String ad3 = addebito(segr, anna, "Cuffia tre", 8);
-        assertThat(coord.post("/api/pagamenti/addebiti/" + ad3 + "/annulla", "{\"motivo\":\"Errore\"}").statusCode()).isEqualTo(204);
-        assertThat(addebitoDi(coord, anna, ad3)).containsEntry("motivoVoce", "Altro").containsEntry("motivoTesto", "Errore");
     }
 
     // ── Annullare una ricevuta e il suo PDF ───────────────────────────────────────────────────────────────────────

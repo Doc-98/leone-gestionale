@@ -151,11 +151,8 @@ public class Pagamenti {
      */
     record NuovoPagamento(UUID paganteId, LocalDate data, BigDecimal importo, List<UUID> addebiti, List<MetodoIn> metodi, String note, Boolean separati) {}
 
-    /**
-     * Il motivo scelto per annullare: la voce e, con «Altro», il testo. «motivo» è il corpo vecchio (solo il testo libero):
-     * per il passaggio diventa «Altro» con quel testo.
-     */
-    record Annullo(UUID motivoId, String testo, String motivo) {}
+    /** Il motivo scelto per annullare: la voce e, con «Altro», il testo. */
+    record Annullo(UUID motivoId, String testo) {}
 
     record Incasso(LocalDate il) {}
 
@@ -892,10 +889,9 @@ public class Pagamenti {
 
     // ── Aiuti ───────────────────────────────────────────────────────────────
 
-    /** Il motivo scelto da chi annulla, controllato; col corpo vecchio {@code {motivo}} (passaggio, da togliere con F2) è «Altro» con quel testo. */
+    /** Il motivo scelto da chi annulla, controllato. */
     private MotiviAnnullamento.Copia scelta(MotiviAnnullamento.Ambito ambito, Annullo in) {
         if (in == null) return motivi.scelto(ambito, null, null, true);
-        if (in.motivoId() == null && in.motivo() != null && !in.motivo().isBlank()) return motivi.daTestoLibero(ambito, in.motivo()); // passaggio: togliere con F2
         return motivi.scelto(ambito, in.motivoId(), in.testo(), true);
     }
 

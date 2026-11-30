@@ -43,6 +43,7 @@ beforeEach(() => {
   vi.spyOn(api, 'statoCreditiBraccialetto').mockRejectedValue(new Error('no'));
   vi.spyOn(api, 'conto').mockRejectedValue(new Error('no'));
   vi.spyOn(api, 'borsellino').mockRejectedValue(new Error('no'));
+  vi.spyOn(api, 'motiviAnnullamento').mockResolvedValue([{ id: 'm1', testo: 'Date sbagliate', conTesto: false }]);
 });
 afterEach(() => {
   cleanup();
@@ -52,10 +53,15 @@ afterEach(() => {
 
 const card = (titolo: string) => screen.getByRole('heading', { name: titolo, level: 3 }).closest('section') as HTMLElement;
 
-/** Annulla il certificato: il pulsante chiede il secondo tocco («Annulla?»). */
+/** Annulla il certificato dal «⋯»: si apre il foglio «Annulla…» (motivo facoltativo) e si preme il rosso. Restituisce il foglio. */
 async function annullaIlCertificato() {
-  await fireEvent.click(await screen.findByRole('button', { name: /Annulla il certificato/ }));
-  await fireEvent.click(await screen.findByRole('button', { name: /Annulla\?/ }));
+  await fireEvent.click(await screen.findByRole('button', { name: /Altre azioni per il certificato/ }));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Annulla il certificato…' }));
+  const foglio = await screen.findByRole('dialog', { name: /Annullare il certificato/ });
+  const rosso = within(foglio).getByRole('button', { name: 'Annulla il certificato' });
+  await waitFor(() => expect(rosso).toBeEnabled());
+  await fireEvent.click(rosso);
+  return foglio;
 }
 
 describe('SchedaCliente – il messaggio sta nella card dove si è toccato', () => {
@@ -70,12 +76,14 @@ describe('SchedaCliente – il messaggio sta nella card dove si è toccato', () 
     expect(screen.getAllByText('Certificato annullato.')).toHaveLength(1);
   });
 
-  it('un errore dell\'azione sta nella stessa card, su due righe con l\'attacco in grassetto', async () => {
+  it('un errore dell\'azione resta dentro il foglio (che resta aperto), su due righe con l\'attacco in grassetto', async () => {
     vi.spyOn(api, 'schedaCliente').mockResolvedValue(scheda);
     vi.spyOn(api, 'annullaVoce').mockRejectedValue(new ErroreApi(409, 'Non si può annullare: il certificato è già stato usato.\nRevocalo: dal tornello.'));
     render(SchedaCliente, { props: { personaId: 'p1' } });
-    await annullaIlCertificato();
-    const msg = await within(card('Certificato medico')).findByRole('alert');
+    const foglio = await annullaIlCertificato();
+    const msg = await within(foglio).findByRole('alert');
+    expect(foglio).toBeInTheDocument();
+    expect(within(card('Certificato medico')).queryByRole('alert')).toBeNull();
     expect(msg.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(msg.querySelector('b')).toHaveTextContent('Non si può annullare:');
   });

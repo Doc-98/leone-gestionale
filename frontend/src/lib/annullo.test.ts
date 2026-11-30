@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   alternaAmbito, ammetteTesto, corpoAnnullo, corpoVoce, erroreScelta, erroreVoce, etichetteAmbiti, giornoMese, motivoInRiga, motivoObbligatorio,
   mostraContatore, rigaStorico, titoloAnnullo, type VoceScelta,
+  conCosaAddebito, conseguenzaAnnullo, erroreNonValido, pillolaNonValido, rigaNonValido, storicoDi,
 } from './annullo';
 
 const NB = ' ';
@@ -25,7 +26,7 @@ describe('titolo della domanda', () => {
     expect(titoloAnnullo('RICEVUTA', { numero: 'F-12', documento: 'fattura' })).toBe('Annullare la fattura F-12?');
     expect(titoloAnnullo('ABBONAMENTO', { descrizione: 'Delfino giallo 2026/27' })).toBe("Annullare l'abbonamento Delfino giallo 2026/27?");
     expect(titoloAnnullo('TESSERAMENTO', { stagione: '2026/27' })).toBe('Annullare il tesseramento 2026/27?');
-    expect(titoloAnnullo('CERTIFICATO', { scadenza: '2027-03-31' })).toBe('Annullare il certificato medico con scadenza 31/03?');
+    expect(titoloAnnullo('CERTIFICATO', { scadenza: '2027-03-31' })).toBe('Annullare il certificato con scadenza 31/03?');
   });
 });
 
@@ -98,6 +99,68 @@ describe('riga dello storico', () => {
   });
   it('la data è quella di Roma (a mezzanotte e mezza è già il giorno dopo)', () => {
     expect(rigaStorico({ annullatoIl: '2026-11-11T23:30:00Z' })).toBe('annullato il 12/11');
+  });
+});
+
+describe('riga dello storico di pagamenti, addebiti e ricevute', () => {
+  const base = { annullatoIl: '2026-11-12T10:30:00Z', annullatoDa: 'Giulia Rossi' };
+  it('non annullata: niente riga', () => {
+    expect(storicoDi({ annullatoIl: null })).toBeNull();
+    expect(storicoDi({})).toBeNull();
+  });
+  it('la voce; il testo libero solo con «Altro»', () => {
+    expect(storicoDi({ ...base, motivoVoce: 'Registrato due volte' })).toBe('annullato il 12/11 da Giulia Rossi · Registrato due volte');
+    expect(storicoDi({ ...base, motivoVoce: 'Altro', motivoTesto: 'Pagato due volte' }, { femminile: true })).toBe('annullata il 12/11 da Giulia Rossi · Altro: Pagato due volte');
+  });
+  it('un annullo vecchio ha solo il testo libero di prima; una voce senza testo non lo prende dal campo vecchio', () => {
+    expect(storicoDi({ ...base, motivoAnnullamento: 'registrato due volte' })).toBe('annullato il 12/11 da Giulia Rossi · registrato due volte');
+    expect(storicoDi({ ...base, motivoVoce: 'Importo sbagliato', motivoAnnullamento: 'Importo sbagliato' })).toBe('annullato il 12/11 da Giulia Rossi · Importo sbagliato');
+  });
+  it('a catena: «con il pagamento» al posto dell\'autore, col solo testo della causa', () => {
+    const catena = { ...base, annulloAutomatico: true, motivoVoce: 'Pagamento annullato', motivoTesto: 'Importo sbagliato' };
+    expect(storicoDi({ ...catena }, { femminile: true, conCosa: 'il pagamento' })).toBe('annullata il 12/11 con il pagamento · Importo sbagliato');
+    expect(storicoDi({ ...base, annulloAutomatico: true, motivoVoce: 'Abbonamento annullato', motivoTesto: null }, { conCosa: "l'abbonamento" })).toBe("annullato il 12/11 con l'abbonamento");
+    // senza sapere con cosa, resta «in automatico»
+    expect(storicoDi({ ...base, annulloAutomatico: true, motivoVoce: 'Pagamento annullato' })).toBe('annullato in automatico il 12/11 · Pagamento annullato');
+  });
+  it('con cosa si annulla un addebito', () => {
+    expect(conCosaAddebito('ABBONAMENTO', 'Abbonamento annullato')).toBe("l'abbonamento");
+    expect(conCosaAddebito('TESSERAMENTO', 'Tesseramento annullato')).toBe('il tesseramento');
+    expect(conCosaAddebito('ALTRO', 'Abbonamento annullato')).toBeNull();
+    // le rate chiuse dal recesso hanno la stessa origine ma non sono annullate con l'abbonamento
+    expect(conCosaAddebito('ABBONAMENTO', 'Recesso')).toBeNull();
+    expect(conCosaAddebito('ABBONAMENTO')).toBeNull();
+    expect(storicoDi({ annullatoIl: '2026-12-01T10:00:00Z', annulloAutomatico: true, motivoVoce: 'Recesso', motivoTesto: 'Recesso dal 01/12/2026' }, { conCosa: conCosaAddebito('ABBONAMENTO', 'Recesso') }))
+      .toBe('annullato in automatico il 01/12 · Recesso: Recesso dal 01/12/2026');
+  });
+});
+
+describe('la conseguenza nel foglio', () => {
+  it('una riga corta per tipo, il resto nel fumetto', () => {
+    expect(conseguenzaAnnullo('ABBONAMENTO')?.testo).toBe('Si annullano anche gli addebiti non pagati.');
+    expect(conseguenzaAnnullo('TESSERAMENTO')?.testo).toBe('Si annullano anche gli addebiti non pagati.');
+    expect(conseguenzaAnnullo('RICEVUTA')?.testo).toBe('Il numero resta usato.');
+    expect(conseguenzaAnnullo('PAGAMENTO')?.testo).toBe('Si annullano anche le sue ricevute.');
+    expect(conseguenzaAnnullo('PAGAMENTO', { contanti: true })?.dettaglio).toContain('cassa di oggi');
+  });
+  it('addebito e certificato non hanno niente da aggiungere', () => {
+    expect(conseguenzaAnnullo('ADDEBITO')).toBeUndefined();
+    expect(conseguenzaAnnullo('CERTIFICATO')).toBeUndefined();
+  });
+});
+
+describe('certificato «non più valido»', () => {
+  it('serve la data, non prima del rilascio, e la causa scelta', () => {
+    expect(erroreNonValido({ dal: '', perche: 'SOSPESO' })).toBeTruthy();
+    expect(erroreNonValido({ dal: '2026-08-31', perche: 'SOSPESO', rilasciatoIl: '2026-09-01' })).toContain('01/09/2026');
+    expect(erroreNonValido({ dal: '2026-12-03', perche: null, rilasciatoIl: '2026-09-01' })).toBeTruthy();
+    expect(erroreNonValido({ dal: '2026-12-03', perche: 'REVOCATO', rilasciatoIl: '2026-09-01' })).toBeNull();
+    expect(erroreNonValido({ dal: '2026-12-03', perche: 'REVOCATO', rilasciatoIl: null })).toBeNull();
+  });
+  it('la pillola e la riga sotto', () => {
+    expect(pillolaNonValido('2026-12-03')).toBe('Non più valido dal 03/12/2026');
+    expect(rigaNonValido({ nonValidoPerche: 'SOSPESO', nonValidoSegnatoIl: '2026-12-04T09:00:00Z', nonValidoSegnatoDa: 'Giulia Rossi' })).toBe('sospeso · segnato il 04/12/2026 da Giulia Rossi');
+    expect(rigaNonValido({ nonValidoPerche: 'REVOCATO' })).toBe('revocato');
   });
 });
 

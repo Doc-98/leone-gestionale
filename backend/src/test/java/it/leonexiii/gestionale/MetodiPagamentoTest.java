@@ -157,7 +157,7 @@ class MetodiPagamentoTest extends ProvaApi {
         assertThat((String) inElenco.get("motivoBlocco")).contains("ha ancora 2 pagamenti da incassare");
 
         // un pagamento annullato non è più da incassare
-        assertThat(coord.post("/api/pagamenti/" + uno[1] + "/annulla", "{\"motivo\":\"Prova\"}").statusCode()).isEqualTo(204);
+        assertThat(coord.post("/api/pagamenti/" + uno[1] + "/annulla", annullo(coord, "PAGAMENTO")).statusCode()).isEqualTo(204);
         assertThat(admin.delete("/api/pagamenti/metodi/" + id).body()).contains("ha ancora 1 pagamento da incassare");
         assertThat(admin.delete("/api/pagamenti/metodi/" + id).statusCode()).isEqualTo(409);
 
@@ -168,7 +168,7 @@ class MetodiPagamentoTest extends ProvaApi {
         assertThat(segr.get("/api/pagamenti/da-incassare").body()).contains(due[1]);
         assertThat(segr.post("/api/pagamenti/metodi-usati/" + voce + "/incassa", "{}").statusCode()).isEqualTo(204);
         assertThat(segr.get("/api/pagamenti/da-incassare").body()).doesNotContain(due[1]);
-        assertThat(coord.post("/api/pagamenti/" + due[1] + "/annulla", "{\"motivo\":\"Prova\"}").statusCode()).isEqualTo(204);
+        assertThat(coord.post("/api/pagamenti/" + due[1] + "/annulla", annullo(coord, "PAGAMENTO")).statusCode()).isEqualTo(204);
 
         // tutto annullato: si elimina, e i pagamenti vecchi (annullati) mostrano ancora il nome
         assertThat(admin.delete("/api/pagamenti/metodi/" + id).statusCode()).isEqualTo(204);

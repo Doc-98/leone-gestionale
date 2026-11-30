@@ -65,6 +65,34 @@ abstract class ProvaApi {
             .filter(m -> nome.equals(m.get("nome"))).findFirst().orElseThrow().get("id");
     }
 
+    /** Il corpo di un annullo con la prima voce senza testo dell'ambito (es. «PAGAMENTO», «ADDEBITO», «RICEVUTA»): {@code {motivoId}}. */
+    protected static String annullo(ClientApi c, String ambito) throws Exception {
+        return "{\"motivoId\":\"" + voceSenzaTesto(c, ambito) + "\"}";
+    }
+
+    /** Il corpo di un annullo con la voce «Altro» dell'ambito e il suo testo: {@code {motivoId, testo}}. */
+    protected static String annulloAltro(ClientApi c, String ambito, String testo) throws Exception {
+        var r = c.get("/api/annullamenti/motivi?ambito=" + ambito);
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        String id = (String) lista(r).stream().map(ProvaApi::mappa).filter(v -> Boolean.TRUE.equals(v.get("conTesto"))).findFirst().orElseThrow().get("id");
+        return "{\"motivoId\":\"" + id + "\",\"testo\":\"" + testo + "\"}";
+    }
+
+    /** Come {@link #annullo}, per la ricevuta, con «rifai». */
+    protected static String annulloRicevuta(ClientApi c, boolean rifai) throws Exception {
+        return "{\"motivoId\":\"" + voceSenzaTesto(c, "RICEVUTA") + "\",\"rifai\":" + rifai + "}";
+    }
+
+    /** L'id della prima voce attiva dell'ambito che non chiede il testo. */
+    protected static String voceSenzaTesto(ClientApi c, String ambito) throws Exception {
+        var r = c.get("/api/annullamenti/motivi?ambito=" + ambito);
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return (String) lista(r).stream().map(ProvaApi::mappa).filter(v -> Boolean.FALSE.equals(v.get("conTesto"))).findFirst().orElseThrow().get("id");
+    }
+
+    /** Un corpo di annullo ben formato per chi non ha il permesso (non può leggere le voci): deve dare 403 prima di tutto. */
+    protected static final String ANNULLO_SENZA_PERMESSO = "{\"motivoId\":\"00000000-0000-0000-0000-000000000000\"}";
+
     protected static Map<String, Object> json(HttpResponse<String> r) {
         return JsonParserFactory.getJsonParser().parseMap(r.body());
     }
