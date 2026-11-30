@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Azione from '../Azione.svelte';
   import Icona from '../Icona.svelte';
   import Conferma from '../Conferma.svelte';
@@ -8,7 +9,7 @@
   import AvvisoPosto from './AvvisoPosto.svelte';
   import { api, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../../lib/api';
   import {
-    alCompleto, descriviEvento, eta, giorniDiAttesa, notaVoce, postiDaAssegnare, quandoTurno, riepilogo, statoVoce, testoPoi, type AzioniAttesa,
+    alCompleto, descriviEvento, eta, giorniDiAttesa, inTurni, nonHannoRisposto, notaVoce, postiDaAssegnare, quandoTurno, riepilogo, statoVoce, testoPoi, type AzioniAttesa,
   } from '../../lib/attesa';
   import { colore } from '../../lib/piano';
   import { daGiorni, quanti } from '../../lib/plurali';
@@ -51,6 +52,14 @@
   const turnoDi = (t: TurnoPosti) => `turno:${t.lezioneId}`;
   const nome = (v: VoceAttesa) => `${v.nome} ${v.cognome}`;
 
+  /** Chiude il foglio (se è ancora quello), scrive il messaggio nella card e porta il fuoco sulla card: il pulsante da cui si era aperto può non esserci più. */
+  async function fattoNella(dove: string, m: string, tipo: 'ok' | 'avviso' | undefined, voceId: string) {
+    if (avviso?.voce.id === voceId) avviso = null;
+    await azioni.fatto(m, dove, tipo);
+    await tick();
+    [...document.querySelectorAll<HTMLElement>('[data-card]')].find((e) => e.dataset.card === dove)?.focus({ preventScroll: true });
+  }
+
   /** Chi non ha risposto resta in lista; il posto si propone al prossimo, con l'avviso già aperto. */
   async function proponi(v: VoceAttesa, t: TurnoPosti, prossimo: VoceAttesa) {
     const ok = await azioni.esegui(() => api.senzaRisposta(v.id), `${nome(v)} resta in lista; il posto ora è per ${nome(prossimo)}.`, turnoDi(t));
@@ -65,8 +74,8 @@
 <MessaggioAttesa messaggio={inCima} dove="pagina" {soprannumero} {azioni} />
 
 <div class="riep">
-  <div class="tile t-hero"><span class="lbl">Posti da assegnare</span><span class="v">{kpi.posti}</span><span class="n">{kpi.turniConPosto === 1 ? 'in 1 turno' : `in ${kpi.turniConPosto} turni`}</span></div>
-  <div class="tile"><span class="lbl">In attesa</span><span class="v">{kpi.persone}</span><span class="n">{kpi.turniPieni ? `in ${quanti(kpi.turniPieni, 'turno', 'turni')}` : kpi.persone === 1 ? 'persona' : 'persone'}</span></div>
+  <div class="tile t-hero"><span class="lbl">Posti da assegnare</span><span class="v">{kpi.posti}</span><span class="n">{inTurni(kpi.turniConPosto)}</span></div>
+  <div class="tile"><span class="lbl">In attesa</span><span class="v">{kpi.persone}</span><span class="n">{kpi.turniPieni ? inTurni(kpi.turniPieni) : kpi.persone === 1 ? 'persona' : 'persone'}</span></div>
   <div class="tile" class:t-warn={kpi.scaduti > 0}><span class="lbl">Senza risposta</span><span class="v">{kpi.avvisi}</span>
     <span class="n">{kpi.scaduti ? `${kpi.scaduti} scaduti` : `entro ${quanti(pagina.giorniRisposta, 'giorno', 'giorni')}`}</span></div>
   <div class="tile"><span class="lbl">Attesa media</span><span class="v">{quanti(kpi.attesaMedia, 'giorno', 'giorni')}</span><span class="n">la più lunga: {quanti(kpi.attesaMassima, 'giorno', 'giorni')}</span></div>
@@ -79,10 +88,10 @@
         <Fumetto tema="i posti da assegnare">Un turno compare qui quando ha un posto libero e qualcuno in lista. Chi tocca è il primo della lista che non ha già un avviso.</Fumetto></div>
       {#each posti as p (p.turno.lezioneId)}
         {@const t = p.turno}
-        <article class="card posto">
+        <article class="card posto" tabindex="-1" data-card={turnoDi(t)}>
           <header class="testa-t">
             <span class="pallino-l {colore(t.tipo ?? 'ALTRO')}" style:background={t.colore ?? 'var(--c-line)'} aria-hidden="true"></span>
-            <b class="corso">{t.corso}</b><span class="muted">{quandoTurno(t)}</span>
+            <b class="corso">{t.corso}</b><span class="muted ora">{quandoTurno(t)}</span>
             {#if !p.tocca}<Fumetto tema="chi non ha risposto">Chi resta in lista non ha risposto agli avvisi: nessuno da avvisare finché qualcuno non rinuncia.</Fumetto>{/if}
             <span class="grow"></span>
             <span class="libero">{p.posto.testo}</span>
@@ -99,20 +108,20 @@
               <span class="bottoni">
                 {#if s === 'nuovo'}
                   <button class="btn btn-quieto btn-sm" aria-label={`Iscrivi ${nome(v)}`} onclick={() => azioni.iscrivi(v, t)}>Iscrivi</button>
-                  <button class="btn btn-primary btn-sm" aria-pressed={avviso?.voce.id === v.id} onclick={() => (avviso = { voce: v, turno: t })}>Avvisa del posto…</button>
+                  <button class="btn btn-secondary btn-sm" aria-haspopup="dialog" onclick={() => (avviso = { voce: v, turno: t })}>Avvisa del posto…</button>
                 {:else if s === 'avvisata'}
-                  <Conferma class="btn btn-quieto btn-sm" domanda="Ha rinunciato?" onclick={() => azioni.esegui(() => api.rinunciaAttesa(v.id), `${nome(v)} ha rinunciato: rimosso dalla lista.`, turnoDi(t))}>Ha rinunciato</Conferma>
-                  <button class="btn btn-primary btn-sm" aria-label={`Iscrivi ${nome(v)}`} onclick={() => azioni.iscrivi(v, t)}>Iscrivi</button>
+                  <Conferma class="btn btn-quieto btn-sm" domanda="Rimuovi?" onclick={() => azioni.esegui(() => api.rinunciaAttesa(v.id), `${nome(v)} ha rinunciato: rimosso dalla lista.`, turnoDi(t))}>Ha rinunciato</Conferma>
+                  <button class="btn btn-secondary btn-sm" aria-label={`Iscrivi ${nome(v)}`} onclick={() => azioni.iscrivi(v, t)}>Iscrivi</button>
                 {:else if p.poi.length}
                   <button class="btn btn-quieto btn-sm" aria-label={`Iscrivi ${nome(v)}`} onclick={() => azioni.iscrivi(v, t)}>Iscrivi</button>
-                  <button class="btn btn-primary btn-sm" onclick={() => proponi(v, t, p.poi[0])}>Proponi a {p.poi[0].nome}</button>
+                  <button class="btn btn-secondary btn-sm" onclick={() => proponi(v, t, p.poi[0])}>Proponi a {p.poi[0].nome}</button>
                 {:else}
-                  <Conferma class="btn btn-quieto btn-sm" domanda="Ha rinunciato?" onclick={() => azioni.esegui(() => api.rinunciaAttesa(v.id), `${nome(v)} rimosso dalla lista.`, turnoDi(t))}>Ha rinunciato</Conferma>
-                  <button class="btn btn-primary btn-sm" aria-label={`Iscrivi ${nome(v)}`} onclick={() => azioni.iscrivi(v, t)}>Iscrivi</button>
+                  <Conferma class="btn btn-quieto btn-sm" domanda="Rimuovi?" onclick={() => azioni.esegui(() => api.rinunciaAttesa(v.id), `${nome(v)} rimosso dalla lista.`, turnoDi(t))}>Ha rinunciato</Conferma>
+                  <button class="btn btn-secondary btn-sm" aria-label={`Iscrivi ${nome(v)}`} onclick={() => azioni.iscrivi(v, t)}>Iscrivi</button>
                 {/if}
               </span>
             </div>
-            <span class="poi muted">{testoPoi(p.poi)}{p.saltati.length ? ` · ${p.saltati.length === 1 ? '1 non ha risposto' : `${p.saltati.length} non hanno risposto`}` : ''}</span>
+            <span class="poi muted">{testoPoi(p.poi)}{p.saltati.length ? ` · ${nonHannoRisposto(p.saltati.length)}` : ''}</span>
           {:else}
             <StatoVuoto testo="Nessuno da avvisare." />
           {/if}
@@ -134,7 +143,7 @@
               <button type="button" class="apri" aria-expanded={aperto === t.lezioneId} onclick={() => (aperto = aperto === t.lezioneId ? null : t.lezioneId)}>
                 <span class="c"><span class="pallino-l {colore(t.tipo ?? 'ALTRO')}" style:background={t.colore ?? 'var(--c-line)'} aria-hidden="true"></span><span class="cn"><b>{t.corso}</b><span class="muted">{quandoTurno(t)}</span></span></span>
                 <span class="n-att">{t.attesa.length} in attesa</span>
-                <span class="muted small">{primo ? `il primo da ${giorniDiAttesa(primo, pagina.oggi)} gg` : ''}</span>
+                <span class="muted small">{primo ? `il primo ${daGiorni(giorniDiAttesa(primo, pagina.oggi))}` : ''}</span>
                 <Icona nome="dx" />
               </button>
               {#if aperto === t.lezioneId}
@@ -159,12 +168,6 @@
   </div>
 
   <aside class="lato">
-    {#if avviso}
-      {#key avviso.voce.id}
-        <AvvisoPosto voce={avviso.voce} turno={avviso.turno} {pagina} onchiudi={() => (avviso = null)}
-          onfatto={(m) => { const d = turnoDi(avviso!.turno); avviso = null; azioni.fatto(m, d); }} />
-      {/key}
-    {/if}
     <section class="storico">
       <h2 class="lbl">Ultime azioni</h2>
       {#each storico as s, i (i)}
@@ -179,6 +182,15 @@
   </aside>
 </div>
 
+{#if avviso}
+  <!-- turno e persona si fissano all'apertura: quando l'invio finisce `avviso` può essere già cambiato -->
+  {@const a = avviso}
+  {#key a.voce.id}
+    <AvvisoPosto voce={a.voce} turno={a.turno} {pagina} onchiudi={() => { if (avviso?.voce.id === a.voce.id) avviso = null; }}
+      onfatto={(m, tipo) => fattoNella(turnoDi(a.turno), m, tipo, a.voce.id)} />
+  {/key}
+{/if}
+
 <style>
   .titolo-s { display: flex; align-items: center; gap: var(--space-6); min-height: 28px; }
 
@@ -188,9 +200,11 @@
   .sezione { display: flex; flex-direction: column; gap: var(--space-10); }
   .sezione h2 { margin: 0; }
 
+  .posto:focus { outline: none; }
   .posto { padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); }
   .testa-t { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
-  .corso { font-size: var(--text-lg); }
+  .corso { font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
+  .ora { white-space: nowrap; }
   .libero { font-size: var(--text-sm); font-weight: 700; color: var(--cloro-ink); }
   .pallino-l { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
   .tocca { display: flex; align-items: center; gap: var(--space-16); flex-wrap: wrap; }
@@ -224,6 +238,8 @@
 
   @media (max-width: 900px) { .lato { position: static; } }
   @media (max-width: 480px) {
+    /* il nome del corso sta su due righe, poi «…»; l'orario va a capo intero */
+    .corso { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .apri { gap: var(--space-10); }
     .apri .cn { flex-direction: column; gap: 0; align-items: flex-start; }
     .apri .cn b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }

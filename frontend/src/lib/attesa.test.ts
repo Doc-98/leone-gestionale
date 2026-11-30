@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EventoAttesa, PaginaAttesa, TurnoPosti, VoceAttesa } from './api';
 import {
-  azionePersona, descriviEvento, nelFiltro, notaVoce, ordinaPersone, personeInAttesa, postiDaAssegnare, postoLibero, quandoBreve, riepilogo,
+  azionePersona, descriviEvento, eta, erroreAvviso, erroreAVoce, esitoAVoce, esitoAvviso, esitoConferme, inTurni, nelFiltro, nonHannoRisposto, personeSelezionate, titoloAvviso, notaVoce, ordinaPersone, personeInAttesa, postiDaAssegnare, postoLibero, quandoBreve, riepilogo,
   statoPersona, statoVoce, testoAvviso, testoPoi,
 } from './attesa';
 
@@ -73,6 +73,9 @@ describe('posti da assegnare', () => {
   it('chi viene dopo, in breve', () => {
     expect(testoPoi([])).toBe('Nessun altro in lista');
     expect(testoPoi([voce('A'), voce('B'), voce('C'), voce('D')])).toBe('Poi: A Rossi, B Rossi e altri 2');
+    // con tre persone resta una sola da nominare: «e un altro», mai «e altri 1»
+    expect(testoPoi([voce('A'), voce('B'), voce('C')])).toBe('Poi: A Rossi, B Rossi e un altro');
+    expect(testoPoi([voce('A'), voce('B')])).toBe('Poi: A Rossi, B Rossi');
   });
 
   it('il testo dell\'avviso dice il turno, da quando e entro quando rispondere', () => {
@@ -126,4 +129,72 @@ it('lo storico a parole', () => {
     giornoSettimana: 2, inizio: '17:00:00', da: 'Carla Bianchi' };
   expect(descriviEvento(e, OGGI)).toEqual({ chi: 'Sara Neri', cosa: 'avviso per email · Delfino Giallo mar 17:00', quando: 'ieri · Carla Bianchi' });
   expect(descriviEvento({ ...e, tipo: 'CONFERMATA', da: null }, OGGI).cosa).toBe('conferma che aspetta');
+});
+
+describe('plurali e frasi dopo un\'azione', () => {
+  it('i numeri col loro nome, al singolare e al plurale', () => {
+    expect(postoLibero(turno('X', [], { liberi: 1, liberoDal: OGGI }), OGGI).testo).toBe('1 posto libero');
+    expect(eta(1)).toBe('1 anno');
+    expect(eta(8)).toBe('8 anni');
+    expect(eta(null)).toBe('');
+    expect(inTurni(1)).toBe('in 1 turno');
+    expect(inTurni(3)).toBe('in 3 turni');
+    expect(nonHannoRisposto(1)).toBe('1 non ha risposto');
+    expect(nonHannoRisposto(2)).toBe('2 non hanno risposto');
+    expect(personeSelezionate(1)).toBe('1 persona selezionata');
+    expect(personeSelezionate(4)).toBe('4 persone selezionate');
+  });
+
+  const ctx = (o: Partial<{ contatti: string[]; avvisata: boolean }> = {}) => ({ chi: 'Anna Rossi', contatti: ['a@esempio.test'], giorniRisposta: 3, avvisata: false, ...o });
+
+  it('l\'esito dell\'avviso: partito = «fatto»; posta non configurata = registrato, ambra su due righe; il resto è un errore del foglio', () => {
+    expect(esitoAvviso({ stato: 'INVIATA', errore: null }, ctx({ contatti: ['a@esempio.test', 'b@esempio.test'] }))).toEqual({ tipo: 'ok', testo: 'Avviso inviato a a@esempio.test, b@esempio.test.' });
+    // NON_INVIATA è già registrata: il conto è partito, la seconda riga lo dice e non chiede di segnare «a voce»
+    const registrato = esitoAvviso({ stato: 'NON_INVIATA', errore: null }, ctx());
+    expect(registrato.tipo).toBe('avviso');
+    expect(registrato.testo.split('\n')).toEqual(['Avviso registrato, non partito: il server di posta non è configurato.', 'Telefona alla famiglia: ha 3 giorni per rispondere da oggi.']);
+    expect(esitoAvviso({ stato: 'NON_INVIATA', errore: null }, ctx({ avvisata: true })).testo).not.toContain('Avvisato a voce');
+    expect(esitoAvviso({ stato: 'NON_INVIATA', errore: null }, { ...ctx(), giorniRisposta: 1 }).testo).toContain('ha 1 giorno per rispondere');
+    // senza email e invio fallito non sono registrati: errore nel foglio, su due righe
+    for (const [stato, errore, contiene] of [['SENZA_EMAIL', null, 'Anna Rossi non ha un\'email'], ['ERRORE', 'casella piena', 'casella piena']] as const) {
+      const e = esitoAvviso({ stato, errore }, ctx({ contatti: [] }));
+      expect(e.tipo).toBe('err');
+      const righe = e.testo.split('\n');
+      expect(righe).toHaveLength(2);
+      expect(righe[0]).toMatch(/^Avviso non partito:/);
+      expect(righe[0]).toContain(contiene);
+      expect(righe[1]).toMatch(/^Puoi telefonare: poi segna «Avvisato a voce»/);
+    }
+    // chi risulta già avvisata non ha bisogno di «Avvisato a voce»
+    expect(esitoAvviso({ stato: 'ERRORE', errore: null }, ctx({ avvisata: true })).testo).not.toContain('segna');
+    expect(esitoAVoce('Anna Rossi', 1)).toBe('Anna Rossi: avviso a voce segnato, ha 1 giorno per rispondere.');
+    expect(esitoAVoce('Anna Rossi', 3)).toContain('ha 3 giorni');
+    expect(erroreAVoce('server spento.').split('\n')).toEqual(['Avviso a voce non segnato: server spento.', 'Puoi riprovare tra poco.']);
+  });
+
+  it('il titolo del foglio: «ad» davanti a una vocale', () => {
+    expect(titoloAvviso('Anna Prova')).toBe('Avviso ad Anna Prova');
+    expect(titoloAvviso('Elena Neri')).toBe('Avviso a Elena Neri');
+    expect(titoloAvviso('Bruno Prova')).toBe('Avviso a Bruno Prova');
+  });
+
+  it('l\'esito delle domande: «fatto» se partite tutte; ambra su due righe se qualcuna no o nessuna', () => {
+    expect(esitoConferme({ inviate: 1, nonInviate: 0, daChiamare: [] })).toEqual({ tipo: 'ok', testo: '1 email partita.' });
+    expect(esitoConferme({ inviate: 3, daChiamare: [] })).toEqual({ tipo: 'ok', testo: '3 email partite.' });
+    const parziale = esitoConferme({ inviate: 3, nonInviate: 1, daChiamare: ['Anna Rossi'] });
+    expect(parziale.tipo).toBe('avviso');
+    expect(parziale.testo.split('\n')).toEqual(['3 email partite, ma non per 1 persona: senza email o invio non riuscito.', 'Da chiamare: Anna Rossi.']);
+    const nessuna = esitoConferme({ inviate: 0, nonInviate: 2, daChiamare: ['Anna Rossi', 'Bruno Rossi'] });
+    expect(nessuna.tipo).toBe('avviso');
+    expect(nessuna.testo.split('\n')).toEqual(['Email non partite per 2 persone: senza email o invio non riuscito.', 'Da chiamare: Anna Rossi, Bruno Rossi.']);
+    // `nonInviate` conta anche senza i nomi
+    expect(esitoConferme({ inviate: 2, nonInviate: 1, daChiamare: [] }).tipo).toBe('avviso');
+  });
+
+  it('l\'errore di un invio ha due righe con l\'attacco: si legge cosa è andato storto e cosa si può fare', () => {
+    const righe = erroreAvviso('server di posta spento.').split('\n');
+    expect(righe).toHaveLength(2);
+    expect(righe[0]).toBe('Avviso non partito: server di posta spento.');
+    expect(righe[1]).toMatch(/^Puoi riprovare:/);
+  });
 });

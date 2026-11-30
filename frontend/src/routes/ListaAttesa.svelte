@@ -71,9 +71,9 @@
   const azioni: AzioniAttesa = {
     iscrivi: (v, t, dove, forza) => iscrivi(v, t, dove, forza),
     esegui,
-    fatto: async (m, dove = 'pagina') => {
+    fatto: async (m, dove = 'pagina', tipo = 'ok') => {
       msg = null;
-      if (await carica()) msg = { dove, tipo: 'ok', testo: m };
+      if (await carica()) msg = { dove, tipo, testo: m };
     },
   };
 </script>
