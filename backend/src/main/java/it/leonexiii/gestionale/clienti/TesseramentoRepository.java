@@ -9,4 +9,7 @@ interface TesseramentoRepository extends JpaRepository<Tesseramento, UUID> {
 
     /** I tesseramenti di una stagione (per nome), anche annullati. */
     long countByStagione(String stagione);
+
+    /** Annullati dal «da» (compreso) all'«a» (escluso): per l'elenco «Annullamenti». */
+    List<Tesseramento> findByAnnullatoIlGreaterThanEqualAndAnnullatoIlLessThan(java.time.Instant da, java.time.Instant a);
 }

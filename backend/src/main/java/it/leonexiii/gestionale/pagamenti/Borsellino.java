@@ -144,7 +144,7 @@ public class Borsellino {
         Regole r = regole();
         LocalDate oggi = LocalDate.now(orologio);
         BigDecimal pagata = pagamenti.pagatoPer(Pagamenti.Origine.CAUZIONE, braccialettoId);
-        pagamenti.chiudi(Pagamenti.Origine.CAUZIONE, braccialettoId, "Braccialetto riconsegnato", da);
+        pagamenti.chiudi(Pagamenti.Origine.CAUZIONE, braccialettoId, "Braccialetto riconsegnato", null, da);
         String modo = pagata.signum() == 0 ? null : modo(modoCauzione, r.cauzioneRiconsegna(), true);
         if ("DENARO".equals(modo)) esce(persona, pagata, metodoId, "Restituzione cauzione del braccialetto", da, oggi);
         else if ("BORSELLINO".equals(modo)) accredita(persona, pagata, "Cauzione del braccialetto restituita", braccialettoId, da);

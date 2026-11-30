@@ -32,6 +32,15 @@ class CopiaMetodo {
         this.borsellino = m.isBorsellino();
     }
 
+    /** Una copia della copia: l'uscita che restituisce i contanti di un pagamento annullato tiene il metodo com'era. */
+    CopiaMetodo(CopiaMetodo altra) {
+        this.nome = altra.nome;
+        this.contanti = altra.contanti;
+        this.daIncassare = altra.daIncassare;
+        this.riscontro = altra.riscontro;
+        this.borsellino = altra.borsellino;
+    }
+
     String getNome() { return nome; }
     boolean isContanti() { return contanti; }
     boolean isDaIncassare() { return daIncassare; }

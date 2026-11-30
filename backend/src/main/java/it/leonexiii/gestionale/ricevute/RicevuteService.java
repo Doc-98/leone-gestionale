@@ -1,5 +1,6 @@
 package it.leonexiii.gestionale.ricevute;
 
+import it.leonexiii.gestionale.annullamenti.MotiviAnnullamento;
 import it.leonexiii.gestionale.condiviso.Conflitto;
 import it.leonexiii.gestionale.condiviso.NonTrovato;
 import it.leonexiii.gestionale.identita.Persone;
@@ -55,26 +56,30 @@ class RicevuteService {
     /** modo: FAMIGLIA (una ricevuta) o PERSONA (una per beneficiario); vuoto = come nelle impostazioni. */
     record Emetti(UUID pagamentoId, String modo, UUID serieId) {}
 
-    record Annullo(String motivo, Boolean rifai) {}
+    /** La voce scelta e, con «Altro», il testo; «motivo» è il corpo vecchio (solo il testo libero: diventa «Altro»). */
+    record Annullo(UUID motivoId, String testo, String motivo, Boolean rifai) {}
 
     record Invio(String email) {}
 
     record RicevutaDto(UUID id, String numero, UUID serieId, String serie, Serie.Tipo tipo, LocalDate data, UUID pagamentoId, Ricevuta.Soggetto intestatario,
                        List<Ricevuta.Soggetto> beneficiari, List<Ricevuta.Riga> righe, BigDecimal totale, String metodi, BigDecimal bollo,
                        String dicitura, Instant creataIl, Instant annullataIl, String motivoAnnullamento, UUID sostituitaDa, String sostituitaDaNumero,
-                       Instant stampataIl, Instant inviataIl, String inviataA) {}
+                       Instant stampataIl, Instant inviataIl, String inviataA, String annullatoDa, String motivoVoce, String motivoTesto,
+                       boolean annulloAutomatico) {}
 
     private final SerieRepository serie;
     private final ImpostazioniRepository impostazioni;
     private final RicevutaRepository ricevute;
     private final Pagamenti pagamenti;
+    private final MotiviAnnullamento motivi;
     private final Persone persone;
     private final Societa societa;
     private final Posta posta;
     private final Clock orologio;
 
     RicevuteService(SerieRepository serie, ImpostazioniRepository impostazioni, RicevutaRepository ricevute, Pagamenti pagamenti, Persone persone,
-                    Societa societa, Posta posta, Clock orologio) {
+                    Societa societa, Posta posta, Clock orologio, MotiviAnnullamento motivi) {
+        this.motivi = motivi;
         this.serie = serie;
         this.impostazioni = impostazioni;
         this.ricevute = ricevute;
@@ -296,13 +301,19 @@ class RicevuteService {
 
     // ── Annullo ─────────────────────────────────────────────────────────────
 
+    /** Il numero della ricevuta che ha sostituito questa (annullata e rifatta), o null. */
+    private String numeroSostitutiva(Ricevuta r) {
+        return r.getSostituitaDa() == null ? null : ricevute.findById(r.getSostituitaDa()).map(Ricevuta::getNumeroTesto).orElse(null);
+    }
+
     /** Annulla una ricevuta (il numero resta usato); con «rifai» ne fa una nuova per le stesse righe, con i dati di adesso. */
     @Transactional
     List<RicevutaDto> annulla(UUID id, Annullo in, UUID da) {
-        if (in == null || vuoto(in.motivo())) throw new IllegalArgumentException("Scrivi perché la ricevuta si annulla.");
-        if (in.motivo().strip().length() > 300) throw new IllegalArgumentException("Il motivo è troppo lungo (al massimo 300 caratteri).");
+        MotiviAnnullamento.Copia motivo = in == null ? motivi.scelto(MotiviAnnullamento.Ambito.RICEVUTA, null, null, true)
+            : in.motivoId() == null && !vuoto(in.motivo()) ? motivi.daTestoLibero(MotiviAnnullamento.Ambito.RICEVUTA, in.motivo()) // passaggio: togliere con F2
+            : motivi.scelto(MotiviAnnullamento.Ambito.RICEVUTA, in.motivoId(), in.testo(), true);
         Ricevuta r = ricevute.findById(id).orElseThrow(() -> new NonTrovato("Ricevuta non trovata."));
-        r.annulla(in.motivo().strip(), da, orologio.instant());
+        r.annulla(motivo, false, da, orologio.instant());
         if (!Boolean.TRUE.equals(in.rifai())) return List.of();
         Pagamenti.PerRicevuta p = pagamenti.perRicevuta(r.getPagamentoId()).orElseThrow();
         if (!p.attivo()) throw new Conflitto("Il pagamento è annullato: la ricevuta non si rifà.");
@@ -314,11 +325,12 @@ class RicevuteService {
         return dto(List.of(nuova));
     }
 
-    /** Annullato il pagamento, si annullano le sue ricevute. */
+    /** Annullato il pagamento, si annullano le sue ricevute: automatiche, voce «Pagamento annullato», come testo il motivo del pagamento. */
     @EventListener
     void pagamentoAnnullato(Pagamenti.PagamentoAnnullato e) {
+        var causa = new MotiviAnnullamento.Copia(null, "Pagamento annullato", e.testo() != null ? e.testo() : e.voce());
         ricevute.findByPagamentoIdOrderByNumeroTestoAsc(e.pagamentoId()).stream().filter(Ricevuta::attiva)
-            .forEach(r -> r.annulla("Pagamento annullato" + (vuoto(e.motivo()) ? "" : ": " + e.motivo()), e.da(), orologio.instant()));
+            .forEach(r -> r.annulla(causa, true, e.da(), orologio.instant()));
     }
 
     // ── Consegna ────────────────────────────────────────────────────────────
@@ -327,7 +339,7 @@ class RicevuteService {
     byte[] pdf(UUID id) {
         Ricevuta r = ricevute.findById(id).orElseThrow(() -> new NonTrovato("Ricevuta non trovata."));
         Serie s = serie.findById(r.getSerieId()).orElseThrow();
-        return PdfRicevuta.crea(r, s.getTipo(), societa.dati(), imp().isFirma());
+        return PdfRicevuta.crea(r, s.getTipo(), societa.dati(), imp().isFirma(), numeroSostitutiva(r));
     }
 
     @Transactional
@@ -351,7 +363,7 @@ class RicevuteService {
             "Buongiorno,\n\nin allegato la " + chi.toLowerCase() + " n. " + r.getNumeroTesto() + " del " + DATA.format(r.getData()) + " ("
                 + PdfRicevuta.euro(r.getTotale()) + ").\n\nGrazie,\n" + nomeSocieta, da,
             new Posta.Allegato(chi.toLowerCase() + "-" + r.getNumeroTesto().replaceAll("[^A-Za-z0-9-]", "-") + ".pdf", "application/pdf",
-                PdfRicevuta.crea(r, s.getTipo(), societa.dati(), imp().isFirma())));
+                PdfRicevuta.crea(r, s.getTipo(), societa.dati(), imp().isFirma(), numeroSostitutiva(r))));
         if (esito.stato() == Posta.Stato.INVIATA) r.inviata(a, orologio.instant());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("stato", esito.stato());
@@ -378,11 +390,13 @@ class RicevuteService {
         Map<UUID, Serie> perId = serie.findAll().stream().collect(Collectors.toMap(Serie::getId, x -> x));
         Map<UUID, String> numeri = ricevute.findAllById(rr.stream().map(Ricevuta::getSostituitaDa).filter(Objects::nonNull).toList()).stream()
             .collect(Collectors.toMap(Ricevuta::getId, Ricevuta::getNumeroTesto));
+        Map<UUID, String> chi = persone.nomiCompleti(rr.stream().map(Ricevuta::getAnnullataDa).filter(Objects::nonNull).collect(Collectors.toSet()));
         return rr.stream().map(r -> {
             Serie s = perId.get(r.getSerieId());
             return new RicevutaDto(r.getId(), r.getNumeroTesto(), s.getId(), s.getNome(), s.getTipo(), r.getData(), r.getPagamentoId(), r.getIntestatario(),
                 r.getBeneficiari(), r.getRighe(), r.getTotale(), r.getMetodi(), r.getBollo(), r.getDicitura(), r.getCreataIl(), r.getAnnullataIl(), r.getMotivoAnnullamento(),
-                r.getSostituitaDa(), numeri.get(r.getSostituitaDa()), r.getStampataIl(), r.getInviataIl(), r.getInviataA());
+                r.getSostituitaDa(), numeri.get(r.getSostituitaDa()), r.getStampataIl(), r.getInviataIl(), r.getInviataA(),
+                r.getAnnullataDa() == null ? null : chi.get(r.getAnnullataDa()), r.getMotivoVoce(), r.getMotivoAnnullamento(), r.isAnnulloAutomatico());
         }).toList();
     }
 

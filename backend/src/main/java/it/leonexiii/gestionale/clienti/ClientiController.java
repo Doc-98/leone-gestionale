@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -149,10 +150,28 @@ class ClientiController {
         schede.annullaSospensione(u, id);
     }
 
-    /** cosa: certificati, tesseramenti, abbonamenti */
+    /**
+     * cosa: certificati, tesseramenti, abbonamenti. Corpo facoltativo {"motivoId", "testo"}: la voce scelta e, con «Altro», il
+     * testo; per i certificati un testo dà 400 (potrebbe contenere dati sulla salute).
+     */
     @PostMapping("/{cosa}/{id}/annulla")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void annulla(@AuthenticationPrincipal Utente u, @PathVariable String cosa, @PathVariable UUID id) {
-        schede.annulla(u, cosa, id);
+    void annulla(@AuthenticationPrincipal Utente u, @PathVariable String cosa, @PathVariable UUID id,
+                 @RequestBody(required = false) SchedaClientiService.MotivoAnnullo motivo) {
+        schede.annulla(u, cosa, id, motivo);
+    }
+
+    /** {"dal", "perche"}: il medico ha sospeso (SOSPESO) o revocato (REVOCATO) il certificato; da quel giorno non vale più. */
+    @PostMapping("/certificati/{id}/non-valido")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void segnaNonValido(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.NonValido in) {
+        schede.segnaNonValido(u, id, in);
+    }
+
+    /** Lo stato «non più valido» era segnato per errore. */
+    @DeleteMapping("/certificati/{id}/non-valido")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void togliNonValido(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        schede.togliNonValido(u, id);
     }
 }

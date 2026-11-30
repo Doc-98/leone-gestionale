@@ -1,5 +1,6 @@
 package it.leonexiii.gestionale.pagamenti;
 
+import it.leonexiii.gestionale.annullamenti.MotiviAnnullamento;
 import it.leonexiii.gestionale.condiviso.Importi;
 import it.leonexiii.gestionale.condiviso.Conflitto;
 import it.leonexiii.gestionale.condiviso.NonTrovato;
@@ -8,6 +9,8 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class Pagamenti {
+
+    private static final ZoneId FUSO = ZoneId.of("Europe/Rome");
+    private static final DateTimeFormatter GIORNO_MESE = DateTimeFormatter.ofPattern("dd/MM");
 
     public enum Origine { ABBONAMENTO, TESSERAMENTO, ALTRO, RIMBORSO, CAUZIONE, RICARICA }
 
@@ -62,8 +69,8 @@ public class Pagamenti {
     /** Una riga della ricevuta: cosa si è pagato, per chi (il beneficiario) e quanto. */
     public record VoceRicevuta(UUID addebitoId, UUID personaId, String descrizione, BigDecimal importo, Origine origine) {}
 
-    /** Un pagamento è stato annullato (le sue ricevute si annullano con lui). */
-    public record PagamentoAnnullato(UUID pagamentoId, String motivo, UUID da) {}
+    /** Un pagamento è stato annullato (le sue ricevute si annullano con lui): porta la copia del motivo scelto (voce e testo). */
+    public record PagamentoAnnullato(UUID pagamentoId, String voce, String testo, UUID da) {}
 
     public record Metodo(UUID id, String nome, boolean daIncassare, boolean contanti, boolean riscontro, boolean attivo, int ordine, boolean borsellino) {}
 
@@ -80,23 +87,45 @@ public class Pagamenti {
     /**
      * Un'entrata o un'uscita vista dalla cassa (modulo cassa): un metodo usato in un pagamento (tipo ENTRATA) o dei soldi
      * restituiti (USCITA), con la cassa da cui sono passati (vuoto = la principale), se il metodo finisce nel cassetto o
-     * si riscontra con il POS, e chi l'ha registrato al banco (operatore).
+     * si riscontra con il POS, e chi l'ha registrato al banco (operatore). «annullatoDopo»: nell'elenco di una chiusura già fatta,
+     * un pagamento annullato dopo la chiusura (c'era, quindi i totali fotografati combaciano). «pagamentoId»: per un'uscita, il
+     * pagamento annullato di cui restituisce i contanti (ADR 0031); vuoto per tutto il resto.
      */
     public record VoceCassa(UUID id, String tipo, Instant istante, UUID cassaId, UUID metodoId, String metodo, boolean contanti, boolean riscontro,
-                            boolean daIncassare, BigDecimal importo, String chi, String descrizione, String operatore) {}
+                            boolean daIncassare, BigDecimal importo, String chi, String descrizione, String operatore, boolean annullatoDopo,
+                            UUID pagamentoId) {}
 
     record PagamentoDiAddebito(UUID pagamentoId, LocalDate data, BigDecimal importo) {}
 
     record AddebitoDto(UUID id, UUID personaId, String persona, String descrizione, BigDecimal importo, BigDecimal pagato, BigDecimal residuo,
                        LocalDate scadenza, String stato, Origine origine, UUID riferimentoId, Integer rata, Integer rate, String note,
-                       Instant annullatoIl, String motivoAnnullamento, List<PagamentoDiAddebito> pagamenti) {}
+                       Instant annullatoIl, String motivoAnnullamento, List<PagamentoDiAddebito> pagamenti,
+                       String annullatoDa, String motivoVoce, String motivoTesto, boolean annulloAutomatico,
+                       Boolean annullabile, String bloccoAnnullo) {
+
+        AddebitoDto conAnnullo(Boolean annullabile, String bloccoAnnullo) {
+            return new AddebitoDto(id, personaId, persona, descrizione, importo, pagato, residuo, scadenza, stato, origine, riferimentoId, rata, rate, note,
+                annullatoIl, motivoAnnullamento, pagamenti, annullatoDa, motivoVoce, motivoTesto, annulloAutomatico, annullabile, bloccoAnnullo);
+        }
+    }
 
     record MetodoUsato(UUID id, UUID metodoId, String metodo, BigDecimal importo, boolean daIncassare, boolean contanti, LocalDate incassatoIl, String riferimento) {}
 
     record VocePagata(UUID addebitoId, String descrizione, UUID personaId, String persona, BigDecimal importo) {}
 
     record PagamentoDto(UUID id, LocalDate data, BigDecimal importo, UUID paganteId, String pagante, List<MetodoUsato> metodi, List<VocePagata> voci,
-                        String note, String registratoDa, Instant registratoIl, Instant annullatoIl, String motivoAnnullamento) {}
+                        String note, String registratoDa, Instant registratoIl, Instant annullatoIl, String motivoAnnullamento,
+                        String annullatoDa, String motivoVoce, String motivoTesto, boolean annulloAutomatico,
+                        Boolean annullabile, String bloccoAnnullo) {
+
+        PagamentoDto conAnnullo(Boolean annullabile, String bloccoAnnullo) {
+            return new PagamentoDto(id, data, importo, paganteId, pagante, metodi, voci, note, registratoDa, registratoIl, annullatoIl, motivoAnnullamento,
+                annullatoDa, motivoVoce, motivoTesto, annulloAutomatico, annullabile, bloccoAnnullo);
+        }
+    }
+
+    /** Chi guarda il conto: se può annullare, e se può farlo anche oltre il limite di tempo. */
+    record PoteriAnnullo(boolean puo, boolean senzaLimite) {}
 
     record Totali(BigDecimal daPagare, BigDecimal scaduto, BigDecimal credito, BigDecimal daIncassare) {}
 
@@ -122,14 +151,20 @@ public class Pagamenti {
      */
     record NuovoPagamento(UUID paganteId, LocalDate data, BigDecimal importo, List<UUID> addebiti, List<MetodoIn> metodi, String note, Boolean separati) {}
 
-    record Motivo(String motivo) {}
+    /**
+     * Il motivo scelto per annullare: la voce e, con «Altro», il testo. «motivo» è il corpo vecchio (solo il testo libero):
+     * per il passaggio diventa «Altro» con quel testo.
+     */
+    record Annullo(UUID motivoId, String testo, String motivo) {}
 
     record Incasso(LocalDate il) {}
 
     /** Per metodo: incassato, di cui da incassare, e uscito (soldi restituiti). */
-    record TotaleMetodo(UUID metodoId, String metodo, BigDecimal importo, BigDecimal daIncassare, BigDecimal uscite) {}
+    /** «importo»: entrate (anche dei pagamenti annullati con i contanti restituiti), «uscite»: restituzioni; il netto è importo − uscite. «contanti»: il metodo finisce nel cassetto (letto dalla copia se il metodo è stato eliminato). */
+    record TotaleMetodo(UUID metodoId, String metodo, BigDecimal importo, BigDecimal daIncassare, BigDecimal uscite, boolean contanti) {}
 
-    record UscitaDto(UUID id, LocalDate data, UUID personaId, String persona, UUID metodoId, String metodo, boolean contanti, BigDecimal importo, String descrizione, String registratoDa, Instant registratoIl) {}
+    record UscitaDto(UUID id, LocalDate data, UUID personaId, String persona, UUID metodoId, String metodo, boolean contanti, BigDecimal importo, String descrizione, String registratoDa, Instant registratoIl,
+                     UUID pagamentoId) {}
 
     record Incassi(LocalDate da, LocalDate a, BigDecimal totale, List<TotaleMetodo> perMetodo, List<PagamentoDto> pagamenti, List<UscitaDto> uscite) {}
 
@@ -150,10 +185,14 @@ public class Pagamenti {
     private final Movimenti movimenti;
     private final UscitaRepository uscite;
     private final ObjectProvider<ControlloMetodi> controlli;
+    private final MotiviAnnullamento motivi;
+    private final ObjectProvider<ChiusureCassa> chiusure;
 
     Pagamenti(AddebitoRepository addebiti, PagamentoRepository pagamenti, MetodoRepository metodi, Persone persone,
               ApplicationEventPublisher eventi, Clock orologio, it.leonexiii.gestionale.societa.Societa societa, Movimenti movimenti,
-              UscitaRepository uscite, ObjectProvider<ControlloMetodi> controlli) {
+              UscitaRepository uscite, ObjectProvider<ControlloMetodi> controlli, MotiviAnnullamento motivi, ObjectProvider<ChiusureCassa> chiusure) {
+        this.chiusure = chiusure;
+        this.motivi = motivi;
         this.controlli = controlli;
         this.movimenti = movimenti;
         this.uscite = uscite;
@@ -214,10 +253,11 @@ public class Pagamenti {
 
     /**
      * Chiude gli addebiti di un abbonamento o tesseramento (es. recesso): quelli non pagati si annullano, quelli pagati in
-     * parte scendono al pagato. Restituisce quanto non è più dovuto.
+     * parte scendono al pagato. Restituisce quanto non è più dovuto. Gli addebiti annullati sono segnati automatici, con la
+     * voce di sistema («Recesso», «Braccialetto riconsegnato») e il testo della causa, se c'è.
      */
     @Transactional
-    public BigDecimal chiudi(Origine origine, UUID riferimentoId, String motivo, UUID da) {
+    public BigDecimal chiudi(Origine origine, UUID riferimentoId, String voce, String testo, UUID da) {
         var suoi = addebiti.bloccati(addebiti.findByOrigineAndRiferimentoId(origine, riferimentoId).stream()
             .filter(a -> a.attivo() && !a.credito()).map(Addebito::getId).toList());
         Map<UUID, BigDecimal> pagato = pagatoPerAddebito(suoi.stream().map(Addebito::getId).toList());
@@ -226,28 +266,41 @@ public class Pagamenti {
             BigDecimal p = pagato.getOrDefault(a.getId(), ZERO);
             if (p.compareTo(a.getImporto()) >= 0) continue;
             tolto = tolto.add(a.getImporto().subtract(p));
-            if (p.signum() == 0) a.annulla(motivo, da, orologio.instant());
-            else a.riduciA(p, motivo);
+            if (p.signum() == 0) a.annulla(new MotiviAnnullamento.Copia(null, voce, testo), true, da, orologio.instant());
+            else a.riduciA(p, testo != null ? testo : voce);
         }
         if (origine == Origine.TESSERAMENTO) pubblicaSaldato(origine, riferimentoId);
         return tolto;
     }
 
-    /** Annulla tutti gli addebiti di un abbonamento o tesseramento registrato per errore; se ci sono pagamenti no. */
+    /**
+     * Annulla tutti gli addebiti di un abbonamento o tesseramento registrato per errore; se ci sono pagamenti no. Gli addebiti
+     * sono segnati automatici, con la voce di sistema («Abbonamento annullato», «Tesseramento annullato») e, come testo, il
+     * motivo della registrazione che li ha causati (il testo libero, o la voce).
+     */
     @Transactional
-    public void annullaDi(Origine origine, UUID riferimentoId, String motivo, UUID da) {
+    public void annullaDi(Origine origine, UUID riferimentoId, MotiviAnnullamento.Copia causa, UUID da) {
         var suoi = addebiti.findByOrigineAndRiferimentoId(origine, riferimentoId).stream().filter(Addebito::attivo).toList();
         if (pagatoPerAddebito(suoi.stream().map(Addebito::getId).toList()).values().stream().anyMatch(v -> v.signum() > 0))
             throw new Conflitto("Non si può annullare: ci sono pagamenti registrati.\nAnnulla prima i pagamenti: dalla scheda, «Pagamenti e borsellino».");
         Instant ora = orologio.instant();
-        suoi.forEach(a -> a.annulla(motivo, da, ora));
+        String voce = origine == Origine.TESSERAMENTO ? "Tesseramento annullato" : "Abbonamento annullato";
+        String testo = causa == null ? null : causa.testo() != null ? causa.testo() : causa.voce();
+        suoi.forEach(a -> a.annulla(new MotiviAnnullamento.Copia(null, voce, testo), true, da, ora));
     }
 
     // ── Conto di una persona ────────────────────────────────────────────────
 
+    /**
+     * Il conto. «poteri»: chi ha «Annullare pagamenti» riceve su pagamenti e addebiti anche {@code annullabile} e
+     * {@code bloccoAnnullo} (perché no, su due righe); per gli altri restano vuoti.
+     */
     @Transactional(readOnly = true)
-    Conto conto(UUID personaId) {
+    Conto conto(UUID personaId, PoteriAnnullo poteri) {
         LocalDate oggi = LocalDate.now(orologio);
+        MotiviAnnullamento.Limite limite = poteri.puo() ? motivi.limitePagamenti() : MotiviAnnullamento.Limite.SEMPRE;
+        // con «fino alla chiusura della cassa» si chiede alla cassa una volta sola per tutti i pagamenti del conto, non uno per uno
+        boolean chiedeAllaCassa = poteri.puo() && !poteri.senzaLimite() && limite == MotiviAnnullamento.Limite.CHIUSURA_CASSA;
         if (persone.nomiCompleti(List.of(personaId)).isEmpty()) throw new NonTrovato("Persona non trovata.");
         var tutori = persone.tutoriDi(personaId);
         Map<UUID, Persone.Familiare> famiglia = new LinkedHashMap<>();
@@ -261,7 +314,7 @@ public class Pagamenti {
         List<Pagamento> deiSuoi = pagamenti.diAddebiti(suoi.stream().map(Addebito::getId).toList());
         Map<UUID, List<PagamentoDiAddebito>> perAddebito = perAddebito(deiSuoi);
         Map<UUID, String> nomi = nomi(suoi, deiSuoi);
-        Function<Addebito, AddebitoDto> dto = a -> dto(a, perAddebito.getOrDefault(a.getId(), List.of()), nomi, oggi);
+        Function<Addebito, AddebitoDto> dto = a -> conAnnullo(dto(a, perAddebito.getOrDefault(a.getId(), List.of()), nomi, oggi), a, poteri, limite);
 
         List<AddebitoDto> propri = suoi.stream().filter(a -> a.getPersonaId().equals(personaId)).map(dto).toList();
         var fam = famiglia.values().stream().map(f -> {
@@ -275,7 +328,8 @@ public class Pagamenti {
         deiSuoi.stream().filter(p -> p.getVoci().stream().anyMatch(v -> propri.stream().anyMatch(a -> a.id().equals(v.getAddebitoId()))))
             .forEach(p -> visti.put(p.getId(), p));
         pagamenti.findByPaganteId(personaId).forEach(p -> visti.putIfAbsent(p.getId(), p));
-        List<PagamentoDto> storico = dtoPagamenti(visti.values()).stream()
+        Predicate<Pagamento> inChiusura = chiedeAllaCassa ? inChiusuraDi(visti.values()) : this::inUnaChiusura;
+        List<PagamentoDto> storico = dtoPagamenti(visti.values()).stream().map(d -> conAnnullo(d, visti.get(d.id()), poteri, limite, inChiusura))
             .sorted(Comparator.comparing(PagamentoDto::data).thenComparing(PagamentoDto::registratoIl).reversed()).toList();
 
         List<Pagante> paganti = new ArrayList<>();
@@ -306,7 +360,66 @@ public class Pagamenti {
         String stato = !a.attivo() ? "ANNULLATO" : a.credito() ? "CREDITO" : residuo.signum() == 0 ? "PAGATO"
             : a.getScadenza().isBefore(oggi) ? "SCADUTO" : "DA_PAGARE";
         return new AddebitoDto(a.getId(), a.getPersonaId(), nomi.get(a.getPersonaId()), a.getDescrizione(), a.getImporto(), pagato, residuo, a.getScadenza(),
-            stato, a.getOrigine(), a.getRiferimentoId(), a.getRata(), a.getRate(), a.getNote(), a.getAnnullatoIl(), a.getMotivoAnnullamento(), pagati);
+            stato, a.getOrigine(), a.getRiferimentoId(), a.getRata(), a.getRate(), a.getNote(), a.getAnnullatoIl(), a.getMotivoAnnullamento(), pagati,
+            a.getAnnullatoDa() == null ? null : nomi.get(a.getAnnullatoDa()), a.getMotivoVoce(), a.getMotivoAnnullamento(), a.isAnnulloAutomatico(), null, null);
+    }
+
+    /** Aggiunge al pagamento se si può annullare adesso e, se no, perché (solo per chi può annullare). */
+    private PagamentoDto conAnnullo(PagamentoDto d, Pagamento p, PoteriAnnullo poteri, MotiviAnnullamento.Limite limite, Predicate<Pagamento> inChiusura) {
+        if (!poteri.puo()) return d;
+        if (!p.attivo()) return d.conAnnullo(false, null);
+        String blocco = poteri.senzaLimite() ? null : bloccoLimite(p, limite, inChiusura);
+        return d.conAnnullo(blocco == null, blocco);
+    }
+
+    /** Idem per l'addebito: non si annulla se è già pagato, almeno in parte, né oltre il limite di tempo. */
+    private AddebitoDto conAnnullo(AddebitoDto d, Addebito a, PoteriAnnullo poteri, MotiviAnnullamento.Limite limite) {
+        if (!poteri.puo()) return d;
+        if (!a.attivo()) return d.conAnnullo(false, null);
+        if (d.pagato().signum() > 0) return d.conAnnullo(false, BLOCCO_ADDEBITO_PAGATO);
+        String blocco = poteri.senzaLimite() ? null : bloccoLimite(a, limite);
+        return d.conAnnullo(blocco == null, blocco);
+    }
+
+    private static final String BLOCCO_ADDEBITO_PAGATO =
+        "Non si può annullare: l'addebito è già stato pagato, almeno in parte.\nAnnulla prima il pagamento: poi potrai annullare l'addebito.";
+
+    /** Il messaggio di blocco (due righe) per il limite di tempo, o null se il pagamento si può ancora annullare. */
+    private String bloccoLimite(Pagamento p, MotiviAnnullamento.Limite limite, Predicate<Pagamento> inChiusura) {
+        return switch (limite) {
+            case SEMPRE -> null;
+            case GIORNATA -> diAltroGiorno(p.getRegistratoIl()) ? oltreIlLimite("il pagamento è di un altro giorno.") : null;
+            case CHIUSURA_CASSA -> inChiusura.test(p) ? oltreIlLimite("il pagamento è in una cassa già chiusa.") : null;
+        };
+    }
+
+    /** Un addebito non sta in una cassa: con «fino alla chiusura della cassa» vale «in giornata». */
+    private String bloccoLimite(Addebito a, MotiviAnnullamento.Limite limite) {
+        return limite != MotiviAnnullamento.Limite.SEMPRE && diAltroGiorno(a.getCreatoIl()) ? oltreIlLimite("l'addebito è di un altro giorno.") : null;
+    }
+
+    private static String oltreIlLimite(String perche) {
+        return "Non si può più annullare: " + perche + "\nChiedi a chi può annullare senza limite di tempo: di solito la direzione.";
+    }
+
+    private boolean diAltroGiorno(Instant registratoIl) {
+        return !LocalDate.ofInstant(registratoIl, FUSO).equals(LocalDate.now(orologio.withZone(FUSO)));
+    }
+
+    /** Quali di questi pagamenti (non annullati) stanno in una chiusura, chiesto alla cassa in un colpo solo. */
+    private Predicate<Pagamento> inChiusuraDi(Collection<Pagamento> lista) {
+        ChiusureCassa c = chiusure.getIfAvailable();
+        List<Pagamento> attivi = lista.stream().filter(Pagamento::attivo).toList();
+        if (c == null || attivi.isEmpty()) return p -> false;
+        Set<Integer> dentro = c.inChiusura(attivi.stream().map(p -> new ChiusureCassa.Movimento(p.getCassaId(), p.getRegistratoIl())).toList());
+        Set<UUID> ids = new HashSet<>();
+        dentro.forEach(i -> ids.add(attivi.get(i).getId()));
+        return p -> ids.contains(p.getId());
+    }
+
+    private boolean inUnaChiusura(Pagamento p) {
+        ChiusureCassa c = chiusure.getIfAvailable();
+        return c != null && c.inUnaChiusura(p.getCassaId(), p.getRegistratoIl());
     }
 
     private static Map<UUID, List<PagamentoDiAddebito>> perAddebito(Collection<Pagamento> lista) {
@@ -325,10 +438,14 @@ public class Pagamenti {
 
     private Map<UUID, String> nomi(Collection<Addebito> a, Collection<Pagamento> p) {
         Set<UUID> ids = new HashSet<>();
-        a.forEach(x -> ids.add(x.getPersonaId()));
+        a.forEach(x -> {
+            ids.add(x.getPersonaId());
+            if (x.getAnnullatoDa() != null) ids.add(x.getAnnullatoDa());
+        });
         p.forEach(x -> {
             ids.add(x.getPaganteId());
             if (x.getRegistratoDa() != null) ids.add(x.getRegistratoDa());
+            if (x.getAnnullatoDa() != null) ids.add(x.getAnnullatoDa());
         });
         return ids.isEmpty() ? Map.of() : persone.nomiCompleti(ids);
     }
@@ -347,7 +464,8 @@ public class Pagamenti {
                     a == null ? null : nomi.get(a.getPersonaId()), v.getImporto());
             }).toList(),
             p.getNote(), p.getRegistratoDa() == null ? null : nomi.get(p.getRegistratoDa()), p.getRegistratoIl(), p.getAnnullatoIl(),
-            p.getMotivoAnnullamento())).toList();
+            p.getMotivoAnnullamento(), p.getAnnullatoDa() == null ? null : nomi.get(p.getAnnullatoDa()), p.getMotivoVoce(), p.getMotivoAnnullamento(),
+            p.isAnnulloAutomatico(), null, null)).toList();
     }
 
     // ── Addebiti scritti a mano ─────────────────────────────────────────────
@@ -362,12 +480,16 @@ public class Pagamenti {
     }
 
     @Transactional
-    void annullaAddebito(UUID id, Motivo in, UUID da) {
-        String motivo = motivo(in);
+    void annullaAddebito(UUID id, Annullo in, UUID da, boolean senzaLimite) {
+        MotiviAnnullamento.Copia motivo = scelta(MotiviAnnullamento.Ambito.ADDEBITO, in);
         Addebito a = addebiti.bloccati(List.of(id)).stream().findFirst().orElseThrow(() -> new NonTrovato("Addebito non trovato."));
         if (pagatoPerAddebito(List.of(id)).getOrDefault(id, ZERO).signum() > 0)
             throw new Conflitto("Non si può annullare: l'addebito è già stato pagato, almeno in parte.\nAnnulla prima il pagamento: poi potrai annullare l'addebito.");
-        a.annulla(motivo, da, orologio.instant());
+        if (a.attivo() && !senzaLimite) {
+            String blocco = bloccoLimite(a, motivi.limitePagamenti());
+            if (blocco != null) throw new Conflitto(blocco);
+        }
+        a.annulla(motivo, false, da, orologio.instant());
         if (a.getOrigine() == Origine.TESSERAMENTO && a.getRiferimentoId() != null) pubblicaSaldato(a.getOrigine(), a.getRiferimentoId());
     }
 
@@ -474,9 +596,22 @@ public class Pagamenti {
      */
     @Transactional(readOnly = true)
     public List<VoceCassa> vociCassa(Instant da, Instant a) {
+        return vociCassa(da, a, false);
+    }
+
+    /**
+     * Come sopra; con «comeEra» (l'elenco di una chiusura già fatta, «a» = la chiusura) i pagamenti e le uscite annullati
+     * dopo «a» ci sono, segnati {@code annullatoDopo}: l'elenco mostra la chiusura com'era e combacia con i totali fotografati.
+     */
+    @Transactional(readOnly = true)
+    public List<VoceCassa> vociCassa(Instant da, Instant a, boolean comeEra) {
         Instant fine = a != null ? a : orologio.instant();
-        var pag = pagamenti.findByRegistratoIlGreaterThanAndRegistratoIlLessThanEqualOrderByRegistratoIl(da, fine).stream().filter(Pagamento::attivo).toList();
-        var out = uscite.findByRegistratoIlGreaterThanAndRegistratoIlLessThanEqualOrderByRegistratoIl(da, fine).stream().filter(u -> u.getAnnullatoIl() == null).toList();
+        Predicate<Instant> contaAncora = annullatoIl -> annullatoIl == null || (comeEra && annullatoIl.isAfter(fine));
+        var registrati = pagamenti.findByRegistratoIlGreaterThanAndRegistratoIlLessThanEqualOrderByRegistratoIl(da, fine);
+        // un pagamento annullato con i contanti restituiti da un'uscita resta tra le entrate: l'uscita lo compensa nella cassa e nel giorno dell'annullo
+        Set<UUID> conRestituzione = conRestituzione(registrati);
+        var pag = registrati.stream().filter(p -> contaAncora.test(p.getAnnullatoIl()) || conRestituzione.contains(p.getId())).toList();
+        var out = uscite.findByRegistratoIlGreaterThanAndRegistratoIlLessThanEqualOrderByRegistratoIl(da, fine).stream().filter(u -> contaAncora.test(u.getAnnullatoIl())).toList();
         Set<UUID> ids = new HashSet<>();
         pag.forEach(p -> { ids.add(p.getPaganteId()); if (p.getRegistratoDa() != null) ids.add(p.getRegistratoDa()); });
         out.forEach(u -> { ids.add(u.getPersonaId()); if (u.getRegistratoDa() != null) ids.add(u.getRegistratoDa()); });
@@ -491,17 +626,24 @@ public class Pagamenti {
                 CopiaMetodo mp = m.getCopia();
                 lista.add(new VoceCassa(p.getId(), "ENTRATA", p.getRegistratoIl(), p.getCassaId(), m.getMetodoId(), mp.getNome(),
                     mp.isContanti(), mp.isRiscontro(), mp.isDaIncassare(), m.getImporto(), nomi.get(p.getPaganteId()), per,
-                    p.getRegistratoDa() == null ? null : nomi.get(p.getRegistratoDa())));
+                    p.getRegistratoDa() == null ? null : nomi.get(p.getRegistratoDa()), comeEra && !p.attivo() && p.getAnnullatoIl().isAfter(fine), null));
             }
         }
         for (Uscita u : out) {
             CopiaMetodo mp = u.getCopia();
             lista.add(new VoceCassa(u.getId(), "USCITA", u.getRegistratoIl(), u.getCassaId(), u.getMetodoId(), mp.getNome(),
                 mp.isContanti(), mp.isRiscontro(), false, u.getImporto(), nomi.get(u.getPersonaId()), u.getDescrizione(),
-                u.getRegistratoDa() == null ? null : nomi.get(u.getRegistratoDa())));
+                u.getRegistratoDa() == null ? null : nomi.get(u.getRegistratoDa()), u.getAnnullatoIl() != null, u.getPagamentoId()));
         }
         lista.sort(Comparator.comparing(VoceCassa::istante));
         return lista;
+    }
+
+    /** I pagamenti annullati, tra questi, che hanno ancora un'uscita di restituzione attiva (ADR 0031). */
+    private Set<UUID> conRestituzione(Collection<Pagamento> lista) {
+        List<UUID> annullati = lista.stream().filter(p -> !p.attivo()).map(Pagamento::getId).toList();
+        if (annullati.isEmpty()) return Set.of();
+        return uscite.findByPagamentoIdInAndAnnullatoIlIsNull(annullati).stream().map(Uscita::getPagamentoId).collect(Collectors.toSet());
     }
 
     /** Quanti pagamenti e quante uscite sono stati registrati su una cassa: quelli che entrano nei conti, cioè non annullati. */
@@ -549,17 +691,55 @@ public class Pagamenti {
         });
     }
 
+    /**
+     * Annulla un pagamento. Oltre il limite di tempo scelto nelle impostazioni (409) solo con «senzaLimite» (permesso
+     * «Annullare senza limite di tempo»). Se era in contanti e sta già dentro una chiusura di cassa, i contanti escono dalla
+     * cassa di oggi come uscita (la chiusura fatta non cambia); se è ancora nella sessione aperta basta che esca dagli attesi.
+     */
     @Transactional
-    void annullaPagamento(UUID id, Motivo in, UUID da) {
-        String motivo = motivo(in);
-        Pagamento p = pagamenti.findById(id).orElseThrow(() -> new NonTrovato("Pagamento non trovato."));
+    void annullaPagamento(UUID id, Annullo in, UUID da, boolean senzaLimite) {
+        MotiviAnnullamento.Copia motivo = scelta(MotiviAnnullamento.Ambito.PAGAMENTO, in);
+        // il pagamento bloccato: due annulli insieme non fanno due restituzioni, due storni del borsellino e due eventi
+        Pagamento p = pagamenti.bloccato(id).orElseThrow(() -> new NonTrovato("Pagamento non trovato."));
+        if (!p.attivo()) throw new IllegalArgumentException("Il pagamento è già annullato.");
+        // con contanti da restituire si bloccano le casse prima di leggere l'ora e di decidere (vedi ChiusureCassa.bloccaCasse)
+        boolean conContanti = p.getMetodi().stream().anyMatch(m -> m.getCopia().isContanti());
+        ChiusureCassa cassa = chiusure.getIfAvailable();
+        if (conContanti && cassa != null) {
+            List<UUID> coinvolte = new ArrayList<>();
+            coinvolte.add(p.getCassaId());
+            coinvolte.add(CassaDellaRichiesta.id());
+            cassa.bloccaCasse(coinvolte);
+        }
+        if (!senzaLimite) {
+            String blocco = bloccoLimite(p, motivi.limitePagamenti(), this::inUnaChiusura);
+            if (blocco != null) throw new Conflitto(blocco);
+        }
         p.annulla(motivo, da, orologio.instant());
         pagamenti.flush();
+        restituisciContanti(p, da);
         movimenti.annullaPagamento(id, da);
-        eventi.publishEvent(new PagamentoAnnullato(id, motivo, da));
+        eventi.publishEvent(new PagamentoAnnullato(id, motivo.voce(), motivo.testo(), da));
         addebiti.findAllById(p.getVoci().stream().map(Pagamento.Voce::getAddebitoId).toList()).stream()
             .filter(a -> a.getOrigine() == Origine.TESSERAMENTO && a.getRiferimentoId() != null)
             .map(Addebito::getRiferimentoId).distinct().forEach(r -> pubblicaSaldato(Origine.TESSERAMENTO, r));
+    }
+
+    /**
+     * Un pagamento annullato che stava già in una chiusura di cassa: per ogni parte in contanti (dalla copia del metodo,
+     * che può essere stato eliminato) un'uscita di oggi nella cassa da cui si annulla (ripiego: la principale). Carte,
+     * bancomat e borsellino non muovono il cassetto: nessuna uscita.
+     */
+    private void restituisciContanti(Pagamento p, UUID da) {
+        if (p.getMetodi().stream().noneMatch(m -> m.getCopia().isContanti()) || !inUnaChiusura(p)) return;
+        Instant ora = orologio.instant();
+        LocalDate oggi = LocalDate.ofInstant(ora, FUSO);
+        UUID cassa = cassaDellaRichiesta();
+        String descrizione = "Contanti restituiti · pagamento del " + GIORNO_MESE.format(p.getData()) + " annullato";
+        for (PagamentoMetodo m : p.getMetodi())
+            if (m.getCopia().isContanti() && m.getImporto().signum() > 0)
+                uscite.save(new Uscita(p.getPaganteId(), oggi, m.getImporto(), m.getMetodoId(), m.getCopia(), descrizione, da, ora, cassa, p.getId()));
+        uscite.flush();
     }
 
     /** Il bonifico (o altro metodo «da incassare») è arrivato sul conto. */
@@ -579,7 +759,10 @@ public class Pagamenti {
         LocalDate inizio = da != null ? da : oggi, fine = a != null ? a : inizio;
         if (fine.isBefore(inizio)) throw new IllegalArgumentException("La data di fine viene prima di quella di inizio.");
         if (ChronoUnit.DAYS.between(inizio, fine) > 92) throw new IllegalArgumentException("Al massimo tre mesi alla volta.");
-        var lista = dtoPagamenti(pagamenti.findByDataBetweenOrderByDataDescRegistratoIlDesc(inizio, fine));
+        var registrati = pagamenti.findByDataBetweenOrderByDataDescRegistratoIlDesc(inizio, fine);
+        var lista = dtoPagamenti(registrati);
+        // un pagamento annullato con i contanti restituiti resta nei totali del suo giorno: l'uscita lo compensa nel giorno dell'annullo
+        Set<UUID> conRestituzione = conRestituzione(registrati);
         var out = uscite.findByDataBetweenOrderByDataDescRegistratoIlDesc(inizio, fine).stream().filter(u -> u.getAnnullatoIl() == null).toList();
         Set<UUID> ids = new HashSet<>();
         out.forEach(u -> {
@@ -589,19 +772,19 @@ public class Pagamenti {
         Map<UUID, String> nomi = ids.isEmpty() ? Map.of() : persone.nomiCompleti(ids);
         // un totale per metodo: prima quelli dell'elenco (nel suo ordine), poi, in coda, quelli eliminati (si riconoscono dal nome della copia)
         Map<String, TotaleMetodo> tot = new LinkedHashMap<>();
-        metodi.findAllByOrderByOrdineAscNomeAsc().forEach(m -> tot.put(chiaveMetodo(m.getId(), m.getNome()), new TotaleMetodo(m.getId(), m.getNome(), ZERO, ZERO, ZERO)));
-        lista.stream().filter(p -> p.annullatoIl() == null).flatMap(p -> p.metodi().stream()).forEach(m -> tot.compute(chiaveMetodo(m.metodoId(), m.metodo()), (k, t) -> {
-            TotaleMetodo x = t != null ? t : new TotaleMetodo(m.metodoId(), m.metodo(), ZERO, ZERO, ZERO);
-            return new TotaleMetodo(x.metodoId(), x.metodo(), x.importo().add(m.importo()), m.incassatoIl() == null ? x.daIncassare().add(m.importo()) : x.daIncassare(), x.uscite());
+        metodi.findAllByOrderByOrdineAscNomeAsc().forEach(m -> tot.put(chiaveMetodo(m.getId(), m.getNome()), new TotaleMetodo(m.getId(), m.getNome(), ZERO, ZERO, ZERO, m.isContanti())));
+        lista.stream().filter(p -> p.annullatoIl() == null || conRestituzione.contains(p.id())).flatMap(p -> p.metodi().stream()).forEach(m -> tot.compute(chiaveMetodo(m.metodoId(), m.metodo()), (k, t) -> {
+            TotaleMetodo x = t != null ? t : new TotaleMetodo(m.metodoId(), m.metodo(), ZERO, ZERO, ZERO, m.contanti());
+            return new TotaleMetodo(x.metodoId(), x.metodo(), x.importo().add(m.importo()), m.incassatoIl() == null ? x.daIncassare().add(m.importo()) : x.daIncassare(), x.uscite(), x.contanti());
         }));
         out.forEach(u -> tot.compute(chiaveMetodo(u.getMetodoId(), u.getCopia().getNome()), (k, t) -> {
-            TotaleMetodo x = t != null ? t : new TotaleMetodo(u.getMetodoId(), u.getCopia().getNome(), ZERO, ZERO, ZERO);
-            return new TotaleMetodo(x.metodoId(), x.metodo(), x.importo(), x.daIncassare(), x.uscite().add(u.getImporto()));
+            TotaleMetodo x = t != null ? t : new TotaleMetodo(u.getMetodoId(), u.getCopia().getNome(), ZERO, ZERO, ZERO, u.getCopia().isContanti());
+            return new TotaleMetodo(x.metodoId(), x.metodo(), x.importo(), x.daIncassare(), x.uscite().add(u.getImporto()), x.contanti());
         }));
         BigDecimal totale = tot.values().stream().map(TotaleMetodo::importo).reduce(ZERO, BigDecimal::add);
         var usciteDto = out.stream().map(u -> new UscitaDto(u.getId(), u.getData(), u.getPersonaId(), nomi.get(u.getPersonaId()), u.getMetodoId(),
             u.getCopia().getNome(), u.getCopia().isContanti(), u.getImporto(), u.getDescrizione(),
-            u.getRegistratoDa() == null ? null : nomi.get(u.getRegistratoDa()), u.getRegistratoIl())).toList();
+            u.getRegistratoDa() == null ? null : nomi.get(u.getRegistratoDa()), u.getRegistratoIl(), u.getPagamentoId())).toList();
         return new Incassi(inizio, fine, totale, tot.values().stream().filter(t -> t.importo().signum() > 0 || t.uscite().signum() > 0).toList(), lista, usciteDto);
     }
 
@@ -709,10 +892,11 @@ public class Pagamenti {
 
     // ── Aiuti ───────────────────────────────────────────────────────────────
 
-    private static String motivo(Motivo in) {
-        if (in == null || in.motivo() == null || in.motivo().isBlank()) throw new IllegalArgumentException("Scrivi il motivo dell'annullamento.");
-        if (in.motivo().strip().length() > 300) throw new IllegalArgumentException("Il motivo è troppo lungo (al massimo 300 caratteri).");
-        return in.motivo().strip();
+    /** Il motivo scelto da chi annulla, controllato; col corpo vecchio {@code {motivo}} (passaggio, da togliere con F2) è «Altro» con quel testo. */
+    private MotiviAnnullamento.Copia scelta(MotiviAnnullamento.Ambito ambito, Annullo in) {
+        if (in == null) return motivi.scelto(ambito, null, null, true);
+        if (in.motivoId() == null && in.motivo() != null && !in.motivo().isBlank()) return motivi.daTestoLibero(ambito, in.motivo()); // passaggio: togliere con F2
+        return motivi.scelto(ambito, in.motivoId(), in.testo(), true);
     }
 
     /** Dice agli altri moduli se gli addebiti di quel riferimento sono tutti pagati, e da quando. */

@@ -43,7 +43,7 @@ final class PdfRicevuta {
         return Importi.colonna(importo);
     }
 
-    static byte[] crea(Ricevuta r, Serie.Tipo tipo, Societa.Dati societa, boolean firma) {
+    static byte[] crea(Ricevuta r, Serie.Tipo tipo, Societa.Dati societa, boolean firma, String numeroSostitutiva) {
         var out = new ByteArrayOutputStream();
         Document doc = new Document(PageSize.A4, 48, 48, 44, 44);
         PdfWriter w = PdfWriter.getInstance(doc, out);
@@ -164,12 +164,12 @@ final class PdfRicevuta {
         com.lowagie.text.pdf.ColumnText.showTextAligned(cb, Element.ALIGN_LEFT, new Phrase(chi + " " + r.getNumeroTesto() + " · pagamento del "
             + RicevuteService.DATA.format(r.getData()), piccolo), 48, 46, 0);
 
-        if (!r.attiva()) annullata(cb, doc, r.getMotivoAnnullamento());
+        if (!r.attiva()) annullata(cb, doc, r.getMotivoVoce(), numeroSostitutiva); // solo la voce: il testo libero è una nota interna (ADR 0031)
         doc.close();
         return out.toByteArray();
     }
 
-    private static void annullata(PdfContentByte cb, Document doc, String motivo) {
+    private static void annullata(PdfContentByte cb, Document doc, String motivo, String numeroSostitutiva) {
         try {
             BaseFont bf = BaseFont.createFont(BaseFont.HELVETICA_BOLD, BaseFont.CP1252, false);
             cb.saveState();
@@ -182,8 +182,10 @@ final class PdfRicevuta {
             cb.showTextAligned(Element.ALIGN_CENTER, "ANNULLATA", doc.getPageSize().getWidth() / 2, doc.getPageSize().getHeight() / 2, 45);
             cb.endText();
             cb.restoreState();
-            if (!vuoto(motivo))
-                com.lowagie.text.pdf.ColumnText.showTextAligned(cb, Element.ALIGN_RIGHT, new Phrase("Annullata: " + motivo, font(Font.BOLD, 8.5f, ROSSO)),
+            // «Annullata: Dati sbagliati · sostituita dalla 2031-0008» (senza voce: «Annullata · sostituita dalla …»)
+            String riga = (vuoto(motivo) ? "Annullata" : "Annullata: " + motivo) + (vuoto(numeroSostitutiva) ? "" : " · sostituita dalla " + numeroSostitutiva);
+            if (!"Annullata".equals(riga))
+                com.lowagie.text.pdf.ColumnText.showTextAligned(cb, Element.ALIGN_RIGHT, new Phrase(riga, font(Font.BOLD, 8.5f, ROSSO)),
                     doc.getPageSize().getWidth() - 48, 46, 0);
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);

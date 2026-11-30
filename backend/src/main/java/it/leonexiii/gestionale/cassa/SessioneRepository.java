@@ -17,6 +17,12 @@ interface SessioneRepository extends JpaRepository<Sessione, UUID> {
 
     boolean existsByChiusaIlIsNull();
 
+    /** Le sessioni chiuse di una cassa che si sovrappongono all'intervallo (dal &lt; fine, chiusa il &ge; inizio). */
+    List<Sessione> findByCassaIdAndDalLessThanAndChiusaIlGreaterThanEqual(UUID cassaId, Instant fine, Instant inizio);
+
+    /** Una sessione chiusa di quella cassa contiene l'istante: dal &lt; istante &le; chiusa il. */
+    boolean existsByCassaIdAndDalLessThanAndChiusaIlGreaterThanEqual(UUID cassaId, Instant dal, Instant chiusaIl);
+
     /** Quante volte una cassa è stata aperta (le sessioni dello storico, anche quella in corso). */
     long countByCassaId(UUID cassaId);
 

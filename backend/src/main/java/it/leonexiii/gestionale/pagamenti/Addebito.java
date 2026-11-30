@@ -1,5 +1,6 @@
 package it.leonexiii.gestionale.pagamenti;
 
+import it.leonexiii.gestionale.annullamenti.MotiviAnnullamento;
 import it.leonexiii.gestionale.condiviso.Importi;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -47,6 +48,13 @@ class Addebito {
     private UUID annullatoDa;
     @Column(name = "motivo_annullamento")
     private String motivoAnnullamento;
+    @Column(name = "motivo_id")
+    private UUID motivoId;
+    @Column(name = "motivo_voce")
+    private String motivoVoce;
+    /** Annullato a catena (con l'abbonamento o il tesseramento, o chiuso dal recesso). */
+    @Column(name = "annullo_automatico", nullable = false)
+    private boolean annulloAutomatico;
 
     protected Addebito() {}
 
@@ -75,11 +83,14 @@ class Addebito {
         this.creatoIl = ora;
     }
 
-    void annulla(String motivo, UUID da, Instant ora) {
+    void annulla(MotiviAnnullamento.Copia motivo, boolean automatico, UUID da, Instant ora) {
         if (annullatoIl != null) throw new IllegalArgumentException("L'addebito è già annullato.");
         this.annullatoIl = ora;
         this.annullatoDa = da;
-        this.motivoAnnullamento = motivo;
+        this.motivoId = motivo.motivoId();
+        this.motivoVoce = motivo.voce();
+        this.motivoAnnullamento = motivo.testo();
+        this.annulloAutomatico = automatico;
     }
 
     /** Pagato in parte e poi chiuso (es. recesso): resta dovuto solo quello che è stato pagato. */
@@ -105,5 +116,8 @@ class Addebito {
     String getNote() { return note; }
     Instant getCreatoIl() { return creatoIl; }
     Instant getAnnullatoIl() { return annullatoIl; }
+    UUID getAnnullatoDa() { return annullatoDa; }
+    String getMotivoVoce() { return motivoVoce; }
+    boolean isAnnulloAutomatico() { return annulloAutomatico; }
     String getMotivoAnnullamento() { return motivoAnnullamento; }
 }

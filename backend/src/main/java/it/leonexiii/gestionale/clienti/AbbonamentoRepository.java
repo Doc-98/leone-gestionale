@@ -20,4 +20,7 @@ interface AbbonamentoRepository extends JpaRepository<Abbonamento, UUID> {
     /** Per ogni offerta, quanti abbonamenti la citano (anche annullati). */
     @Query("select a.offertaId, count(a) from Abbonamento a where a.offertaId in :offerte group by a.offertaId")
     List<Object[]> contaPerOfferta(Collection<UUID> offerte);
+
+    /** Annullati dal «da» (compreso) all'«a» (escluso): per l'elenco «Annullamenti». */
+    List<Abbonamento> findByAnnullatoIlGreaterThanEqualAndAnnullatoIlLessThan(java.time.Instant da, java.time.Instant a);
 }

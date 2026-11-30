@@ -87,7 +87,7 @@ class ScadenzeService {
         Map<UUID, List<Clienti.AbbonamentoBreve>> abbonamenti = clienti.abbonamentiDiTutti();
         Map<UUID, CertificatoMedico> migliori = new HashMap<>();
         for (CertificatoMedico c : certificati.findAll())
-            if (c.getAnnullatoIl() == null) migliori.merge(c.getPersonaId(), c, (a, b) -> a.getScadenza().isAfter(b.getScadenza()) ? a : b);
+            if (c.getAnnullatoIl() == null) migliori.merge(c.getPersonaId(), c, (a, b) -> a.validoFino().isAfter(b.validoFino()) ? a : b);
         Map<UUID, List<Tesseramento>> tess = tesseramenti.findAll().stream().filter(t -> t.getAnnullatoIl() == null)
             .collect(Collectors.groupingBy(Tesseramento::getPersonaId));
 
@@ -113,9 +113,10 @@ class ScadenzeService {
             CertificatoMedico c = migliori.get(p);
             if (c == null) {
                 if (frequentaOra) grezze.add(new Grezza("CERTIFICATO_MANCANTE", p, "Nessun certificato medico", null, null, null, "nessun-certificato"));
-            } else if (!c.getScadenza().isAfter(limite) && (frequentaOra || !c.getScadenza().isBefore(oggi)) && !c.getScadenza().isBefore(oggi.minusDays(GIORNI_SCADUTI))) {
+            } else if (!c.validoFino().isAfter(limite) && (frequentaOra || !c.validoFino().isBefore(oggi)) && !c.validoFino().isBefore(oggi.minusDays(GIORNI_SCADUTI))) {
+                // «non più valido» (sospeso o revocato) conta come scaduto: l'ultimo giorno buono è il giorno prima
                 grezze.add(new Grezza("CERTIFICATO", p, "PROVVISORIO".equals(c.getTipo()) ? "Certificato provvisorio" : "Certificato medico", null, null,
-                    c.getScadenza(), c.getId().toString()));
+                    c.validoFino(), c.getId().toString()));
             }
 
             // abbonamenti e carnet
