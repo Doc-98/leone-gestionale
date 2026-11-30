@@ -1,15 +1,18 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import MenuAltro from '../MenuAltro.svelte';
   import Fumetto from '../Fumetto.svelte';
   import Icona from '../Icona.svelte';
   import StatoVuoto from '../StatoVuoto.svelte';
   import MessaggioAttesa from './MessaggioAttesa.svelte';
   import AvvisoPosto from './AvvisoPosto.svelte';
-  import { api, messaggioErrore, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../../lib/api';
+  import ChiediInteresse from './ChiediInteresse.svelte';
+  import BarraSelezione from '../BarraSelezione.svelte';
+  import { api, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../../lib/api';
   import { quanti as nQuanti } from '../../lib/plurali';
   import {
-    azionePersona, FILTRI_PERSONE, nelFiltro, ordinaPersone, personeInAttesa, postiDaAssegnare, principale, quandoTurnoBreve, statoPersona, statoVoce,
-    testoConferma, type AzioniAttesa, type FiltroPersone, type OrdinePersone, type PersonaInAttesa,
+    azionePersona, eta, FILTRI_PERSONE, nelFiltro, ordinaPersone, personeInAttesa, personeSelezionate, postiDaAssegnare, principale, quandoTurnoBreve, statoPersona, statoVoce,
+    type AzioniAttesa, type FiltroPersone, type OrdinePersone, type PersonaInAttesa,
   } from '../../lib/attesa';
   import { colore } from '../../lib/piano';
   import { leggiPreferenza, salvaPreferenza } from '../../lib/preferenze';
@@ -34,8 +37,8 @@
   let scelti = $state<Set<string>>(new Set());
   let quanti = $state(40);
   let avviso = $state<{ personaId: string; voce: VoceAttesa; turno: TurnoPosti } | null>(null);
-  let conferma = $state<{ oggetto: string; testo: string } | null>(null);
-  let errore = $state('');
+  /** Il foglio «Chiedi se sono interessati» è aperto */
+  let chiedeInteresse = $state(false);
 
   const tutte = $derived(personeInAttesa(pagina));
   const q = $derived(cerca.trim().toLowerCase());
@@ -100,17 +103,33 @@
     }
   }
 
-  async function chiedi() {
-    errore = '';
-    try {
-      const r = await api.chiediConfermaAttesa({ ids: vociScelte, oggetto: conferma!.oggetto, testo: conferma!.testo });
-      conferma = null;
-      scelti = new Set();
-      azioni.fatto(`${r.inviate === 1 ? '1 email partita' : `${r.inviate} email partite`}.`
-        + (r.daChiamare.length ? ` Da chiamare (senza email o invio non riuscito): ${r.daChiamare.join(', ')}.` : ''));
-    } catch (e) {
-      errore = messaggioErrore(e);
-    }
+  /** Chiude il foglio (se è ancora quello), scrive il messaggio nella riga e porta il fuoco sulla riga: il pulsante da cui si era aperto può non esserci più. */
+  async function fattoNella(dove: string, m: string, tipo: 'ok' | 'avviso' | undefined, voceId: string) {
+    if (avviso?.voce.id === voceId) avviso = null;
+    await azioni.fatto(m, dove, tipo);
+    await tick();
+    [...document.querySelectorAll<HTMLElement>('[data-card]')].find((e) => e.dataset.card === dove)?.focus({ preventScroll: true });
+  }
+
+  /** La barra sparisce con il pulsante che aveva il fuoco: il fuoco va alla prima casella della tabella. */
+  async function fuocoSullaTabella() {
+    await tick();
+    document.querySelector<HTMLElement>('.tabella .spunta')?.focus({ preventScroll: true });
+  }
+
+  function togliSelezione() {
+    scelti = new Set();
+    chiedeInteresse = false;
+    fuocoSullaTabella();
+  }
+
+  /** Mandate le email, il foglio si chiude, la selezione si toglie e il messaggio sta sopra la tabella. */
+  async function chiesto(messaggio: string, tipo?: 'ok' | 'avviso') {
+    chiedeInteresse = false;
+    scelti = new Set();
+    const fine = azioni.fatto(messaggio, 'pagina', tipo);
+    fuocoSullaTabella();
+    await fine;
   }
 </script>
 
@@ -122,24 +141,16 @@
       <button type="button" class="chip" aria-pressed={filtro === f.id} onclick={() => (filtro = f.id)}>{f.nome}<span class="m n">{conteggi[f.id]}</span></button>
     {/each}
   </div>
-  <span class="grow"></span>
-  {#if scelti.size}
-    <span class="sel">
-      <b>{scelti.size === 1 ? '1 selezionato' : `${scelti.size} selezionati`}</b>
-      <button type="button" class="btn btn-quieto btn-sm" onclick={() => { scelti = new Set(); conferma = null; }}>Annulla</button>
-      <button type="button" class="btn btn-secondary btn-sm" aria-pressed={!!conferma} onclick={() => (conferma = conferma ? null : testoConferma(pagina.societa))}>Chiedi se sono interessati</button>
-    </span>
-  {/if}
 </div>
 
-{#if conferma}
-  <form class="card conferma" onsubmit={(e) => { e.preventDefault(); chiedi(); }}>
-    <span class="muted small">Un'email per persona ({scelti.size}), anche se aspetta più turni. «{'{nome}'}» diventa il nome. Chi non ha un'email finisce nell'elenco da chiamare.</span>
-    <label class="field"><span class="lbl">Oggetto</span><input class="inp" bind:value={conferma.oggetto} /></label>
-    <label class="field"><span class="lbl">Testo</span><textarea class="inp testo" rows="6" bind:value={conferma.testo}></textarea></label>
-    {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-    <div class="row"><button type="button" class="btn btn-secondary" onclick={() => (conferma = null)}>Annulla</button><button class="btn btn-primary">Manda le email</button></div>
-  </form>
+{#if scelti.size}
+  <BarraSelezione etichetta="Azioni sulle persone scelte" conto={personeSelezionate(scelti.size)} ondeseleziona={togliSelezione}>
+    <button type="button" class="b-chiaro" onclick={() => (chiedeInteresse = true)}>Chiedi se sono interessati</button>
+  </BarraSelezione>
+{/if}
+
+{#if chiedeInteresse}
+  <ChiediInteresse ids={vociScelte} persone={scelti.size} {pagina} onfatto={chiesto} onchiudi={() => (chiedeInteresse = false)} />
 {/if}
 
 <div class="card tabella">
@@ -153,19 +164,21 @@
   {#each visibili.slice(0, quanti) as p, i (p.personaId)}
     {@const st = statoPersona(p, pagina.oggi)}
     {@const a = azionePersona(p, pagina.oggi)}
-    <div class="riga" class:pari={i % 2 === 1} class:scelta={scelti.has(p.personaId)}>
+    <div class="riga" tabindex="-1" data-card={personaDi(p)} class:pari={i % 2 === 1} class:scelta={scelti.has(p.personaId)}>
       <div class="griglia">
         <input class="spunta" type="checkbox" checked={scelti.has(p.personaId)} onchange={() => scegli(p.personaId)} aria-label={`Seleziona ${nome(p)}`} />
         <span class="chi">
           {#if schede}<a class="nome" href={`#/clienti/${p.personaId}`}>{nome(p)}</a>{:else}<b class="nome">{nome(p)}</b>{/if}
-          <span class="muted small">{p.eta != null ? `${p.eta} ${p.eta === 1 ? 'anno' : 'anni'}` : ''}{p.eta != null && !p.contatti.length ? ' · ' : ''}{p.contatti.length ? '' : 'solo telefono'}</span>
+          <span class="muted small">{eta(p.eta)}{p.eta != null && !p.contatti.length ? ' · ' : ''}{p.contatti.length ? '' : 'solo telefono'}</span>
         </span>
         <span class="turni">
           {#each p.turni as t (t.voce.id)}
             <span class="turno">
               <span class="turno-testo">
-              <span class="pallino-l {colore(t.turno.tipo ?? 'ALTRO')}" style:background={t.turno.colore ?? 'var(--c-line)'} aria-hidden="true"></span>
-                <span><b>{t.turno.corso}</b> <span class="muted">{quandoTurnoBreve(t.turno)}</span></span>
+                <span class="corso-t">
+                  <span class="pallino-l {colore(t.turno.tipo ?? 'ALTRO')}" style:background={t.turno.colore ?? 'var(--c-line)'} aria-hidden="true"></span>
+                  <span class="cn"><b>{t.turno.corso}</b><span class="muted ora">{quandoTurnoBreve(t.turno)}</span></span>
+                </span>
                 <span class="pos" class:posto={t.tocca}>{t.tocca ? `${t.voce.posizione}° · c'è posto` : `${t.voce.posizione}° di ${t.di}`}</span>
               </span>
               {#if p.turni.length > 1}
@@ -180,17 +193,10 @@
           <span class="stato {st.tono}">{st.testo}</span>
         </span>
         <span class="azioni">
-          {#if a}<button type="button" class="btn btn-sm" class:btn-primary={a.tipo === 'avvisa'} class:btn-secondary={a.tipo !== 'avvisa'} onclick={() => azione(p)}>{a.testo}</button>{/if}
+          {#if a}<button type="button" class="btn btn-secondary btn-sm" onclick={() => azione(p)}>{a.testo}</button>{/if}
           {#if p.turni.length === 1}<MenuAltro voci={vociTurno(p, p.turni[0])} etichetta={`Azioni per ${nome(p)}`} pulsante={`Altre azioni per ${nome(p)}`} />{/if}
         </span>
       </div>
-      {#if avviso?.personaId === p.personaId}
-        <div class="avviso-riga">
-          {#key avviso.voce.id}
-            <AvvisoPosto voce={avviso.voce} turno={avviso.turno} {pagina} onchiudi={() => (avviso = null)} onfatto={(m) => { const d = `persona:${avviso!.personaId}`; avviso = null; azioni.fatto(m, d); }} />
-          {/key}
-        </div>
-      {/if}
       {#if messaggio?.dove === personaDi(p)}
         <div class="msg-riga"><MessaggioAttesa {messaggio} dove={personaDi(p)} {soprannumero} {azioni} /></div>
       {/if}
@@ -202,20 +208,25 @@
     </div>
   {/each}
   <div class="piede">
-    <span class="muted small">{visibili.length === tutte.length ? `${tutte.length} ${tutte.length === 1 ? 'persona' : 'persone'}` : `${visibili.length} di ${tutte.length} persone`}{conPosto ? ` · ${conPosto} con un posto libero` : ''}</span>
+    <span class="muted small">{visibili.length === tutte.length ? nQuanti(tutte.length, 'persona', 'persone') : `${visibili.length} di ${nQuanti(tutte.length, 'persona', 'persone')}`}{conPosto ? ` · ${conPosto} con un posto libero` : ''}</span>
     <span class="grow"></span>
     {#if visibili.length > quanti}<button type="button" class="btn btn-quieto btn-sm" onclick={() => (quanti = visibili.length)}>Mostra tutte le {visibili.length}</button>{/if}
   </div>
 </div>
 
+{#if avviso}
+  <!-- persona e turno si fissano all'apertura: quando l'invio finisce `avviso` può essere già cambiato -->
+  {@const a = avviso}
+  {#key a.voce.id}
+    <AvvisoPosto voce={a.voce} turno={a.turno} {pagina} onchiudi={() => { if (avviso?.voce.id === a.voce.id) avviso = null; }}
+      onfatto={(m, tipo) => fattoNella(`persona:${a.personaId}`, m, tipo, a.voce.id)} />
+  {/key}
+{/if}
+
 <style>
   .barra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-10); }
   .chips { gap: var(--space-6); } /* più stretto del .chips globale (8px) */
   .chip .n { margin-left: var(--space-6); opacity: 0.6; }
-  .sel { display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-md); }
-  .conferma { padding: var(--space-14) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); }
-  .conferma .testo { min-height: 130px; font-family: var(--font-body); line-height: 1.45; resize: vertical; }
-  .conferma .row { display: flex; gap: var(--space-8); justify-content: flex-end; }
 
   .tabella { padding: 0; overflow: visible; }
   .griglia { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.3fr) 170px 220px; gap: var(--space-20); align-items: center; padding: var(--space-14) var(--space-16); }
@@ -223,6 +234,7 @@
   .ord { display: inline-flex; align-items: center; gap: var(--space-4); border: none; background: none; padding: 0; font-family: inherit; cursor: pointer; text-align: left; color: var(--muted); }
   .ord[aria-pressed='true'] { color: var(--ink); }
   .riga { background: var(--surface); }
+  .riga:focus { outline: none; }
   .riga + .riga { border-top: 1px solid var(--line); }
   .riga.pari { background: color-mix(in srgb, var(--cloro) 7%, var(--surface)); }
   .riga.scelta { background: var(--cloro-soft); }
@@ -235,7 +247,13 @@
   .turno { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); font-size: var(--text-md); }
   .turno-testo { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; min-width: 0; }
   .turno b { font-weight: 600; }
-  .pallino-l { width: 8px; height: 8px; border-radius: 3px; flex-shrink: 0; }
+  /* il nome del corso e l'orario: l'orario non va a capo («sab 11:50» resta intero); sotto 480px il nome sta su due righe, poi «…» */
+  .cn { display: flex; align-items: baseline; gap: var(--space-8); min-width: 0; }
+  .cn b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ora { white-space: nowrap; flex-shrink: 0; }
+  /* il pallino resta accanto al nome, anche quando è lungo: se non c'è posto va a capo la posizione, non il pallino */
+  .corso-t { display: flex; align-items: flex-start; gap: var(--space-8); min-width: 0; }
+  .pallino-l { width: 8px; height: 8px; border-radius: 3px; flex-shrink: 0; margin-top: 0.45em; }
   .pos { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pos.posto { color: var(--cloro-ink); font-weight: 700; }
   .quanto { display: flex; flex-direction: column; line-height: 1.35; font-size: var(--text-md); }
@@ -245,7 +263,6 @@
   .stato.cloro { color: var(--cloro-ink); font-weight: 600; }
   .azioni { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-4); }
   .azioni .btn { white-space: nowrap; }
-  .avviso-riga { padding: 0 var(--space-16) var(--space-16) 60px; max-width: 760px; }
   .msg-riga { display: flex; flex-direction: column; gap: var(--space-8); padding: 0 var(--space-16) var(--space-14) 60px; max-width: 760px; }
 
   .menu-turno { margin-block: calc(var(--space-6) * -1); flex-shrink: 0; }
@@ -258,7 +275,11 @@
     .testa > :nth-child(4), .testa > :nth-child(5) { display: none; }
     .quanto { grid-column: 2; }
     .azioni { grid-column: 3; justify-content: flex-start; }
-    .avviso-riga, .msg-riga { padding-left: var(--space-16); }
+    .msg-riga { padding-left: var(--space-16); }
+  }
+  @media (max-width: 480px) {
+    .cn { flex-direction: column; gap: 0; align-items: flex-start; }
+    .cn b { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
   }
   @media (max-width: 600px) {
     .griglia { grid-template-columns: 24px minmax(0, 1fr); gap: var(--space-8) var(--space-12); }

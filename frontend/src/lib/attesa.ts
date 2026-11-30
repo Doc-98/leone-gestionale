@@ -1,5 +1,6 @@
-import type { EventoAttesa, PaginaAttesa, TurnoPosti, VoceAttesa } from './api';
+import type { EventoAttesa, PaginaAttesa, StatoEmail, TurnoPosti, VoceAttesa } from './api';
 import { dataAgenda, dataBreve, dataDi, GIORNI_BREVI, GIORNI_ESTESI, ora } from './date';
+import { quanti } from './plurali';
 
 /**
  * Le liste d'attesa (ADR 0015, mockup di ottobre 2026): due viste a scelta, «Posti da assegnare» (i turni dove c'è un
@@ -43,14 +44,14 @@ export function postoLibero(t: TurnoPosti, oggi: string): { libero: boolean; tes
   if (!t.liberoDal) return { libero: false, testo: 'Al completo', dal: oggi };
   if (t.liberoDal <= oggi) {
     const n = t.liberi == null ? null : Math.max(1, t.liberi);
-    return { libero: true, testo: n == null ? 'Posti liberi' : n === 1 ? '1 posto libero' : `${n} posti liberi`, dal: oggi };
+    return { libero: true, testo: n == null ? 'Posti liberi' : quanti(n, 'posto libero', 'posti liberi'), dal: oggi };
   }
   return { libero: true, testo: `Un posto dal ${dataAgenda(t.liberoDal)}`, dal: t.liberoDal };
 }
 
 export const quandoTurno = (t: Pick<TurnoPosti, 'giornoSettimana' | 'inizio'>) => `${GIORNI_ESTESI[t.giornoSettimana]} ${ora(t.inizio)}`;
 export const quandoTurnoBreve = (t: Pick<TurnoPosti, 'giornoSettimana' | 'inizio'>) => `${GIORNI_BREVI[t.giornoSettimana]} ${ora(t.inizio)}`;
-export const eta = (n: number | null) => (n == null ? '' : n === 1 ? '1 anno' : `${n} anni`);
+export const eta = (n: number | null) => (n == null ? '' : quanti(n, 'anno', 'anni'));
 
 /** La riga sotto il nome di chi tocca: a che punto è l'avviso. */
 export function notaVoce(v: VoceAttesa, oggi: string): { testo: string; tono: 'muted' | 'warn' | 'cloro' } {
@@ -85,11 +86,11 @@ export function postiDaAssegnare(pagina: PaginaAttesa): PostoDaAssegnare[] {
 
 export const alCompleto = (pagina: PaginaAttesa) => pagina.turni.filter((t) => !postoLibero(t, pagina.oggi).libero);
 
-/** «Poi: Elena Greco, Franco Neri e altri 2» */
+/** «Poi: Elena Greco, Franco Neri e altri 2»; con tre persone «… e un altro» (mai «e altri 1»). */
 export function testoPoi(poi: VoceAttesa[]): string {
   if (!poi.length) return 'Nessun altro in lista';
   const nomi = poi.slice(0, 2).map((v) => `${v.nome} ${v.cognome}`);
-  return `Poi: ${nomi.join(', ')}${poi.length > 2 ? ` e altri ${poi.length - 2}` : ''}`;
+  return `Poi: ${nomi.join(', ')}${poi.length === 3 ? ' e un altro' : poi.length > 3 ? ` e altri ${poi.length - 2}` : ''}`;
 }
 
 /** I quattro numeri in alto. */
@@ -218,6 +219,65 @@ export function azionePersona(p: PersonaInAttesa, oggi: string): AzionePersona {
   return { tipo: 'avvisa', testo: 'Avvisa' };
 }
 
+/** «1 non ha risposto», «3 non hanno risposto» (il verbo segue il numero, per questo non è `quanti()`). */
+export const nonHannoRisposto = (n: number) => (n === 1 ? '1 non ha risposto' : `${n} non hanno risposto`);
+
+/** «2 turni» sotto «Posti da assegnare»: «in 1 turno», «in 3 turni». */
+export const inTurni = (n: number) => `in ${quanti(n, 'turno', 'turni')}`;
+
+/** Il conto nella barra scura della selezione: «1 persona selezionata», «3 persone selezionate». */
+export const personeSelezionate = (n: number) => `${quanti(n, 'persona', 'persone')} ${n === 1 ? 'selezionata' : 'selezionate'}`;
+
+/** Il titolo del foglio: «Avviso a Bruno Prova», «Avviso ad Anna Prova» (la «d» eufonica davanti a una vocale). */
+export const titoloAvviso = (chi: string) => `Avviso ${/^[aàá]/i.test(chi.trim()) ? 'ad' : 'a'} ${chi}`;
+
+/**
+ * L'esito dell'avviso per email.
+ * - `ok`: partito, una riga nella card di chi tocca.
+ * - `avviso`: `NON_INVIATA`, il server di posta non è configurato. Il backend l'ha già registrato (il conto dei giorni è
+ *   partito): il foglio si chiude e la card mostra l'ambra su due righe con l'attacco in grassetto.
+ * - `err`: `SENZA_EMAIL` ed `ERRORE`, non registrati: l'errore resta nel foglio, col testo scritto, su due righe.
+ */
+export function esitoAvviso(
+  r: { stato: StatoEmail; errore: string | null },
+  c: { chi: string; contatti: string[]; giorniRisposta: number; avvisata: boolean },
+): { tipo: 'ok' | 'avviso' | 'err'; testo: string } {
+  if (r.stato === 'INVIATA') return { tipo: 'ok', testo: `Avviso inviato a ${c.contatti.join(', ')}.` };
+  if (r.stato === 'NON_INVIATA')
+    return { tipo: 'avviso', testo: `Avviso registrato, non partito: il server di posta non è configurato.\nTelefona alla famiglia: ha ${quanti(c.giorniRisposta, 'giorno', 'giorni')} per rispondere da oggi.` };
+  const telefona = c.avvisata ? 'Puoi telefonare: la famiglia è già stata avvisata, nessun altro conto parte.' : 'Puoi telefonare: poi segna «Avvisato a voce», così parte il conto dei giorni.';
+  if (r.stato === 'SENZA_EMAIL')
+    return { tipo: 'err', testo: `Avviso non partito: ${c.chi} non ha un'email (né un tutore che riceve le comunicazioni).\n${telefona}` };
+  return { tipo: 'err', testo: `Avviso non partito: ${r.errore ?? 'errore del server di posta'}.\n${telefona}` };
+}
+
+/** Il «fatto» dopo «Avvisato a voce»: parte il conto dei giorni per rispondere. */
+export const esitoAVoce = (chi: string, giorniRisposta: number) =>
+  `${chi}: avviso a voce segnato, ha ${quanti(giorniRisposta, 'giorno', 'giorni')} per rispondere.`;
+
+/**
+ * L'esito di «Chiedi se sono interessati»: `ok` (una riga) se tutte le email sono partite; se no `avviso` ambra su due
+ * righe con l'attacco in grassetto («Email non partite per 2 persone: …» / «Da chiamare: …»).
+ */
+export function esitoConferme(r: { inviate: number; nonInviate?: number; daChiamare: string[] }): { tipo: 'ok' | 'avviso'; testo: string } {
+  const partite = r.inviate === 1 ? '1 email partita' : `${r.inviate} email partite`;
+  const n = Math.max(r.nonInviate ?? 0, r.daChiamare.length);
+  if (r.inviate > 0 && n === 0) return { tipo: 'ok', testo: `${partite}.` };
+  const prima = r.inviate > 0 ? `${partite}, ma non per ${quanti(n, 'persona', 'persone')}:` : `Email non partite${n ? ` per ${quanti(n, 'persona', 'persone')}` : ''}:`;
+  const seconda = r.daChiamare.length ? `Da chiamare: ${r.daChiamare.join(', ')}.` : 'Puoi riprovare: controlla la posta e rimanda la domanda.';
+  return { tipo: 'avviso', testo: `${prima} senza email o invio non riuscito.\n${seconda}` };
+}
+
+/** L'errore di «Avvisato a voce» (il conto dei giorni non è partito): due righe, con l'attacco in grassetto. */
+export const erroreAVoce = (motivo: string) => `Avviso a voce non segnato: ${motivo}\nPuoi riprovare tra poco.`;
+
+/** Il testo sopra i campi di «Chiedi se sono interessati»: una riga corta. */
+export const sottotitoloConferme = (n: number) => `Un'email per ${quanti(n, 'persona', 'persone')}.`;
+
+/** L'errore di un invio che non è riuscito, su due righe con l'attacco in grassetto («Avviso non partito: …» / «Puoi…»). */
+export const erroreAvviso = (motivo: string) => `Avviso non partito: ${motivo}\nPuoi riprovare: il testo scritto resta qui, oppure telefona e segna «Avvisato a voce».`;
+export const erroreConferme = (motivo: string) => `Email non partite: ${motivo}\nPuoi riprovare: il testo scritto resta qui.`;
+
 // ── Testi ─────────────────────────────────────────────────────────────────
 
 export function testoAvviso(v: VoceAttesa, t: TurnoPosti, pagina: PaginaAttesa): { oggetto: string; testo: string } {
@@ -273,5 +333,6 @@ export interface AzioniAttesa {
   /** `dove` è la card dove si è agito (là compare il messaggio); `forza` iscrive in soprannumero. */
   iscrivi: (v: VoceAttesa, t: TurnoPosti, dove?: string, forza?: boolean) => Promise<void>;
   esegui: (azione: () => Promise<unknown>, fatto: string, dove?: string) => Promise<boolean>;
-  fatto: (messaggio: string, dove?: string) => void;
+  /** `tipo`: `ok` di norma; `avviso` (ambra, due righe) se l'azione è riuscita ma resta qualcosa da fare. */
+  fatto: (messaggio: string, dove?: string, tipo?: 'ok' | 'avviso') => Promise<void>;
 }

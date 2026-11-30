@@ -68,7 +68,7 @@
   {@render children()}
   {#if mostra}<MessaggioBlocco testo={mostra} />{/if}
   <div class="row a-capo azioni-foglio">
-    <button type="button" class="btn btn-secondary" disabled={lavoro} onclick={chiudi}>{uscita}</button>
+    <button type="button" class="btn btn-secondary" disabled={occupato} onclick={chiudi}>{uscita}</button>
     {#if !senzaPrimario}
       <!-- sotto i 480 px l'importo sta sotto il pulsante principale, nella sua colonna -->
       <div class="princ grow">
