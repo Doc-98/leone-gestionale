@@ -1,5 +1,6 @@
 package it.leonexiii.gestionale.clienti;
 
+import it.leonexiii.gestionale.annullamenti.MotiviAnnullamento;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -33,6 +34,16 @@ class Tesseramento {
     private Instant registratoIl;
     @Column(name = "annullato_il")
     private Instant annullatoIl;
+    @Column(name = "annullato_da")
+    private UUID annullatoDa;
+    @Column(name = "motivo_id")
+    private UUID motivoId;
+    @Column(name = "motivo_voce")
+    private String motivoVoce;
+    @Column(name = "motivo_annullamento")
+    private String motivoTesto;
+    @Column(name = "annullo_automatico", nullable = false)
+    private boolean annulloAutomatico;
 
     protected Tesseramento() {}
 
@@ -56,8 +67,14 @@ class Tesseramento {
         this.pagatoIl = il;
     }
 
-    void annulla(Instant ora) {
-        if (annullatoIl == null) annullatoIl = ora;
+    /** Annulla (registrato per errore) con chi e il motivo scelto, se c'è. Un secondo annullo non cambia niente. */
+    void annulla(Instant ora, UUID da, MotiviAnnullamento.Copia motivo) {
+        if (annullatoIl != null) return;
+        annullatoIl = ora;
+        annullatoDa = da;
+        motivoId = motivo.motivoId();
+        motivoVoce = motivo.voce();
+        motivoTesto = motivo.testo();
     }
 
     boolean validoIl(LocalDate g) {
@@ -72,4 +89,7 @@ class Tesseramento {
     BigDecimal getImporto() { return importo; }
     LocalDate getPagatoIl() { return pagatoIl; }
     Instant getAnnullatoIl() { return annullatoIl; }
+    UUID getAnnullatoDa() { return annullatoDa; }
+    String getMotivoVoce() { return motivoVoce; }
+    String getMotivoTesto() { return motivoTesto; }
 }

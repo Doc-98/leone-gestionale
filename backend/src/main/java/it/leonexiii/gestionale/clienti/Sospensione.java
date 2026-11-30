@@ -34,6 +34,8 @@ class Sospensione {
     private Instant creataIl;
     @Column(name = "annullata_il")
     private Instant annullataIl;
+    @Column(name = "annullata_da")
+    private UUID annullataDa;
     /** Di quanti giorni si allunga l'abbonamento (null = sospensioni di prima: tutti i giorni sospesi). */
     @Column(name = "giorni_allungati")
     private Integer giorniAllungati;
@@ -57,8 +59,10 @@ class Sospensione {
         this.credito = credito == null ? BigDecimal.ZERO : credito;
     }
 
-    void annulla(Instant ora) {
-        if (annullataIl == null) annullataIl = ora;
+    void annulla(Instant ora, UUID da) {
+        if (annullataIl != null) return;
+        annullataIl = ora;
+        annullataDa = da;
     }
 
     long giorni() {
@@ -79,5 +83,6 @@ class Sospensione {
     LocalDate getAl() { return al; }
     String getMotivo() { return motivo; }
     Instant getAnnullataIl() { return annullataIl; }
+    UUID getAnnullataDa() { return annullataDa; }
     BigDecimal getCredito() { return credito; }
 }

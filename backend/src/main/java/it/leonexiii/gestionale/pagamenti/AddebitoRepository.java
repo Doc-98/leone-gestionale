@@ -29,4 +29,7 @@ interface AddebitoRepository extends JpaRepository<Addebito, UUID> {
     /** Per ogni offerta, quanti addebiti di quell'origine la citano (anche annullati). */
     @Query("select a.offertaId, count(a) from Addebito a where a.offertaId in :offerte and a.origine = :origine group by a.offertaId")
     List<Object[]> contaPerOfferta(Collection<UUID> offerte, Pagamenti.Origine origine);
+
+    /** Annullati dal «da» (compreso) all'«a» (escluso): per l'elenco «Annullamenti». */
+    List<Addebito> findByAnnullatoIlGreaterThanEqualAndAnnullatoIlLessThan(java.time.Instant da, java.time.Instant a);
 }

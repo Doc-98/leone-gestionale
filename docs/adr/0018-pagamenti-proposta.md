@@ -80,7 +80,7 @@ paga) → 10–11 (ricevute e cassa) → 12 (rinnovi).
 - Permessi: «Pagamenti» (registrare pagamenti e addebiti, incassi; segreteria e coordinatori), «Acconti e pagamenti
   misti» (pagare solo una parte, dividere tra più metodi; senza, si paga per intero con un metodo solo; di partenza a
   segreteria e coordinatori) e «Annullare pagamenti» (coordinatori), sempre con il motivo. Un addebito pagato non si
-  annulla: prima si annulla il pagamento. I metodi di pagamento sono un'impostazione della società.
+  annulla: prima si annulla il pagamento. I metodi di pagamento sono un'impostazione della società. Il motivo si sceglie tra voci configurabili e c'è un limite di tempo con un permesso per superarlo: ADR 0031.
 - Più familiari insieme (es. due fratelli): impostazione della società «pagamenti di famiglia»: sempre un pagamento
   unico, sempre uno per persona (i metodi si consumano in ordine, il primo copre il primo pagamento), oppure si sceglie
   ogni volta (di partenza). Così le ricevute (parte 10) potranno essere una per famiglia o una per figlio.
@@ -147,7 +147,7 @@ elettronica, cosa serve all'amministrazione).
   si chiede (o si sceglie una volta per tutte) se farne una per famiglia o una per figlio.
 - **Dopo il pagamento.** Come dicono le impostazioni: pannello con stampa, PDF ed email; stampa subito; oppure niente
   (si fa su richiesta, anche dallo storico). Se c'è l'email di chi paga e l'opzione è accesa, parte in allegato.
-- **Annullare il pagamento** annulla da sé le sue ricevute (evento `Pagamenti.PagamentoAnnullato`).
+- **Annullare il pagamento** annulla da sé le sue ricevute (evento `Pagamenti.PagamentoAnnullato`); l'annullo di una ricevuta ha il motivo scelto e, per il PDF, stampa solo la voce (ADR 0031).
 - **PDF** con OpenPDF (A4): intestazione della società, righe, totale, riquadro per la marca da bollo sopra la soglia,
   dicitura (con `{beneficiario}` e `{nascita}`), riga per la firma; le annullate hanno la scritta «ANNULLATA».
 - Dicitura, soglia e importo del bollo di base sono indicativi: vanno confermati con l'amministrazione.
@@ -168,11 +168,12 @@ elettronica, cosa serve all'amministrazione).
   contanti restituiti − versamenti − spese + aggiunte. Alla chiusura: contati (anche per tagli), differenza, quanto si
   lascia (il resto è «versato») e una nota; se nel frattempo gli attesi sono cambiati (un pagamento arrivato mentre si
   contava) la chiusura si rifiuta. I totali per metodo si fotografano (jsonb): annullare dopo un pagamento non cambia
-  una chiusura fatta.
+  una chiusura fatta; i contanti di un pagamento annullato dopo la chiusura escono dalla cassa di oggi come uscita di
+  restituzione (ADR 0031).
 - **Movimenti a mano**: versamento (banca, cassaforte), spesa pagata con la cassa, aggiunta (monete); si annullano
   finché la sessione è aperta.
 - **Riaprire** solo l'ultima chiusura di una cassa e solo se dopo non si è aperto niente, con il motivo e il permesso
-  «Annullare pagamenti»; resta la nota con chi e quando.
+  «Annullare pagamenti»; resta la nota con chi e quando. La riapertura non tocca le uscite di restituzione (ADR 0031).
 - Pagina Incassi: la cassa di oggi nella colonna di lato; per un giorno passato le sue chiusure; una quarta vista
   «Chiusure di cassa» con le differenze del periodo e il CSV. Riepilogo PDF (OpenPDF) da firmare. Impostazioni ›
   Cassa. Dati demo: le chiusure delle ultime due settimane.

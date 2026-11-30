@@ -39,8 +39,9 @@ class PagamentiController {
 
     @GetMapping("/persone/{id}")
     @PreAuthorize("@autorizzazioni.ha(authentication, 'CLIENTI', 'PAGAMENTI')")
-    Pagamenti.Conto conto(@PathVariable UUID id) {
-        return pagamenti.conto(id);
+    Pagamenti.Conto conto(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        // se un pagamento o un addebito si può annullare (e, se no, perché) lo vede solo chi può annullare
+        return pagamenti.conto(id, new Pagamenti.PoteriAnnullo(autorizzazioni.puo(u, Permesso.PAGAMENTI_ANNULLA), autorizzazioni.puo(u, Permesso.ANNULLA_SENZA_LIMITE)));
     }
 
     @PostMapping
@@ -54,8 +55,8 @@ class PagamentiController {
     @PostMapping("/{id}/annulla")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@autorizzazioni.ha(authentication, 'PAGAMENTI_ANNULLA')")
-    void annulla(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Pagamenti.Motivo in) {
-        pagamenti.annullaPagamento(id, in, u.personaId());
+    void annulla(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Pagamenti.Annullo in) {
+        pagamenti.annullaPagamento(id, in, u.personaId(), autorizzazioni.puo(u, Permesso.ANNULLA_SENZA_LIMITE));
     }
 
     @PostMapping("/addebiti")
@@ -68,8 +69,8 @@ class PagamentiController {
     @PostMapping("/addebiti/{id}/annulla")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@autorizzazioni.ha(authentication, 'PAGAMENTI_ANNULLA')")
-    void annullaAddebito(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Pagamenti.Motivo in) {
-        pagamenti.annullaAddebito(id, in, u.personaId());
+    void annullaAddebito(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Pagamenti.Annullo in) {
+        pagamenti.annullaAddebito(id, in, u.personaId(), autorizzazioni.puo(u, Permesso.ANNULLA_SENZA_LIMITE));
     }
 
     /** Segna incassata la parte di un pagamento fatta con un metodo «da incassare» (es. il bonifico è arrivato). */

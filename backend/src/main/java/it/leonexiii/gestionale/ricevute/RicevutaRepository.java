@@ -21,4 +21,7 @@ interface RicevutaRepository extends JpaRepository<Ricevuta, UUID> {
     @Query(value = "select * from ricevuta where intestatario_id = :persona or beneficiari @> cast(:cerca as jsonb) order by creata_il desc limit :quante",
         nativeQuery = true)
     List<Ricevuta> diPersona(UUID persona, String cerca, int quante);
+
+    /** Annullate dal «da» (compreso) all'«a» (escluso): per l'elenco «Annullamenti». */
+    List<Ricevuta> findByAnnullataIlGreaterThanEqualAndAnnullataIlLessThan(java.time.Instant da, java.time.Instant a);
 }

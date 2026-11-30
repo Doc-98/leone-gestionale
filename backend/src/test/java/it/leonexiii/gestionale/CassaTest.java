@@ -149,8 +149,9 @@ class CassaTest extends ProvaApi {
         assertThat(riaperta.statusCode()).as(riaperta.body()).isEqualTo(200);
         assertThat((String) json(riaperta).get("note")).contains("Riaperta 06/05/2030 alle 13:00 da Paolo Galli: Contati male");
         assertThat(coord.post("/api/cassa/sessioni/" + sessione + "/riapri", "{\"motivo\":\"Ancora\"}").statusCode()).isEqualTo(409);
-        // ora conta anche il pagamento delle 13 (e non più quello annullato)
-        assertThat(num(conti(stato(segr, cassa)).get("entrati"))).isEqualTo(20);
+        // ora conta anche il pagamento delle 13; quello annullato dopo resta tra le entrate (con i 50 € restituiti, uscita di oggi): gli attesi non cambiano
+        assertThat(num(conti(stato(segr, cassa)).get("entrati"))).isEqualTo(70);
+        assertThat(num(conti(stato(segr, cassa)).get("usciti"))).isEqualTo(50);
         assertThat(segr.post("/api/cassa/casse/" + cassa + "/chiudi", "{\"contati\":" + (fondo + 15) + ",\"lasciato\":100}").statusCode()).isEqualTo(200);
         assertThat(num(json(segr.get("/api/cassa/sessioni/" + sessione)).get("differenza"))).isEqualTo(0);
     }
@@ -817,6 +818,626 @@ class CassaTest extends ProvaApi {
             assertThat(admin.put("/api/borsellino/regole", regoleBorsellino).statusCode()).isEqualTo(200);
             assertThat(admin.put("/api/cassa/impostazioni", "{\"casse\":\"UNICA\",\"fondo\":\"RIPORTATO\",\"importoFondo\":100,\"chiusura\":\"TURNO\",\"banca\":false}")
                 .statusCode()).isEqualTo(200);
+        }
+    }
+
+    // ── Annullamenti dopo la chiusura e limite di tempo (ADR 0031, lotto B2) ─────────────────────────────────────────
+
+    private static final String RIMETTI_UNICA = "{\"casse\":\"UNICA\",\"fondo\":\"RIPORTATO\",\"importoFondo\":100,\"chiusura\":\"TURNO\",\"cieca\":false,\"banca\":false}";
+
+    private static String motivoDiAnnullo(ClientApi c, String ambito) throws Exception {
+        var r = c.get("/api/annullamenti/motivi?ambito=" + ambito);
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return (String) lista(r).stream().map(ProvaApi::mappa).filter(v -> Boolean.FALSE.equals(v.get("conTesto"))).findFirst().orElseThrow().get("id");
+    }
+
+    private static String annulloCon(ClientApi c) throws Exception {
+        return "{\"motivoId\":\"" + motivoDiAnnullo(c, "PAGAMENTO") + "\"}";
+    }
+
+    private static String annulloAddebitoCon(ClientApi c) throws Exception {
+        return "{\"motivoId\":\"" + motivoDiAnnullo(c, "ADDEBITO") + "\"}";
+    }
+
+    private static void impostaLimite(ClientApi admin, String limite) throws Exception {
+        assertThat(admin.put("/api/impostazioni/annullamenti", "{\"limitePagamenti\":\"" + limite + "\"}").statusCode()).isEqualTo(200);
+    }
+
+    /** Un pagamento con due metodi (contanti e bancomat) per un addebito solo; restituisce l'id del pagamento. */
+    private String pagaMisto(ClientApi segr, String persona, double contanti, double bancomat) throws Exception {
+        double tot = contanti + bancomat;
+        String addebito = creaId(segr, "/api/pagamenti/addebiti", "{\"personaId\":\"" + persona + "\",\"descrizione\":\"Corso\",\"importo\":" + tot
+            + ",\"scadenza\":\"2031-12-31\"}");
+        return (String) crea(segr, "/api/pagamenti", "{\"paganteId\":\"" + persona + "\",\"addebiti\":[\"" + addebito + "\"],\"metodi\":[{\"metodoId\":\""
+            + metodoPagamento(segr, "Contanti") + "\",\"importo\":" + contanti + "},{\"metodoId\":\"" + metodoPagamento(segr, "Bancomat") + "\",\"importo\":" + bancomat + "}]}")
+            .get("id");
+    }
+
+    private static double attesiOra(ClientApi c, String cassa) throws Exception {
+        var esito = c.post("/api/cassa/casse/" + cassa + "/confronta", "{\"contati\":0}");
+        assertThat(esito.statusCode()).as(esito.body()).isEqualTo(200);
+        return num(mappa(mappa(json(esito).get("sessione")).get("conti")).get("attesi"));
+    }
+
+    /** Chiude con i contati uguali agli attesi e restituisce l'id della sessione. */
+    private static String chiudiPari(ClientApi c, String cassa, double lasciato) throws Exception {
+        double attesi = attesiOra(c, cassa);
+        var r = c.post("/api/cassa/casse/" + cassa + "/chiudi", "{\"contati\":" + attesi + ",\"lasciato\":" + Math.min(lasciato, attesi) + "}");
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return (String) json(r).get("id");
+    }
+
+    private static Map<String, Object> pagamentoDelConto(ClientApi c, String persona, String id) throws Exception {
+        var r = c.get("/api/pagamenti/persone/" + persona);
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return elenco(json(r).get("pagamenti")).stream().filter(p -> id.equals(p.get("id"))).findFirst().orElseThrow();
+    }
+
+    private static Map<String, Object> addebitoDelConto(ClientApi c, String persona, String id) throws Exception {
+        var r = c.get("/api/pagamenti/persone/" + persona);
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return elenco(json(r).get("addebiti")).stream().filter(p -> id.equals(p.get("id"))).findFirst().orElseThrow();
+    }
+
+    private static double euroBorsellino(ClientApi c, String persona) throws Exception {
+        return num(elenco(json(c.get("/api/pagamenti/persone/" + persona)).get("borsellini")).stream().filter(b -> persona.equals(b.get("personaId"))).findFirst().orElseThrow().get("euro"));
+    }
+
+    /**
+     * Contanti annullati dopo la chiusura (con la chiusura per turno): escono dalla cassa di oggi come uscita, la chiusura fatta resta
+     * identica (totali ed elenco, con il pagamento segnato annullato dopo); nella stessa sessione niente uscita; carte, bancomat e
+     * borsellino non muovono il cassetto; un pagamento misto restituisce solo i contanti; il metodo eliminato lascia la copia;
+     * riaprire la chiusura annulla l'uscita (nessun doppio conteggio) e la chiusura nuova torna.
+     */
+    @Test
+    @Order(8)
+    void iContantiAnnullatiDopoLaChiusuraEscono() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var admin = come("admin@demo.leone");
+        try {
+            orologio.alle("2031-03-03T07:00");
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            impostaLimite(admin, "SEMPRE");
+            String cassa = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale"))).findFirst().orElseThrow().get("id");
+            azzera(segr, cassa);
+            String anna = persona(segr, "Anna");
+            String suffisso = java.util.UUID.randomUUID().toString().substring(0, 6);
+            String mio = "Contanti a parte " + suffisso;
+            creaId(admin, "/api/pagamenti/metodi", "{\"nome\":\"" + mio + "\",\"contanti\":true}");
+            assertThat(coord.post("/api/borsellino/persone/" + anna + "/correzioni", "{\"saldo\":\"EURO\",\"quantita\":40,\"motivo\":\"Rimborso\"}").statusCode()).isEqualTo(204);
+
+            // il primo giorno: due pagamenti in contanti, uno misto, uno col borsellino, uno col bancomat, uno col metodo che verrà eliminato
+            orologio.alle("2031-03-03T08:00");
+            assertThat(segr.post("/api/cassa/casse/" + cassa + "/apri", "{}").statusCode()).isEqualTo(200);
+            orologio.alle("2031-03-03T09:00");
+            String contanti = paga(segr, anna, "Contanti", 45);
+            orologio.alle("2031-03-03T09:05");
+            String nellaSessione = paga(segr, anna, "Contanti", 12);
+            orologio.alle("2031-03-03T09:10");
+            String misto = pagaMisto(segr, anna, 20, 30);
+            orologio.alle("2031-03-03T09:15");
+            String borsellino = paga(segr, anna, "Borsellino", 10);
+            orologio.alle("2031-03-03T09:20");
+            String bancomat = paga(segr, anna, "Bancomat", 33);
+            orologio.alle("2031-03-03T09:25");
+            String delMetodoEliminato = paga(segr, anna, mio, 8);
+
+            // annullato nella stessa sessione, ancora aperta: esce dagli attesi e niente uscita (se no si conterebbe due volte)
+            orologio.alle("2031-03-03T10:00");
+            double fondo = num(conti(stato(segr, cassa)).get("fondo"));
+            assertThat(num(conti(stato(segr, cassa)).get("attesi"))).isEqualTo(fondo + 45 + 12 + 20 + 8);
+            assertThat(coord.post("/api/pagamenti/" + nellaSessione + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            var c10 = conti(stato(segr, cassa));
+            assertThat(num(c10.get("attesi"))).isEqualTo(fondo + 45 + 20 + 8);
+            assertThat(num(c10.get("usciti"))).isEqualTo(0);
+            assertThat(c10).containsEntry("quanteUscite", 0);
+
+            orologio.alle("2031-03-03T19:00");
+            String chiusa = chiudiPari(segr, cassa, 100);
+            var prima = json(segr.get("/api/cassa/sessioni/" + chiusa));
+            double lasciato = num(prima.get("lasciato"));
+            var elencoPrima = elenco(prima.get("contanti"));
+            assertThat(elencoPrima).extracting(v -> v.get("id")).contains(contanti, misto, delMetodoEliminato).doesNotContain(nellaSessione, borsellino, bancomat);
+            assertThat(elencoPrima).allSatisfy(v -> assertThat(v).containsEntry("annullatoDopo", false));
+            assertThat(num(mappa(prima.get("conti")).get("entrati"))).isEqualTo(45 + 20 + 8);
+            // il metodo eliminato (chiusa la cassa si può): la copia resta
+            assertThat(admin.delete("/api/pagamenti/metodi/" + metodoPagamento(admin, mio)).statusCode()).isEqualTo(204);
+
+            // il giorno dopo, con la cassa chiusa: si annullano contanti, misto, borsellino, bancomat e il pagamento col metodo eliminato
+            orologio.alle("2031-03-04T09:00");
+            double fondoDopo = num(stato(segr, cassa).get("fondoProposto"));
+            assertThat(fondoDopo).isEqualTo(lasciato);
+            assertThat(coord.post("/api/pagamenti/" + contanti + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            var s = stato(segr, cassa);
+            assertThat(s).containsEntry("aperta", false);
+            var c = conti(s);
+            assertThat(num(c.get("usciti"))).isEqualTo(45);
+            assertThat(num(c.get("entrati"))).isEqualTo(0);
+            assertThat(c).containsEntry("quanteUscite", 1);
+            assertThat(num(c.get("attesi"))).isEqualTo(fondoDopo - 45);
+            var uscita = elenco(mappa(s.get("corrente")).get("contanti")).getFirst();
+            assertThat(uscita).containsEntry("tipo", "USCITA").containsEntry("pagamentoId", contanti).containsEntry("chi", "Anna Cassieri")
+                .containsEntry("descrizione", "Contanti restituiti \u00b7 pagamento del 03/03 annullato").containsEntry("metodo", "Contanti");
+            assertThat(num(uscita.get("importo"))).isEqualTo(45);
+
+            // la chiusura di ieri non cambia: totali ed elenco, con il pagamento che c'era segnato annullato dopo
+            var dopo = json(segr.get("/api/cassa/sessioni/" + chiusa));
+            assertThat(mappa(dopo.get("conti"))).isEqualTo(mappa(prima.get("conti")));
+            assertThat(dopo.get("attesi")).isEqualTo(prima.get("attesi"));
+            assertThat(elenco(dopo.get("contanti"))).extracting(v -> v.get("id")).containsExactlyInAnyOrderElementsOf(elencoPrima.stream().map(v -> v.get("id")).toList());
+            assertThat(elenco(dopo.get("contanti"))).allSatisfy(v -> assertThat(v).containsEntry("annullatoDopo", contanti.equals(v.get("id"))));
+            var storico = elenco(lista(segr.get("/api/cassa/sessioni?da=2031-03-03&a=2031-03-03"))).stream().filter(x -> chiusa.equals(x.get("id"))).findFirst().orElseThrow();
+            assertThat(mappa(storico.get("conti"))).isEqualTo(mappa(prima.get("conti")));
+            // negli incassi del giorno l'uscita si riconosce dal pagamento
+            var incassi = json(segr.get("/api/pagamenti/incassi?da=2031-03-04"));
+            assertThat(elenco(incassi.get("uscite"))).hasSize(1).first().satisfies(u -> assertThat(u).containsEntry("pagamentoId", contanti).containsEntry("contanti", true));
+
+            // misto: solo i contanti; bancomat e borsellino: nessuna uscita (al borsellino tornano gli euro)
+            double euroPrima = euroBorsellino(segr, anna);
+            assertThat(coord.post("/api/pagamenti/" + misto + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            assertThat(coord.post("/api/pagamenti/" + bancomat + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            assertThat(coord.post("/api/pagamenti/" + borsellino + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            assertThat(euroBorsellino(segr, anna)).isEqualTo(euroPrima + 10);
+            assertThat(coord.post("/api/pagamenti/" + delMetodoEliminato + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            c = conti(stato(segr, cassa));
+            assertThat(c).containsEntry("quanteUscite", 3);
+            assertThat(num(c.get("usciti"))).isEqualTo(45 + 20 + 8);
+            assertThat(db.queryForList("select importo, metodo_nome, metodo_id from uscita where pagamento_id = ?", java.util.UUID.fromString(misto))).hasSize(1)
+                .first().satisfies(r -> assertThat(r.get("metodo_nome")).isEqualTo("Contanti"));
+            assertThat(db.queryForList("select metodo_nome, metodo_id from uscita where pagamento_id = ?", java.util.UUID.fromString(delMetodoEliminato))).hasSize(1)
+                .first().satisfies(r -> {
+                    assertThat(r.get("metodo_nome")).isEqualTo(mio);
+                    assertThat(r.get("metodo_id")).isNull();
+                });
+            // la chiusura di ieri è ancora quella: l'elenco ha tutti, segnati annullati dopo
+            dopo = json(segr.get("/api/cassa/sessioni/" + chiusa));
+            assertThat(mappa(dopo.get("conti"))).isEqualTo(mappa(prima.get("conti")));
+            assertThat(elenco(dopo.get("contanti"))).hasSize(elencoPrima.size()).allSatisfy(v -> assertThat(v).containsEntry("annullatoDopo", true));
+
+            // la cassa si apre dopo: le uscite, registrate prima dell'apertura, sono «a cassa chiusa»
+            orologio.alle("2031-03-04T10:00");
+            assertThat(segr.post("/api/cassa/casse/" + cassa + "/apri", "{}").statusCode()).isEqualTo(200);
+            assertThat(elenco(mappa(stato(segr, cassa).get("corrente")).get("contanti"))).hasSize(3).allSatisfy(v -> assertThat(v).containsEntry("aCassaChiusa", true));
+            orologio.alle("2031-03-04T12:00");
+            chiudiPari(segr, cassa, 100);
+            // di chiusure ce n'è una dopo: quella di ieri non si riapre più (si riapre solo l'ultima)
+            assertThat(coord.post("/api/cassa/sessioni/" + chiusa + "/riapri", "{\"motivo\":\"Contati male\"}").statusCode()).isEqualTo(409);
+        } finally {
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            impostaLimite(admin, "SEMPRE");
+        }
+    }
+
+    /**
+     * Riaprire l'ultima chiusura non tocca i contanti restituiti: il pagamento annullato dopo resta tra le entrate della sessione
+     * riaperta e l'uscita (di oggi) lo compensa, quindi gli attesi sono uguali al cassetto; la chiusura nuova torna.
+     */
+    @Test
+    @Order(9)
+    void riaprireLaChiusuraLasciaLeUsciteDiRestituzione() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var admin = come("admin@demo.leone");
+        try {
+            orologio.alle("2031-03-10T07:00");
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            impostaLimite(admin, "SEMPRE");
+            String cassa = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale"))).findFirst().orElseThrow().get("id");
+            azzera(segr, cassa);
+            String bruno = persona(segr, "Bruno");
+            orologio.alle("2031-03-10T08:00");
+            assertThat(segr.post("/api/cassa/casse/" + cassa + "/apri", "{}").statusCode()).isEqualTo(200);
+            orologio.alle("2031-03-10T09:00");
+            String pagamento = paga(segr, bruno, "Contanti", 60);
+            orologio.alle("2031-03-10T09:10");
+            paga(segr, bruno, "Contanti", 15);
+            orologio.alle("2031-03-10T18:00");
+            String chiusa = chiudiPari(segr, cassa, 100);
+
+            // annullato dopo: l'uscita è nella cassa di oggi
+            orologio.alle("2031-03-10T18:30");
+            assertThat(coord.post("/api/pagamenti/" + pagamento + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            assertThat(num(conti(stato(segr, cassa)).get("usciti"))).isEqualTo(60);
+
+            // si riapre la chiusura: l'uscita resta, il pagamento resta tra le entrate; gli attesi sono quelli del cassetto
+            orologio.alle("2031-03-10T19:00");
+            var riaperta = coord.post("/api/cassa/sessioni/" + chiusa + "/riapri", "{\"motivo\":\"Contati male\"}");
+            assertThat(riaperta.statusCode()).as(riaperta.body()).isEqualTo(200);
+            assertThat(db.queryForObject("select count(*) from uscita where pagamento_id = ? and annullato_il is null", Long.class, java.util.UUID.fromString(pagamento))).isEqualTo(1);
+            var c = conti(stato(segr, cassa));
+            assertThat(num(c.get("entrati"))).isEqualTo(75);
+            assertThat(num(c.get("usciti"))).isEqualTo(60);
+            assertThat(num(c.get("attesi"))).isEqualTo(num(c.get("fondo")) + 15);
+            assertThat(c).containsEntry("quanteEntrate", 2).containsEntry("quanteUscite", 1);
+            assertThat(elenco(json(segr.get("/api/pagamenti/incassi?da=2031-03-10&a=2031-03-11")).get("uscite"))).hasSize(1);
+
+            // la chiusura nuova torna: contati = attesi, differenza zero; l'elenco ha il pagamento (non «annullato dopo») e l'uscita
+            orologio.alle("2031-03-10T19:10");
+            double contati = num(c.get("fondo")) + 15;
+            var nuova = segr.post("/api/cassa/casse/" + cassa + "/chiudi", "{\"contati\":" + contati + ",\"lasciato\":" + Math.min(100, contati) + "}");
+            assertThat(nuova.statusCode()).as(nuova.body()).isEqualTo(200);
+            assertThat(num(json(nuova).get("differenza"))).isEqualTo(0);
+            var dopo = json(segr.get("/api/cassa/sessioni/" + chiusa));
+            assertThat(elenco(dopo.get("contanti"))).hasSize(3).allSatisfy(v -> assertThat(v).containsEntry("annullatoDopo", false));
+            assertThat(elenco(dopo.get("contanti"))).extracting(v -> v.get("id")).contains(pagamento);
+        } finally {
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+        }
+    }
+
+    /**
+     * Cassa per postazione: il pagamento è su A (già chiusa), si annulla da B, poi si riapre A. Con B chiusa o ancora aperta gli
+     * attesi di tutte e due le casse sono uguali al cassetto (A tiene i contanti, B li ha restituiti) e negli Incassi su due
+     * giorni il netto dei contanti è zero.
+     */
+    @Test
+    @Order(13)
+    void riaprireLaCassaDelPagamentoConUnaCassaPerPostazione() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var admin = come("admin@demo.leone");
+        String due = null;
+        try {
+            orologio.alle("2031-06-02T07:00");
+            assertThat(admin.put("/api/cassa/impostazioni", "{\"casse\":\"UNICA\",\"fondo\":\"FISSO\",\"importoFondo\":150,\"chiusura\":\"GIORNATA\",\"cieca\":false}").statusCode()).isEqualTo(200);
+            impostaLimite(admin, "SEMPRE");
+            String principale = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale"))).findFirst().orElseThrow().get("id");
+            azzera(segr, principale);
+            assertThat(admin.put("/api/cassa/impostazioni", "{\"casse\":\"PER_POSTAZIONE\",\"fondo\":\"FISSO\",\"importoFondo\":150,\"chiusura\":\"GIORNATA\",\"cieca\":false}").statusCode()).isEqualTo(200);
+            due = creaId(admin, "/api/cassa/casse", "{\"nome\":\"Segreteria 2 " + java.util.UUID.randomUUID().toString().substring(0, 6) + "\"}");
+            var segrA = come("segreteria@demo.leone").dallaCassa(due);
+            String eva = persona(segr, "Eva");
+
+            // caso 1: B (la principale) chiude prima che si riapra A
+            orologio.alle("2031-06-02T09:00");
+            String p1 = paga(segrA, eva, "Contanti", 45);
+            orologio.alle("2031-06-02T19:00");
+            String chiusaA1 = chiudiPari(segrA, due, 150);
+            chiudiPari(segr, principale, 150);
+            orologio.alle("2031-06-03T10:00");
+            assertThat(coord.post("/api/pagamenti/" + p1 + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            orologio.alle("2031-06-03T19:00");
+            String chiusaB = chiudiPari(segr, principale, 150);
+            var b = json(segr.get("/api/cassa/sessioni/" + chiusaB));
+            assertThat(num(b.get("attesi"))).isEqualTo(150 - 45);
+            assertThat(num(mappa(b.get("conti")).get("usciti"))).isEqualTo(45);
+            orologio.alle("2031-06-03T19:10");
+            assertThat(coord.post("/api/cassa/sessioni/" + chiusaA1 + "/riapri", "{\"motivo\":\"Contati male\"}").statusCode()).isEqualTo(200);
+            var a = conti(stato(segr, due));
+            assertThat(num(a.get("entrati"))).isEqualTo(45); // il pagamento resta: i contanti sono ancora nel cassetto di A
+            assertThat(num(a.get("usciti"))).isEqualTo(0);
+            assertThat(num(a.get("attesi"))).isEqualTo(num(a.get("fondo")) + 45);
+            assertThat(json(segr.get("/api/cassa/sessioni/" + chiusaB)).get("attesi")).isEqualTo(b.get("attesi")); // B non cambia
+            chiudiPari(segrA, due, 150);
+            // negli incassi su due giorni i contanti fanno zero (entrata 45, uscita 45)
+            var incassi = json(segr.get("/api/pagamenti/incassi?da=2031-06-02&a=2031-06-03"));
+            var contanti = elenco(incassi.get("perMetodo")).stream().filter(m -> "Contanti".equals(m.get("metodo"))).findFirst().orElseThrow();
+            assertThat(num(contanti.get("importo")) - num(contanti.get("uscite"))).isEqualTo(0);
+
+            // caso 2: B è ancora aperta quando si riapre A
+            orologio.alle("2031-06-09T09:00");
+            String p2 = paga(segrA, eva, "Contanti", 30);
+            orologio.alle("2031-06-09T19:00");
+            String chiusaA2 = chiudiPari(segrA, due, 150);
+            chiudiPari(segr, principale, 150);
+            orologio.alle("2031-06-10T09:00");
+            assertThat(segr.post("/api/cassa/casse/" + principale + "/apri", "{}").statusCode()).isEqualTo(200);
+            orologio.alle("2031-06-10T10:00");
+            assertThat(coord.post("/api/pagamenti/" + p2 + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            orologio.alle("2031-06-10T11:00");
+            assertThat(coord.post("/api/cassa/sessioni/" + chiusaA2 + "/riapri", "{\"motivo\":\"Contati male\"}").statusCode()).isEqualTo(200);
+            a = conti(stato(segr, due));
+            var bAperta = conti(stato(segr, principale));
+            assertThat(num(a.get("attesi"))).isEqualTo(num(a.get("fondo")) + 30);
+            assertThat(num(bAperta.get("usciti"))).isEqualTo(30);
+            assertThat(num(bAperta.get("attesi"))).isEqualTo(num(bAperta.get("fondo")) - 30);
+            orologio.alle("2031-06-10T19:00");
+            chiudiPari(segr, principale, 150);
+            chiudiPari(segrA, due, 150);
+            incassi = json(segr.get("/api/pagamenti/incassi?da=2031-06-09&a=2031-06-10"));
+            contanti = elenco(incassi.get("perMetodo")).stream().filter(m -> "Contanti".equals(m.get("metodo"))).findFirst().orElseThrow();
+            assertThat(num(contanti.get("importo")) - num(contanti.get("uscite"))).isEqualTo(0);
+        } finally {
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            if (due != null) assertThat(admin.delete("/api/cassa/casse/" + due).statusCode()).isEqualTo(204);
+        }
+    }
+
+    /** Due annulli dello stesso pagamento insieme: uno solo riesce, una sola restituzione, un solo storno del borsellino. */
+    @Test
+    @Order(14)
+    void dueAnnulliInParalleloDelloStessoPagamento() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        var admin = come("admin@demo.leone");
+        var coord1 = come("coordinatore@demo.leone");
+        var coord2 = come("coordinatore@demo.leone");
+        try {
+            orologio.alle("2031-06-16T07:00");
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            impostaLimite(admin, "SEMPRE");
+            String cassa = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale"))).findFirst().orElseThrow().get("id");
+            azzera(segr, cassa);
+            String fabio = persona(segr, "Fabio");
+            orologio.alle("2031-06-16T09:00");
+            String pagamento = paga(segr, fabio, "Contanti", 40);
+            orologio.alle("2031-06-16T18:00");
+            chiudiPari(segr, cassa, 100);
+            orologio.alle("2031-06-17T09:00");
+            String corpo = annulloCon(coord1);
+            var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+            var via = new java.util.concurrent.CountDownLatch(1);
+            var f1 = pool.submit(() -> { via.await(); return coord1.post("/api/pagamenti/" + pagamento + "/annulla", corpo).statusCode(); });
+            var f2 = pool.submit(() -> { via.await(); return coord2.post("/api/pagamenti/" + pagamento + "/annulla", corpo).statusCode(); });
+            via.countDown();
+            var esiti = List.of(f1.get(), f2.get());
+            pool.shutdown();
+            assertThat(esiti).containsExactlyInAnyOrder(204, 400);
+            assertThat(db.queryForObject("select count(*) from uscita where pagamento_id = ?", Long.class, java.util.UUID.fromString(pagamento))).isEqualTo(1);
+            // e un secondo annullo dopo il primo è sempre 400
+            assertThat(coord1.post("/api/pagamenti/" + pagamento + "/annulla", corpo).statusCode()).isEqualTo(400);
+            assertThat(db.queryForObject("select count(*) from uscita where pagamento_id = ?", Long.class, java.util.UUID.fromString(pagamento))).isEqualTo(1);
+        } finally {
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+        }
+    }
+
+    /**
+     * Chiusura per giornata (sessione che si apre da sola): l'uscita entra nel giorno, senza segno «a cassa chiusa». Con una cassa
+     * per postazione la domanda «è già in una chiusura?» si fa sulla cassa del pagamento e l'uscita esce dalla cassa da cui si annulla.
+     */
+    @Test
+    @Order(10)
+    void conLaChiusuraPerGiornataEConUnaCassaPerPostazione() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var admin = come("admin@demo.leone");
+        String due = null;
+        try {
+            // per giornata, una cassa sola
+            orologio.alle("2031-03-17T07:00");
+            assertThat(admin.put("/api/cassa/impostazioni", "{\"casse\":\"UNICA\",\"fondo\":\"FISSO\",\"importoFondo\":150,\"chiusura\":\"GIORNATA\",\"cieca\":false}").statusCode()).isEqualTo(200);
+            impostaLimite(admin, "SEMPRE");
+            String principale = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale"))).findFirst().orElseThrow().get("id");
+            azzera(segr, principale);
+            String carla = persona(segr, "Carla");
+            orologio.alle("2031-03-17T09:00");
+            String ieri = paga(segr, carla, "Contanti", 40);
+            orologio.alle("2031-03-17T19:00");
+            chiudiPari(segr, principale, 150);
+            orologio.alle("2031-03-18T10:00");
+            assertThat(coord.post("/api/pagamenti/" + ieri + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            var s = stato(segr, principale);
+            assertThat(num(conti(s).get("usciti"))).isEqualTo(40);
+            assertThat(num(conti(s).get("attesi"))).isEqualTo(150 - 40);
+            assertThat(elenco(mappa(s.get("corrente")).get("contanti"))).hasSize(1).first().satisfies(v -> assertThat(v).containsEntry("aCassaChiusa", false).containsEntry("pagamentoId", ieri));
+
+            // una cassa per postazione: il pagamento è sulla seconda cassa, chiusa; l'annullo viene dalla principale
+            assertThat(admin.put("/api/cassa/impostazioni", "{\"casse\":\"PER_POSTAZIONE\",\"fondo\":\"FISSO\",\"importoFondo\":150,\"chiusura\":\"GIORNATA\",\"cieca\":false}").statusCode()).isEqualTo(200);
+            String nome = "Segreteria 2 " + java.util.UUID.randomUUID().toString().substring(0, 6);
+            due = creaId(admin, "/api/cassa/casse", "{\"nome\":\"" + nome + "\"}");
+            var segr2 = come("segreteria@demo.leone").dallaCassa(due);
+            var coord1 = come("coordinatore@demo.leone");
+            var coord2 = come("coordinatore@demo.leone").dallaCassa(due);
+            chiudiPari(segr, principale, 150);
+            orologio.alle("2031-03-19T09:00");
+            String suDue = paga(segr2, carla, "Contanti", 70);
+            orologio.alle("2031-03-19T09:05");
+            String suPrincipale = paga(segr, carla, "Contanti", 25);
+            orologio.alle("2031-03-19T19:00");
+            chiudiPari(segr2, due, 150);
+            orologio.alle("2031-03-20T10:00");
+            var chiusaDue = elenco(lista(segr.get("/api/cassa/sessioni?da=2031-03-19&a=2031-03-19&cassaId=" + due))).getFirst();
+            // il pagamento di «due», già in una chiusura, annullato dalla principale: l'uscita è nella principale, «due» non cambia
+            assertThat(coord1.post("/api/pagamenti/" + suDue + "/annulla", annulloCon(coord1)).statusCode()).isEqualTo(204);
+            assertThat(num(conti(stato(segr, principale)).get("usciti"))).isEqualTo(70);
+            assertThat(num(conti(stato(segr, due)).get("usciti"))).isEqualTo(0);
+            assertThat(json(segr.get("/api/cassa/sessioni/" + chiusaDue.get("id"))).get("conti")).isEqualTo(chiusaDue.get("conti"));
+            assertThat(db.queryForObject("select cassa_id from uscita where pagamento_id = ?", java.util.UUID.class, java.util.UUID.fromString(suDue))).isNull(); // la principale
+            // il pagamento della principale, ancora nella sua sessione, annullato dalla seconda cassa: nessuna uscita (e se ne va dagli attesi)
+            double attesiPrima = num(conti(stato(segr, principale)).get("attesi"));
+            assertThat(coord2.post("/api/pagamenti/" + suPrincipale + "/annulla", annulloCon(coord2)).statusCode()).isEqualTo(204);
+            assertThat(db.queryForObject("select count(*) from uscita where pagamento_id = ?", Long.class, java.util.UUID.fromString(suPrincipale))).isEqualTo(0);
+            assertThat(num(conti(stato(segr, principale)).get("attesi"))).isEqualTo(attesiPrima - 25);
+            // un pagamento di «due» ancora aperto, annullato dalla principale: niente uscita; già chiuso, annullato da «due»: l'uscita è su «due»
+            String ancora = paga(segr2, carla, "Contanti", 10);
+            assertThat(coord1.post("/api/pagamenti/" + ancora + "/annulla", annulloCon(coord1)).statusCode()).isEqualTo(204);
+            assertThat(db.queryForObject("select count(*) from uscita where pagamento_id = ?", Long.class, java.util.UUID.fromString(ancora))).isEqualTo(0);
+            orologio.alle("2031-03-21T10:00");
+            String giaChiuso = paga(segr2, carla, "Contanti", 33);
+            orologio.alle("2031-03-21T19:00");
+            chiudiPari(segr2, due, 150);
+            orologio.alle("2031-03-22T10:00");
+            assertThat(coord2.post("/api/pagamenti/" + giaChiuso + "/annulla", annulloCon(coord2)).statusCode()).isEqualTo(204);
+            assertThat(db.queryForObject("select cassa_id from uscita where pagamento_id = ?", java.util.UUID.class, java.util.UUID.fromString(giaChiuso)).toString()).isEqualTo(due);
+        } finally {
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            if (due != null) assertThat(admin.delete("/api/cassa/casse/" + due).statusCode()).isEqualTo(204);
+        }
+    }
+
+    /** Con la conta alla cieca l'uscita compare come movimento, ma gli attesi restano nascosti fino al confronto. */
+    @Test
+    @Order(11)
+    void conLaContaAllaCiecaLUscitaSiVedeMaGliAttesiNo() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var admin = come("admin@demo.leone");
+        try {
+            orologio.alle("2031-03-24T07:00");
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            impostaLimite(admin, "SEMPRE");
+            String cassa = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale"))).findFirst().orElseThrow().get("id");
+            azzera(segr, cassa);
+            String dario = persona(segr, "Dario");
+            orologio.alle("2031-03-24T09:00");
+            String pagamento = paga(segr, dario, "Contanti", 45);
+            orologio.alle("2031-03-24T18:00");
+            chiudiPari(segr, cassa, 100);
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA.replace("\"cieca\":false", "\"cieca\":true")).statusCode()).isEqualTo(200);
+            orologio.alle("2031-03-25T09:00");
+            assertThat(coord.post("/api/pagamenti/" + pagamento + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            assertThat(segr.post("/api/cassa/casse/" + cassa + "/apri", "{}").statusCode()).isEqualTo(200);
+            var s = stato(segr, cassa);
+            assertThat(mappa(s.get("corrente"))).containsEntry("nascosti", true);
+            var c = conti(s);
+            assertThat(c).containsEntry("quanteUscite", 1).containsEntry("attesi", null).containsEntry("usciti", null);
+            assertThat(mappa(s.get("corrente")).get("contanti")).isNull();
+            // al confronto gli attesi si vedono, con l'uscita
+            var esito = json(segr.post("/api/cassa/casse/" + cassa + "/confronta", "{\"contati\":55}"));
+            var cc = mappa(mappa(esito.get("sessione")).get("conti"));
+            assertThat(num(cc.get("usciti"))).isEqualTo(45);
+            assertThat(num(cc.get("attesi"))).isEqualTo(num(cc.get("fondo")) - 45);
+            assertThat(num(esito.get("differenza"))).isEqualTo(55 - num(cc.get("attesi")));
+            chiudiPari(segr, cassa, 100);
+        } finally {
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+        }
+    }
+
+    /**
+     * Il limite di tempo per annullare un pagamento o un addebito (sempre, in giornata, fino alla chiusura della cassa): oltre il limite 409
+     * su due righe; con «Annullare senza limite di tempo» passa; il conto dice se si può annullare e perché no, solo a chi ha «Annullare pagamenti».
+     */
+    @Test
+    @Order(12)
+    void ilLimiteDiTempoPerAnnullare() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var admin = come("admin@demo.leone");
+        try {
+            orologio.alle("2031-04-07T07:00");
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            String cassa = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale"))).findFirst().orElseThrow().get("id");
+            azzera(segr, cassa);
+            String elia = persona(segr, "Elia");
+            String corpo = annulloCon(coord);
+
+            // in giornata: lo stesso giorno (anche la sera tardi) sì, il giorno dopo no, neanche per pochi minuti
+            impostaLimite(admin, "GIORNATA");
+            orologio.alle("2031-04-07T09:00");
+            String oggi = paga(segr, elia, "Contanti", 10);
+            orologio.alle("2031-04-07T23:30");
+            String tardi = paga(segr, elia, "Bancomat", 20);
+            String addebitoTardi = creaId(segr, "/api/pagamenti/addebiti", "{\"personaId\":\"" + elia + "\",\"descrizione\":\"Extra\",\"importo\":7,\"scadenza\":\"2031-12-31\"}");
+            assertThat(pagamentoDelConto(coord, elia, oggi)).containsEntry("annullabile", true).containsEntry("bloccoAnnullo", null);
+            assertThat(coord.post("/api/pagamenti/" + oggi + "/annulla", corpo).statusCode()).isEqualTo(204);
+            assertThat(pagamentoDelConto(coord, elia, oggi)).containsEntry("annullabile", false).containsEntry("bloccoAnnullo", null);
+            orologio.alle("2031-04-08T00:10");
+            var blocco = coord.post("/api/pagamenti/" + tardi + "/annulla", corpo);
+            assertBloccoADueRighe(blocco);
+            assertThat((String) json(blocco).get("detail")).isEqualTo("Non si può più annullare: il pagamento è di un altro giorno.\nChiedi a chi può annullare senza limite di tempo: di solito la direzione.");
+            var dto = pagamentoDelConto(coord, elia, tardi);
+            assertThat(dto).containsEntry("annullabile", false).containsEntry("bloccoAnnullo", json(blocco).get("detail"));
+            assertThat(pagamentoDelConto(admin, elia, tardi)).containsEntry("annullabile", true).containsEntry("bloccoAnnullo", null);
+            // chi non può annullare non riceve niente
+            assertThat(pagamentoDelConto(segr, elia, tardi)).containsEntry("annullabile", null).containsEntry("bloccoAnnullo", null);
+            assertThat(addebitoDelConto(segr, elia, addebitoTardi)).containsEntry("annullabile", null);
+            // il giorno è quello di Roma, non quello di Greenwich: dopo mezzanotte (a Roma) il giorno nuovo è già cominciato
+            orologio.alle("2031-04-08T00:30");
+            String dopoMezzanotte = paga(segr, elia, "Contanti", 9);
+            orologio.alle("2031-04-08T09:00");
+            assertThat(coord.post("/api/pagamenti/" + dopoMezzanotte + "/annulla", corpo).statusCode()).isEqualTo(204);
+            // l'addebito segue la giornata; con «fino alla chiusura della cassa» vale lo stesso
+            assertThat(addebitoDelConto(coord, elia, addebitoTardi)).containsEntry("annullabile", false);
+            var bloccoAddebito = coord.post("/api/pagamenti/addebiti/" + addebitoTardi + "/annulla", corpo);
+            assertBloccoADueRighe(bloccoAddebito);
+            assertThat((String) json(bloccoAddebito).get("detail")).startsWith("Non si può più annullare: l'addebito è di un altro giorno.\n");
+            impostaLimite(admin, "CHIUSURA_CASSA");
+            assertBloccoADueRighe(coord.post("/api/pagamenti/addebiti/" + addebitoTardi + "/annulla", corpo));
+            // con il permesso si passa
+            assertThat(admin.post("/api/pagamenti/addebiti/" + addebitoTardi + "/annulla", annulloAddebitoCon(admin)).statusCode()).isEqualTo(204);
+            assertThat(admin.post("/api/pagamenti/" + tardi + "/annulla", annulloCon(admin)).statusCode()).isEqualTo(204);
+
+            // fino alla chiusura della cassa: nella sessione aperta sì; dopo la chiusura, anche lo stesso giorno, no
+            impostaLimite(admin, "CHIUSURA_CASSA");
+            orologio.alle("2031-04-09T08:00");
+            assertThat(segr.post("/api/cassa/casse/" + cassa + "/apri", "{}").statusCode()).isEqualTo(200);
+            orologio.alle("2031-04-09T09:00");
+            String chiuso = paga(segr, elia, "Contanti", 12);
+            String senzaCassa = paga(segr, elia, "Bancomat", 13);
+            assertThat(pagamentoDelConto(coord, elia, chiuso)).containsEntry("annullabile", true);
+            orologio.alle("2031-04-09T12:00");
+            chiudiPari(segr, cassa, 100);
+            orologio.alle("2031-04-09T12:30");
+            String dopoLaChiusura = paga(segr, elia, "Contanti", 14); // fatto a cassa chiusa: è nella sessione dopo
+            assertThat(pagamentoDelConto(coord, elia, dopoLaChiusura)).containsEntry("annullabile", true);
+            assertThat(pagamentoDelConto(coord, elia, chiuso)).containsEntry("annullabile", false)
+                .containsEntry("bloccoAnnullo", "Non si può più annullare: il pagamento è in una cassa già chiusa.\nChiedi a chi può annullare senza limite di tempo: di solito la direzione.");
+            var chiusoBlocco = coord.post("/api/pagamenti/" + chiuso + "/annulla", corpo);
+            assertBloccoADueRighe(chiusoBlocco);
+            assertThat((String) json(chiusoBlocco).get("detail")).startsWith("Non si può più annullare: il pagamento è in una cassa già chiusa.\n");
+            assertBloccoADueRighe(coord.post("/api/pagamenti/" + senzaCassa + "/annulla", corpo)); // vale anche per carte e bancomat
+            assertThat(coord.post("/api/pagamenti/" + dopoLaChiusura + "/annulla", corpo).statusCode()).isEqualTo(204);
+            // chi ha il permesso annulla anche dopo la chiusura: i contanti escono dalla cassa di oggi
+            assertThat(admin.post("/api/pagamenti/" + chiuso + "/annulla", annulloCon(admin)).statusCode()).isEqualTo(204);
+            assertThat(db.queryForObject("select importo from uscita where pagamento_id = ? and annullato_il is null", java.math.BigDecimal.class, java.util.UUID.fromString(chiuso)).doubleValue()).isEqualTo(12);
+            // il bancomat dopo la chiusura non muove il cassetto: nessuna uscita
+            assertThat(admin.post("/api/pagamenti/" + senzaCassa + "/annulla", annulloCon(admin)).statusCode()).isEqualTo(204);
+            assertThat(db.queryForObject("select count(*) from uscita where pagamento_id = ?", Long.class, java.util.UUID.fromString(senzaCassa))).isEqualTo(0);
+
+            // sempre: nessun limite
+            impostaLimite(admin, "SEMPRE");
+            orologio.alle("2031-04-12T10:00");
+            String vecchio = paga(segr, elia, "Contanti", 5);
+            orologio.alle("2031-05-20T10:00");
+            assertThat(pagamentoDelConto(coord, elia, vecchio)).containsEntry("annullabile", true);
+            assertThat(coord.post("/api/pagamenti/" + vecchio + "/annulla", corpo).statusCode()).isEqualTo(204);
+        } finally {
+            impostaLimite(admin, "SEMPRE");
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+        }
+    }
+
+    private static double nettoContanti(ClientApi c, String da, String a) throws Exception {
+        var r = c.get("/api/pagamenti/incassi?da=" + da + "&a=" + a);
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return elenco(json(r).get("perMetodo")).stream().filter(m -> Boolean.TRUE.equals(m.get("contanti"))).mapToDouble(m -> num(m.get("importo")) - num(m.get("uscite"))).sum();
+    }
+
+    /**
+     * Incassi con un metodo contanti eliminato prima dell'annullo: l'uscita di restituzione porta la copia, finisce nella stessa riga
+     * del pagamento (metodo senza id, riconosciuto dal nome della copia) e i contanti del periodo fanno zero; il giorno del
+     * pagamento restano tutti, il giorno dell'annullo escono.
+     */
+    @Test
+    @Order(15)
+    void gliIncassiRiconosconoIlMetodoEliminatoDallaCopia() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var admin = come("admin@demo.leone");
+        try {
+            orologio.alle("2031-07-07T07:00");
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
+            impostaLimite(admin, "SEMPRE");
+            String cassa = (String) elenco(json(admin.get("/api/cassa")).get("casse")).stream().filter(c -> Boolean.TRUE.equals(c.get("principale"))).findFirst().orElseThrow().get("id");
+            azzera(segr, cassa);
+            String gina = persona(segr, "Gina");
+            String mio = "Contanti eliminato " + java.util.UUID.randomUUID().toString().substring(0, 6);
+            String mioId = creaId(admin, "/api/pagamenti/metodi", "{\"nome\":\"" + mio + "\",\"contanti\":true}");
+            orologio.alle("2031-07-07T09:00");
+            String normale = paga(segr, gina, "Contanti", 30);
+            orologio.alle("2031-07-07T09:05");
+            String delMetodo = paga(segr, gina, mio, 8);
+            orologio.alle("2031-07-07T18:00");
+            chiudiPari(segr, cassa, 100);
+            assertThat(admin.delete("/api/pagamenti/metodi/" + mioId).statusCode()).isEqualTo(204);
+            orologio.alle("2031-07-08T09:00");
+            assertThat(coord.post("/api/pagamenti/" + normale + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+            assertThat(coord.post("/api/pagamenti/" + delMetodo + "/annulla", annulloCon(coord)).statusCode()).isEqualTo(204);
+
+            assertThat(nettoContanti(segr, "2031-07-07", "2031-07-07")).isEqualTo(38);
+            assertThat(nettoContanti(segr, "2031-07-08", "2031-07-08")).isEqualTo(-38);
+            assertThat(nettoContanti(segr, "2031-07-07", "2031-07-08")).isEqualTo(0);
+            var righe = elenco(json(segr.get("/api/pagamenti/incassi?da=2031-07-07&a=2031-07-08")).get("perMetodo"));
+            // la riga del metodo eliminato è una sola: entrata e restituzione, senza id, con il nome della copia
+            var riga = righe.stream().filter(m -> mio.equals(m.get("metodo"))).toList();
+            assertThat(riga).hasSize(1);
+            assertThat(riga.getFirst()).containsEntry("metodoId", null).containsEntry("contanti", true);
+            assertThat(num(riga.getFirst().get("importo"))).isEqualTo(8);
+            assertThat(num(riga.getFirst().get("uscite"))).isEqualTo(8);
+        } finally {
+            assertThat(admin.put("/api/cassa/impostazioni", RIMETTI_UNICA).statusCode()).isEqualTo(200);
         }
     }
 }

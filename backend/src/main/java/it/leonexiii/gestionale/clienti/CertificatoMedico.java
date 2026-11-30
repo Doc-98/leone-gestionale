@@ -1,5 +1,6 @@
 package it.leonexiii.gestionale.clienti;
 
+import it.leonexiii.gestionale.annullamenti.MotiviAnnullamento;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -9,7 +10,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Certificato medico: valido fino al giorno di scadenza compreso. Il «provvisorio» è una dichiarazione firmata di breve
+ * Certificato medico: valido fino al giorno di scadenza compreso, o fino al giorno prima di «non più valido» (sospeso o
+ * revocato dal medico, ADR 0031). Il «provvisorio» è una dichiarazione firmata di breve
  * durata (dall'interessato o da un genitore) in attesa del certificato vero: vale al massimo per i giorni fissati
  * nella regola del tornello.
  */
@@ -36,6 +38,30 @@ class CertificatoMedico {
     private Instant registratoIl;
     @Column(name = "annullato_il")
     private Instant annullatoIl;
+    @Column(name = "annullato_da")
+    private UUID annullatoDa;
+    @Column(name = "motivo_id")
+    private UUID motivoId;
+    @Column(name = "motivo_voce")
+    private String motivoVoce;
+    /** Sospeso o revocato dal medico: da questo giorno il certificato non vale più (non è un annullamento). */
+    @Column(name = "non_valido_dal")
+    private LocalDate nonValidoDal;
+    @Column(name = "non_valido_perche")
+    private String nonValidoPerche;
+    @Column(name = "non_valido_segnato_da")
+    private UUID nonValidoSegnatoDa;
+    @Column(name = "non_valido_segnato_il")
+    private Instant nonValidoSegnatoIl;
+
+    /** Chi ha tolto lo stato (segnato per errore) e quando: lo stato torna vuoto, la traccia resta. */
+    @Column(name = "non_valido_tolto_da")
+    private UUID nonValidoToltoDa;
+    @Column(name = "non_valido_tolto_il")
+    private Instant nonValidoToltoIl;
+
+    static final String SOSPESO = "SOSPESO";
+    static final String REVOCATO = "REVOCATO";
 
     protected CertificatoMedico() {}
 
@@ -59,12 +85,46 @@ class CertificatoMedico {
         this.registratoIl = ora;
     }
 
-    void annulla(Instant ora) {
-        if (annullatoIl == null) annullatoIl = ora;
+    /** Annulla (registrato per errore) con chi e la voce scelta; senza testo libero, mai. Un secondo annullo non cambia niente. */
+    void annulla(Instant ora, UUID da, MotiviAnnullamento.Copia motivo) {
+        if (annullatoIl != null) return;
+        annullatoIl = ora;
+        annullatoDa = da;
+        motivoId = motivo.motivoId();
+        motivoVoce = motivo.voce();
     }
 
+    /** Il medico lo ha sospeso o revocato: dal giorno {@code dal} non vale più, e non torna valido. */
+    void segnaNonValido(LocalDate dal, String perche, UUID da, Instant ora) {
+        this.nonValidoDal = dal;
+        this.nonValidoPerche = perche;
+        this.nonValidoSegnatoDa = da;
+        this.nonValidoSegnatoIl = ora;
+    }
+
+    /** Lo stato era segnato per errore. */
+    void togliNonValido(UUID da, Instant ora) {
+        if (nonValidoDal == null) return;
+        nonValidoToltoDa = da;
+        nonValidoToltoIl = ora;
+        nonValidoDal = null;
+        nonValidoPerche = null;
+        nonValidoSegnatoDa = null;
+        nonValidoSegnatoIl = null;
+    }
+
+    boolean nonValido() {
+        return nonValidoDal != null;
+    }
+
+    /** Non annullato, non scaduto e non «non più valido» da quel giorno. */
     boolean validoIl(LocalDate g) {
-        return annullatoIl == null && !g.isAfter(scadenza);
+        return annullatoIl == null && !g.isAfter(scadenza) && (nonValidoDal == null || g.isBefore(nonValidoDal));
+    }
+
+    /** L'ultimo giorno in cui conta: la scadenza, o il giorno prima di «non più valido» se viene prima. */
+    LocalDate validoFino() {
+        return nonValidoDal != null && nonValidoDal.minusDays(1).isBefore(scadenza) ? nonValidoDal.minusDays(1) : scadenza;
     }
 
     UUID getId() { return id; }
@@ -75,4 +135,12 @@ class CertificatoMedico {
     String getNote() { return note; }
     String getFirmatoDa() { return firmatoDa; }
     Instant getAnnullatoIl() { return annullatoIl; }
+    UUID getAnnullatoDa() { return annullatoDa; }
+    String getMotivoVoce() { return motivoVoce; }
+    LocalDate getNonValidoDal() { return nonValidoDal; }
+    String getNonValidoPerche() { return nonValidoPerche; }
+    UUID getNonValidoSegnatoDa() { return nonValidoSegnatoDa; }
+    Instant getNonValidoSegnatoIl() { return nonValidoSegnatoIl; }
+    UUID getNonValidoToltoDa() { return nonValidoToltoDa; }
+    Instant getNonValidoToltoIl() { return nonValidoToltoIl; }
 }

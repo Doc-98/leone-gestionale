@@ -104,6 +104,16 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
   ancorate ai modelli generati dal codice: il testo libero scritto dalle persone non si tocca. Si può rieseguire senza
   danni, perché i testi già corretti non corrispondono più ai modelli. Le **ricevute emesse non si toccano**: sono
   documenti già dati a chi ha pagato.
+- **V41–V46, annullamenti con motivo (ADR 0031).** V41: `motivo_annullamento` (voci di partenza, «Altro» di sistema),
+  `impostazioni_annullamenti` (una riga: `limite_pagamenti`) e i permessi nuovi; V42: motivo, copia della voce e
+  `annullo_automatico` su `pagamento` e `addebito`, più `uscita.pagamento_id` per le restituzioni; V43: lo stesso su
+  `ricevuta`; V44: chi ha annullato e il motivo su `abbonamento`, `tesseramento`, `certificato_medico` e `sospensione`,
+  e lo stato «non più valido» del certificato (`non_valido_dal`, `_perche`, `_segnato_da`, `_segnato_il`); V45: chi ha
+  tolto lo stato e quando; V46: indici parziali sulle date di annullo per l'elenco.
+- **V1027–V1028, dati demo degli annullamenti.** Persone inventate dedicate, così gli altri scenari non cambiano. V1027:
+  Irene Santoro, Gianni Moro e Livia Basso (addebiti annullati con voci diverse e un pagamento in contanti annullato).
+  V1028: Lorenzo Ventura (certificato revocato) e Chiara Sartori (certificato annullato con la voce «Date sbagliate»).
+  Elenco in `docs/scenari-demo.md`.
 - **V1026, perché esiste anche lei.** I dati demo scrivono ancora nel formato vecchio (la V1018 inserisce «Ricarica di
   5.00 €»). Con `out-of-order` e su un database nuovo la V1018 gira dopo la V40 e rimetterebbe il formato inglese dopo la
   correzione. La V1026 ripete la stessa riscrittura sui dati demo; su un database già corretto non cambia niente.
@@ -119,6 +129,7 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
 | `staff` | Mansioni, postazioni, modello settimanale, turni, richieste di cambio, tariffe, riepilogo mensile |
 | `pianovasca` | Corsi, lezioni ricorrenti con eccezioni, eventi |
 | `clienti` | Certificati, tesseramento annuale, abbonamenti (corso o carnet), scheda cliente con registro delle consultazioni; poi pagamenti e tutori |
+| `annullamenti` | Voci dei motivi d'annullamento (modificabili), limite di tempo per annullare un pagamento, elenco «Annullamenti» (ADR 0031) |
 | `accessi` | Braccialetti, ban, golden pass, regole del tornello (controlli indipendenti), passaggi |
 | `notifiche` | Invio delle email (SMTP) e registro di tutte le email |
 
@@ -128,6 +139,10 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
 |---|---|---|---|
 | `UsiStagione` | `societa` | `UsiStagioneListino` (`listino`: offerte e vendite), `UsiStagioneTesseramenti` (`clienti`), `UsiStagioneLivelli` (`pianovasca`) | `Societa.eliminaStagione` e `Societa.motivoBlocco` sanno cosa usa una stagione; l'ordine nel messaggio è dato da `@Order` |
 | `VenditeOfferte` | `listino` | `VenditeAbbonamenti` (`clienti`), `VenditeAddebiti` (`pagamenti`) | `Listino.elimina` e il campo `eliminabile` sanno quante volte è stata venduta un'offerta; ogni vendita si conta una volta |
+| `FonteAnnullamenti` | `annullamenti` | implementazioni in `pagamenti`, `ricevute` e `clienti` | l'elenco «Annullamenti» unisce le righe dei tre moduli senza leggere le loro tabelle (ADR 0031) |
+| `ChiusureCassa` | `pagamenti` | `ChiusureDellaCassa` (`cassa`) | `pagamenti` chiede alla cassa se un movimento sta già in una chiusura, per il limite «fino alla chiusura della cassa» e per i contanti restituiti; blocca le casse coinvolte nell'annullo (ADR 0031) |
+
+Il modulo `annullamenti` dipende da `identita` e `societa`; gli altri moduli usano la sua classe pubblica `MotiviAnnullamento` (`scelto(ambito, motivoId, testo)` controlla la scelta e dà la copia da salvare) e non leggono le sue tabelle.
 
 Ogni implementazione è un componente del suo modulo, con la sua query. Anche `clienti` chiama `listino` (`Listino.prezziDelGruppo`, `Listino.eliminaPrezziDelGruppo`) quando un gruppo di clienti si elimina: la dipendenza va nella direzione che c'era già, `clienti` → `listino` → `societa`, senza cicli (lo controlla `ModuliTest`).
 
@@ -149,6 +164,8 @@ Ruoli assegnati **con un ambito** (es. "coordinatore · Piscina"). I ruoli sono 
 | `STAFF` | fa i turni |
 
 Il permesso `PROMEMORIA` («Promemoria email», V38) è dato a ogni ruolo che ha `CLIENTI`: la pagina Promemoria si legge con uno dei due e si cambia solo con `PROMEMORIA` (ADR 0013). `RuoliService` espone `GET /api/ruoli/{codice}/eliminazione?sostituto=` e `DELETE /api/ruoli/{codice}?sostituto=&pesante=true` (ADR 0030).
+
+Annullamenti (V41, ADR 0031): `ANNULLA_SENZA_LIMITE` («Annullare senza limite di tempo») va di partenza ai ruoli che hanno `RUOLI`; `ANNULLAMENTI_ELENCO` («Vedere gli annullamenti») ai ruoli che hanno `RUOLI` e al `COORDINATORE`. `PAGAMENTI_ANNULLA` ora copre anche le ricevute. Tutti nel gruppo «Clienti e accessi».
 
 Per tutti, con qualsiasi ruolo: i propri turni e le richieste, il piano vasca, il tornello, lista e presenze dei
 turni in cui si è istruttori.
@@ -284,6 +301,7 @@ erDiagram
   `offerta_prezzo` (anche per gruppo), `regola_prezzo` (riduzione tardiva, rate, recesso, sospensione); l'abbonamento
   ricorda offerta, importo proposto e motivo se cambiato.
 - `promemoria` (regole e testi) e `invio_promemoria` (cosa è stato mandato a chi); `email_inviata` (modulo notifiche).
+- Annullamenti (modulo `annullamenti`, ADR 0031): `motivo_annullamento` (`testo`, `ambiti`, `con_testo`, `di_sistema`, `ordine`, `attivo`) e `impostazioni_annullamenti`. Ogni registrazione annullabile (`pagamento`, `addebito`, `ricevuta`, `abbonamento`, `tesseramento`, `certificato_medico`) tiene `motivo_id`, la copia `motivo_voce`, il testo libero `motivo_annullamento` (mai sul certificato) e `annullo_automatico`; `uscita.pagamento_id` collega la restituzione dei contanti al pagamento annullato. Incassi: `TotaleMetodo` porta `contanti` (il metodo finisce nel cassetto, letto dalla copia se il metodo è stato eliminato): `importo` conta anche i pagamenti annullati con i contanti restituiti, `uscite` le restituzioni, il netto è `importo − uscite`. Le voci di cassa e di Incassi portano `annullatoDopo`.
 - Modulo `pagamenti` (ADR 0018, parte 5): `addebito` (cosa una persona deve e entro quando: quota, rate di un
   abbonamento, altri importi; negativo = credito, es. rimborso per recesso), `pagamento` (chi paga, anche un genitore
   per più figli) con `pagamento_metodo` (anche più metodi insieme; «da incassare» finché il bonifico non arriva) e
