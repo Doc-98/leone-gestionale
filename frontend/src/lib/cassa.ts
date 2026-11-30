@@ -1,6 +1,7 @@
 import type { ControlloModo, ImpostazioniCassa, Incassi, PaginaCassa, PagamentoRegistrato, SessioneCassa, StatoCassa, TipoMovimentoCassa, TipoScadenza, VoceScadenza } from './api';
 import { aggiungiGiorni, daIso, iso, lunedi } from './date';
 import { numero } from './numeri';
+import { motivoInRiga } from './annullo';
 
 /**
  * Scadenze e incassi: le funzioni pure dietro le viste della segreteria (gruppi per urgenza, calendario, grafico per
@@ -148,12 +149,17 @@ export interface RigaRegistro {
   contanti: number | null;
 }
 
+/** Il motivo dell'annullo in una riga: la voce (con il testo con «Altro»); un annullo vecchio ha solo il testo libero di prima. */
+export function motivoDelPagamento(p: Pick<PagamentoRegistrato, 'motivoVoce' | 'motivoTesto' | 'motivoAnnullamento'>): string | null {
+  return motivoInRiga({ motivoVoce: p.motivoVoce, motivoTesto: p.motivoTesto ?? (p.motivoVoce ? null : p.motivoAnnullamento) }) || null;
+}
+
 /** Entrate e uscite in ordine di tempo, con i contanti progressivi (gli annullati restano, ma non contano). */
 export function registro(d: Pick<Incassi, 'pagamenti' | 'uscite'>): RigaRegistro[] {
   const righe: Omit<RigaRegistro, 'contanti'>[] = [];
   for (const p of d.pagamenti)
     righe.push({
-      id: p.id, istante: p.registratoIl, chi: p.pagante ?? '', annullato: !!p.annullatoIl, motivo: p.motivoAnnullamento,
+      id: p.id, istante: p.registratoIl, chi: p.pagante ?? '', annullato: !!p.annullatoIl, motivo: motivoDelPagamento(p),
       per: p.voci.map((v) => `${v.persona && v.persona !== p.pagante ? v.persona + ' · ' : ''}${v.descrizione}`).join(' · '),
       metodo: p.metodi.map((m) => m.metodo).join(' + '), chiave: p.metodi[0] ? chiaveMetodo(p.metodi[0]) : '', entrata: p.importo, uscita: null,
     });

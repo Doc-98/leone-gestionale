@@ -255,27 +255,4 @@ class ElencoAnnullamentiLottoB4Test extends ProvaApi {
             admin.delete("/api/ruoli/" + codice);
         }
     }
-
-    @Test
-    void ilVecchioCorpoConSoloIlMotivoUsaAltroDiSistemaAncheSeUnaltraVoceConTestoVieneAPrima() throws Exception {
-        var segr = come("segreteria@demo.leone");
-        var coord = come("coordinatore@demo.leone");
-        var admin = come("admin@demo.leone");
-        String p = persona(segr, "Settimo");
-        String addebito = creaId(segr, "/api/pagamenti/addebiti", "{\"personaId\":\"" + p + "\",\"descrizione\":\"Ingresso\",\"importo\":3,\"scadenza\":\"2033-12-31\"}");
-        String nome = "Altra voce con testo " + UUID.randomUUID().toString().substring(0, 6);
-        String mia = creaId(admin, "/api/impostazioni/motivi-annullamento", "{\"testo\":\"" + nome + "\",\"ambiti\":[\"ADDEBITO\"],\"conTesto\":true}");
-        try {
-            // la voce nuova passa in testa all'elenco
-            var ids = new java.util.ArrayList<String>();
-            ids.add(mia);
-            lista(admin.get("/api/impostazioni/motivi-annullamento")).stream().map(ProvaApi::mappa).map(v -> (String) v.get("id")).filter(x -> !x.equals(mia)).forEach(ids::add);
-            var ord = admin.put("/api/impostazioni/motivi-annullamento/ordine", "{\"ids\":[" + ids.stream().map(x -> "\"" + x + "\"").collect(java.util.stream.Collectors.joining(",")) + "]}");
-            assertThat(ord.statusCode()).as(ord.body()).isEqualTo(200);
-            assertThat(coord.post("/api/pagamenti/addebiti/" + addebito + "/annulla", "{\"motivo\":\"Scritto a mano\"}").statusCode()).isEqualTo(204);
-            assertThat(db.queryForObject("select motivo_voce from addebito where id = ?::uuid", String.class, addebito)).isEqualTo("Altro");
-        } finally {
-            admin.delete("/api/impostazioni/motivi-annullamento/" + mia);
-        }
-    }
 }

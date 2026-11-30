@@ -178,7 +178,7 @@ describe('Righe con più azioni – azione frequente e «⋯»', () => {
     expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(['Segna come smarrito', 'Disattiva il braccialetto']);
   });
 
-  it('abbonamento: «Sospendi…» sulla riga; nel menu «Termina…» e, per ultimo, «Annulla l\'abbonamento» a due tocchi', async () => {
+  it('abbonamento: «Sospendi…» sulla riga; nel menu «Termina…» e, per ultimo, «Annulla l\'abbonamento…» che apre il foglio', async () => {
     vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda([abbonamento]));
     const annulla = vi.spyOn(api, 'annullaVoce').mockResolvedValue(undefined as never);
     await apri('corsi');
@@ -187,12 +187,15 @@ describe('Righe con più azioni – azione frequente e «⋯»', () => {
     expect(within(riga).queryByRole('button', { name: /Termina|Annulla/ })).toBeNull();
 
     await fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni per Nuoto base' }));
-    expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(["Termina l'abbonamento…", "Annulla l'abbonamento"]);
+    expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(["Termina l'abbonamento…", "Annulla l'abbonamento…"]);
 
-    await fireEvent.click(screen.getByRole('menuitem', { name: "Annulla l'abbonamento" }));
+    // «Annulla…» apre il foglio (motivo facoltativo): niente parte finché non si preme il rosso
+    vi.spyOn(api, 'motiviAnnullamento').mockResolvedValue([{ id: 'm1', testo: 'Date sbagliate', conTesto: false }]);
+    await fireEvent.click(screen.getByRole('menuitem', { name: "Annulla l'abbonamento…" }));
+    const foglio = await screen.findByRole('dialog', { name: "Annullare l'abbonamento Nuoto base?" });
     expect(annulla).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole('menuitem', { name: /Annulla\?/ }));
-    await waitFor(() => expect(annulla).toHaveBeenCalledWith('abbonamenti', 'ab1'));
+    await fireEvent.click(within(foglio).getByRole('button', { name: "Annulla l'abbonamento" }));
+    await waitFor(() => expect(annulla).toHaveBeenCalledWith('abbonamenti', 'ab1', { motivoId: null, testo: null }));
   });
 
   it('abbonamento: «Termina l\'abbonamento…» dal menu apre il foglio', async () => {
@@ -208,7 +211,7 @@ describe('Righe con più azioni – azione frequente e «⋯»', () => {
     vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda([{ ...abbonamento, al: '2026-01-31' }]));
     await apri('corsi');
     await fireEvent.click(await screen.findByRole('button', { name: 'Altre azioni per Nuoto base' }));
-    expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(["Annulla l'abbonamento"]);
+    expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(["Annulla l'abbonamento…"]);
   });
 });
 
@@ -273,7 +276,7 @@ describe('Pagamenti e ricevute', () => {
     expect(within(screen.getByLabelText('Le ricevute del pagamento')).getByText('Ricevuta 2026/27-0001')).toBeInTheDocument();
   });
 
-  it('la riga della ricevuta: stampa, PDF ed email sono icone, nessun pulsante scuro; l\'annullo sta nel «⋯» e apre il modulo di sempre', async () => {
+  it('la riga della ricevuta: stampa, PDF ed email sono icone, nessun pulsante scuro; l\'annullo sta nel «⋯» e apre il foglio «Annulla…»', async () => {
     await apri('pagamenti');
     const riga = (await screen.findByText('Ricevuta 2026/27-0001')).closest('.ric') as HTMLElement;
     const stampa = within(riga).getByRole('link', { name: 'Stampa la ricevuta' });
@@ -286,8 +289,9 @@ describe('Pagamenti e ricevute', () => {
 
     await fireEvent.click(within(riga).getByRole('button', { name: /Altre azioni per la ricevuta/ }));
     expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(['Annulla la ricevuta 2026/27-0001…']);
+    vi.spyOn(api, 'motiviAnnullamento').mockResolvedValue([{ id: 'r-1', testo: 'Dati sbagliati', conTesto: false }]);
     await fireEvent.click(screen.getByRole('menuitem'));
-    expect(await within(riga).findByText('Annullare la ricevuta 2026/27-0001?')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Annullare la ricevuta 2026/27-0001?' })).toBeInTheDocument();
   });
 
   it('chiudendo il riquadro della ricevuta, la ricevuta torna nell\'elenco, una volta sola', async () => {
@@ -319,8 +323,9 @@ describe('Pagamenti e ricevute', () => {
     await waitFor(() => expect(incassa).toHaveBeenCalledWith('mu1'));
     await fireEvent.click(within(riga).getByRole('button', { name: /Altre azioni per il pagamento/ }));
     expect(screen.getAllByRole('menuitem').map((v) => v.textContent?.trim())).toEqual(['Mostra le ricevute', 'Annulla il pagamento…']);
+    vi.spyOn(api, 'motiviAnnullamento').mockResolvedValue([{ id: 'p-1', testo: 'Registrato due volte', conTesto: false }]);
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Annulla il pagamento…' }));
-    expect(await within(riga).findByLabelText('Motivo')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: /^Annullare il pagamento di 50,00/ })).toBeInTheDocument();
   });
 
   it('«Manda la ricevuta» dall\'icona spedisce l\'email', async () => {

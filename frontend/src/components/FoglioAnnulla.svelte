@@ -141,5 +141,6 @@
   .conseg { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); }
   .rc { display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-md); min-height: 28px; }
   .rc :global(.ic) { width: 18px; height: 18px; color: var(--muted); flex-shrink: 0; }
-  .tx { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* a 320px la riga va su due righe al massimo, poi «…» */
+  .tx { min-width: 0; flex: 1 1 auto; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 </style>

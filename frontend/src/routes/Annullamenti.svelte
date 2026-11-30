@@ -175,7 +175,7 @@
 
   <section class="card sez" id="imp-motivi" aria-label="Motivi">
     <div class="sez-t"><h2>Motivi</h2>
-      <span class="corta spiega"><span class="t-c">Voci del certificato: niente dati sulla salute.</span><Fumetto tema="le voci del certificato">Le voci del certificato si leggono nello storico e nell'elenco degli annullamenti: non scriverci dati sulla salute (diagnosi, farmaci, malattie).</Fumetto></span>
+      <span class="corta spiega"><span class="t-c">Certificato: niente dati sanitari.</span><Fumetto tema="le voci del certificato">Le voci del certificato si leggono nello storico e nell'elenco degli annullamenti: non scriverci dati sulla salute (diagnosi, farmaci, malattie).</Fumetto></span>
     </div>
     <div class="elenco">
       <ElencoModificabile
@@ -272,5 +272,11 @@
   .seg { grid-template-columns: repeat(var(--n), var(--col, 1fr)); }
   .seg button { min-height: 44px; }
   .seg:global([data-impilato]) { grid-template-columns: 1fr; }
+  /* impilato, il segmentato sta a tutta larghezza (come gli altri impilati), non a destra con il vuoto a sinistra */
+  .ctl:has(> .seg:global([data-impilato])) { flex: 1 1 100%; margin-left: 0; }
+  .ctl > .seg:global([data-impilato]) { flex: 1 1 auto; }
+  /* il titolo della sezione non si taglia: se non sta in una riga, va su due */
+  .sez-t .corta.spiega { white-space: normal; align-items: flex-start; }
+  .sez-t .corta.spiega .t-c { overflow: visible; text-overflow: clip; }
   @media (max-width: 360px) { .elenco { padding-inline: var(--space-8); } }
 </style>

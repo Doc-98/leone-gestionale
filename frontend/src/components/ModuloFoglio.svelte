@@ -91,5 +91,10 @@
   .princ { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
   .princ .btn { width: 100%; }
   .importo-sotto { text-align: center; }
+  /* a 320px «Torna indietro» e un verbo con l'oggetto lungo («Annulla il certificato») stanno in una riga solo con meno aria nei pulsanti: il testo non va a capo e non esce */
+  @media (max-width: 359px) {
+    .azioni-foglio { gap: var(--space-6); }
+    .azioni-foglio :global(.btn) { padding-inline: var(--space-6); font-size: var(--text-sm); }
+  }
   .princ .btn-danger.pieno { background: var(--danger); color: var(--on-danger); border-color: var(--danger); }
 </style>

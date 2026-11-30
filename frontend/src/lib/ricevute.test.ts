@@ -32,8 +32,10 @@ describe('ricevute', () => {
     expect(pillolaRicevuta({ ...vuota, stampataIl: '2026-11-07T16:24:00Z' })).toEqual({ nome: 'Stampata', tono: 'cloro', dettaglio: 'il 07/11/2026' });
     expect(pillolaRicevuta({ ...vuota, inviataIl: '2026-11-08T08:00:00Z', inviataA: 'marco@esempio.it' }))
       .toEqual({ nome: 'Inviata', tono: 'cloro', dettaglio: 'a marco@esempio.it il 08/11/2026' });
-    expect(pillolaRicevuta({ ...vuota, annullataIl: '2026-11-09T09:00:00Z', motivoAnnullamento: 'Intestata al figlio', sostituitaDaNumero: '2026/27-0144' }))
-      .toEqual({ nome: 'Annullata', tono: 'ferma', dettaglio: 'il 09/11/2026: Intestata al figlio · rifatta come 2026/27-0144' });
+    expect(pillolaRicevuta({ ...vuota, annullataIl: '2026-11-09T09:00:00Z', sostituitaDaNumero: '2026/27-0144' }))
+      .toEqual({ nome: 'Annullata', tono: 'ferma', dettaglio: 'rifatta come 2026/27-0144' });
+    // chi, quando e perché stanno nella riga dello storico, non nella pillola
+    expect(pillolaRicevuta({ ...vuota, annullataIl: '2026-11-09T09:00:00Z' })).toEqual({ nome: 'Annullata', tono: 'ferma', dettaglio: '' });
   });
 
   it('lo stato: annullata (e rifatta), inviata, stampata o da consegnare', () => {
@@ -41,8 +43,8 @@ describe('ricevute', () => {
     expect(statoRicevuta({ ...vuota, stampataIl: '2026-11-07T16:24:00Z' }).testo).toBe('Stampata il 07/11/2026');
     expect(statoRicevuta({ ...vuota, stampataIl: '2026-11-07T16:24:00Z', inviataIl: '2026-11-08T08:00:00Z', inviataA: 'marco@esempio.it' }))
       .toEqual({ testo: 'Inviata a marco@esempio.it il 08/11/2026', tono: 'fatto' });
-    expect(statoRicevuta({ ...vuota, inviataIl: '2026-11-08T08:00:00Z', annullataIl: '2026-11-09T09:00:00Z', motivoAnnullamento: 'Intestata al figlio', sostituitaDaNumero: '2026/27-0144' }))
-      .toEqual({ testo: 'Annullata il 09/11/2026: Intestata al figlio · rifatta come 2026/27-0144', tono: 'annullata' });
+    expect(statoRicevuta({ ...vuota, inviataIl: '2026-11-08T08:00:00Z', annullataIl: '2026-11-09T09:00:00Z', sostituitaDaNumero: '2026/27-0144' }))
+      .toEqual({ testo: 'Annullata · rifatta come 2026/27-0144', tono: 'annullata' });
     // dopo le 23 a Roma è già il giorno dopo
     expect(statoRicevuta({ ...vuota, stampataIl: '2026-11-07T23:30:00Z' }).testo).toBe('Stampata il 08/11/2026');
   });

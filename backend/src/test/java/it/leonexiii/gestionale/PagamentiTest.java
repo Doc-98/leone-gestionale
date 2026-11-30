@@ -66,8 +66,8 @@ class PagamentiTest extends ProvaApi {
         // il tesseramento ora risulta pagato
         assertThat(segr.get("/api/clienti/" + bimbo).body()).contains("\"id\":\"" + tess + "\"").doesNotContain("\"pagatoIl\":null");
         // un addebito pagato non si annulla, l'abbonamento con pagamenti nemmeno
-        assertBloccoADueRighe(coord.post("/api/pagamenti/addebiti/" + quota + "/annulla", "{\"motivo\":\"Errore\"}"));
-        assertThat(coord.post("/api/pagamenti/addebiti/" + cuffia + "/annulla", "{\"motivo\":\"Già data\"}").statusCode()).isEqualTo(204);
+        assertBloccoADueRighe(coord.post("/api/pagamenti/addebiti/" + quota + "/annulla", annullo(coord, "ADDEBITO")));
+        assertThat(coord.post("/api/pagamenti/addebiti/" + cuffia + "/annulla", annullo(coord, "ADDEBITO")).statusCode()).isEqualTo(204);
 
         // bonifico da incassare: compare nell'elenco finché non si segna incassato
         assertThat(segr.get("/api/pagamenti/da-incassare").body()).contains("CRO 123");
@@ -80,9 +80,9 @@ class PagamentiTest extends ProvaApi {
         assertThat(segr.get("/api/pagamenti/da-incassare").body()).doesNotContain("CRO 123");
 
         // annullare: serve il permesso e il motivo; poi tutto torna da pagare e il tesseramento non è più pagato
-        assertThat(segr.post("/api/pagamenti/" + pag + "/annulla", "{\"motivo\":\"Errore\"}").statusCode()).isEqualTo(403);
+        assertThat(segr.post("/api/pagamenti/" + pag + "/annulla", ANNULLO_SENZA_PERMESSO).statusCode()).isEqualTo(403);
         assertThat(coord.post("/api/pagamenti/" + pag + "/annulla", "{}").statusCode()).isEqualTo(400);
-        assertThat(coord.post("/api/pagamenti/" + pag + "/annulla", "{\"motivo\":\"Registrato due volte\"}").statusCode()).isEqualTo(204);
+        assertThat(coord.post("/api/pagamenti/" + pag + "/annulla", annullo(coord, "PAGAMENTO")).statusCode()).isEqualTo(204);
         assertThat(mappa(conto(segr, bimbo).get("totali"))).containsEntry("daPagare", 335.00);
         assertThat(segr.get("/api/clienti/" + bimbo).body()).contains("\"pagatoIl\":null");
         assertThat(coord.post("/api/clienti/tesseramenti/" + tess + "/annulla", "").statusCode()).isEqualTo(204);

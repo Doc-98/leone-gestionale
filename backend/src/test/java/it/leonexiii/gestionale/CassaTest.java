@@ -133,7 +133,7 @@ class CassaTest extends ProvaApi {
         assertThat(mappa(s.get("ultimaChiusa"))).containsEntry("id", sessione);
 
         // annullare dopo un pagamento non cambia la chiusura fatta
-        assertThat(coord.post("/api/pagamenti/" + contanti + "/annulla", "{\"motivo\":\"Prova\"}").statusCode()).isEqualTo(204);
+        assertThat(coord.post("/api/pagamenti/" + contanti + "/annulla", annullo(coord, "PAGAMENTO")).statusCode()).isEqualTo(204);
         List<Map<String, Object>> storico = elenco(lista(segr.get("/api/cassa/sessioni?da=2030-05-06")));
         assertThat(storico).hasSize(2); // con quella delle 7 (azzera), la più recente per prima
         assertThat(storico.getFirst()).containsEntry("id", sessione);
@@ -420,7 +420,7 @@ class CassaTest extends ProvaApi {
         assertThat(mappa(lista(ricevute).getFirst())).containsEntry("metodi", pos);
 
         // si può annullare un pagamento vecchio fatto con un metodo che non c'è più; la chiusura fatta non cambia
-        var annullato = coord.post("/api/pagamenti/" + pagPos + "/annulla", "{\"motivo\":\"Prova\"}");
+        var annullato = coord.post("/api/pagamenti/" + pagPos + "/annulla", annullo(coord, "PAGAMENTO"));
         assertThat(annullato.statusCode()).as(annullato.body()).isEqualTo(204);
         assertThat(json(segr.get("/api/cassa/sessioni/" + sessione)).get("conti").toString()).contains(pos);
         assertThat(num(json(segr.get("/api/pagamenti/incassi?da=2030-09-02&a=2030-09-02")).get("totale"))).isEqualTo(30.0);
@@ -710,7 +710,7 @@ class CassaTest extends ProvaApi {
             paga(segr2, anna, "Contanti", 30);
             orologio.alle("2031-02-06T09:15");
             String annullato = paga(segr2, anna, "Contanti", 99);
-            assertThat(coord.post("/api/pagamenti/" + annullato + "/annulla", "{\"motivo\":\"Prova\"}").statusCode()).isEqualTo(204);
+            assertThat(coord.post("/api/pagamenti/" + annullato + "/annulla", annullo(coord, "PAGAMENTO")).statusCode()).isEqualTo(204);
             orologio.alle("2031-02-06T09:20");
             assertThat(coord.post("/api/borsellino/persone/" + resto + "/correzioni", "{\"saldo\":\"EURO\",\"quantita\":10,\"motivo\":\"Rimborso lezione\"}").statusCode()).isEqualTo(204);
             assertThat(coord.dallaCassa(due).post("/api/borsellino/persone/" + resto + "/restituzioni", "{\"importo\":3}").statusCode()).isEqualTo(204);

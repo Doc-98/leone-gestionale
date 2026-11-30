@@ -1,5 +1,6 @@
 import { type Abbonamento, type Certificato, type Conto, type ModoRestituzione, type RegoleBorsellino, type Restituzione, type Rimborso, type StatoBraccialetto, type Tesseramento, type TotaliConto } from './api';
 import { euro, numero } from './numeri';
+import { dataBreve } from './date';
 
 /**
  * Piccole regole della scheda cliente, fuori dai componenti: gli stati con la loro pillola (`.pill`, design system
@@ -44,7 +45,11 @@ export const STATO_BRACCIALETTO: Record<StatoBraccialetto, Stato> = {
 };
 
 /** Il certificato più recente: valido o scaduto. */
-export const statoCertificato = (c: Pick<Certificato, 'valido'>): Stato => (c.valido ? { nome: 'Valido', tono: 'cloro' } : { nome: 'Scaduto', tono: 'ferma' });
+export function statoCertificato(c: Pick<Certificato, 'valido' | 'nonValidoDal'>, oggi = ''): Stato {
+  // segnato «non più valido» dal medico (ADR 0031): rosso come «Scaduto», perché al tornello conta come scaduto; con la data ancora da venire è ambra
+  if (c.nonValidoDal) return { nome: `Non più valido dal ${dataBreve(c.nonValidoDal)}`, tono: oggi && c.nonValidoDal > oggi ? 'warn' : 'ferma' };
+  return c.valido ? { nome: 'Valido', tono: 'cloro' } : { nome: 'Scaduto', tono: 'ferma' };
+}
 
 export function statoTesseramento(t: Pick<Tesseramento, 'valido' | 'dal'>, oggi: string): Stato {
   if (t.valido) return { nome: 'Valido', tono: 'cloro' };

@@ -41,10 +41,12 @@ class SchedaClientiService {
     /**
      * Una registrazione annullata per errore (certificato, tesseramento o abbonamento), per mostrarla sbiadita nella scheda.
      * tipo: CERTIFICATO, TESSERAMENTO, ABBONAMENTO. dettaglio: il tipo di certificato o di abbonamento, la stagione del
-     * tesseramento. «motivoTesto» è solo di tesseramento e abbonamento (mai del certificato). Dal più recente.
+     * tesseramento. «corso» (nome del corso, se l'abbonamento ne ha uno) e «ingressi» (del carnet) sono solo degli
+     * abbonamenti, come in {@link AbbonamentoDto}; per certificati e tesseramenti sono {@code null}. «motivoTesto» è solo
+     * di tesseramento e abbonamento (mai del certificato). Dal più recente.
      */
-    record Annullato(String tipo, UUID id, String dettaglio, LocalDate dal, LocalDate al, Instant annullatoIl, String annullatoDa,
-                     String motivoVoce, String motivoTesto) {}
+    record Annullato(String tipo, UUID id, String dettaglio, String corso, Integer ingressi, LocalDate dal, LocalDate al, Instant annullatoIl,
+                     String annullatoDa, String motivoVoce, String motivoTesto) {}
 
     record TesseramentoDto(UUID id, String stagione, LocalDate dal, LocalDate al, BigDecimal importo, LocalDate pagatoIl, boolean valido) {}
 
@@ -180,12 +182,16 @@ class SchedaClientiService {
             c.validoIl(oggi), c.getNonValidoDal(), c.getNonValidoPerche(), nomi.get(c.getNonValidoSegnatoDa()), c.getNonValidoSegnatoIl(),
             nomi.get(c.getNonValidoToltoDa()), c.getNonValidoToltoIl())).toList();
         var annullati = new java.util.ArrayList<Annullato>();
-        tuttiCert.stream().filter(c -> c.getAnnullatoIl() != null).forEach(c -> annullati.add(new Annullato("CERTIFICATO", c.getId(), c.getTipo(),
+        tuttiCert.stream().filter(c -> c.getAnnullatoIl() != null).forEach(c -> annullati.add(new Annullato("CERTIFICATO", c.getId(), c.getTipo(), null, null,
             c.getRilasciatoIl(), c.getScadenza(), c.getAnnullatoIl(), nomi.get(c.getAnnullatoDa()), c.getMotivoVoce(), null)));
-        tuttiTess.stream().filter(t -> t.getAnnullatoIl() != null).forEach(t -> annullati.add(new Annullato("TESSERAMENTO", t.getId(), t.getStagione(),
+        tuttiTess.stream().filter(t -> t.getAnnullatoIl() != null).forEach(t -> annullati.add(new Annullato("TESSERAMENTO", t.getId(), t.getStagione(), null, null,
             t.getDal(), t.getAl(), t.getAnnullatoIl(), nomi.get(t.getAnnullatoDa()), t.getMotivoVoce(), t.getMotivoTesto())));
-        tuttiAbb.stream().filter(a -> a.getAnnullatoIl() != null).forEach(a -> annullati.add(new Annullato("ABBONAMENTO", a.getId(), a.getTipo(),
-            a.getDal(), a.getAl(), a.getAnnullatoIl(), nomi.get(a.getAnnullatoDa()), a.getMotivoVoce(), a.getMotivoTesto())));
+        // i nomi dei corsi degli abbonamenti annullati: una sola lettura, la stessa di AbbonamentoDto (nessuna lettura di tabelle altrui)
+        var abbAnnullati = tuttiAbb.stream().filter(a -> a.getAnnullatoIl() != null).toList();
+        java.util.Map<UUID, String> nomiCorsi = abbAnnullati.stream().anyMatch(a -> a.getCorsoId() != null)
+            ? frequenze.corsi().stream().collect(Collectors.toMap(Frequenze.CorsoBreve::id, Frequenze.CorsoBreve::nome)) : java.util.Map.of();
+        abbAnnullati.forEach(a -> annullati.add(new Annullato("ABBONAMENTO", a.getId(), a.getTipo(),
+            a.getCorsoId() == null ? null : nomiCorsi.get(a.getCorsoId()), a.getIngressi(), a.getDal(), a.getAl(), a.getAnnullatoIl(), nomi.get(a.getAnnullatoDa()), a.getMotivoVoce(), a.getMotivoTesto())));
         annullati.sort(java.util.Comparator.comparing(Annullato::annullatoIl).reversed());
         var daProporre = societa.stagioniDaProporre(oggi).stream().map(SchedaClientiService::dto).toList();
         var proposta = societa.stagioneIl(oggi).map(SchedaClientiService::dto).orElse(daProporre.isEmpty() ? null : daProporre.getFirst());
@@ -398,7 +404,7 @@ class SchedaClientiService {
         a.termina(al);
         if (!Boolean.TRUE.equals(in.recesso())) return new EsitoTermine(BigDecimal.ZERO, null);
         BigDecimal pagato = pagato(a);
-        BigDecimal annullato = pagamenti.chiudi(Pagamenti.Origine.ABBONAMENTO, id, "Recesso", "Recesso dal " + al.plusDays(1), u.personaId());
+        BigDecimal annullato = pagamenti.chiudi(Pagamenti.Origine.ABBONAMENTO, id, "Recesso", "Recesso dal " + data(al.plusDays(1)), u.personaId());
         Listino.Rimborso r = a.getOffertaId() == null ? null : listino.recesso(listino.stagioneDi(a.getOffertaId()), pagato, al).orElse(null);
         if (r != null && Listino.A_SCELTA.equals(r.modo())) {
             // la regola lascia scegliere al cliente: senza niente da rimborsare non serve chiederlo

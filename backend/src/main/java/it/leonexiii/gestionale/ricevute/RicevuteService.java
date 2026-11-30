@@ -56,8 +56,8 @@ class RicevuteService {
     /** modo: FAMIGLIA (una ricevuta) o PERSONA (una per beneficiario); vuoto = come nelle impostazioni. */
     record Emetti(UUID pagamentoId, String modo, UUID serieId) {}
 
-    /** La voce scelta e, con «Altro», il testo; «motivo» è il corpo vecchio (solo il testo libero: diventa «Altro»). */
-    record Annullo(UUID motivoId, String testo, String motivo, Boolean rifai) {}
+    /** La voce scelta e, con «Altro», il testo (obbligatorio); «rifai» rifà subito la ricevuta. */
+    record Annullo(UUID motivoId, String testo, Boolean rifai) {}
 
     record Invio(String email) {}
 
@@ -310,7 +310,6 @@ class RicevuteService {
     @Transactional
     List<RicevutaDto> annulla(UUID id, Annullo in, UUID da) {
         MotiviAnnullamento.Copia motivo = in == null ? motivi.scelto(MotiviAnnullamento.Ambito.RICEVUTA, null, null, true)
-            : in.motivoId() == null && !vuoto(in.motivo()) ? motivi.daTestoLibero(MotiviAnnullamento.Ambito.RICEVUTA, in.motivo()) // passaggio: togliere con F2
             : motivi.scelto(MotiviAnnullamento.Ambito.RICEVUTA, in.motivoId(), in.testo(), true);
         Ricevuta r = ricevute.findById(id).orElseThrow(() -> new NonTrovato("Ricevuta non trovata."));
         r.annulla(motivo, false, da, orologio.instant());

@@ -65,6 +65,19 @@ describe('incassi', () => {
     expect(r[3].annullato).toBe(true);
   });
 
+  it('il motivo dell\'annullo nel registro: la voce, con il testo di «Altro»; un annullo vecchio ha solo il testo di prima', () => {
+    const d = {
+      pagamenti: [
+        pag('2026-10-27', '09:00', [['Contanti', 5]], { annullatoIl: '2026-10-27T09:05:00Z', motivoVoce: 'Importo sbagliato' }),
+        pag('2026-10-27', '10:00', [['Contanti', 5]], { annullatoIl: '2026-10-27T10:05:00Z', motivoVoce: 'Altro', motivoTesto: 'Pagato due volte' }),
+        pag('2026-10-27', '11:00', [['Contanti', 5]], { annullatoIl: '2026-10-27T11:05:00Z', motivoAnnullamento: 'registrato per sbaglio' }),
+        pag('2026-10-27', '12:00', [['Contanti', 5]]),
+      ],
+      uscite: [],
+    };
+    expect(registro(d).map((x) => x.motivo)).toEqual(['Importo sbagliato', 'Altro: Pagato due volte', 'registrato per sbaglio', null]);
+  });
+
   it('raggruppa per giorno e per settimana, divisi per metodo', () => {
     const p = [pag('2026-10-01', '09:00', [['Contanti', 10]]), pag('2026-10-05', '09:00', [['Carta', 20]]), pag('2026-10-06', '09:00', [['Contanti', 5], ['Carta', 5]])];
     const g = andamento(p, ['Contanti', 'Carta'], '2026-10-01', '2026-10-07', 'giorno');

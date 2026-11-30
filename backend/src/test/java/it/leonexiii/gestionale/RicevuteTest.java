@@ -102,9 +102,9 @@ class RicevuteTest extends ProvaApi {
         assertThat(json(segr.post("/api/ricevute/" + ricevuta + "/stampata", "{}")).get("stampataIl")).isNotNull();
 
         // annullare: il motivo serve e il permesso anche; rifatta, prende il numero dopo e la vecchia resta
-        assertThat(segr.post("/api/ricevute/" + ricevuta + "/annulla", "{\"motivo\":\"x\"}").statusCode()).isEqualTo(403);
-        assertThat(coord.post("/api/ricevute/" + ricevuta + "/annulla", "{\"motivo\":\" \"}").statusCode()).isEqualTo(400);
-        var rifatta = lista(coord.post("/api/ricevute/" + ricevuta + "/annulla", "{\"motivo\":\"Indirizzo sbagliato\",\"rifai\":true}"));
+        assertThat(segr.post("/api/ricevute/" + ricevuta + "/annulla", ANNULLO_SENZA_PERMESSO).statusCode()).isEqualTo(403);
+        assertThat(coord.post("/api/ricevute/" + ricevuta + "/annulla", "{\"rifai\":true}").statusCode()).isEqualTo(400);
+        var rifatta = lista(coord.post("/api/ricevute/" + ricevuta + "/annulla", annulloAltro(coord, "RICEVUTA", "Indirizzo sbagliato").replace("}", ",\"rifai\":true}")));
         assertThat(rifatta).hasSize(1);
         var nuova = mappa(rifatta.getFirst());
         assertThat((String) nuova.get("numero")).isNotEqualTo(prossima);
@@ -112,11 +112,11 @@ class RicevuteTest extends ProvaApi {
         assertThat(vecchia).containsEntry("motivoAnnullamento", "Indirizzo sbagliato").containsEntry("sostituitaDa", nuova.get("id"))
             .containsEntry("sostituitaDaNumero", nuova.get("numero"));
         assertThat(segr.post("/api/ricevute/" + ricevuta + "/invia", "{}").statusCode()).isEqualTo(409);
-        assertThat(coord.post("/api/ricevute/" + ricevuta + "/annulla", "{\"motivo\":\"di nuovo\"}").statusCode()).isEqualTo(400);
+        assertThat(coord.post("/api/ricevute/" + ricevuta + "/annulla", annullo(coord, "RICEVUTA")).statusCode()).isEqualTo(400);
         assertThat(segr.get("/api/ricevute/" + ricevuta + "/pdf").body()).startsWith("%PDF");
 
         // una per figlio: si annulla quella di famiglia e se ne fanno due, intestate al padre
-        assertThat(coord.post("/api/ricevute/" + nuova.get("id") + "/annulla", "{\"motivo\":\"Una per figlio, per le detrazioni\"}").statusCode()).isEqualTo(200);
+        assertThat(coord.post("/api/ricevute/" + nuova.get("id") + "/annulla", annulloAltro(coord, "RICEVUTA", "Una per figlio, per le detrazioni")).statusCode()).isEqualTo(200);
         var perFiglio = emetti(segr, pagamento, "PERSONA");
         assertThat(perFiglio).hasSize(2);
         assertThat(perFiglio).extracting(x -> elenco(x.get("beneficiari")).getFirst().get("nome")).containsExactly("Sofia", "Luca");
@@ -127,7 +127,7 @@ class RicevuteTest extends ProvaApi {
         assertThat(ricevute(segr, marco)).hasSize(4);
 
         // annullato il pagamento, le sue ricevute si annullano; e non se ne fanno più
-        assertThat(coord.post("/api/pagamenti/" + pagamento + "/annulla", "{\"motivo\":\"Errore di cassa\"}").statusCode()).isEqualTo(204);
+        assertThat(coord.post("/api/pagamenti/" + pagamento + "/annulla", annulloAltro(coord, "PAGAMENTO", "Errore di cassa")).statusCode()).isEqualTo(204);
         assertThat(lista(segr.get("/api/ricevute?pagamentoId=" + pagamento))).map(ProvaApi::mappa)
             .allSatisfy(x -> assertThat(x.get("annullataIl")).isNotNull());
         assertThat(lista(segr.get("/api/ricevute?pagamentoId=" + pagamento))).map(ProvaApi::mappa)

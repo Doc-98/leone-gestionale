@@ -2,7 +2,7 @@
  * Gli annullamenti con motivo (ADR 0031): la logica del foglio «Annulla…» e della pagina Impostazioni › Annullamenti.
  * Il titolo della domanda, le regole del motivo per ogni ambito, il corpo della richiesta e la riga dello storico.
  */
-import { dataDi } from './date';
+import { dataBreve, dataDi } from './date';
 import { euroColonna } from './numeri';
 
 /** Cosa si annulla: ogni ambito ha le sue voci di motivo. */
@@ -111,7 +111,7 @@ export function titoloAnnullo(ambito: Ambito, d: DatiAnnullo = {}): string {
     case 'TESSERAMENTO':
       return `Annullare il tesseramento${d.stagione ? ` ${d.stagione}` : ''}?`;
     case 'CERTIFICATO':
-      return `Annullare il certificato medico${d.scadenza ? ` con scadenza ${giornoMese(d.scadenza)}` : ''}?`;
+      return `Annullare il certificato${d.scadenza ? ` con scadenza ${giornoMese(d.scadenza)}` : ''}?`;
   }
 }
 
@@ -165,6 +165,8 @@ export interface DatiStorico {
   motivoTesto?: string | null;
   /** annullato a catena da un'altra registrazione */
   automatico?: boolean;
+  /** a catena con cosa («il pagamento», «l'abbonamento»): al posto di chi ha annullato, se il dato lo dice */
+  conCosa?: string | null;
   /** «annullata» per la ricevuta, la registrazione e la sospensione */
   femminile?: boolean;
 }
@@ -178,16 +180,109 @@ export function motivoInRiga(d: Pick<DatiStorico, 'motivoVoce' | 'motivoTesto'>)
 }
 
 /**
- * La riga dello storico: «annullato il 12/11 da Giulia Rossi · Persona sbagliata». A catena: «annullato in automatico il
- * 12/11 · Pagamento annullato». Senza motivo (facoltativo) la riga finisce con la data o con chi.
+ * La riga dello storico: «annullato il 12/11 da Giulia Rossi · Persona sbagliata». A catena «annullato il 12/11 con il
+ * pagamento · Importo sbagliato» (al posto di chi ha annullato, se si sa con cosa; con il solo testo della causa: la voce
+ * di sistema «Pagamento annullato» è già nelle parole) o, se non si sa, «annullato in automatico il 12/11». Senza motivo
+ * (facoltativo) la riga finisce con la data o con chi.
  */
 export function rigaStorico(d: DatiStorico): string {
   const verbo = d.femminile ? 'annullata' : 'annullato';
   const giorno = giornoMese(dataDi(d.annullatoIl));
   const chi = !d.automatico && d.annullatoDa ? ` da ${d.annullatoDa}` : '';
-  const quando = d.automatico ? `${verbo} in automatico il ${giorno}` : `${verbo} il ${giorno}${chi}`;
-  const motivo = motivoInRiga(d);
+  const conCosa = d.automatico && d.conCosa;
+  const quando = conCosa ? `${verbo} il ${giorno} con ${d.conCosa}` : d.automatico ? `${verbo} in automatico il ${giorno}` : `${verbo} il ${giorno}${chi}`;
+  const motivo = conCosa ? (d.motivoTesto?.trim() ?? '') : motivoInRiga(d);
   return motivo ? `${quando} · ${motivo}` : quando;
+}
+
+/** I campi dell'annullo come li mandano pagamenti, addebiti e ricevute (DTO di ADR 0031). */
+export interface CampiAnnullo {
+  annullatoIl?: string | null;
+  annullatoDa?: string | null;
+  motivoVoce?: string | null;
+  motivoTesto?: string | null;
+  /** il testo libero di prima: un annullo vecchio ha solo questo */
+  motivoAnnullamento?: string | null;
+  annulloAutomatico?: boolean;
+}
+
+/**
+ * La riga sotto una registrazione annullata, o `null` se non lo è. `conCosa` dice con cosa si annulla a catena
+ * («il pagamento» per le ricevute); `femminile` per la ricevuta. Un annullo vecchio (solo il testo libero) si legge come prima.
+ */
+export function storicoDi(c: CampiAnnullo, opzioni: { femminile?: boolean; conCosa?: string | null } = {}): string | null {
+  if (!c.annullatoIl) return null;
+  return rigaStorico({
+    annullatoIl: c.annullatoIl,
+    annullatoDa: c.annullatoDa,
+    motivoVoce: c.motivoVoce,
+    motivoTesto: c.motivoTesto ?? (c.motivoVoce ? null : c.motivoAnnullamento),
+    automatico: c.annulloAutomatico,
+    femminile: opzioni.femminile,
+    conCosa: opzioni.conCosa,
+  });
+}
+
+/**
+ * Con cosa si è annullato a catena un addebito: «l'abbonamento» o «il tesseramento» solo se la voce è quella di sistema della
+ * cascata («Abbonamento annullato», «Tesseramento annullato»). Le rate chiuse dal recesso (voce «Recesso») hanno la stessa origine
+ * ma non sono annullate con l'abbonamento: lì non si dice niente («annullato in automatico il … · Recesso»).
+ */
+export function conCosaAddebito(origine: string, motivoVoce?: string | null): string | null {
+  if (origine === 'ABBONAMENTO' && motivoVoce === 'Abbonamento annullato') return "l'abbonamento";
+  if (origine === 'TESSERAMENTO' && motivoVoce === 'Tesseramento annullato') return 'il tesseramento';
+  return null;
+}
+
+/** La riga della conseguenza del foglio, corta, con il resto nel fumetto «i». */
+export interface RigaConseguenza {
+  testo: string;
+  dettaglio?: string;
+}
+
+/** Cosa succede oltre all'annullo, per ambito (dove serve): `undefined` se non c'è niente da dire. */
+export function conseguenzaAnnullo(ambito: Ambito, d: { contanti?: boolean } = {}): RigaConseguenza | undefined {
+  switch (ambito) {
+    case 'PAGAMENTO':
+      return {
+        testo: 'Si annullano anche le sue ricevute.',
+        dettaglio: d.contanti ? 'Se i contanti erano già in una cassa chiusa, escono dalla cassa di oggi: la chiusura già fatta non cambia.' : 'Gli addebiti pagati tornano da pagare.',
+      };
+    case 'RICEVUTA':
+      return { testo: 'Il numero resta usato.', dettaglio: 'La ricevuta resta, barrata, con il motivo. Il pagamento non cambia.' };
+    case 'ABBONAMENTO':
+    case 'TESSERAMENTO':
+      return { testo: 'Si annullano anche gli addebiti non pagati.', dettaglio: 'Se ci sono già dei pagamenti non si può annullare: si annullano prima quelli.' };
+    default:
+      return undefined;
+  }
+}
+
+// ── Certificato «non più valido» (ADR 0031: uno stato, non un annullamento) ──
+
+export type PercheNonValido = 'SOSPESO' | 'REVOCATO';
+
+export const PERCHE_NON_VALIDO: { id: PercheNonValido; nome: string }[] = [
+  { id: 'SOSPESO', nome: 'Sospeso' },
+  { id: 'REVOCATO', nome: 'Revocato' },
+];
+
+/** Perché non si può ancora segnare: manca la data, è prima del rilascio, manca la causa. `null` se è tutto a posto. */
+export function erroreNonValido(b: { dal: string; perche: PercheNonValido | null; rilasciatoIl?: string | null }): string | null {
+  if (!b.dal) return 'Indica da quando non vale più.';
+  if (b.rilasciatoIl && b.dal < b.rilasciatoIl) return `La data è prima del rilascio (${dataBreve(b.rilasciatoIl)}).`;
+  if (!b.perche) return 'Scegli se è sospeso o revocato.';
+  return null;
+}
+
+/** La pillola del certificato segnato: «Non più valido dal 03/12/2026». */
+export const pillolaNonValido = (dal: string): string => `Non più valido dal ${dataBreve(dal)}`;
+
+/** Sotto la pillola: «sospeso · segnato il 04/12/2026 da Giulia Rossi» (chi e quando, se si sanno). */
+export function rigaNonValido(c: { nonValidoPerche?: PercheNonValido | null; nonValidoSegnatoIl?: string | null; nonValidoSegnatoDa?: string | null }): string {
+  const perche = c.nonValidoPerche ? c.nonValidoPerche.toLowerCase() : '';
+  const quando = c.nonValidoSegnatoIl ? `segnato il ${dataBreve(dataDi(c.nonValidoSegnatoIl))}${c.nonValidoSegnatoDa ? ` da ${c.nonValidoSegnatoDa}` : ''}` : '';
+  return [perche, quando].filter(Boolean).join(' · ');
 }
 
 // ── Impostazioni › Annullamenti ───────────────────────────────────────────

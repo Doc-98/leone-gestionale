@@ -91,7 +91,7 @@ public class MotiviAnnullamento {
         if (ambito == Ambito.CERTIFICATO && scritto != null)
             throw new IllegalArgumentException("Per il certificato non si scrive un motivo: scegli una voce.");
         if (motivoId == null) {
-            if (obbligatorio) throw new IllegalArgumentException("Scegli il motivo dell'annullamento.");
+            if (obbligatorio) throw new IllegalArgumentException("Scegli il motivo dell'annullamento.\nTocca una voce dell'elenco.");
             return Copia.NESSUNA;
         }
         MotivoAnnullamento voce = motivi.findById(motivoId).filter(v -> v.isAttivo() && v.vale(ambito))
@@ -100,19 +100,6 @@ public class MotiviAnnullamento {
         if (scritto == null) throw new IllegalArgumentException("Scrivi il motivo: hai scelto «Altro».");
         if (scritto.length() > MAX_TESTO) throw new IllegalArgumentException("Il motivo è troppo lungo (al massimo " + MAX_TESTO + " caratteri).");
         return new Copia(voce.getId(), voce.getTesto(), scritto);
-    }
-
-    /**
-     * Passaggio, finché il frontend manda ancora solo {@code {motivo}}: il testo libero diventa la voce «Altro» di
-     * quell'ambito, con quel testo.
-     */
-    @Transactional(readOnly = true)
-    public Copia daTestoLibero(Ambito ambito, String motivo) {
-        if (motivo == null || motivo.isBlank()) throw new IllegalArgumentException("Scegli il motivo dell'annullamento.");
-        MotivoAnnullamento altro = motivi.findAllByOrderByOrdineAscTestoAsc().stream()
-            .filter(v -> v.isAttivo() && v.isConTesto() && v.vale(ambito)).max(java.util.Comparator.comparing(MotivoAnnullamento::isDiSistema))
-            .orElseThrow(() -> new IllegalArgumentException("Scegli il motivo dell'annullamento."));
-        return scelto(ambito, altro.getId(), motivo, true);
     }
 
     /** Il limite di tempo per annullare un pagamento (per la cassa e i pagamenti). */

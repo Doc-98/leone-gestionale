@@ -489,6 +489,8 @@ a.tile { color: var(--ink); text-decoration: none; }
 .novita .corta { display: flex; align-items: center; gap: var(--space-4); white-space: nowrap; min-width: 0; }
 .novita .t-c { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+/* La riga sotto una registrazione annullata (ADR 0031): «annullato il 12/11 da Giulia Rossi · Persona sbagliata». Una riga con «…»; sotto i 480px, due righe (insieme a `.nome-2r`). */
+.riga-annullo { margin: 0; min-width: 0; font-size: var(--text-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Nomi di persona lunghi: sotto i 480px stanno su due righe, poi «…» (le etichette e i pulsanti non vanno mai a capo, i nomi sì) */
 @media (max-width: 479px) {
   .nome-2r { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

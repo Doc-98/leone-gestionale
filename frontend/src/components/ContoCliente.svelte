@@ -1,5 +1,6 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
+  import FoglioAnnulla from './FoglioAnnulla.svelte';
   import Foglio from './Foglio.svelte';
   import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
@@ -16,8 +17,8 @@
   import { api, messaggioErrore, type Addebito, type Conto, type MetodoPagamento, type PagamentiFamiglia, type PagamentoRegistrato } from '../lib/api';
   import { dataBreve, iso } from '../lib/date';
   import { euro, euroColonna, numeroDa, perCampo } from '../lib/numeri';
+  import { conCosaAddebito, conseguenzaAnnullo, storicoDi, titoloAnnullo, type CorpoAnnullo } from '../lib/annullo';
   import { STATI_ADDEBITO, aperto, inOrdineDiScadenza, ripartisci, somma } from '../lib/pagamenti';
-  import { scorriQui } from '../lib/scorri';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
@@ -181,12 +182,35 @@
   };
 
   // ── Annullare ─────────────────────────────────────────────────────────
-  let annulla = $state<{ tipo: 'pagamento' | 'addebito'; id: string; motivo: string } | null>(null);
-  async function confermaAnnulla() {
-    const a = annulla!;
-    const ok = await esegui(() => a.tipo === 'pagamento' ? api.annullaPagamento(a.id, a.motivo.trim()) : api.annullaAddebito(a.id, a.motivo.trim()),
-      a.tipo === 'pagamento' ? 'Pagamento annullato.' : 'Addebito annullato.');
-    if (ok) annulla = null;
+  /** Cosa si sta annullando: apre il foglio «Annulla…» (motivo obbligatorio; con `bloccoAnnullo` il foglio mostra il blocco al posto dei motivi). */
+  let annulla = $state<{ tipo: 'pagamento'; p: PagamentoRegistrato } | { tipo: 'addebito'; a: Addebito } | null>(null);
+  const annullo = $derived.by(() => {
+    if (!annulla) return null;
+    if (annulla.tipo === 'pagamento') {
+      const p = annulla.p;
+      return {
+        ambito: 'PAGAMENTO' as const,
+        titolo: titoloAnnullo('PAGAMENTO', { importo: p.importo, metodo: p.metodi.length === 1 ? p.metodi[0].metodo : undefined, data: p.data }),
+        blocco: p.bloccoAnnullo ?? '',
+        conseguenza: conseguenzaAnnullo('PAGAMENTO', { contanti: p.metodi.some((m) => m.contanti) }),
+        fatto: 'Pagamento annullato.',
+        fai: (corpo: CorpoAnnullo) => api.annullaPagamento(p.id, corpo),
+      };
+    }
+    const a = annulla.a;
+    return {
+      ambito: 'ADDEBITO' as const,
+      titolo: titoloAnnullo('ADDEBITO', { importo: a.importo, descrizione: a.descrizione }),
+      blocco: a.bloccoAnnullo ?? '',
+      conseguenza: undefined,
+      fatto: 'Addebito annullato.',
+      fai: (corpo: CorpoAnnullo) => api.annullaAddebito(a.id, corpo),
+    };
+  });
+  /** Annulla e ricarica il conto; il «fatto» va nella card. Un errore (409 oltre il limite, 400) resta dentro il foglio. */
+  async function confermaAnnulla(corpo: CorpoAnnullo) {
+    const x = annullo!;
+    await esegui(() => x.fai(corpo), x.fatto, true);
   }
 
   /** Apre il riquadro con le ricevute di un pagamento dello storico. */
@@ -199,7 +223,7 @@
   /** Il «⋯» di un pagamento con un incasso aperto: le ricevute e, rossa, l'annullo (che apre il modulo di sempre). */
   const vociPagamento = (p: PagamentoRegistrato): VoceMenu[] => [
     { testo: 'Mostra le ricevute', icona: 'ricevuta', onclick: () => apriRicevute(p) },
-    ...(puoAnnullare && annulla?.id !== p.id ? [{ testo: 'Annulla il pagamento…', icona: 'annulla', rossa: true, onclick: () => (annulla = { tipo: 'pagamento', id: p.id, motivo: '' }) } satisfies VoceMenu] : []),
+    ...(puoAnnullare ? [{ testo: 'Annulla il pagamento…', icona: 'annulla', rossa: true, onclick: () => (annulla = { tipo: 'pagamento', p }) } satisfies VoceMenu] : []),
   ];
 
   const pagamentiVisti = $derived(tuttoLoStorico ? conto?.pagamenti ?? [] : (conto?.pagamenti ?? []).slice(0, 5));
@@ -333,6 +357,12 @@
       </Foglio>
     {/if}
 
+    <!-- Annulla un pagamento o un addebito -->
+    {#if annullo}
+      <FoglioAnnulla ambito={annullo.ambito} titolo={annullo.titolo} blocco={annullo.blocco} conseguenza={annullo.conseguenza}
+                     chiudi={() => (annulla = null)} onannulla={confermaAnnulla} />
+    {/if}
+
     <!-- Storico -->
     {#if conto.pagamenti.length || chiusi.length}
       <div class="storico">
@@ -352,7 +382,7 @@
                   <MenuAltro voci={vociPagamento(p)} etichetta="Il pagamento" pulsante={`Altre azioni per il pagamento di ${euro(p.importo)}`} />
                 {:else}
                   <Azione icona="ricevuta" etichetta="Le ricevute di questo pagamento" premuto={ricevutePer?.ids.length === 1 && ricevutePer.ids[0] === p.id} onclick={() => apriRicevute(p)} />
-                  {#if !p.annullatoIl && puoAnnullare && annulla?.id !== p.id}<Azione icona="annulla" etichetta="Annulla il pagamento" onclick={() => (annulla = { tipo: 'pagamento', id: p.id, motivo: '' })} />{/if}
+                  {#if !p.annullatoIl && puoAnnullare}<Azione icona="annulla" etichetta="Annulla il pagamento" onclick={() => (annulla = { tipo: 'pagamento', p })} />{/if}
                 {/if}
               </span>
               <span class="pag-meta">
@@ -362,8 +392,8 @@
                 {/each}
                 {#if p.annullatoIl}<span class="pill">Annullato</span>{/if}
               </span>
-              <div class="small muted pag-voci due-righe">{p.voci.map((v) => `${v.personaId !== id && v.persona ? v.persona + ' · ' : ''}${v.descrizione}${p.voci.length > 1 ? ` (${euro(v.importo)})` : ''}`).join(' · ')}{p.note ? ` · ${p.note}` : ''}{p.annullatoIl && p.motivoAnnullamento ? ` · annullato: ${p.motivoAnnullamento}` : ''}</div>
-              {#if annulla?.id === p.id}{@render chiediMotivo()}{/if}
+              <div class="small muted pag-voci due-righe">{p.voci.map((v) => `${v.personaId !== id && v.persona ? v.persona + ' · ' : ''}${v.descrizione}${p.voci.length > 1 ? ` (${euro(v.importo)})` : ''}`).join(' · ')}{p.note ? ` · ${p.note}` : ''}</div>
+              {#if p.annullatoIl}<p class="riga-annullo nome-2r pag-voci">{storicoDi(p)}</p>{/if}
             </li>
           {:else}
             <StatoVuoto come="li" testo="Nessun pagamento." />
@@ -397,28 +427,18 @@
     <span class="v-nome due-righe">{#if familiare}<strong>{a.persona}</strong>{' · '}{/if}{a.descrizione}</span>
     <span class="v-dx">
       <span class="m">{euroColonna(a.stato === 'CREDITO' ? -a.importo : aperto(a) ? a.residuo : a.importo)}</span>
-      {#if aperto(a) && a.pagato === 0 && puoAnnullare && annulla?.id !== a.id}
-        <Azione icona="annulla" etichetta={`Annulla l'addebito «${a.descrizione}»`} onclick={() => (annulla = { tipo: 'addebito', id: a.id, motivo: '' })} />
+      {#if aperto(a) && a.pagato === 0 && puoAnnullare}
+        <Azione icona="annulla" etichetta={`Annulla l'addebito «${a.descrizione}»`} onclick={() => (annulla = { tipo: 'addebito', a })} />
       {/if}
     </span>
     <span class="v-dett">
       <span class="pill {st.tono}">{st.nome}</span>
-      <span class="small muted">{a.stato === 'CREDITO' ? 'dal' : 'entro il'} {dataBreve(a.scadenza)}{a.pagato > 0 && a.residuo > 0 ? ` · pagati ${euro(a.pagato)} su ${euro(a.importo)}` : ''}{a.note ? ` · ${a.note}` : ''}{a.motivoAnnullamento ? ` · ${a.motivoAnnullamento}` : ''}</span>
+      <span class="small muted">{a.stato === 'CREDITO' ? 'dal' : 'entro il'} {dataBreve(a.scadenza)}{a.pagato > 0 && a.residuo > 0 ? ` · pagati ${euro(a.pagato)} su ${euro(a.importo)}` : ''}{a.note ? ` · ${a.note}` : ''}</span>
     </span>
-    {#if annulla?.id === a.id}{@render chiediMotivo()}{/if}
+    {#if a.stato === 'ANNULLATO'}<p class="riga-annullo nome-2r v-annullo">{storicoDi(a, { conCosa: conCosaAddebito(a.origine, a.motivoVoce) })}</p>{/if}
   </li>
 {/snippet}
 
-{#snippet chiediMotivo()}
-  <form class="motivo" onsubmit={(e) => { e.preventDefault(); confermaAnnulla(); }} use:scorriQui>
-    <label class="field"><span class="lbl">Motivo</span>
-      <input class="inp" bind:value={annulla!.motivo} placeholder="Es. registrato due volte" maxlength="300" /></label>
-    <div class="row a-capo">
-      <button type="button" class="btn btn-secondary btn-sm" onclick={() => (annulla = null)}>Torna indietro</button>
-      <button class="btn btn-danger btn-sm" disabled={!annulla!.motivo.trim()}>Annulla {annulla!.tipo === 'pagamento' ? 'il pagamento' : 'l\'addebito'}</button>
-    </div>
-  </form>
-{/snippet}
 
 <style>
   .blocco { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-14) var(--space-16); }
@@ -436,7 +456,7 @@
   .v-nome { grid-column: 2; min-width: 0; }
   .v-dx { grid-column: 3; display: flex; align-items: center; gap: var(--space-4); }
   .v-dett { grid-column: 2 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); min-width: 0; }
-  .voce-addebito > :global(.motivo) { grid-column: 1 / -1; }
+  .v-annullo { grid-column: 2 / -1; }
   .due-righe { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .casella { display: grid; place-items: center; width: 44px; height: 44px; margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-12)); cursor: pointer; }
   /* la casella vera copre tutta l'area da 44px (trasparente); si vede il quadro da 20px che la segue */
@@ -462,7 +482,5 @@
   .pag-az { display: flex; align-items: center; gap: var(--space-4); }
   .pag-meta { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); min-width: 0; }
   .pag-voci { grid-column: 1 / -1; min-width: 0; }
-  .pag > :global(.motivo) { grid-column: 1 / -1; }
-  .motivo { display: flex; flex-direction: column; gap: var(--space-8); width: 100%; margin-top: var(--space-4); }
   .chiusi summary { cursor: pointer; color: var(--muted); padding: var(--space-12) 0; }
 </style>
