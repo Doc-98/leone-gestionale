@@ -66,7 +66,8 @@ public class CassaService {
 
     /**
      * Un'entrata o uscita in contanti della sessione; «aCassaChiusa»: registrata prima che la cassa fosse aperta;
-     * «annullatoDopo»: (solo nell'elenco di una chiusura fatta) annullata dopo la chiusura, che però la conta com'era;
+     * «annullatoDopo»: annullata dopo la chiusura, con i contanti restituiti (anche nella sessione riaperta e nella chiusura richiusa), oppure,
+     * nell'elenco di una chiusura fatta, annullata dopo quella chiusura, che però la conta com'era;
      * «pagamentoId»: per un'uscita, il pagamento annullato di cui restituisce i contanti (ADR 0031).
      */
     record VoceContanti(UUID id, String tipo, Instant istante, String metodo, BigDecimal importo, String chi, String descrizione, String operatore,

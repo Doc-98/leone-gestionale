@@ -1,6 +1,7 @@
 <script lang="ts">
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import Icona from '../Icona.svelte';
+  import VociContanti from './VociContanti.svelte';
   import { api, messaggioErrore, type SessioneCassa } from '../../lib/api';
   import { conSegno, esitoDifferenza, MOVIMENTI, statoChiusura } from '../../lib/cassa';
   import { dataBreve, dataDi, dataOra, dataOraFrase, oraDi } from '../../lib/date';
@@ -87,6 +88,10 @@
       </div>
       {#if s.conti.perMetodo.length}
         <span class="metodi">{#each s.conti.perMetodo as m, i (i)}<span class="tag-m">{m.metodo} <b class="m">{euro(m.entrate)}</b>{m.uscite ? ` · −${euro(m.uscite)}` : ''}</span>{/each}</span>
+      {/if}
+      {#if dettaglio?.contanti?.length}
+        <span class="lbl nomargin">Contanti della sessione</span>
+        <VociContanti voci={dettaglio.contanti} />
       {/if}
       {#if dettaglio?.movimenti?.some((m) => !m.annullato)}
         <span class="small">{#each dettaglio.movimenti.filter((m) => !m.annullato) as m, i (m.id)}{i ? ' · ' : ''}{nomeTipo(m.tipo)} {euro(m.importo)}{m.descrizione !== nomeTipo(m.tipo) ? ` (${m.descrizione})` : ''}{/each}</span>

@@ -4,6 +4,7 @@
   import Periodo from '../components/Periodo.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
   import PeriodoIncassi from '../components/cassa/PeriodoIncassi.svelte';
+  import ElencoAnnullamenti from '../components/cassa/ElencoAnnullamenti.svelte';
   import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
@@ -13,23 +14,31 @@
   import CassaforteBox from '../components/cassa/Cassaforte.svelte';
   import DaIncassareLista from '../components/cassa/DaIncassare.svelte';
   import { api, messaggioErrore, type AvvisiCassa, type DaIncassare, type Incassi, type SessioneCassa } from '../lib/api';
-  import { andamento, chiaveMetodo, coloreMetodo, conSegno, contanti, motivoDelPagamento, perPersona, registro, statoChiusura, VISTE_INCASSI, type VistaIncassi } from '../lib/cassa';
+  import { andamento, annullatoDopo, chiaveMetodo, coloreMetodo, conSegno, contanti, motivoDelPagamento, PILLOLA_ANNULLATO_DOPO, righeCsvPagamenti, perPersona, registro, statoChiusura, testoUscita, traLeEntrate, visteIncassiPer, type VistaIncassi } from '../lib/cassa';
   import { aggiungiGiorni, dataBreve, giornoEsteso, giornoTitolo, iso, oraDi, periodoBreve } from '../lib/date';
   import { adattaCifra } from '../lib/adattaCifra';
   import type { MessaggioPagina } from '../lib/messaggio';
   import { euro, euroColonna, euroPerFile } from '../lib/numeri';
   import { quanti as nQuanti } from '../lib/plurali';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
+  import { sessione } from '../lib/sessione.svelte';
 
   /**
-   * Gli incassi, in quattro viste a scelta (dalla rotella; si ricorda per account): la cassa del giorno con la
+   * Gli incassi, in cinque viste a scelta (dalla tendina; si ricorda per account): la cassa del giorno con la
    * chiusura (oggi) o le chiusure fatte (un altro giorno), il periodo con l'andamento giorno per giorno, il registro di
-   * entrate e uscite come un libro cassa, lo storico delle chiusure di cassa. Nelle prime tre ci sono i pagamenti da
+   * entrate e uscite come un libro cassa, lo storico delle chiusure di cassa e, per chi ha «Vedere gli annullamenti»,
+   * l'elenco degli annullamenti. Nelle prime tre ci sono i pagamenti da
    * incassare (bonifici) da segnare quando arrivano.
    */
   const oggi = iso(new Date());
-  let vista = $state<VistaIncassi>(leggiPreferenza<VistaIncassi>('incassi.vista', 'cassa', VISTE_INCASSI.map((v) => v.id)));
+  /** «Annullamenti» c'è solo con il permesso: senza, una scelta salvata torna alla vista di partenza */
+  const viste = $derived(visteIncassiPer(sessione.puo('ANNULLAMENTI_ELENCO')));
+  let vista = $state<VistaIncassi>(leggiPreferenza<VistaIncassi>('incassi.vista', 'cassa', visteIncassiPer(sessione.puo('ANNULLAMENTI_ELENCO')).map((v) => v.id)));
+  $effect(() => { if (!viste.some((v) => v.id === vista)) vista = 'cassa'; });
   $effect(() => salvaPreferenza('incassi.vista', vista));
+  let filtroOperatore = $state('');
+  let filtroTipo = $state('');
+  let quanteAnnullamenti = $state(0);
 
   let da = $state(oggi);
   let a = $state(oggi);
@@ -71,6 +80,7 @@
   }
   $effect(() => {
     void vista;
+    if (vista === 'annullamenti') return; // l'elenco si carica da solo, con il suo periodo (fino a 366 giorni)
     if (da && a && a >= da) {
       msg = null; // un messaggio di prima (altra vista, altro giorno o periodo) non vale più
       carica();
@@ -117,10 +127,7 @@
   function esporta() {
     const d = dati!;
     const q = (v: string | number | null) => `"${String(v ?? '').replaceAll('"', '""')}"`;
-    const righe = [['Data', 'Importo', 'Chi paga', 'Metodi', 'Per', 'Note', 'Annullato'].map(q).join(';')];
-    for (const p of d.pagamenti)
-      righe.push([p.data, euroPerFile(p.importo), p.pagante, p.metodi.map((m) => `${m.metodo} ${euroPerFile(m.importo)}${m.daIncassare && !m.incassatoIl ? ' (da incassare)' : ''}`).join(' + '),
-        p.voci.map((v) => `${v.persona} · ${v.descrizione}`).join(' + '), p.note, p.annullatoIl ? (motivoDelPagamento(p) ?? 'sì') : ''].map(q).join(';'));
+    const righe = righeCsvPagamenti(d).map((r) => r.map(q).join(';'));
     const url = URL.createObjectURL(new Blob(['﻿' + righe.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: `incassi-${d.da}${d.a !== d.da ? '-' + d.a : ''}.csv` });
     link.click();
@@ -130,7 +137,9 @@
   // ── comuni ──
   const metodi = $derived(dati ? dati.perMetodo.filter((m) => m.importo > 0 || m.uscite > 0) : []);
   const colore = (chiave: string) => coloreMetodo(Math.max(0, dati?.perMetodo.findIndex((m) => chiaveMetodo(m) === chiave) ?? 0));
-  const validi = $derived(dati?.pagamenti.filter((p) => !p.annullatoIl) ?? []);
+  /** I pagamenti che contano tra le entrate (come i totali del server): quelli annullati con i contanti restituiti restano */
+  const validi = $derived(dati?.pagamenti.filter((p) => traLeEntrate(p)) ?? []);
+  const dataPagamento = (pagamentoId: string | null | undefined) => (pagamentoId ? dati?.pagamenti.find((p) => p.id === pagamentoId) ?? null : null);
   const cassa = $derived(dati ? contanti(dati) : { entrati: 0, usciti: 0 });
   const restituiti = $derived(dati?.uscite.reduce((t, u) => t + Math.round(u.importo * 100), 0) ?? 0);
   const daIncassareTot = $derived(aperti.reduce((t, x) => t + Math.round(x.importo * 100), 0) / 100);
@@ -162,6 +171,9 @@
   const righeRegistro = $derived(dati ? registro(dati).filter((r) => filtroRegistro === 'tutto' || (filtroRegistro === 'entrate' ? r.entrata != null : r.uscita != null)) : []);
 </script>
 
+{#snippet dopoLaChiusura(p: Incassi['pagamenti'][number])}
+  {#if annullatoDopo(p)}<span class="pill dopo" title={[motivoDelPagamento(p), p.importoOriginale != null && p.importoOriginale !== p.importo ? `pagati ${euro(p.importoOriginale)}, restano i contanti` : null].filter(Boolean).join(' · ')}>{PILLOLA_ANNULLATO_DOPO}</span>{/if}
+{/snippet}
 {#snippet periodoBarra()}
   {#if vista === 'cassa'}
     <Periodo bind:inizio={() => da, (v) => { da = a = v; }} passo="giorno" {oggi} max={oggi} />
@@ -170,12 +182,15 @@
   {/if}
 {/snippet}
 {#snippet vistaBarra()}
-  <SceltaVista opzioni={VISTE_INCASSI} bind:valore={() => vista, (v) => cambiaVista(v as VistaIncassi)} etichetta="Come mostrare gli incassi" preferenza="incassi.vista" />
+  <SceltaVista opzioni={viste} bind:valore={() => vista, (v) => cambiaVista(v as VistaIncassi)} etichetta="Come mostrare gli incassi" preferenza="incassi.vista" />
 {/snippet}
 {#snippet azioniBarra()}
-  {#if vista === 'chiusure'}
+  {#if vista === 'annullamenti'}
+    {#if quanteAnnullamenti}<Azione cornice icona="scarica" etichetta="Scarica gli annullamenti (.csv)" href={api.urlCsvAnnullamenti({ dal: da, al: a, operatore: filtroOperatore, tipo: filtroTipo })} download />
+    {:else}<Azione cornice icona="scarica" etichetta="Scarica gli annullamenti (.csv)" disabled />{/if}
+  {:else if vista === 'chiusure'}
     {#if chiusure.length}<Azione cornice icona="scarica" etichetta="Scarica le chiusure (.csv)" onclick={esportaChiusure} />{/if}
-  {:else if dati?.pagamenti.length}<Azione cornice icona="scarica" etichetta="Scarica i pagamenti (.csv)" onclick={esporta} />{/if}
+  {:else if dati?.pagamenti.length || dati?.uscite.length}<Azione cornice icona="scarica" etichetta="Scarica i pagamenti (.csv)" onclick={esporta} />{/if}
 {/snippet}
 
 <div class="pagina">
@@ -191,7 +206,9 @@
   {/if}
   {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
 
-  {#if !dati}
+  {#if vista === 'annullamenti'}
+    <ElencoAnnullamenti {da} {a} {oggi} bind:operatore={filtroOperatore} bind:tipo={filtroTipo} bind:quante={quanteAnnullamenti} />
+  {:else if !dati}
     {#if msg?.dove !== 'pagina'}<div class="card"><StatoVuoto caricamento /></div>{/if}
   {:else if vista === 'cassa'}
     <div class="colonne">
@@ -224,13 +241,13 @@
           </div>
           <ul class="card pagamenti">
             {#each pagamentiFiltrati as p (p.id)}
-              <li class:annullato={p.annullatoIl}>
+              <li class:annullato={p.annullatoIl && !annullatoDopo(p)}>
                 <span class="m ora">{oraDi(p.registratoIl)}</span>
                 <span class="m imp">{euroColonna(p.importo)}</span>
-                <span class="col"><strong class="tronca">{p.pagante}</strong><span class="muted small tronca">{per(p)}{p.note ? ` · ${p.note}` : ''}</span></span>
+                <span class="col"><strong class="tronca">{p.pagante}</strong><span class="muted small tronca">{per(p)}{p.note ? ` · ${p.note}` : ''}</span>{@render dopoLaChiusura(p)}</span>
                 <span class="tags">
                   {#each p.metodi as m (m.id)}<span class="tag-m" class:da={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}{p.metodi.length > 1 ? ` ${euro(m.importo)}` : ''}</span>{/each}
-                  {#if p.annullatoIl}<span class="tag-m" title={motivoDelPagamento(p) ?? ''}>annullato</span>{/if}
+                  {#if p.annullatoIl && !annullatoDopo(p)}<span class="tag-m" title={motivoDelPagamento(p) ?? ''}>annullato</span>{/if}
                 </span>
               </li>
             {:else}
@@ -244,7 +261,7 @@
             <ul class="card pagamenti">
               {#each dati.uscite as u (u.id)}
                 <li><span class="m ora">{oraDi(u.registratoIl)}</span><span class="m imp rosso">−{euroColonna(u.importo)}</span>
-                  <span class="col"><strong>{u.persona}</strong><span class="muted small">{u.descrizione}</span></span>
+                  <span class="col"><strong>{u.persona}</strong><span class="muted small">{testoUscita(u, dataPagamento(u.pagamentoId))}</span></span>
                   <span class="tags"><span class="tag-m"><i style:background={colore(chiaveMetodo(u))}></i>{u.metodo}</span></span></li>
               {/each}
             </ul>
@@ -308,10 +325,10 @@
               <thead><tr><th class="lbl">Data</th><th class="lbl">Chi paga</th><th class="lbl">Per</th><th class="lbl">Metodo</th><th class="lbl dx-t">Importo</th></tr></thead>
               <tbody>
                 {#each dati.pagamenti.slice(0, quanti) as p (p.id)}
-                  <tr class:annullato={p.annullatoIl}>
+                  <tr class:annullato={p.annullatoIl && !annullatoDopo(p)}>
                     <td class="m muted">{dataBreve(p.data)} · {oraDi(p.registratoIl)}</td>
                     <td><strong>{p.pagante}</strong></td>
-                    <td class="muted">{per(p)}</td>
+                    <td class="muted">{per(p)}{@render dopoLaChiusura(p)}</td>
                     <td>{#each p.metodi as m (m.id)}<span class="tag-m" class:da={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}</span> {/each}</td>
                     <td class="m imp dx-t">{euroColonna(p.importo)}</td>
                   </tr>
@@ -410,7 +427,7 @@
                 {#each righeRegistro.slice(0, quantiRegistro) as r (r.id)}
                   <tr class:annullato={r.annullato}>
                     <td class="m muted">{da === a ? '' : dataBreve(r.istante.slice(0, 10)) + ' · '}{oraDi(r.istante)}</td>
-                    <td class="cosa-c"><span class="col"><strong>{r.chi}</strong><span class="muted small">{r.per}{r.annullato && r.motivo ? ` · annullato: ${r.motivo}` : r.annullato ? ' · annullato' : ''}</span></span></td>
+                    <td class="cosa-c"><span class="col"><strong>{r.chi}</strong><span class="muted small">{r.per}{r.annullato && r.motivo ? ` · annullato: ${r.motivo}` : r.annullato ? ' · annullato' : ''}</span>{#if r.annullatoDopo}<span class="pill">{PILLOLA_ANNULLATO_DOPO}</span>{/if}</span></td>
                     <td><span class="tag-m"><i style:background={colore(r.chiave)}></i>{r.metodo}</span></td>
                     <td class="m imp dx-t verde">{r.entrata != null ? euroColonna(r.entrata) : ''}</td>
                     <td class="m imp dx-t rosso">{r.uscita != null ? `−${euroColonna(r.uscita)}` : ''}</td>
@@ -449,6 +466,7 @@
   .seg.tre button, .seg.due-scelte button { padding: 0 var(--space-12); }
   .seg.due-scelte { grid-template-columns: 1fr 1fr; gap: var(--space-10); }
   .lbl { margin: 0; }
+  .pill.dopo { align-self: flex-start; margin-top: var(--space-4); }
 
   .colonne { display: flex; flex-wrap: wrap; gap: var(--space-20); align-items: flex-start; }
   .sx { flex: 7 1 520px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-16); }

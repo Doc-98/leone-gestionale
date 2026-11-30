@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VociContanti from './VociContanti.svelte';
   import Azione from '../Azione.svelte';
   import Icona from '../Icona.svelte';
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
@@ -258,12 +259,7 @@
       </div>
       {#if fuori}<p class="hint nomargin"><span>{fuori === 1 ? '1 pagamento in contanti è arrivato' : `${fuori} pagamenti in contanti sono arrivati`} a cassa chiusa: sono contati qui.</span></p>{/if}
       {#if vediContanti && s.contanti}
-        <ul class="voci-cassa">
-          {#each s.contanti as v (v.id + v.tipo)}
-            <li class:fuori={v.aCassaChiusa}><span class="m ora">{oraDi(v.istante)}</span><span class="grow tronca">{v.chi ?? ''} <span class="muted">· {v.descrizione}{v.operatore ? ` · ${nome1(v.operatore)}` : ''}</span></span>
-              <span class="m" class:rosso={v.tipo === 'USCITA'}>{v.tipo === 'USCITA' ? '−' : ''}{euroColonna(v.importo)}</span></li>
-          {/each}
-        </ul>
+        <VociContanti voci={s.contanti} />
       {/if}
 
       {#if mov}
@@ -428,9 +424,6 @@
   .imp { font-weight: 700; white-space: nowrap; }
   .rosso { color: var(--ferma); }
   .link { padding: 0 var(--space-4); font-size: var(--text-sm); text-decoration: underline; } /* più piccolo del .link globale, con la sottolineatura */
-  .voci-cassa { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: var(--text-sm); max-height: 260px; overflow-x: hidden; overflow-y: auto; }
-  .voci-cassa li { display: flex; gap: var(--space-8); align-items: center; padding: var(--space-6) 0; border-top: 1px solid var(--line-soft); }
-  .voci-cassa li.fuori { background: var(--warn-bg); }
   .ora { color: var(--muted); min-width: 40px; }
   .tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .imp-mov { white-space: nowrap; flex-shrink: 0; }

@@ -2,7 +2,8 @@
 
 **Stato:** accettata (29/11/2026). Ricerca di settore del subagente `ricerca-dominio`, decisioni dell'utente della
 stessa data e scelte sui mockup del 29-30/11/2026 (vedi «Decisioni dell'utente» in fondo). Aggiornata il 30/11/2026:
-il meccanismo della restituzione dei contanti (compensazione invece di annullare l'uscita alla riapertura).
+il meccanismo della restituzione dei contanti (compensazione invece di annullare l'uscita alla riapertura) e il
+pagamento misto (solo i contanti restano nel giorno).
 
 ## Contesto
 
@@ -128,12 +129,22 @@ Il design system lascia «Conferma con motivo» tra le cose ancora da decidere.
   invece di 0.
 - **L'elenco di una chiusura passata** mostra i pagamenti com'erano alla chiusura: quelli annullati dopo restano,
   con la pillola grigia «annullato dopo la chiusura», così elenco e totali fotografati combaciano (correzione del
-  difetto).
+  difetto). La pillola vale anche per il pagamento annullato con restituzione che sta in una sessione riaperta o in una
+  chiusura richiusa: lì il pagamento è conteggiato come oggi (misto: solo i contanti), non com'era alla prima chiusura.
 - **Incassi** (cassa del giorno, periodo, registro): il pagamento annullato con restituzione resta nel giorno in cui
   era stato incassato, con la pillola grigia; l'uscita di restituzione sta nel giorno dell'annullo. I totali per metodo
-  e i CSV seguono la stessa regola.
+  e i CSV seguono la stessa regola; se il pagamento era misto, restano solo i contanti (importo e metodi ridotti).
 - **Carte e bancomat** annullati dopo la chiusura non muovono il cassetto: nessuna uscita. Lo storno sul POS si fa sul
   POS (rischio aperto).
+- **Pagamento misto (contanti + carta o bancomat) annullato dopo la chiusura:** resta tra le entrate del suo giorno
+  **solo per la parte in contanti**, compensata dall'uscita di restituzione; la parte su carta o bancomat (stornata sul
+  POS) esce dai conti come un annullato senza restituzione. Così sul periodo tornano a zero anche i totali per metodo
+  (30 € contanti + 15 € carta, annullato: il giorno del pagamento Contanti 30 e Carta 0; il giorno dell'annullo l'uscita
+  −30; insieme 0 e 0). Vale ovunque c'è la compensazione: Incassi (`totale`, `perMetodo`, elenco), voci di cassa e attesi
+  della sessione (anche riaperta e richiusa). Nell'elenco degli Incassi il pagamento ha `importo` e `metodi` ridotti ai
+  soli contanti, `annullatoDopo` vero e `importoOriginale` con l'importo pagato davvero. **Fa eccezione l'elenco di una
+  chiusura passata**, che mostra il pagamento com'era alla chiusura (anche la carta), perché combaci con i totali
+  fotografati. Le chiusure già fatte non cambiano mai.
 
 ### Limite di tempo
 
@@ -216,7 +227,8 @@ tabelle; lui non legge le loro (vedi «Elenco»).
   certificato porta `nonValidoDal` e `nonValidoPerche`. Nella scheda, certificati, tesseramenti e abbonamenti annullati
   stanno in elenchi a parte rispetto a quelli validi; ogni riga annullata di un abbonamento porta anche `corso` (nome, se
   c'è) e `ingressi` (del carnet), come l'abbonamento valido; per certificati e tesseramenti sono `null`.
-- Le voci di cassa e di Incassi portano `annullatoDopo` (pagamento annullato con restituzione) e le uscite di
+- Le voci di cassa e di Incassi portano `annullatoDopo` (pagamento annullato con restituzione; negli Incassi anche
+  `importoOriginale`, vuoto per gli altri) e le uscite di
   restituzione il `pagamentoId`.
 
 ### Impostazioni › Prezzi e pagamenti › Annullamenti
@@ -292,6 +304,12 @@ Sulle domande del designer:
 - gli ambiti della voce sono chip con la spunta;
 - «Rimuovi lo stato «non più valido»» ha la conferma cloro, così nel menu resta una sola voce rossa;
 - la pillola «annullato dopo la chiusura» è grigia.
+
+Sul pagamento misto (30/11/2026):
+
+- un pagamento misto (contanti + carta o bancomat) annullato dopo la chiusura della cassa resta tra le entrate del suo
+  giorno **solo per la parte in contanti**, compensata dall'uscita di restituzione; la parte su carta o bancomat esce
+  dai totali come un annullato senza restituzione, così sul periodo tornano a zero anche i totali per metodo.
 
 ## Conseguenze
 
