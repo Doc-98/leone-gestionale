@@ -164,11 +164,20 @@ Props: `titolo`, `conseguenze`, `azione`, `onconferma` (può restituire una prom
 **Modulo nel foglio** (`ModuloFoglio.svelte`, con `lib/foglio.ts`). Il `<form>` dentro un `Foglio`: i campi con l'etichetta sopra, un solo pulsante principale in fondo con l'uscita accanto, sopra i pulsanti il `MessaggioBlocco` dell'errore. Se `onsalva` riesce chiama `chiudi`; il «fatto» lo scrive chi ha salvato. Il contesto è `CHIAVE_FOGLIO`: il modulo dice al `Foglio` che sta salvando, e il `Foglio` smette di chiudersi.
 - **Props.** `primario` (il verbo e l'oggetto, «Registra il pagamento»), `onsalva`, `chiudi`, `importo`, `pericolo`, `uscita`, `senzaPrimario`, `inCorso`, `lavoroTesto` («Salvo…»), `disabilitato`, `errore` (un errore che arriva da fuori) e lo snippet `sotto`.
 - `importo`: sta nel pulsante da 480px in su, sotto va in una riga a parte (vedi «Importo nei pulsanti e date nei moduli»); l'`aria-label` lo porta sempre.
-- `pericolo`: il pulsante principale è rosso (`btn-danger`), per un'azione che toglie. Senza, è `btn-accent`.
+- `pericolo`: il pulsante principale è rosso (`btn-danger`), per un'azione che toglie: chiaro finché è disabilitato, rosso pieno (classe `pieno`) quando si può premere. Senza, è `btn-accent`.
 - `uscita`: «Annulla», o «Torna indietro» nei casi di «Uscita dai moduli».
 - `senzaPrimario`: nessun pulsante principale (il foglio dei turni: ogni turno ha il suo pulsante).
 - `inCorso`: per i fogli che lavorano anche prima del salvataggio (leggere un braccialetto): il principale dice che sta lavorando e il foglio non si chiude.
 - `sotto`: un pezzo sotto i pulsanti, per un'azione secondaria del foglio.
+
+**Foglio dell'annullamento** (`FoglioAnnulla.svelte`, con `lib/annullo.ts`; ADR 0031). Lo stesso foglio per ogni annullamento: pagamento, addebito, ricevuta, certificato, tesseramento, abbonamento.
+- **Titolo.** La domanda intera, con l'oggetto: «Annullare il pagamento di 45,00 € del 3/12?».
+- **Motivo.** Le voci dell'ambito come tessere a scelta singola; «Altro» apre il testo con il contatore da 250 caratteri. Se il motivo è facoltativo, un secondo tocco sulla voce scelta la toglie.
+- **Limite di tempo.** Se l'annullamento non è più permesso, al posto dei motivi c'è il `MessaggioBlocco` (`blocco`) e il pulsante principale non c'è.
+- **Pulsanti.** `ModuloFoglio` con `pericolo` (rosso pieno quando il motivo basta) e «Torna indietro» come uscita.
+- **Props.** `ambito`, `titolo`, `chiudi`, `onannulla(corpo)`, `conseguenza` (una riga su cosa succede dopo), `obbligatorio`, `blocco`, `primario`; lo snippet `extra` per un'azione legata (la ricevuta: «Rifalla subito»).
+
+**Impostazioni › Annullamenti.** Il limite di tempo come segmentato a tre (Sempre, In giornata, Fino alla chiusura della cassa) e un solo elenco di voci. Ogni voce ha le etichette dei tipi a cui vale («Tutti i tipi» se vale ovunque) e «Chiede un testo» se obbliga a scrivere. «Altro» è di sistema: «Richiesta dal sistema», senza interruttore né cestino. Il foglio della voce sceglie i tipi con le chip con ✓.
 - **Blocco della chiusura.** Durante il salvataggio il pulsante principale è spento e dice il gerundio (`lavoroTesto`), l'uscita è spenta, e Esc, velo e «Chiudi» non chiudono il foglio. Se il salvataggio fallisce il foglio torna libero e mostra l'errore.
 
 **Modulo lontano dal pulsante** (azione `scorriQui`, `lib/scorri.ts`). Resta per i moduli che si aprono ancora dentro una card: gli annulli con motivo (`ContoCliente`, `RicevutaRiga`: «Annulla il pagamento», «Annulla la ricevuta») e il modulo «Crediti sul display» di `CreditiChip`. `<form use:scorriQui>` porta il modulo in vista e mette il fuoco sul primo campo (un campo, una tendina, la voce scelta di un segmentato o un interruttore; mai una casella). Tiene conto della barra in basso del telefono e della testata che resta in alto, e ripassa dopo il disegno; un modulo già in vista non muove niente. Le azioni del riassunto non lo usano più: aprono un foglio. **Provvisorio**: sparisce quando gli annulli con motivo avranno la loro forma (vedi «Ancora da decidere»).
