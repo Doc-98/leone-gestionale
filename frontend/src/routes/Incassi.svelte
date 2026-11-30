@@ -14,7 +14,7 @@
   import CassaforteBox from '../components/cassa/Cassaforte.svelte';
   import DaIncassareLista from '../components/cassa/DaIncassare.svelte';
   import { api, messaggioErrore, type AvvisiCassa, type DaIncassare, type Incassi, type SessioneCassa } from '../lib/api';
-  import { andamento, annullatoDopo, chiaveMetodo, coloreMetodo, conSegno, contanti, motivoDelPagamento, PILLOLA_ANNULLATO_DOPO, righeCsvPagamenti, perPersona, registro, statoChiusura, testoUscita, traLeEntrate, visteIncassiPer, type VistaIncassi } from '../lib/cassa';
+  import { andamento, annullatoDopo, chiaveMetodo, coloreMetodo, conSegno, contanti, fattoIncasso, importoUscita, motivoDelPagamento, PILLOLA_ANNULLATO_DOPO, righeCsvPagamenti, perPersona, registro, statoChiusura, testoUscita, traLeEntrate, visteIncassiPer, type VistaIncassi } from '../lib/cassa';
   import { aggiungiGiorni, dataBreve, giornoEsteso, giornoTitolo, iso, oraDi, periodoBreve } from '../lib/date';
   import { adattaCifra } from '../lib/adattaCifra';
   import type { MessaggioPagina } from '../lib/messaggio';
@@ -117,7 +117,7 @@
     msg = null;
     try {
       await api.incassa(x.id);
-      if (await carica()) msg = { dove: 'da-incassare', tipo: 'ok', testo: `${x.metodo} di ${euro(x.importo)} da ${x.pagante} segnato arrivato.` };
+      if (await carica()) msg = { dove: 'da-incassare', tipo: 'ok', testo: fattoIncasso(x, euro) };
     } catch (e) {
       msg = { dove: 'da-incassare', tipo: 'err', testo: messaggioErrore(e) };
     }
@@ -163,11 +163,13 @@
   const colonne = $derived(dati && da !== a ? andamento(dati.pagamenti, dati.perMetodo.map((m) => chiaveMetodo(m)), da, a, raggruppa) : []);
   const massimo = $derived(Math.max(1, ...colonne.map((c) => c.totale)));
   const clienti = $derived(new Set(validi.map((p) => p.paganteId)).size);
-  let quanti = $state(50);
+  const PRIMI_PAGAMENTI = 50;
+  let tuttiPagamenti = $state(false);
 
   // ── registro ──
   let filtroRegistro = $state<'tutto' | 'entrate' | 'uscite'>('tutto');
-  let quantiRegistro = $state(150);
+  const PRIME_RIGHE = 150;
+  let tutteRighe = $state(false);
   const righeRegistro = $derived(dati ? registro(dati).filter((r) => filtroRegistro === 'tutto' || (filtroRegistro === 'entrate' ? r.entrata != null : r.uscita != null)) : []);
 </script>
 
@@ -212,7 +214,7 @@
     {#if msg?.dove !== 'pagina'}<div class="card"><StatoVuoto caricamento /></div>{/if}
   {:else if vista === 'cassa'}
     <div class="colonne">
-      <div class="sx">
+      <div class="col-sx">
         <div class="hero">
           <div class="hero-testa">
             <span class="col"><span class="lbl chiaro">Incassato {da === oggi ? 'oggi' : giornoEsteso(da)}</span><span class="grande">{euro(dati.totale)}</span></span>
@@ -246,8 +248,8 @@
                 <span class="m imp">{euroColonna(p.importo)}</span>
                 <span class="col"><strong class="tronca">{p.pagante}</strong><span class="muted small tronca">{per(p)}{p.note ? ` · ${p.note}` : ''}</span>{@render dopoLaChiusura(p)}</span>
                 <span class="tags">
-                  {#each p.metodi as m (m.id)}<span class="tag-m" class:da={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}{p.metodi.length > 1 ? ` ${euro(m.importo)}` : ''}</span>{/each}
-                  {#if p.annullatoIl && !annullatoDopo(p)}<span class="tag-m" title={motivoDelPagamento(p) ?? ''}>annullato</span>{/if}
+                  {#each p.metodi as m (m.id)}<span class="pill" class:warn={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}{p.metodi.length > 1 ? ` ${euro(m.importo)}` : ''}</span>{/each}
+                  {#if p.annullatoIl && !annullatoDopo(p)}<span class="pill" title={motivoDelPagamento(p) ?? ''}>annullato</span>{/if}
                 </span>
               </li>
             {:else}
@@ -260,9 +262,9 @@
             <h2 class="lbl">Soldi restituiti</h2>
             <ul class="card pagamenti">
               {#each dati.uscite as u (u.id)}
-                <li><span class="m ora">{oraDi(u.registratoIl)}</span><span class="m imp rosso">−{euroColonna(u.importo)}</span>
+                <li><span class="m ora">{oraDi(u.registratoIl)}</span><span class="m imp">{importoUscita(u.importo, euroColonna)}</span>
                   <span class="col"><strong>{u.persona}</strong><span class="muted small">{testoUscita(u, dataPagamento(u.pagamentoId))}</span></span>
-                  <span class="tags"><span class="tag-m"><i style:background={colore(chiaveMetodo(u))}></i>{u.metodo}</span></span></li>
+                  <span class="tags"><span class="pill"><i style:background={colore(chiaveMetodo(u))}></i>{u.metodo}</span></span></li>
               {/each}
             </ul>
           </section>
@@ -317,19 +319,19 @@
     {/if}
 
     <div class="colonne">
-      <div class="sx">
+      <div class="col-sx">
         <section class="blocco">
           <h2 class="lbl">Pagamenti · {validi.length}</h2>
           <div class="card tabella">
             <table>
               <thead><tr><th class="lbl">Data</th><th class="lbl">Chi paga</th><th class="lbl">Per</th><th class="lbl">Metodo</th><th class="lbl dx-t">Importo</th></tr></thead>
               <tbody>
-                {#each dati.pagamenti.slice(0, quanti) as p (p.id)}
+                {#each tuttiPagamenti ? dati.pagamenti : dati.pagamenti.slice(0, PRIMI_PAGAMENTI) as p (p.id)}
                   <tr class:annullato={p.annullatoIl && !annullatoDopo(p)}>
                     <td class="m muted">{dataBreve(p.data)} · {oraDi(p.registratoIl)}</td>
                     <td><strong>{p.pagante}</strong></td>
                     <td class="muted">{per(p)}{@render dopoLaChiusura(p)}</td>
-                    <td>{#each p.metodi as m (m.id)}<span class="tag-m" class:da={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}</span> {/each}</td>
+                    <td>{#each p.metodi as m (m.id)}<span class="pill" class:warn={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}</span> {/each}</td>
                     <td class="m imp dx-t">{euroColonna(p.importo)}</td>
                   </tr>
                 {:else}
@@ -338,7 +340,7 @@
               </tbody>
             </table>
           </div>
-          {#if dati.pagamenti.length > quanti}<button class="btn btn-secondary btn-sm centro" onclick={() => (quanti = dati!.pagamenti.length)}>Mostra tutti i {dati.pagamenti.length} pagamenti</button>{/if}
+          {#if dati.pagamenti.length > PRIMI_PAGAMENTI}<button type="button" class="btn btn-quieto btn-sm sx" aria-expanded={tuttiPagamenti} onclick={() => (tuttiPagamenti = !tuttiPagamenti)}><Icona nome={tuttiPagamenti ? 'su' : 'giu'} />{tuttiPagamenti ? 'Solo gli ultimi' : 'Mostra tutto'}</button>{/if}
         </section>
       </div>
       <aside class="dx">
@@ -361,11 +363,11 @@
     <div class="riep">
       <div class="tile t-hero"><span class="lbl" use:adattaCifra>{periodoTile}</span><span class="v">{chiusure.length}</span><span class="n">{chiusure.length === 1 ? 'chiusura di cassa' : 'chiusure di cassa'}</span></div>
       {#if avvisi?.daControllare}
-        <div class="tile t-warn"><span class="lbl">Da controllare</span><span class="v">{avvisi.daControllare}</span><span class="n">{daControllare.length === avvisi.daControllare ? 'in questo periodo' : `${daControllare.length} in questo periodo`}</span></div>
+        <div class="tile t-warn"><span class="lbl">Da rivedere</span><span class="v">{avvisi.daControllare}</span><span class="n">{daControllare.length === avvisi.daControllare ? 'nel periodo' : `${daControllare.length} nel periodo`}</span></div>
       {:else}
         <div class="tile" class:t-warn={nonTornano > 0}><span class="lbl">Non tornano</span><span class="v">{nonTornano}</span><span class="n">{nonTornano ? 'con una differenza' : 'tutte tornano'}</span></div>
       {/if}
-      <div class="tile"><span class="lbl">Differenze</span><span class="v">{conSegno(differenze, euro)}</span><span class="n">più e meno sommati</span></div>
+      <div class="tile"><span class="lbl">Differenze</span><span class="v">{conSegno(differenze, euro)}</span><span class="n">in totale</span></div>
       {#if avvisi?.inCassaforte != null}
         <div class="tile"><span class="lbl">In cassaforte</span><span class="v">{euro(avvisi.inCassaforte)}</span><span class="n">da portare in banca</span></div>
       {:else}
@@ -382,7 +384,7 @@
           {#each visteChiusure as s (s.id)}<ChiusuraRiga chiusura={s} conCassa={piuCasse} cambiata={chiusuraCambiata} messaggio={msg} {segnala} />
           {:else}<StatoVuoto come="li" testo={soloDaControllare ? 'Niente da controllare.' : 'Nessuna chiusura nel periodo.'} />{/each}
         </ul>
-        <p class="muted small nomargin">Il riepilogo di ogni chiusura si stampa da firmare e conservare. Per correggere l'ultima chiusura (es. contati sbagliati) si riapre dalla cassa di oggi.</p>
+        <p class="muted small nomargin riga-i">Il riepilogo si stampa da ogni chiusura. <Fumetto tema="le chiusure">Il riepilogo di ogni chiusura si stampa da firmare e conservare. Per correggere l'ultima chiusura (per esempio contati sbagliati) si riapre dalla cassa di oggi.</Fumetto></p>
       </section>
       <aside class="lato-ch">
         {#if avvisi?.aperteDaTroppo.length}
@@ -403,7 +405,7 @@
                 <div class="r-ch" role="row"><span role="cell">{p.chi}</span><span role="cell" class="n">{p.chiusure}</span><span role="cell" class="n" class:meno={p.differenze < 0}>{conSegno(p.differenze, euro)}</span></div>
               {/each}
             </div>
-            <span class="muted small">Per vedere se le differenze si ripetono: anche i soldi in più sono un segnale (un resto sbagliato a un cliente).</span>
+            <span class="muted small riga-i">Le differenze di ciascuno. <Fumetto tema="le differenze di ciascuno">Per vedere se le differenze si ripetono: anche i soldi in più sono un segnale (un resto sbagliato a un cliente).</Fumetto></span>
           </section>
         {/if}
       </aside>
@@ -412,11 +414,11 @@
     <div class="riep">
       <div class="tile"><span class="lbl">Entrate</span><span class="v">{euro(dati.totale)}</span><span class="n">{nQuanti(validi.length, 'pagamento', 'pagamenti')}</span></div>
       <div class="tile"><span class="lbl">Uscite</span><span class="v">{restituiti ? '−' : ''}{euro(restituiti / 100)}</span><span class="n">{dati.uscite.length === 1 ? '1 restituzione' : `${dati.uscite.length} restituzioni`}</span></div>
-      <div class="tile t-hero"><span class="lbl">Contanti</span><span class="v">{euro(cassa.entrati - cassa.usciti)}</span><span class="n">senza il fondo cassa</span></div>
+      <div class="tile t-hero"><span class="lbl">Contanti</span><span class="v">{euro(cassa.entrati - cassa.usciti)}</span><span class="n">senza fondo</span></div>
       <div class="tile" class:t-warn={aperti.length > 0}><span class="lbl">Da incassare</span><span class="v">{euro(daIncassareTot)}</span><span class="n">{aperti.length} in attesa</span></div>
     </div>
     <div class="colonne">
-      <div class="sx">
+      <div class="col-sx">
         <section class="blocco">
           <h2 class="lbl">Registro · {periodo}</h2>
           <div class="card tabella">
@@ -424,13 +426,13 @@
               <thead><tr><th class="lbl">{da === a ? 'Ora' : 'Quando'}</th><th class="lbl">Cosa</th><th class="lbl">Metodo</th><th class="lbl dx-t">Entrata</th><th class="lbl dx-t">Uscita</th>
                 <th class="lbl dx-t" title="Contanti entrati meno restituiti fino a questa riga">Contanti</th></tr></thead>
               <tbody>
-                {#each righeRegistro.slice(0, quantiRegistro) as r (r.id)}
+                {#each (tutteRighe ? righeRegistro : righeRegistro.slice(0, PRIME_RIGHE)) as r (r.id)}
                   <tr class:annullato={r.annullato}>
                     <td class="m muted">{da === a ? '' : dataBreve(r.istante.slice(0, 10)) + ' · '}{oraDi(r.istante)}</td>
                     <td class="cosa-c"><span class="col"><strong>{r.chi}</strong><span class="muted small">{r.per}{r.annullato && r.motivo ? ` · annullato: ${r.motivo}` : r.annullato ? ' · annullato' : ''}</span>{#if r.annullatoDopo}<span class="pill">{PILLOLA_ANNULLATO_DOPO}</span>{/if}</span></td>
-                    <td><span class="tag-m"><i style:background={colore(r.chiave)}></i>{r.metodo}</span></td>
-                    <td class="m imp dx-t verde">{r.entrata != null ? euroColonna(r.entrata) : ''}</td>
-                    <td class="m imp dx-t rosso">{r.uscita != null ? `−${euroColonna(r.uscita)}` : ''}</td>
+                    <td><span class="pill"><i style:background={colore(r.chiave)}></i>{r.metodo}</span></td>
+                    <td class="m imp dx-t">{r.entrata != null ? euroColonna(r.entrata) : ''}</td>
+                    <td class="m imp dx-t">{r.uscita != null ? importoUscita(r.uscita, euroColonna) : ''}</td>
                     <td class="m dx-t muted">{r.contanti != null ? euroColonna(r.contanti) : ''}</td>
                   </tr>
                 {:else}
@@ -439,8 +441,8 @@
               </tbody>
             </table>
           </div>
-          {#if righeRegistro.length > quantiRegistro}<button class="btn btn-secondary btn-sm centro" onclick={() => (quantiRegistro = righeRegistro.length)}>Mostra tutte le {righeRegistro.length} righe</button>{/if}
-          <p class="muted small nomargin">La colonna «Contanti» segue solo i contanti, senza il fondo cassa. Gli annullati restano, barrati, con il motivo.</p>
+          {#if righeRegistro.length > PRIME_RIGHE}<button type="button" class="btn btn-quieto btn-sm sx" aria-expanded={tutteRighe} onclick={() => (tutteRighe = !tutteRighe)}><Icona nome={tutteRighe ? 'su' : 'giu'} />{tutteRighe ? 'Mostra meno' : 'Mostra tutto'}</button>{/if}
+          <p class="muted small nomargin riga-i">Gli annullati restano, barrati, con il motivo. <Fumetto tema="la colonna Contanti">La colonna «Contanti» segue solo i contanti, senza il fondo cassa.</Fumetto></p>
         </section>
       </div>
       <aside class="dx">
@@ -451,7 +453,7 @@
             <span class="riga-m"><span class="m-nome"><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}</span><span class="m imp">{euroColonna(m.importo)}</span></span>
           {/each}
           <span class="riga-m tot"><span>Totale</span><span class="m imp">{euroColonna(dati.totale)}</span></span>
-          <button class="btn btn-primary" onclick={() => { da = a = oggi; cambiaVista('cassa'); }}>Vai alla cassa di oggi</button>
+          <button type="button" class="btn btn-secondary btn-sm sx" onclick={() => { da = a = oggi; cambiaVista('cassa'); }}>Vai alla cassa di oggi<Icona nome="freccia" /></button>
         </section>
       </aside>
     </div>
@@ -460,6 +462,7 @@
 
 <style>
   .pagina { display: flex; flex-direction: column; gap: var(--space-16); }
+  .riga-i { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
   .barra { display: flex; flex-wrap: wrap; gap: var(--space-10); align-items: center; }
   .chips { gap: var(--space-6); } /* più stretto del .chips globale (8px) */
   .seg.tre { grid-template-columns: repeat(3, auto); }
@@ -469,15 +472,13 @@
   .pill.dopo { align-self: flex-start; margin-top: var(--space-4); }
 
   .colonne { display: flex; flex-wrap: wrap; gap: var(--space-20); align-items: flex-start; }
-  .sx { flex: 7 1 520px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-16); }
+  .col-sx { flex: 7 1 520px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-16); }
   .dx { flex: 4 1 320px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-16); }
   .blocco { display: flex; flex-direction: column; gap: var(--space-8); }
   .b-testa { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; min-height: 32px; }
   .col { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
   .tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .imp { font-weight: 700; white-space: nowrap; }
-  .rosso { color: var(--ferma); }
-  .verde { color: var(--passa); }
   .annullato { opacity: 0.5; text-decoration: line-through; }
 
   .hero { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-20) 22px; border-radius: var(--radius-xl); background: var(--hero); color: var(--on-ink); }
@@ -489,17 +490,13 @@
   .legenda { display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-16); }
   .legenda span { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--text-sm); }
   .legenda.chiaro span { color: var(--on-ink); }
-  .legenda i, .m-nome i, .tag-m i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
+  .legenda i, .m-nome i, .pill i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
 
   .pagamenti { list-style: none; margin: 0; padding: 0; overflow: hidden; }
   .pagamenti li { display: grid; grid-template-columns: 48px 96px minmax(0, 1fr) auto; gap: var(--space-14); align-items: center; padding: var(--space-10) var(--space-16); border-top: 1px solid var(--line-soft); }
   .pagamenti li:first-child { border-top: none; }
   .ora { font-size: var(--text-sm); color: var(--muted); }
   .tags { display: flex; gap: var(--space-6); align-items: center; justify-content: flex-end; flex-wrap: wrap; }
-  .tag-m { display: inline-flex; align-items: center; gap: var(--space-6); height: 22px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--surface-sunken);
-    color: var(--seg-fg); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; text-decoration: none; }
-  .tag-m.da { background: var(--warn-bg); color: var(--warn); }
-  .tag-m i { width: 8px; height: 8px; border-radius: 2px; }
 
 
   .grafico { padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); }
@@ -520,7 +517,6 @@
   td.m { font-size: var(--text-sm); white-space: nowrap; }
   .dx-t { text-align: right; }
   .cosa-c { min-width: 260px; width: 45%; }
-  .centro { align-self: center; }
 
   .metodi { padding: var(--space-14) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); }
   .m-riga { display: grid; grid-template-columns: 140px minmax(0, 1fr) 100px; gap: var(--space-12); align-items: center; }

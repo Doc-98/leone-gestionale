@@ -1,8 +1,11 @@
 <script lang="ts">
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import Azione from '../Azione.svelte';
+  import FoglioBanca from './FoglioBanca.svelte';
+  import Icona from '../Icona.svelte';
   import { api, messaggioErrore, type Cassaforte } from '../../lib/api';
-  import { dataBreve, dataOra, iso } from '../../lib/date';
+  import { fattoVersamento } from '../../lib/cassa';
+  import { dataBreve, dataOra } from '../../lib/date';
   import { euro, euroColonna } from '../../lib/numeri';
   import { sessione } from '../../lib/sessione.svelte';
   import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
@@ -26,7 +29,8 @@
   }
   let cf = $state<Cassaforte | null>(null);
   let lavoro = $state(false);
-  let banca = $state<{ data: string; distinta: string; note: string } | null>(null);
+  /** Il foglio «Portati in banca» è aperto */
+  let banca = $state(false);
   const puoAnnullare = $derived(sessione.puo('PAGAMENTI_ANNULLA'));
   const piuCasse = $derived(new Set(cf?.chiusure.map((s) => s.cassaId) ?? []).size > 1);
 
@@ -39,12 +43,19 @@
   }
   carica();
 
+  /** «Portati in banca» dal foglio: se fallisce l'errore sta nel foglio (che resta aperto); se riesce il «fatto» sta in questa card. */
+  async function versa(v: { data: string; distinta: string }) {
+    const fatto = await api.versaInBanca({ data: v.data, distinta: v.distinta || undefined });
+    await carica();
+    cambiata?.();
+    metti('ok', fattoVersamento(fatto.importo, v.data, euro));
+  }
+
   async function fai(azione: () => Promise<unknown>, detto = '') {
     metti('ok', '');
     lavoro = true;
     try {
       await azione();
-      banca = null;
       await carica();
       cambiata?.();
       if (detto) metti('ok', detto);
@@ -65,16 +76,7 @@
       <ul class="el">
         {#each cf.chiusure as s (s.id)}<li><span>{piuCasse ? `${s.cassa} · ` : ''}{dataOra(s.chiusaIl!)}</span><span class="m">{euroColonna(s.perCassaforte ?? 0)}</span></li>{/each}
       </ul>
-      {#if banca}
-        <form class="banca" onsubmit={(e) => { e.preventDefault(); fai(() => api.versaInBanca({ data: banca!.data, distinta: banca!.distinta.trim() || undefined, note: banca!.note.trim() || undefined })); }}>
-          <label class="campo"><span class="small">Giorno del versamento</span><input class="inp" type="date" bind:value={banca.data} max={iso(new Date())} required /></label>
-          <label class="campo"><span class="small">Numero della distinta (facoltativo)</span><input class="inp" bind:value={banca.distinta} maxlength="60" /></label>
-          <span class="bottoni"><button class="btn btn-primary btn-sm" disabled={lavoro || !banca.data}>Segna versati {euro(cf.totale)}</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick={() => (banca = null)}>Annulla</button></span>
-        </form>
-      {:else}
-        <button type="button" class="btn btn-primary" onclick={() => (banca = { data: iso(new Date()), distinta: '', note: '' })}>Portati in banca…</button>
-      {/if}
+      <button type="button" class="btn btn-secondary btn-sm sx" onclick={() => (banca = true)}><Icona nome="incassi" />Portati in banca…</button>
     {:else}
       <span class="muted small">Niente da portare in banca.</span>
     {/if}
@@ -93,6 +95,10 @@
   {/if}
 </section>
 
+{#if banca && cf}
+  <FoglioBanca totale={cf.totale} chiudi={() => (banca = false)} onversa={versa} />
+{/if}
+
 <style>
   .pann { gap: var(--space-10); } /* un po' più stretto del .pann globale (12px) */
   .v { font-family: var(--font-display); font-size: var(--text-3xl); font-weight: 800; line-height: 1; }
@@ -100,8 +106,4 @@
   .el li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); min-height: 28px; }
   .el li.annullato { color: var(--muted); text-decoration: line-through; }
   .dx { display: inline-flex; align-items: center; gap: var(--space-4); }
-  .banca { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12); border-radius: var(--radius-md); border: 1px solid var(--line); }
-  .campo { display: flex; flex-direction: column; gap: var(--space-4); }
-  .campo .inp { height: 40px; }
-  .bottoni { display: flex; gap: var(--space-8); flex-wrap: wrap; }
 </style>

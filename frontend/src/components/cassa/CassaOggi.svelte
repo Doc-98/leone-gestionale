@@ -5,11 +5,15 @@
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import StatoVuoto from '../StatoVuoto.svelte';
   import ContaTagli from './ContaTagli.svelte';
+  import FoglioMovimento from './FoglioMovimento.svelte';
+  import Fumetto from '../Fumetto.svelte';
+  import { impila } from '../../lib/impila';
+  import FoglioRiapri from './FoglioRiapri.svelte';
   import { untrack } from 'svelte';
   import {
     api, cassaDelComputer, ErroreApi, messaggioErrore, scegliCassaDelComputer, type EsitoConfronto, type PaginaCassa, type SessioneCassa, type TipoMovimentoCassa,
   } from '../../lib/api';
-  import { conSegno, esitoDifferenza, lasciatoProposto, MOVIMENTI, oltreTolleranza, serveAprire, spiegaFondo, statoDaMostrare } from '../../lib/cassa';
+  import { conSegno, esitoDifferenza, fattoMovimento, fattoRiapertura, lasciatoProposto, MOVIMENTI, oltreTolleranza, serveAprire, spiegaFondo, statoDaMostrare } from '../../lib/cassa';
   import { dataBreve, dataDi, dataOraFrase, iso, oraDi } from '../../lib/date';
   import { euro, euroColonna, numeroDa, perCampo } from '../../lib/numeri';
   import { sessione } from '../../lib/sessione.svelte';
@@ -48,9 +52,11 @@
   let note = $state('');
   let tagli = $state(false);
   let esito = $state<EsitoConfronto | null>(null);
-  let mov = $state<{ tipo: TipoMovimentoCassa; importo: string; descrizione: string } | null>(null);
+  /** Il foglio «Registra un movimento» è aperto */
+  let movimentoAperto = $state(false);
   let fatta = $state<SessioneCassa | null>(null);
-  let riapri = $state<string | null>(null);
+  /** Il foglio «Riapri la cassa» è aperto per questa chiusura (id e istante: il foglio non dipende da quel che la pagina ricarica) */
+  let riapri = $state<{ id: string; chiusaIl: string } | null>(null);
   let vediContanti = $state(false);
 
   /** L'errore del caricamento della cassa: stato della card, si vede solo se nella pagina non c'è un altro messaggio */
@@ -126,6 +132,23 @@
     }
   }
 
+  /**
+   * Un'azione fatta dentro un foglio: se riesce ricarica la cassa; se fallisce l'errore va al foglio (che resta aperto),
+   * e con un 409 (la cassa è cambiata) si ricarica comunque. Il «fatto» lo scrive l'azione, nella card.
+   */
+  async function nelFoglio(azione: () => Promise<void>) {
+    try {
+      await azione();
+      await carica();
+    } catch (e) {
+      if (e instanceof ErroreApi && e.status === 409) {
+        esito = null;
+        await carica();
+      }
+      throw e;
+    }
+  }
+
   const scritti = () => (pagina?.daRiscontrare ?? []).flatMap((m) => {
     const n = numeroDa(pos[m.id] ?? '');
     return n == null ? [] : [{ metodoId: m.id, importo: n }];
@@ -133,8 +156,13 @@
 
   const apri = () => fai(() => api.apriCassa(stato!.cassa.id, imp?.fondo === 'CONTATO' ? (numeroDa(fondoContato) ?? undefined) : undefined), () => (fondoContato = ''));
 
-  const registraMovimento = () =>
-    fai(() => api.movimentoCassa(stato!.cassa.id, mov!.tipo, numeroDa(mov!.importo)!, mov!.descrizione.trim() || undefined), () => (mov = null));
+  const registraMovimento = (tipo: TipoMovimentoCassa, importo: number, descrizione: string) => {
+    const cassaId = stato!.cassa.id;
+    return nelFoglio(async () => {
+      await api.movimentoCassa(cassaId, tipo, importo, descrizione || undefined);
+      metti('ok', fattoMovimento(nomeTipo(tipo).nome, importo, euro));
+    });
+  };
 
   const confronta = () => fai(() => api.confrontaCassa(stato!.cassa.id, contatiN!, scritti()), (r) => (esito = r));
 
@@ -154,7 +182,12 @@
       tagli = false;
     });
 
-  const riapriCassa = (id: string) => fai(() => api.riapriCassa(id, riapri!.trim()), () => { riapri = null; fatta = null; });
+  const riapriCassa = (r: { id: string; chiusaIl: string }, motivo: string) =>
+    nelFoglio(async () => {
+      await api.riapriCassa(r.id, motivo);
+      fatta = null;
+      metti('ok', fattoRiapertura(r.chiusaIl));
+    });
 
   const nomeTipo = (t: TipoMovimentoCassa) => MOVIMENTI.find((m) => m.id === t)!;
   const quando = (i: string) => (dataDi(i) === iso(new Date()) ? `alle ${oraDi(i)}` : dataOraFrase(i));
@@ -223,7 +256,7 @@
         {#if imp.fondo === 'CONTATO'}
           <input class="inp m" inputmode="decimal" bind:value={fondoContato} placeholder={euro(stato.fondoProposto)} aria-label="Fondo contato" />
         {/if}
-        <button class="btn btn-primary" disabled={lavoro || (imp.fondo === 'CONTATO' && numeroDa(fondoContato) == null)}>Apri la cassa</button>
+        <button class="btn btn-primary" disabled={lavoro || (imp.fondo === 'CONTATO' && numeroDa(fondoContato) == null)}>{lavoro ? 'Apro…' : 'Apri la cassa'}</button>
       </form>
     {/if}
 
@@ -251,34 +284,18 @@
               onclick={() => fai(() => api.annullaMovimentoCassa(m.id), () => metti('ok', `${nomeTipo(m.tipo).nome} di ${euro(m.importo)}: annullato.`))} /></span>
         {/each}
         {#if s.nascosti}
-          <span class="spiega-c">Conta alla cieca: i contanti attesi si vedono dopo il conteggio.</span>
+          <span class="spiega-c">Conta alla cieca <Fumetto tema="la conta alla cieca">I contanti attesi si vedono dopo il conteggio, così non si conta guardando la cifra.</Fumetto></span>
         {:else if s.contanti?.length}
-          <span class="spiega-c">{s.contanti.length === 1 ? '1 movimento' : `${s.contanti.length} movimenti`} in contanti
-            <button type="button" class="link" aria-expanded={vediContanti} onclick={() => (vediContanti = !vediContanti)}>{vediContanti ? 'nascondi' : 'vedi'}</button></span>
+          <button type="button" class="btn btn-quieto btn-sm sx" aria-expanded={vediContanti} onclick={() => (vediContanti = !vediContanti)}><Icona nome={vediContanti ? 'su' : 'giu'} />{vediContanti ? 'Nascondi i movimenti' : `Mostra ${s.contanti.length === 1 ? '1 movimento' : `${s.contanti.length} movimenti`}`}</button>
         {/if}
       </div>
-      {#if fuori}<p class="hint nomargin"><span>{fuori === 1 ? '1 pagamento in contanti è arrivato' : `${fuori} pagamenti in contanti sono arrivati`} a cassa chiusa: sono contati qui.</span></p>{/if}
+      {#if fuori}<p class="hint nomargin"><span>{fuori === 1 ? '1 pagamento a cassa chiusa' : `${fuori} pagamenti a cassa chiusa`}</span><Fumetto tema="i pagamenti a cassa chiusa">{fuori === 1 ? 'Un pagamento in contanti è arrivato' : `${fuori} pagamenti in contanti sono arrivati`} a cassa chiusa: sono contati in questa cassa.</Fumetto></p>{/if}
       {#if vediContanti && s.contanti}
         <VociContanti voci={s.contanti} />
       {/if}
 
-      {#if mov}
-        <form class="nuovo-mov" onsubmit={(e) => { e.preventDefault(); registraMovimento(); }}>
-          <span class="seg" style:grid-template-columns={`repeat(${tipiMovimento.length}, minmax(0, 1fr))`} role="group" aria-label="Che movimento">
-            {#each tipiMovimento as t (t.id)}<button type="button" aria-pressed={mov.tipo === t.id} title={t.spiega} onclick={() => (mov!.tipo = t.id)}>{t.nome}</button>{/each}
-          </span>
-          <span class="muted small">{nomeTipo(mov.tipo).spiega}</span>
-          <span class="riga-f">
-            <input class="inp m corto" inputmode="decimal" bind:value={mov.importo} placeholder="0,00" aria-label="Importo" />
-            <input class="inp grow" bind:value={mov.descrizione} maxlength="200" placeholder={mov.tipo === 'SPESA' ? 'Per cosa (es. cancelleria)' : 'Nota (facoltativa)'} aria-label="Descrizione" />
-          </span>
-          <span class="bottoni">
-            <button class="btn btn-primary btn-sm" disabled={lavoro || !numeroDa(mov.importo)}>Registra il movimento</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick={() => (mov = null)}>Annulla</button>
-          </span>
-        </form>
-      {:else if !daAprire}
-        <button type="button" class="btn btn-quieto btn-sm sx" onclick={() => (mov = { tipo: 'VERSAMENTO', importo: '', descrizione: '' })}><Icona nome="piu" />Registra un movimento…</button>
+      {#if !daAprire}
+        <button type="button" class="btn btn-secondary btn-sm sx" onclick={() => (movimentoAperto = true)}><Icona nome="piu" />Registra un movimento…</button>
       {/if}
     {/if}
 
@@ -297,13 +314,16 @@
           <label class="riga"><span>Contati</span><input class="inp m piccolo" inputmode="decimal" bind:value={contati} aria-label="Contati" /></label>
         </div>
         {#if esito.primoConteggio != null && contatiN != null && Math.round(esito.primoConteggio * 100) !== Math.round(contatiN * 100)}
-          <span class="conteggi"><span>Primo conteggio <s>{euro(esito.primoConteggio)}</s></span><span>Adesso <b>{euro(contatiN)}</b></span></span>
+          <span class="conteggi"><span class="pill">Primo conteggio <s>{euro(esito.primoConteggio)}</s></span><span class="pill">Adesso <b>{euro(contatiN)}</b></span></span>
         {/if}
       {:else}
         <!-- 1 · il conteggio (o tutto in un passo, senza la conta alla cieca) -->
         <div class="chiudi-c">
-          <div class="lbl-r"><span class="lbl">Contati</span>
-            <button type="button" class="link" aria-expanded={tagli} onclick={() => (tagli = !tagli)}>{tagli ? 'Scrivi il totale' : 'Conta per tagli'}</button></div>
+          <span class="lbl">Contati</span>
+          <div class="seg" style:--n={2} use:impila role="group" aria-label="Come contare">
+            <button type="button" aria-pressed={!tagli} onclick={() => (tagli = false)}>Scrivi il totale</button>
+            <button type="button" aria-pressed={tagli} onclick={() => (tagli = true)}>Conta per tagli</button>
+          </div>
           {#if tagli}<ContaTagli bind:pezzi totale={(t) => (contati = t ? perCampo(t) : '')} />{/if}
           <input class="inp m grande" inputmode="decimal" bind:value={contati} readonly={tagli} placeholder="Quanto c'è nel cassetto" aria-label="Contati" />
         </div>
@@ -330,14 +350,15 @@
 
       {#if passo === 'conta'}
         <button type="button" class="btn btn-primary passo-b" disabled={lavoro || contatiN == null} onclick={confronta}>
-          {lavoro ? 'Un momento…' : 'Confronta con gli attesi'}<Icona nome="freccia" /></button>
+          {lavoro ? 'Confronto…' : 'Confronta con gli attesi'}<Icona nome="freccia" /></button>
       {:else}
         {#if diff != null && esito !== undefined}
           {@const e = esitoDifferenza(diff)}
           <div class="diff {oltre ? (diff > 0 ? 'piu' : 'meno') : 'ok'}" role="status">
             <span class="riga"><span>{oltre ? e.testo : diff === 0 ? 'La cassa torna' : 'Entro la tolleranza'}</span><span class="m">{conSegno(diff, euro)}</span></span>
-            {#if oltre}<small>Più della differenza tollerata ({euro(imp.tolleranza)}): riconta, o scrivi cosa è successo.{imp.controllo !== 'NESSUNA' ? ' La chiusura andrà controllata da un responsabile.' : ''}</small>
-            {:else if diff !== 0}<small>Entro i {euro(imp.tolleranza)} tollerati{imp.controllo === 'OLTRE' ? ': non serve il controllo' : ''}.</small>{/if}
+            {#if oltre}<small class="breve">Oltre la differenza tollerata: riconta o spiega. <Fumetto tema="la differenza tollerata">Più della differenza tollerata ({euro(imp.tolleranza)}): riconta, o scrivi cosa è successo.{imp.controllo !== 'NESSUNA' ? ' La chiusura andrà controllata da un responsabile.' : ''}</Fumetto></small>
+            {#if imp.controllo !== 'NESSUNA'}<small class="breve">La chiusura andrà controllata da un responsabile.</small>{/if}
+            {:else if diff !== 0}<small class="breve">Entro la differenza tollerata. <Fumetto tema="la differenza tollerata">Entro i {euro(imp.tolleranza)} tollerati{imp.controllo === 'OLTRE' ? ': non serve il controllo' : ''}.</Fumetto></small>{/if}
           </div>
           {#if oltre && cieca}<button type="button" class="btn btn-secondary btn-sm sx" onclick={riconta}><Icona nome="aggiorna" />Riconta il cassetto</button>{/if}
         {/if}
@@ -357,7 +378,7 @@
         <span class="bottoni fine">
           {#if passo === 'confronto'}<button type="button" class="btn btn-secondary" onclick={() => (esito = null)}>Indietro</button>{/if}
           <button class="btn btn-primary grow" disabled={lavoro || contatiN == null || (lasciatoN != null && lasciatoN > contatiN) || (nonTorna && !note.trim())} onclick={chiudi}>
-            {lavoro ? 'Un momento…' : imp.chiusura === 'GIORNATA' ? 'Chiudi la giornata' : 'Chiudi la cassa'}</button>
+            {lavoro ? 'Chiudo…' : imp.chiusura === 'GIORNATA' ? 'Chiudi la giornata' : 'Chiudi la cassa'}</button>
         </span>
         {#if lasciatoN != null && contatiN != null && lasciatoN > contatiN}<span class="msg err small nomargin">Non puoi lasciare più di quello che hai contato.</span>{/if}
       {/if}
@@ -369,23 +390,23 @@
       <div class="ultima">
         <span class="small grow">Ultima chiusura {quando(u.chiusaIl!)}{u.chiusaDa ? `, ${u.chiusaDa}` : ''} · <span class="diff-t {e.tono}">{u.differenza ? conSegno(u.differenza, euro) : 'tornava'}</span>
           {#if u.daControllare && !u.controllataIl}<span class="pill warn">Da controllare</span>{/if}</span>
-        <a class="link" href={api.urlPdfChiusura(u.id!)} target="_blank" rel="noopener">Riepilogo</a>
-        {#if puoAnnullare && !stato.aperta && riapri === null && !u.inBanca}<button type="button" class="link" onclick={() => (riapri = '')}>Riapri</button>{/if}
+        <a class="btn btn-secondary btn-sm" href={api.urlPdfChiusura(u.id!)} target="_blank" rel="noopener"><Icona nome="stampa" />Stampa il riepilogo</a>
+        {#if puoAnnullare && !stato.aperta && !u.inBanca}<button type="button" class="btn btn-secondary btn-sm" onclick={() => (riapri = { id: u.id!, chiusaIl: u.chiusaIl! })}><Icona nome="aggiorna" />Riapri…</button>{/if}
       </div>
-      {#if riapri !== null}
-        <form class="riapri" onsubmit={(ev) => { ev.preventDefault(); riapriCassa(u.id!); }}>
-          <span class="small">Si riapre l'ultima chiusura (es. contati sbagliati): i soldi passati dopo finiscono in questa. Resta la nota con chi e perché.</span>
-          <input class="inp" bind:value={riapri} maxlength="300" placeholder="Perché la riapri" aria-label="Perché riapri la cassa" />
-          <span class="bottoni"><button class="btn btn-danger btn-sm" disabled={lavoro || !riapri.trim()}>Riapri la cassa</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick={() => (riapri = null)}>Lascia chiusa</button></span>
-        </form>
-      {/if}
     {/if}
-    <span class="muted small">{spiegaFondo(imp, euro)}{pagina.daRiscontrare.length ? '' : ' Carte e Satispay si controllano con l\'estratto del POS.'}</span>
+    <span class="muted small riga-fondo">Il fondo cassa <Fumetto tema="il fondo cassa">{spiegaFondo(imp, euro)}{pagina.daRiscontrare.length ? '' : ' Carte e Satispay si controllano con l\'estratto del POS.'}</Fumetto></span>
   {:else if pagina}
     <p class="muted small nomargin">Nessuna cassa accesa: si sceglie nelle impostazioni della cassa.</p>
   {/if}
 </section>
+
+{#if movimentoAperto}
+  <FoglioMovimento tipi={tipiMovimento} chiudi={() => (movimentoAperto = false)} onregistra={registraMovimento} />
+{/if}
+{#if riapri}
+  {@const r = riapri}
+  <FoglioRiapri chiusaIl={r.chiusaIl} chiudi={() => (riapri = null)} onriapri={(motivo) => riapriCassa(r, motivo)} />
+{/if}
 
 <style>
   .cassa { padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); }
@@ -422,22 +443,15 @@
   .riga.tot { padding-top: var(--space-8); border-top: 1px solid var(--line); font-weight: 700; }
   .riga.piccola { font-size: var(--text-sm); }
   .imp { font-weight: 700; white-space: nowrap; }
-  .rosso { color: var(--ferma); }
-  .link { padding: 0 var(--space-4); font-size: var(--text-sm); text-decoration: underline; } /* più piccolo del .link globale, con la sottolineatura */
   .ora { color: var(--muted); min-width: 40px; }
   .tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .imp-mov { white-space: nowrap; flex-shrink: 0; }
   .mov { display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-md); padding: var(--space-6) var(--space-10); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); }
-  .nuovo-mov { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12); border-radius: var(--radius-md); border: 1px solid var(--line); }
-  .riga-f { display: flex; gap: var(--space-8); flex-wrap: wrap; }
-  .riga-f .inp { height: 40px; }
-  .corto { width: 110px; }
   .grow { flex: 1 1 auto; min-width: 0; }
   .chiudi-c { display: flex; flex-direction: column; gap: var(--space-10); padding-top: var(--space-12); border-top: 1px solid var(--line); }
   .blocco-c { display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--line); }
   .pos { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: var(--space-8); align-items: center; font-size: var(--text-sm); }
   .pos .inp { height: 40px; text-align: right; }
-  .lbl-r { display: flex; justify-content: space-between; align-items: center; }
   .grande { font-size: var(--text-xl); height: 48px; }
   .piccolo { width: 120px; height: 36px; text-align: right; }
   .passo-b { align-self: flex-end; min-height: 52px; padding: 0 22px; border-radius: var(--radius-lg); font-size: var(--text-base); gap: var(--space-10); }
@@ -445,11 +459,11 @@
   .campo-n { display: flex; flex-direction: column; gap: var(--space-6); }
   .nota-i { min-height: 64px; padding: var(--space-10) var(--space-12); resize: vertical; font: inherit; font-size: var(--text-md); }
   .conteggi { display: flex; gap: var(--space-6); flex-wrap: wrap; font-size: var(--text-sm); }
-  .conteggi span { padding: 3px 10px; border-radius: var(--radius-pill); background: var(--surface-sunken); }
   .conteggi s { color: var(--muted); }
   .diff, .diff-r { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); font-size: var(--text-md); }
   .diff .riga, .diff-r { font-weight: 700; }
   .diff small { font-size: var(--text-sm); font-weight: 500; }
+  .breve, .riga-fondo, .spiega-c { display: inline-flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
   .diff-r { flex-direction: row; justify-content: space-between; }
   .ok { background: var(--passa-bg); color: var(--passa-fg); }
   .piu { background: var(--warn-bg); color: var(--warn); }
@@ -461,9 +475,8 @@
   .bottoni { display: flex; gap: var(--space-8); flex-wrap: wrap; }
   .bottoni.fine .btn { min-height: 44px; }
   .bottoni a.btn { text-decoration: none; display: inline-flex; align-items: center; }
-  .ultima { display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; padding-top: var(--space-10); border-top: 1px solid var(--line-soft); }
-  .riapri { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12); border-radius: var(--radius-md); background: var(--ferma-bg); color: var(--ferma-fg); }
-  .riapri .inp { height: 40px; }
-  .pill { height: 22px; padding: 0 9px; } /* un po' più bassa della .pill globale (24px) */
+  .ultima { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; padding-top: var(--space-10); border-top: 1px solid var(--line-soft); }
+  .ultima > .grow { flex: 1 1 100%; }
+  .ultima a.btn { text-decoration: none; }
   .pill.warn { margin-left: var(--space-4); }
 </style>

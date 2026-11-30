@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PagamentoRegistrato, VoceScadenza } from './api';
 import type { PaginaCassa, StatoCassa } from './api';
-import { annullatoDopo, righeCsvPagamenti, testoUscita, traLeEntrate, visteIncassiPer, andamento, chiaveMetodo, conSegno, oltreTolleranza, perPersona, statoChiusura, contanti, esitoDifferenza, lasciatoProposto, nelFiltro, perGiornoScadenze, quando, registro, serveAprire, metodiRiscontrati, testoCassaEliminata, settimane, sommaTagli, testoRiscontro, statoDaMostrare, tipoBreve, urgenza } from './cassa';
+import { annullatoDopo, attesaLunga, CONSEGUENZA_RIAPERTURA, fattoIncasso, fattoMovimento, fattoRiapertura, fattoVersamento, giorniInAttesa, importoUscita, MAX_MOTIVO_RIAPERTURA, testoAttesa, titoloRiapertura, righeCsvPagamenti, testoUscita, traLeEntrate, visteIncassiPer, andamento, chiaveMetodo, conSegno, oltreTolleranza, perPersona, statoChiusura, contanti, esitoDifferenza, lasciatoProposto, nelFiltro, perGiornoScadenze, quando, registro, serveAprire, metodiRiscontrati, testoCassaEliminata, settimane, sommaTagli, testoRiscontro, statoDaMostrare, tipoBreve, urgenza } from './cassa';
 import { euro, numeroDa } from './numeri';
 
 const voce = (p: Partial<VoceScadenza>): VoceScadenza => ({
@@ -233,5 +233,43 @@ describe('annullati con i contanti restituiti (ADR 0031)', () => {
   it('«Annullamenti» è tra le viste solo con il permesso', () => {
     expect(visteIncassiPer(true).map((v) => v.id)).toContain('annullamenti');
     expect(visteIncassiPer(false).map((v) => v.id)).toEqual(['cassa', 'periodo', 'registro', 'chiusure']);
+  });
+});
+
+describe('moduli della cassa nel foglio e «fatto»', () => {
+  // 17:37 UTC = 18:37 a Roma (novembre, ora solare)
+  const chiusa = '2026-11-12T17:37:00Z';
+
+  it('il titolo della riapertura è la domanda intera con giorno e ora', () => {
+    expect(titoloRiapertura(chiusa)).toBe('Riaprire la chiusura del 12/11 delle 18:37?');
+  });
+
+  it('il «fatto» della riapertura dice quale chiusura', () => {
+    expect(fattoRiapertura(chiusa)).toBe('Chiusura del 12/11 delle 18:37 riaperta: la cassa è di nuovo aperta.');
+  });
+
+  it('la conseguenza è una riga corta e il resto sta nel fumetto', () => {
+    expect(CONSEGUENZA_RIAPERTURA.testo.length).toBeLessThan(60);
+    expect(CONSEGUENZA_RIAPERTURA.dettaglio.length).toBeGreaterThan(CONSEGUENZA_RIAPERTURA.testo.length);
+    expect(MAX_MOTIVO_RIAPERTURA).toBe(300);
+  });
+
+  it('i «fatto» di movimento, versamento e incasso', () => {
+    expect(fattoMovimento('Versamento', 50, euro)).toBe(`Versamento di ${euro(50)}: registrato.`);
+    expect(fattoVersamento(350, '2026-11-12', euro)).toBe(`Versati in banca ${euro(350)}, il 12/11/2026.`);
+    expect(fattoIncasso({ metodo: 'Bonifico', importo: 120, pagante: 'Luca Prova' }, euro)).toBe(`Bonifico di ${euro(120)} da Luca Prova segnato incassato.`);
+    expect(fattoIncasso({ metodo: 'Bonifico', importo: 120, pagante: null }, euro)).toBe(`Bonifico di ${euro(120)} segnato incassato.`);
+  });
+
+  it('da incassare: ambra dal terzo giorno, mai un secondo livello; il testo dice da quanto', () => {
+    expect(giorniInAttesa('2026-11-30', '2026-11-30')).toBe(0);
+    expect(giorniInAttesa('2026-11-30', '2026-11-20')).toBe(10);
+    expect([0, 1, 2].map(attesaLunga)).toEqual([false, false, false]);
+    expect([3, 7, 30].map(attesaLunga)).toEqual([true, true, true]);
+    expect([0, 1, 5].map(testoAttesa)).toEqual(['registrato oggi', 'in attesa da ieri', 'in attesa da 5 giorni']);
+  });
+
+  it('un\'uscita ha solo il «−» davanti', () => {
+    expect(importoUscita(5, euro)).toBe(`−${euro(5)}`);
   });
 });

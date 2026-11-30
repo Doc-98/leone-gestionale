@@ -15,7 +15,7 @@
    * - `importo`: sta nel pulsante da 480 px in su (`.solo-largo`), sotto va in una riga a parte (`.solo-stretto`); l'`aria-label` lo porta sempre.
    * - `pericolo`: il pulsante è rosso (un'azione che toglie): pieno quando si può premere, con il bordo (spento, come ogni pulsante
    *   disabilitato) finché manca qualcosa.
-   * - `uscita`: «Annulla»; accanto a un pulsante rosso che comincia con «Annulla…» e in «Termina l'abbonamento» è «Torna indietro».
+   * - `uscita`: «Annulla»; accanto a un pulsante rosso che comincia con «Annulla…» e nei fogli «Termina l'abbonamento» e «Riapri la cassa» è «Torna indietro».
    * - `senzaPrimario`: nessun pulsante principale (il foglio dei turni: ogni turno ha il suo pulsante).
    * - `inCorso`: dal di fuori, per i fogli che lavorano anche prima del salvataggio (leggere un braccialetto): il principale dice che lavora.
    */
