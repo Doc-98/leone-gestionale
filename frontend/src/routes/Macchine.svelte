@@ -1,6 +1,7 @@
 <script lang="ts">
   import BorsellinoCliente from '../components/BorsellinoCliente.svelte';
   import Icona from '../components/Icona.svelte';
+  import BarraPagina from '../components/BarraPagina.svelte';
   import LettoreTelefonoPc from '../components/LettoreTelefonoPc.svelte';
   import { onDestroy, tick } from 'svelte';
   import {
@@ -188,6 +189,7 @@
 </script>
 
 <div class="pagina">
+  <BarraPagina titolo="Phon e docce" />
   <div class="barra">
     <div class="cerca-c">
       <label class="campo-codice"><span class="sr">Braccialetto o cliente</span>

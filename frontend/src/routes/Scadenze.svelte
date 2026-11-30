@@ -1,5 +1,8 @@
 <script lang="ts">
   import Azione from '../components/Azione.svelte';
+  import BarraPagina from '../components/BarraPagina.svelte';
+  import MenuAltro from '../components/MenuAltro.svelte';
+  import SceltaVista from '../components/SceltaVista.svelte';
   import Icona from '../components/Icona.svelte';
   import { api, messaggioErrore, type Scadenze, type VoceScadenza } from '../lib/api';
   import {
@@ -9,7 +12,9 @@
   import { eta } from '../lib/attesa';
   import { aggiungiGiorni, dataBreve, dataDi, daIso, giornoEsteso, giornoTitolo, MESI } from '../lib/date';
   import type { NomeIcona } from '../lib/icone';
-  import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
+  import { impila } from '../lib/impila';
+  import { ENTRO_PARTENZA, ENTRO_SCADENZE, VISTE_SCADENZE } from '../lib/scadenze';
+  import { leggiPreferenza } from '../lib/preferenze';
   import { schermo } from '../lib/schermo.svelte';
 
   /**
@@ -18,9 +23,8 @@
    * di più persone per mandare i promemoria insieme, e il calendario delle prossime cinque settimane.
    */
   let vista = $state<VistaScadenze>(leggiPreferenza<VistaScadenze>('scadenze.vista', 'elenco', ['elenco', 'calendario']));
-  $effect(() => salvaPreferenza('scadenze.vista', vista));
 
-  let entro = $state(30);
+  let entro = $state<number>(ENTRO_PARTENZA);
   let dati = $state<Scadenze | null>(null);
   let filtro = $state<FiltroTipo>('tutti');
   let cerca = $state('');
@@ -138,21 +142,24 @@
   const numero = (d: string) => { const x = daIso(d); return x.getDate() === 1 ? `1 ${MESI[x.getMonth()].slice(0, 3)}` : String(x.getDate()); };
 </script>
 
+{#snippet vistaBarra()}
+  <SceltaVista opzioni={VISTE_SCADENZE} bind:valore={() => vista, (v) => (vista = v as VistaScadenze)} etichetta="Come mostrare le scadenze" preferenza="scadenze.vista" />
+{/snippet}
+{#snippet azioniBarra()}
+  <Azione cornice icona="scarica" etichetta="Scarica l'elenco (.csv)" disabled={!filtrate.length} onclick={scarica} />
+  <MenuAltro voci={[{ testo: 'Promemoria email', icona: 'promemoria', onclick: () => { location.hash = '#/promemoria'; } }]} />
+{/snippet}
+
 <div class="pagina">
-  <div class="barra">
-    <div class="seg viste" role="group" aria-label="Come mostrare le scadenze">
-      <button type="button" aria-pressed={vista === 'elenco'} onclick={() => (vista = 'elenco')}>Elenco</button>
-      <button type="button" aria-pressed={vista === 'calendario'} onclick={() => (vista = 'calendario')}>Calendario</button>
-    </div>
-    {#if vista === 'elenco'}
-      <div class="seg entro" role="group" aria-label="Entro quanti giorni">
-        {#each [7, 15, 30, 60] as g (g)}<button type="button" aria-pressed={entro === g} onclick={() => (entro = g)}>{g} giorni</button>{/each}
+  <BarraPagina titolo="Scadenze" vista={vistaBarra} azioni={azioniBarra} />
+  {#if vista === 'elenco'}
+    <div class="riga-imp entro-riga">
+      <span class="lbl">Entro quanti giorni</span>
+      <div class="seg entro" style:--n={ENTRO_SCADENZE.length} use:impila role="group" aria-label="Entro quanti giorni">
+        {#each ENTRO_SCADENZE as g (g)}<button type="button" aria-pressed={entro === g} onclick={() => (entro = g)}>{g} giorni</button>{/each}
       </div>
-    {/if}
-    <span class="grow"></span>
-    <button class="btn btn-secondary" onclick={scarica} disabled={!filtrate.length}><Icona nome="scarica" />Scarica l'elenco (.csv)</button>
-    <a class="btn btn-secondary" href="#/promemoria"><Icona nome="promemoria" />Promemoria email →</a>
-  </div>
+    </div>
+  {/if}
 
   {#if dati && !dati.postaConfigurata}
     <p class="hint nomargin">Il server di posta non è ancora configurato: i promemoria si registrano (si vedono nella scheda e nei promemoria) ma non partono.</p>
@@ -312,9 +319,7 @@
 <style>
   .pagina { display: flex; flex-direction: column; gap: var(--space-16); }
   .barra { display: flex; flex-wrap: wrap; gap: var(--space-10); align-items: center; }
-  .barra a.btn { text-decoration: none; display: inline-flex; align-items: center; }
-  .viste { grid-template-columns: 1fr 1fr; min-width: 220px; }
-  .entro { grid-template-columns: repeat(4, auto); }
+  .entro-riga { border-top: none; padding: 0; }
   .entro button { padding: 0 var(--space-12); }
   .filtri { display: flex; gap: var(--space-6); flex-wrap: wrap; }
   .conto { margin-left: var(--space-6); opacity: 0.65; }
