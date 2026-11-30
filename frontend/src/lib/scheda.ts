@@ -134,26 +134,58 @@ export function scelteRiconsegna(regole: Pick<RegoleBorsellino, 'cauzioneRiconse
 }
 
 /**
+ * Un abbonamento «non ancora finito»: valido oggi, futuro (inizia dopo oggi) o sospeso. Non contano gli scaduti, i terminati,
+ * gli annullati (la scheda non li manda) e i carnet esauriti.
+ */
+export function abbonamentoNonFinito(a: Pick<Abbonamento, 'sospesoOggi' | 'dal' | 'al' | 'alEffettivo' | 'tipo' | 'residui'>, oggi: string): boolean {
+  const fine = a.alEffettivo ?? a.al;
+  if (fine && fine < oggi) return false;
+  if (a.tipo === 'CARNET' && (a.residui ?? 0) <= 0) return false;
+  return true;
+}
+
+/**
  * I riquadri del riassunto (`.tile`): il colore dice se c'è qualcosa da fare. Vuoto = neutro, `warn` = ambra, `ferma` = rosso
  * (le classi `.t-warn` e `.t-ferma` di `app.css`).
  */
 export type TonoRiquadro = '' | 'warn' | 'ferma';
 
-/** «Da pagare»: rosso se c'è qualcosa di scaduto, ambra se c'è da pagare ma non è scaduto, neutro se non c'è niente (o il conto non è arrivato). */
-export function tonoDaPagare(t: Pick<TotaliConto, 'daPagare' | 'scaduto'> | null | undefined): TonoRiquadro {
-  if (!t) return '';
+type ContoPerTono = { totali: Pick<TotaliConto, 'daPagare' | 'scaduto'>; famiglia?: { totali: Pick<TotaliConto, 'daPagare' | 'scaduto'> }[] };
+
+/**
+ * Tutto quello che la persona paga: i suoi addebiti più quelli dei familiari che paga lei (`conto.famiglia`). `dallaFamiglia` è la
+ * parte che viene da loro, per la nota «con la famiglia». Il dato non dice se un familiare è un figlio (`relazione` è quella del
+ * legame, non sempre un figlio): la nota resta quindi sempre «con la famiglia».
+ */
+export function daPagareConFamiglia(c: ContoPerTono | null | undefined): { daPagare: number; scaduto: number; dallaFamiglia: number } {
+  if (!c) return { daPagare: 0, scaduto: 0, dallaFamiglia: 0 };
+  const f = c.famiglia ?? [];
+  const dallaFamiglia = f.reduce((s, x) => s + x.totali.daPagare, 0);
+  return { daPagare: c.totali.daPagare + dallaFamiglia, scaduto: c.totali.scaduto + f.reduce((s, x) => s + x.totali.scaduto, 0), dallaFamiglia };
+}
+
+/** La nota sotto il numero di «Da pagare» quando una parte viene dai familiari. */
+export const NOTA_CON_FAMIGLIA = 'con la famiglia';
+
+/**
+ * «Da pagare»: conta tutto quello che la persona paga, anche dei familiari. Rosso se qualcosa (anche dei familiari) è scaduto,
+ * ambra se c'è da pagare ma non è scaduto, neutro se non c'è niente (o il conto non è arrivato).
+ */
+export function tonoDaPagare(c: ContoPerTono | null | undefined): TonoRiquadro {
+  if (!c) return '';
+  const t = daPagareConFamiglia(c);
   if (t.scaduto > 0) return 'ferma';
   return t.daPagare > 0 ? 'warn' : '';
 }
 
 /**
- * «Braccialetto»: ambra solo se è smarrito, oppure se la persona ha un abbonamento attivo e non ha un braccialetto (senza,
- * non entra). Senza abbonamento, senza braccialetto non c'è niente da fare (un bambino di 2 anni non è ambra).
+ * «Braccialetto»: ambra solo se è smarrito, oppure se la persona ha un abbonamento non ancora finito e non ha un braccialetto
+ * (senza, non entra). Senza abbonamento, senza braccialetto non c'è niente da fare (un bambino di 2 anni non è ambra).
  * `stato` è quello del braccialetto che conta (attivo, o smarrito se non c'è un attivo), `null` se non ne ha.
  */
-export function tonoBraccialetto(stato: StatoBraccialetto | null | undefined, abbonamentoAttivo: boolean): TonoRiquadro {
+export function tonoBraccialetto(stato: StatoBraccialetto | null | undefined, abbonamentoInCorso: boolean): TonoRiquadro {
   if (stato === 'SMARRITO') return 'warn';
-  if (!stato && abbonamentoAttivo) return 'warn';
+  if (!stato && abbonamentoInCorso) return 'warn';
   return '';
 }
 
