@@ -1,5 +1,7 @@
 <script lang="ts">
   import Azione from '../components/Azione.svelte';
+  import BarraPagina from '../components/BarraPagina.svelte';
+  import SceltaVista from '../components/SceltaVista.svelte';
   import Icona from '../components/Icona.svelte';
   import { onDestroy, onMount, tick } from 'svelte';
   import { api, messaggioErrore, type EsitoTornello, type GiornataBanco, type Passaggio, type Verso } from '../lib/api';
@@ -63,9 +65,6 @@
   let vistaPassaggi = $state<VistaPassaggi>(leggiPreferenza<VistaPassaggi>('tornello.passaggi', 'tessere', VISTE_PASSAGGI.map((v) => v.id)));
   let vistaSistemare = $state<VistaSistemare>(leggiPreferenza<VistaSistemare>('tornello.sistemare', 'schede', VISTE_SISTEMARE.map((v) => v.id)));
   let lineaAperta = $state(leggiPreferenza<'aperta' | 'chiusa'>('tornello.linea', 'aperta', ['aperta', 'chiusa']) === 'aperta');
-  let scegliViste = $state(false);
-  $effect(() => salvaPreferenza('tornello.passaggi', vistaPassaggi));
-  $effect(() => salvaPreferenza('tornello.sistemare', vistaSistemare));
   $effect(() => salvaPreferenza('tornello.linea', lineaAperta ? 'aperta' : 'chiusa'));
 
   const nfc = nfcDisponibile();
@@ -162,6 +161,7 @@
 </script>
 
 <div class="banco" class:largo={schermo.larga}>
+  <BarraPagina titolo="Tornello" />
   <form class="card lettore" onsubmit={(e) => { e.preventDefault(); leggi(codice); }}>
     <div class="seg lati" role="group" aria-label="Lato del tornello">
       <button type="button" aria-pressed={lato === 'ENTRATA'} onclick={() => cambiaLato('ENTRATA')}>Entrata</button>
@@ -183,24 +183,9 @@
              placeholder={schermo.larga ? 'Passa il braccialetto sul lettore o scrivi il codice' : 'Codice del braccialetto'} aria-label="Codice del braccialetto" />
       <button class="btn btn-primary" disabled={inCorso || !codice.trim()}>Controlla il codice</button>
     </div>
-    <span class="impost"><Azione icona="impostazioni" etichetta="Scegli come mostrare il banco" premuto={scegliViste} onclick={() => (scegliViste = !scegliViste)} /></span>
     {#if !nfc}<LettoreTelefonoPc />{/if}
   </form>
   {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-  {#if scegliViste}
-    <section class="card viste" aria-label="Come mostrare il banco">
-      <div class="vista-riga">
-        <span class="lbl">Passaggi di oggi</span>
-        <div class="chips">{#each VISTE_PASSAGGI as v (v.id)}<button type="button" class="chip" aria-pressed={vistaPassaggi === v.id} onclick={() => (vistaPassaggi = v.id)}>{v.nome}</button>{/each}</div>
-      </div>
-      <div class="vista-riga">
-        <span class="lbl">Da sistemare</span>
-        <div class="chips">{#each VISTE_SISTEMARE as v (v.id)}<button type="button" class="chip" aria-pressed={vistaSistemare === v.id} onclick={() => (vistaSistemare = v.id)}>{v.nome}</button>{/each}</div>
-      </div>
-      <p class="muted small nomargin">La scelta resta per il tuo account su questo dispositivo.</p>
-    </section>
-  {/if}
-
   {#if giornata && schermo.larga}
     <section class="blocco">
       <div class="blocco-testa">
@@ -228,7 +213,10 @@
 
       {#if giornata}
         <section class="blocco">
-          <div class="blocco-testa"><h2 class="lbl">Da sistemare · {giornata.daSistemare.length ? `${nQuanti(giornata.daSistemare.length, 'rimasto', 'rimasti')} fuori` : 'nessuno'}</h2></div>
+          <div class="blocco-testa">
+            <h2 class="lbl">Da sistemare · {giornata.daSistemare.length ? `${nQuanti(giornata.daSistemare.length, 'rimasto', 'rimasti')} fuori` : 'nessuno'}</h2>
+            <SceltaVista opzioni={VISTE_SISTEMARE} bind:valore={() => vistaSistemare, (v) => (vistaSistemare = v as VistaSistemare)} etichetta="Come mostrare i da sistemare" preferenza="tornello.sistemare" />
+          </div>
           <DaSistemare fuori={giornata.daSistemare} sistemati={giornata.sistemati} vista={vistaSistemare} {scelto} {adesso} onapri={apriId} schede={vedeSchede} />
         </section>
       {/if}
@@ -244,8 +232,11 @@
       {/if}
       <section class="blocco">
         <div class="blocco-testa">
-          <h2 class="lbl">Passaggi di oggi · i più recenti per primi</h2>
-          <Azione icona="aggiorna" etichetta="Aggiorna i passaggi" onclick={caricaGiornata} />
+          <h2 class="lbl">Passaggi di oggi</h2>
+          <span class="comandi-s">
+            <SceltaVista opzioni={VISTE_PASSAGGI} bind:valore={() => vistaPassaggi, (v) => (vistaPassaggi = v as VistaPassaggi)} etichetta="Come mostrare i passaggi di oggi" preferenza="tornello.passaggi" />
+            <Azione icona="aggiorna" etichetta="Aggiorna i passaggi" onclick={caricaGiornata} />
+          </span>
         </div>
         {#if giornata}
           <PassaggiOggi {giornata} vista={vistaPassaggi} {scelto} {adesso} onapri={apri}
@@ -263,9 +254,6 @@
   .lettore { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-14) var(--space-16); }
   .largo .lettore { flex-direction: row; align-items: center; flex-wrap: wrap; }
   .lati { grid-template-columns: 1fr 1fr; min-width: 200px; }
-  .banco:not(.largo) .impost { position: absolute; top: var(--space-10); right: var(--space-10); }
-  .banco:not(.largo) .lettore { position: relative; }
-  .banco:not(.largo) .lati { margin-right: 48px; }
   .campo-codice { display: flex; align-items: center; gap: var(--space-10); min-width: 0; }
   .largo .campo-codice { flex: 1 1 320px; }
   .campo-codice .inp { min-width: 0; }
@@ -278,14 +266,11 @@
   @keyframes pulsa { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--cloro) 60%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
   @media (prefers-reduced-motion: reduce) { .onda { animation: none; } }
 
-  .viste { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-14) var(--space-16); }
-  .vista-riga { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
-  .vista-riga .lbl { min-width: 130px; }
-  .chips { gap: var(--space-6); } /* più stretto del .chips globale (8px) */
-
   .blocco { display: flex; flex-direction: column; gap: var(--space-8); }
-  .blocco-testa { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: 36px; }
+  .blocco-testa { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: 36px; flex-wrap: wrap; row-gap: var(--space-4); }
   .blocco-testa h2 { margin: 0; }
+  .comandi-s { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; }
+  .blocco-testa h2 { white-space: nowrap; }
   .titolo-linea { display: flex; align-items: center; gap: var(--space-6); }
 
   .colonne { display: flex; flex-direction: column; gap: var(--space-20); }

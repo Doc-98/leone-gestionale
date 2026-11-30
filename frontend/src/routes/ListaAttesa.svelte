@@ -1,11 +1,13 @@
 <script lang="ts">
+  import BarraPagina from '../components/BarraPagina.svelte';
+  import SceltaVista from '../components/SceltaVista.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import PersoneInAttesa from '../components/attesa/PersoneInAttesa.svelte';
   import PostiDaAssegnare from '../components/attesa/PostiDaAssegnare.svelte';
   import { api, eTurnoPieno, messaggioErrore, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../lib/api';
   import { postoLibero, quandoTurno, VISTE_ATTESA, type AzioniAttesa, type VistaAttesa } from '../lib/attesa';
   import { dataBreve } from '../lib/date';
-  import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
+  import { leggiPreferenza } from '../lib/preferenze';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
@@ -19,7 +21,6 @@
   let cerca = $state('');
   let soprannumero = $state<{ voce: VoceAttesa; turno: TurnoPosti } | null>(null);
   let vista = $state<VistaAttesa>(leggiPreferenza<VistaAttesa>('attesa.vista', 'posti', ['posti', 'persone']));
-  $effect(() => salvaPreferenza('attesa.vista', vista));
 
   const schede = $derived(sessione.puo('CLIENTI'));
 
@@ -76,13 +77,13 @@
   };
 </script>
 
+{#snippet vistaBarra()}
+  <SceltaVista opzioni={VISTE_ATTESA} bind:valore={() => vista, (v) => (vista = v as VistaAttesa)} etichetta="Come mostrare le liste d'attesa" preferenza="attesa.vista" />
+{/snippet}
+
+<section class="page">
+<BarraPagina titolo="Liste d'attesa" vista={vistaBarra} />
 <div class="barra">
-  <div class="seg viste" role="group" aria-label="Come mostrare le liste d'attesa">
-    {#each VISTE_ATTESA as v (v.id)}
-      <button type="button" aria-pressed={vista === v.id} onclick={() => (vista = v.id)}>{v.nome}</button>
-    {/each}
-  </div>
-  <span class="grow"></span>
   <input class="inp cerca" type="search" bind:value={cerca} placeholder="Cerca un corso o un nome" aria-label="Cerca un corso o un nome" />
 </div>
 
@@ -104,12 +105,11 @@
 {:else if !errore}
   <p class="muted">Caricamento…</p>
 {/if}
+</section>
 
 <style>
   .barra { display: flex; flex-wrap: wrap; gap: var(--space-12); align-items: center; }
-  .viste { grid-template-columns: repeat(2, auto); }
-  .viste button { padding: 0 var(--space-14); }
   .cerca { width: 260px; }
   .sx { align-self: flex-start; }
-  @media (max-width: 700px) { .cerca { width: 100%; } .viste { width: 100%; grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 700px) { .cerca { width: 100%; } }
 </style>

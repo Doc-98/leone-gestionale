@@ -1,5 +1,9 @@
 <script lang="ts">
   import Azione from '../components/Azione.svelte';
+  import BarraPagina from '../components/BarraPagina.svelte';
+  import Periodo from '../components/Periodo.svelte';
+  import SceltaVista from '../components/SceltaVista.svelte';
+  import PeriodoIncassi from '../components/cassa/PeriodoIncassi.svelte';
   import Icona from '../components/Icona.svelte';
   import CassaOggi from '../components/cassa/CassaOggi.svelte';
   import ChiusuraRiga from '../components/cassa/ChiusuraRiga.svelte';
@@ -7,7 +11,7 @@
   import DaIncassareLista from '../components/cassa/DaIncassare.svelte';
   import { api, messaggioErrore, type AvvisiCassa, type DaIncassare, type Incassi, type SessioneCassa } from '../lib/api';
   import { andamento, chiaveMetodo, coloreMetodo, conSegno, contanti, perPersona, registro, statoChiusura, VISTE_INCASSI, type VistaIncassi } from '../lib/cassa';
-  import { aggiungiGiorni, dataBreve, giornoEsteso, giornoTitolo, iso, lunedi, oraDi } from '../lib/date';
+  import { aggiungiGiorni, dataBreve, giornoEsteso, giornoTitolo, iso, oraDi } from '../lib/date';
   import { euro, euroColonna, euroPerFile } from '../lib/numeri';
   import { quanti as nQuanti } from '../lib/plurali';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
@@ -20,7 +24,6 @@
    */
   const oggi = iso(new Date());
   let vista = $state<VistaIncassi>(leggiPreferenza<VistaIncassi>('incassi.vista', 'cassa', VISTE_INCASSI.map((v) => v.id)));
-  let scegliVista = $state(false);
   $effect(() => salvaPreferenza('incassi.vista', vista));
 
   let da = $state(oggi);
@@ -37,16 +40,7 @@
   function cambiaVista(v: VistaIncassi) {
     vista = v;
     if (v === 'cassa') da = a; // la cassa è di un giorno: l'ultimo del periodo
-    scegliVista = false;
   }
-
-  const PERIODI = [
-    { nome: 'Oggi', da: () => oggi, a: () => oggi },
-    { nome: 'Ieri', da: () => aggiungiGiorni(oggi, -1), a: () => aggiungiGiorni(oggi, -1) },
-    { nome: 'Questa settimana', da: () => lunedi(oggi), a: () => oggi },
-    { nome: 'Questo mese', da: () => oggi.slice(0, 8) + '01', a: () => oggi },
-    { nome: 'Mese scorso', da: () => aggiungiGiorni(oggi.slice(0, 8) + '01', -1).slice(0, 8) + '01', a: () => aggiungiGiorni(oggi.slice(0, 8) + '01', -1) },
-  ];
 
   async function carica() {
     errore = '';
@@ -152,47 +146,32 @@
   const righeRegistro = $derived(dati ? registro(dati).filter((r) => filtroRegistro === 'tutto' || (filtroRegistro === 'entrate' ? r.entrata != null : r.uscita != null)) : []);
 </script>
 
+{#snippet periodoBarra()}
+  {#if vista === 'cassa'}
+    <Periodo bind:inizio={() => da, (v) => { da = a = v; }} passo="giorno" {oggi} max={oggi} />
+  {:else}
+    <PeriodoIncassi bind:da bind:a {oggi} />
+  {/if}
+{/snippet}
+{#snippet vistaBarra()}
+  <SceltaVista opzioni={VISTE_INCASSI} bind:valore={() => vista, (v) => cambiaVista(v as VistaIncassi)} etichetta="Come mostrare gli incassi" preferenza="incassi.vista" />
+{/snippet}
+{#snippet azioniBarra()}
+  {#if vista === 'chiusure'}
+    {#if chiusure.length}<Azione cornice icona="scarica" etichetta="Scarica le chiusure (.csv)" onclick={esportaChiusure} />{/if}
+  {:else if dati?.pagamenti.length}<Azione cornice icona="scarica" etichetta="Scarica i pagamenti (.csv)" onclick={esporta} />{/if}
+{/snippet}
+
 <div class="pagina">
-  <div class="barra">
-    {#if vista === 'cassa'}
-      <div class="giorno-nav">
-        <Azione icona="sx" etichetta="Giorno prima" onclick={() => sposta(-1)} />
-        <span class="giorno-t">{giornoTitolo(da)}</span>
-        <Azione icona="dx" etichetta="Giorno dopo" disabled={da >= oggi} onclick={() => sposta(1)} />
-      </div>
-      <button type="button" class="chip" aria-pressed={da === oggi} onclick={() => (da = a = oggi)}>Oggi</button>
-      <input class="inp data" type="date" value={da} max={oggi} aria-label="Giorno" onchange={(e) => { const v = e.currentTarget.value; if (v) da = a = v; }} />
-    {:else}
-      <div class="chips" role="group" aria-label="Periodo">
-        {#each PERIODI as p (p.nome)}
-          <button type="button" class="chip" aria-pressed={da === p.da() && a === p.a()} onclick={() => { da = p.da(); a = p.a(); }}>{p.nome}</button>
-        {/each}
-      </div>
-      <label class="data-l"><span class="sr-testo">Dal</span><input class="inp data" type="date" bind:value={da} max={oggi} aria-label="Dal" /></label>
-      <label class="data-l"><span class="sr-testo">al</span><input class="inp data" type="date" bind:value={a} min={da} max={oggi} aria-label="Al" /></label>
-    {/if}
-    <span class="grow"></span>
-    {#if vista === 'registro'}
+  <BarraPagina titolo="Incassi" periodo={periodoBarra} vista={vistaBarra} azioni={azioniBarra} />
+  {#if vista === 'registro'}
+    <div class="barra">
       <div class="seg tre" role="group" aria-label="Cosa mostrare">
         <button type="button" aria-pressed={filtroRegistro === 'tutto'} onclick={() => (filtroRegistro = 'tutto')}>Tutto</button>
         <button type="button" aria-pressed={filtroRegistro === 'entrate'} onclick={() => (filtroRegistro = 'entrate')}>Entrate</button>
         <button type="button" aria-pressed={filtroRegistro === 'uscite'} onclick={() => (filtroRegistro = 'uscite')}>Uscite</button>
       </div>
-    {/if}
-    {#if vista === 'chiusure'}
-      {#if chiusure.length}<button class="btn btn-secondary" onclick={esportaChiusure}><Icona nome="scarica" />Scarica le chiusure (.csv)</button>{/if}
-    {:else if dati?.pagamenti.length}<button class="btn btn-secondary" onclick={esporta}><Icona nome="scarica" />Scarica i pagamenti (.csv)</button>{/if}
-    <Azione icona="impostazioni" etichetta="Scegli come mostrare gli incassi" premuto={scegliVista} onclick={() => (scegliVista = !scegliVista)} />
-  </div>
-
-  {#if scegliVista}
-    <section class="card viste" aria-label="Come mostrare gli incassi">
-      <span class="lbl">Come mostrare gli incassi</span>
-      <div class="chips">
-        {#each VISTE_INCASSI as v (v.id)}<button type="button" class="chip" aria-pressed={vista === v.id} title={v.spiega} onclick={() => cambiaVista(v.id)}>{v.nome}</button>{/each}
-      </div>
-      <p class="muted small nomargin">{VISTE_INCASSI.find((v) => v.id === vista)?.spiega}. La scelta resta per il tuo account su questo dispositivo.</p>
-    </section>
+    </div>
   {/if}
   {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
   {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
@@ -450,14 +429,9 @@
   .pagina { display: flex; flex-direction: column; gap: var(--space-16); }
   .barra { display: flex; flex-wrap: wrap; gap: var(--space-10); align-items: center; }
   .chips { gap: var(--space-6); } /* più stretto del .chips globale (8px) */
-  .giorno-nav { display: flex; align-items: center; gap: var(--space-4); }
-  .giorno-t { font-weight: 700; font-size: var(--text-lg); min-width: 180px; text-align: center; }
-  .data { width: 160px; height: 40px; }
-  .sr-testo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .seg.tre { grid-template-columns: repeat(3, auto); }
   .seg.tre button, .seg.due-scelte button { padding: 0 var(--space-12); }
   .seg.due-scelte { grid-template-columns: 1fr 1fr; gap: var(--space-10); }
-  .viste { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-14) var(--space-16); }
   .lbl { margin: 0; }
 
   .colonne { display: flex; flex-wrap: wrap; gap: var(--space-20); align-items: flex-start; }
