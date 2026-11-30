@@ -1,6 +1,8 @@
 <script lang="ts">
   import Azione from '../components/Azione.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
+  import BarraSelezione from '../components/BarraSelezione.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import MenuAltro from '../components/MenuAltro.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
   import Icona from '../components/Icona.svelte';
@@ -12,10 +14,13 @@
     type FiltroTipo, type TipoBreve, type VistaScadenze,
   } from '../lib/cassa';
   import { eta } from '../lib/attesa';
-  import { aggiungiGiorni, dataBreve, dataDi, daIso, giornoEsteso, giornoTitolo, MESI } from '../lib/date';
+  import { aggiungiGiorni, dataBreve, dataDi, daIso, giornoEsteso, giornoTitolo, MESI, periodoBreve } from '../lib/date';
   import type { NomeIcona } from '../lib/icone';
   import { impila } from '../lib/impila';
-  import { ENTRO_PARTENZA, ENTRO_SCADENZE, VISTE_SCADENZE } from '../lib/scadenze';
+  import {
+    apriGruppo, AVVISO_POSTA, eAltre, ENTRO_PARTENZA, ENTRO_SCADENZE, notaSelezione, quanteScadenze, RIGHE_VISIBILI, scadenzeSelezionate, VISTE_SCADENZE,
+  } from '../lib/scadenze';
+  import { tick, untrack } from 'svelte';
   import { leggiPreferenza } from '../lib/preferenze';
   import { schermo } from '../lib/schermo.svelte';
   import { CARICO } from '../lib/testi';
@@ -38,9 +43,8 @@
   const segnaposto = $derived(msg?.tipo === 'err' && !dati ? '—' : CARICO);
   let inviando = $state('');
   let scelte = $state<Record<string, boolean>>({});
-  /** quante righe per gruppo: i gruppi lunghi si aprono a richiesta */
-  let aperti = $state<Record<string, number>>({});
-  const PASSO = 25;
+  /** i gruppi lunghi mostrano le prime righe e si aprono a richiesta («Mostra tutte le 38») */
+  let aperti = $state<Record<string, boolean>>({});
 
   // il calendario mostra cinque settimane: chiede le scadenze fino alla fine dell'ultima
   const giorniRichiesti = $derived(vista === 'calendario' ? 36 : entro);
@@ -80,8 +84,26 @@
   // ── selezione e promemoria ──
   const selezionate = $derived(tutte.filter((v) => scelte[chiave(v)]));
   const daInviare = $derived(selezionate.filter(promemoriaPossibile));
+  /** La selezione non resta su righe nascoste: cambiando ricerca o filtro si tolgono quelle che non si vedono più, così l'invio parte solo per righe visibili. */
+  $effect(() => {
+    const visibili = new Set(filtrate.map(chiave));
+    untrack(() => {
+      const scelteOra = Object.keys(scelte).filter((k) => scelte[k]);
+      const restano = scelteOra.filter((k) => visibili.has(k));
+      if (restano.length !== scelteOra.length) scelte = Object.fromEntries(restano.map((k) => [k, true]));
+    });
+  });
   function scegli(v: VoceScadenza) {
     scelte = { ...scelte, [chiave(v)]: !scelte[chiave(v)] };
+  }
+  /** La barra sparisce con il pulsante che aveva il fuoco: il fuoco va alla prima casella dell'elenco. */
+  async function fuocoSullaPrimaCasella() {
+    await tick();
+    document.querySelector<HTMLElement>('.elenco .casella input')?.focus({ preventScroll: true });
+  }
+  function togliSelezione() {
+    scelte = {};
+    fuocoSullaPrimaCasella();
   }
   function scegliGruppo(voci: VoceScadenza[]) {
     const s = { ...scelte };
@@ -93,7 +115,7 @@
   const doveRiga = (v: VoceScadenza) => (vista === 'calendario' ? 'dettaglio' : `gruppo:${urgenza(v)}`);
   function esito(v: VoceScadenza, stato: string, err: string | null): Omit<MessaggioPagina, 'dove'> {
     return stato === 'INVIATA' ? { tipo: 'ok', testo: `Promemoria inviato a ${v.email}.` }
-      : stato === 'NON_INVIATA' ? { tipo: 'avviso', testo: 'Promemoria registrato, ma non partito: il server di posta non è configurato.' }
+      : stato === 'NON_INVIATA' ? { tipo: 'ok', testo: '1 promemoria registrato.' }
       : stato === 'SENZA_EMAIL' ? { tipo: 'err', testo: `${v.nome} ${v.cognome} non ha un'email nella scheda.\nAggiungila dalla scheda del cliente, poi riprova.` }
       : { tipo: 'err', testo: `Invio non riuscito: ${err ?? 'errore del server di posta'}.` };
   }
@@ -123,15 +145,16 @@
         ko++;
       }
     }
-    const senzaPosta = !!dati && !dati.postaConfigurata;
     const registrati = ok === 1 ? '1 promemoria registrato' : `${ok} promemoria registrati`;
     const righe = [
       ko ? `${ko === 1 ? 'Promemoria non riuscito' : 'Promemoria non riusciti'}: ${ko} su ${ok + ko}.` : `${registrati}.`,
-      ...(senzaPosta ? ['Non partono: il server di posta non è configurato.'] : ko && ok ? [`${registrati}.`] : []),
+      ...(ko && ok ? [`${registrati}.`] : []),
     ];
-    const tipo = ko || senzaPosta ? 'avviso' : 'ok';
+    // con la posta spenta l'avviso fisso in cima basta: l'esito dice solo cosa è stato registrato
+    const tipo = ko ? 'avviso' : 'ok';
     scelte = {};
     inviando = '';
+    if (vista === 'elenco') fuocoSullaPrimaCasella();
     if (await carica()) msg = { dove: vista === 'calendario' ? 'dettaglio' : 'pagina', tipo, testo: righe.join('\n') };
   }
 
@@ -156,7 +179,9 @@
   const giornoScelto = $derived(giorno || oggi);
   const vociGiorno = $derived(perGiorno.get(giornoScelto) ?? []);
   const scadute = $derived(filtrate.filter((v) => urgenza(v) === 'scaduti'));
-  const numero = (d: string) => { const x = daIso(d); return x.getDate() === 1 ? `1 ${MESI[x.getMonth()].slice(0, 3)}` : String(x.getDate()); };
+  const numero = (d: string) => String(daIso(d).getDate());
+  /** il mese, scritto solo sul primo del mese (sotto i 480 px la cella è stretta: lo dice il dettaglio) */
+  const meseSe1 = (d: string) => { const x = daIso(d); return x.getDate() === 1 ? MESI[x.getMonth()].slice(0, 3) : ''; };
 </script>
 
 {#snippet vistaBarra()}
@@ -179,14 +204,14 @@
   {/if}
 
   {#if dati && !dati.postaConfigurata}
-    <p class="hint nomargin">Il server di posta non è ancora configurato: i promemoria si registrano (si vedono nella scheda e nei promemoria) ma non partono.</p>
+    <MessaggioBlocco testo={AVVISO_POSTA} tipo="avviso" />
   {/if}
 
   {#if vista === 'elenco'}
     <div class="riep">
       <div class="tile" class:t-ferma={dati && conta('scaduti') > 0}><span class="lbl">Scaduti</span><span class="v">{dati ? conta('scaduti') : segnaposto}</span><span class="n">o mancanti</span></div>
       <div class="tile" class:t-warn={dati && conta('oggi') > 0}><span class="lbl">Scadono oggi</span><span class="v">{dati ? conta('oggi') : segnaposto}</span><span class="n">poi rossi al tornello</span></div>
-      <div class="tile"><span class="lbl">Entro 7 giorni</span><span class="v">{dati ? conta('settimana') : segnaposto}</span><span class="n">{oggi ? `fino a ${dataBreve(aggiungiGiorni(oggi, 7))}` : ''}</span></div>
+      <div class="tile"><span class="lbl">Entro 7 giorni</span><span class="v">{dati ? conta('settimana') : segnaposto}</span><span class="n">{oggi ? periodoBreve(oggi, aggiungiGiorni(oggi, 7)) : ''}</span></div>
       <div class="tile"><span class="lbl">Più avanti</span><span class="v">{dati ? conta('avanti') : segnaposto}</span><span class="n">entro {entro} giorni</span></div>
     </div>
   {/if}
@@ -207,14 +232,10 @@
   {:else if vista === 'elenco'}
     {#if dove === 'pagina' && msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
     {#if selezionate.length}
-      <div class="bulk" role="region" aria-label="Azioni sulle scadenze scelte">
-        <strong>{selezionate.length === 1 ? '1 scelta' : `${selezionate.length} scelte`}</strong>
-        <span class="bulk-n">{daInviare.length} con l'email{selezionate.length > daInviare.length ? ' · le altre vanno chiamate' : ''}</span>
-        <span class="grow"></span>
+      <BarraSelezione etichetta="Azioni sulle scadenze scelte" conto={scadenzeSelezionate(selezionate.length)} nota={notaSelezione(selezionate.length, daInviare.length)} ondeseleziona={togliSelezione}>
         <button type="button" class="b-chiaro" disabled={!daInviare.length || inviando === 'tutte'} onclick={inviaScelte}>
           <Icona nome="promemoria" />{inviando === 'tutte' ? 'Mando…' : `Manda ${daInviare.length} promemoria`}</button>
-        <button type="button" class="b-vuoto" onclick={() => (scelte = {})}>Deseleziona</button>
-      </div>
+      </BarraSelezione>
     {/if}
 
     {#each gruppi as g (g.id)}
@@ -223,10 +244,10 @@
           <h2 class="lbl {g.id}">{g.nome} · {g.voci.length}</h2>
           {#if g.spiega}<span class="muted small">{g.spiega}</span>{/if}
           <span class="grow"></span>
-          <button type="button" class="link-btn" onclick={() => scegliGruppo(g.voci)}>Scegli il gruppo</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick={() => scegliGruppo(g.voci)}><Icona nome="check" />Scegli il gruppo</button>
         </div>
         <ul class="card elenco">
-          {#each g.voci.slice(0, aperti[g.id] ?? PASSO) as v (chiave(v))}
+          {#each g.voci.slice(0, aperti[g.id] ? g.voci.length : RIGHE_VISIBILI) as v (chiave(v))}
             {@const q = quando(v)}
             {@const t = tipoBreve(v.tipo)}
             <li class="riga-scadenza" class:largo={schermo.larga} class:scelta={scelte[chiave(v)]}>
@@ -246,7 +267,7 @@
                 <span class="sotto">{v.ultimoPromemoria ? `promemoria il ${dataBreve(dataDi(v.ultimoPromemoria))}` : 'nessun promemoria'}</span>
               </span>
               <span class="azioni">
-                <a class="link-r" href={`#/clienti/${v.personaId}`}>{RIMEDI[t]} →</a>
+                <a class="btn btn-secondary btn-sm" class:rimedio={urgenza(v) === 'scaduti'} href={`#/clienti/${v.personaId}`} aria-label="{RIMEDI[t]}: {v.nome} {v.cognome}"><Icona nome="freccia" />{RIMEDI[t]}</a>
                 <Azione icona="promemoria" etichetta={promemoriaPossibile(v) ? `Manda un promemoria a ${v.nome} ${v.cognome}` : v.email ? 'Per il certificato mai consegnato non c’è un promemoria' : "Aggiungi l'email nella scheda"}
                         disabled={!promemoriaPossibile(v) || inviando === chiave(v)} onclick={() => invia(v)} />
               </span>
@@ -254,15 +275,15 @@
           {/each}
         </ul>
         {#if messaggioIn(msg, `gruppo:${g.id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
-        {#if g.voci.length > (aperti[g.id] ?? PASSO)}
-          <button type="button" class="btn btn-secondary btn-sm altri-btn" onclick={() => (aperti = { ...aperti, [g.id]: (aperti[g.id] ?? PASSO) + 100 })}>
-            Mostra altre {Math.min(100, g.voci.length - (aperti[g.id] ?? PASSO))} di {g.voci.length - (aperti[g.id] ?? PASSO)}</button>
+        {#if g.voci.length > RIGHE_VISIBILI}
+          <button type="button" class="btn btn-quieto btn-sm altri-btn" aria-expanded={!!aperti[g.id]} onclick={() => (aperti = { ...aperti, [g.id]: !aperti[g.id] })}>
+            <Icona nome={aperti[g.id] ? 'su' : 'giu'} />{apriGruppo(!!aperti[g.id], g.voci.length)}</button>
         {/if}
       </section>
     {:else}
       <div class="card"><StatoVuoto testo={cerca ? 'Nessuno con questo nome.' : 'Nessuna scadenza nel periodo.'} /></div>
     {/each}
-    <p class="muted small nomargin">I promemoria automatici partono ogni mattina (Impostazioni › Promemoria email). Quelli inviati da qui si vedono nella scheda del cliente.</p>
+    <p class="muted small nomargin riga-corta">Promemoria automatici ogni mattina<Fumetto tema="i promemoria automatici">Partono ogni mattina (Impostazioni › Promemoria email). Quelli inviati da qui si vedono nella scheda del cliente.</Fumetto></p>
   {:else}
     {#if dove === 'pagina' && msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
     <div class="calendario">
@@ -278,9 +299,9 @@
           {:else}
             <StatoVuoto come="li" testo="Nessuno." />
           {/each}
-          {#if scadute.length > 12}<li><button type="button" class="link-btn" onclick={() => (vista = 'elenco')}>E altri {scadute.length - 12}: vedili nell'elenco →</button></li>{/if}
+          {#if scadute.length > 12}<li><button type="button" class="btn btn-secondary btn-sm" onclick={() => (vista = 'elenco')}><Icona nome="freccia" />{scadute.length - 12 === 1 ? "Vedi l'altra nell'elenco" : `Vedi le altre ${scadute.length - 12} nell'elenco`}</button></li>{/if}
         </ul>
-        <p class="muted small nomargin">Certificati e tesseramenti scaduti danno rosso al tornello; i pagamenti scaduti solo se la regola «Pagamenti scaduti» è accesa.</p>
+        <p class="muted small nomargin riga-corta">Chi dà rosso al tornello<Fumetto tema="il rosso al tornello">Certificati e tesseramenti scaduti danno rosso al tornello; i pagamenti scaduti solo se la regola «Pagamenti scaduti» è accesa.</Fumetto></p>
       </section>
 
       <section class="mese">
@@ -293,11 +314,11 @@
             {#each s as d, i (d)}
               {@const voci = perGiorno.get(d) ?? []}
               <button type="button" class="giorno" class:passato={d < oggi} class:oggi={d === oggi} aria-pressed={d === giornoScelto}
-                      aria-label="{giornoEsteso(d)}: {voci.length === 1 ? '1 scadenza' : `${voci.length} scadenze`}" onclick={() => { giorno = d; msg = null; }}>
-                <span class="g-testa"><span class="m num" class:festivo={i >= 5}>{numero(d)}</span>{#if d === oggi}<span class="oggi-t">oggi</span>{/if}
+                      aria-label="{d === oggi ? 'Oggi, ' : ''}{giornoEsteso(d)}: {quanteScadenze(voci.length)}" onclick={() => { giorno = d; msg = null; }}>
+                <span class="g-testa"><span class="m num" class:festivo={i >= 5}>{numero(d)}{#if meseSe1(d)}<span class="mese-n"> {meseSe1(d)}</span>{/if}</span>{#if d === oggi}<span class="oggi-t">oggi</span>{/if}
                   <span class="grow"></span>{#if voci.length}<span class="m conto">{voci.length}</span>{/if}</span>
                 {#each voci.slice(0, 3) as v (chiave(v))}<span class="nome-g {tipoBreve(v.tipo)}"><i></i>{v.nome} {v.cognome}</span>{/each}
-                {#if voci.length > 3}<span class="altri">e altre {voci.length - 3}</span>{/if}
+                {#if voci.length > 3}<span class="altri">{eAltre(voci.length - 3)}</span>{/if}
               </button>
             {/each}
           </div>
@@ -306,7 +327,7 @@
         <div class="card dettaglio">
           <div class="d-testa">
             <h2>{giornoScelto ? giornoTitolo(giornoScelto) : ''}</h2>
-            <span class="muted small">{vociGiorno.length === 1 ? '1 scadenza' : `${vociGiorno.length} scadenze`}</span>
+            <span class="muted small">{quanteScadenze(vociGiorno.length)}</span>
             <span class="grow"></span>
             {#if vociGiorno.filter(promemoriaPossibile).length > 1}
               <button class="btn btn-secondary btn-sm" disabled={inviando === 'tutte'}
@@ -322,7 +343,7 @@
               <span class="col"><a href={`#/clienti/${v.personaId}`} class="nome">{v.nome} {v.cognome}</a><span class="sotto">{eta(v.eta)}</span></span>
               <span class="cosa">{v.descrizione}</span>
               <span class="azioni">
-                <a class="link-r" href={`#/clienti/${v.personaId}`}>{RIMEDI[t]} →</a>
+                <a class="btn btn-secondary btn-sm" class:rimedio={urgenza(v) === 'scaduti'} href={`#/clienti/${v.personaId}`} aria-label="{RIMEDI[t]}: {v.nome} {v.cognome}"><Icona nome="freccia" />{RIMEDI[t]}</a>
                 <Azione icona="promemoria" etichetta={promemoriaPossibile(v) ? `Manda un promemoria a ${v.nome} ${v.cognome}` : "Aggiungi l'email nella scheda"}
                         disabled={!promemoriaPossibile(v) || inviando === chiave(v)} onclick={() => invia(v)} />
               </span>
@@ -345,23 +366,15 @@
   .conto { margin-left: var(--space-6); opacity: 0.65; }
   .cerca { width: 240px; }
 
-  .bulk { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); background: var(--hero); color: var(--on-ink); }
-  .bulk-n { font-size: var(--text-sm); opacity: 0.75; }
-  .b-chiaro, .b-vuoto { height: 36px; padding: 0 var(--space-14); border-radius: var(--radius-md); font: inherit; font-size: var(--text-sm); font-weight: 700; cursor: pointer;
-    display: inline-flex; align-items: center; gap: var(--space-6); }
-  .b-chiaro { border: none; background: var(--chiaro-su-hero); color: var(--on-chiaro-su-hero); }
-  .b-chiaro:disabled { opacity: 0.6; cursor: default; }
-  .b-vuoto { border: 1px solid color-mix(in srgb, var(--on-ink) 35%, transparent); background: transparent; color: var(--on-ink); font-weight: 600; }
-
   .gruppo { gap: var(--space-8); } /* più largo del .gruppo globale (6px) */
   .g-testa { display: flex; align-items: center; gap: var(--space-10); min-height: 28px; }
-  .g-testa h2 { margin: 0; }
+  .gruppo > .g-testa { flex-wrap: wrap; }
+  .g-testa h2 { margin: 0; white-space: nowrap; }
   .lbl.scaduti { color: var(--ferma); }
   .lbl.oggi { color: var(--warn); }
-  .link-btn { white-space: nowrap; border: none; background: none; padding: 0; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--cloro); cursor: pointer; }
   .elenco { list-style: none; margin: 0; padding: 0; overflow: hidden; }
   .riga-scadenza { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-10) var(--space-14); border-top: 1px solid var(--line-soft); }
-  .riga-scadenza.largo { display: grid; grid-template-columns: 24px 32px minmax(0, 1.3fr) minmax(0, 1.2fr) 150px minmax(0, 1fr) 236px; gap: var(--space-14); }
+  .riga-scadenza.largo { display: grid; grid-template-columns: 24px 32px minmax(0, 1.3fr) minmax(0, 1.2fr) 150px minmax(0, 1fr) 300px; gap: var(--space-14); }
   .riga-scadenza:first-child { border-top: none; }
   .riga-scadenza.scelta { background: var(--cloro-soft); }
   /* l'area di tocco è da 44px ma la riga non cresce: margini negativi, il quadro resta da 20px */
@@ -375,23 +388,25 @@
   .tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .manca { color: var(--warn); font-weight: 600; }
   .azioni { display: flex; align-items: center; gap: var(--space-12); }
-  .azioni .link-r { flex: 1; }
-  .link-r { font-size: var(--text-sm); font-weight: 700; color: var(--cloro); text-decoration: none; white-space: nowrap; }
-  .link-r:hover { text-decoration: underline; }
+  .azioni > a.btn-sm { flex: 1; min-width: 0; text-decoration: none; }
+  /* il rimedio di chi è già fermato al tornello (gruppo «Scaduti o mancanti»): bordato di `ferma`; negli altri gruppi resta secondario */
+  .rimedio { color: var(--ferma); border-color: color-mix(in srgb, var(--ferma) 45%, transparent); text-decoration: none; }
+  .rimedio :global(.ic) { color: inherit; }
+  .riga-corta { display: flex; align-items: center; gap: var(--space-4); }
   .quando { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--space-10); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }
   .quando.rosso { background: var(--ferma-bg); color: var(--ferma-fg); }
   .quando.arancio { background: var(--warn-bg); color: var(--warn); }
   .quando.neutro { background: var(--surface-sunken); color: var(--seg-fg); }
   .altri-btn { align-self: center; }
 
-  .ico-t { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; }
+  .ico-t { width: 32px; height: 32px; border-radius: var(--radius-sm); display: grid; place-items: center; flex-shrink: 0; }
   .ico-t :global(.ic) { width: 17px; height: 17px; }
-  .ico-t.piccola { width: 28px; height: 28px; border-radius: 8px; }
+  .ico-t.piccola { width: 28px; height: 28px; border-radius: var(--radius-xs); }
   .cert { --t-bg: var(--area-m-bg); --t-fg: var(--area-m-fg); --t: var(--area-m); }
   .abb { --t-bg: var(--cloro-soft); --t-fg: var(--cloro-ink); --t: var(--cloro); }
   .carnet { --t-bg: var(--area-p-bg); --t-fg: var(--area-p-fg); --t: var(--area-p); }
   .tess { --t-bg: var(--area-a-bg); --t-fg: var(--area-a-fg); --t: var(--area-a); }
-  .pag { --t-bg: var(--warn-bg); --t-fg: var(--warn); --t: var(--warn); }
+  .pag { --t-bg: var(--area-x-bg); --t-fg: var(--area-x-fg); --t: var(--area-x); } /* neutro: l'ambra è un avviso, non una categoria */
   .ico-t { background: var(--t-bg); color: var(--t-fg); }
 
   /* calendario */
@@ -414,19 +429,24 @@
   .giorno.oggi { box-shadow: inset 0 0 0 2px var(--hero); }
   .giorno[aria-pressed='true'] { background: var(--cloro-soft); box-shadow: inset 0 0 0 2px var(--cloro); opacity: 1; }
   .giorno .g-testa { display: flex; align-items: center; gap: var(--space-6); min-height: 0; }
-  .num { font-size: var(--text-sm); font-weight: 700; }
+  .num { font-size: var(--text-sm); font-weight: 700; white-space: nowrap; }
   .num.festivo { color: var(--muted); }
-  .oggi-t { font-size: 11px; font-weight: 700; color: var(--cloro); }
-  .giorno .conto { font-size: 11px; color: var(--muted); margin: 0; opacity: 1; }
-  .nome-g { display: flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 6px; background: var(--t-bg); color: var(--t-fg); font-size: 11px; font-weight: 600;
+  .oggi-t { font-size: var(--text-2xs); font-weight: 700; color: var(--cloro); }
+  .giorno .conto { font-size: var(--text-2xs); color: var(--muted); margin: 0; opacity: 1; }
+  .nome-g { display: flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: var(--radius-xs); background: var(--t-bg); color: var(--t-fg); font-size: var(--text-2xs); font-weight: 600;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nome-g i { width: 6px; height: 6px; border-radius: 2px; flex-shrink: 0; background: var(--t); }
-  .altri { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .altri { font-size: var(--text-2xs); color: var(--muted); font-weight: 600; }
   .dettaglio { padding: var(--space-14) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); margin-top: var(--space-6); }
   .d-testa { display: flex; align-items: center; gap: var(--space-10); }
   .d-testa h2 { margin: 0; font-size: var(--text-lg); }
-  .d-riga { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 236px; gap: var(--space-12); align-items: center; padding-top: var(--space-10); border-top: 1px solid var(--line-soft); }
+  .d-riga { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 300px; gap: var(--space-12); align-items: center; padding-top: var(--space-10); border-top: 1px solid var(--line-soft); }
 
+  @media (max-width: 480px) {
+    .gruppo > .g-testa > .small { order: 3; flex-basis: 100%; }
+    .mese-n, .oggi-t, .altri { display: none; }
+    .giorno { padding-inline: var(--space-4); }
+  }
   @media (max-width: 900px) {
     .riep { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cerca { width: 100%; }
