@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErroreApi } from '../lib/api';
@@ -19,6 +20,15 @@ describe('ModuloFoglio', () => {
     render(ModuloFoglio, { props: { primario: 'Salva', chiudi, onsalva: vi.fn().mockResolvedValue(undefined), children: corpo } });
     await fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
     await waitFor(() => expect(chiudi).toHaveBeenCalledTimes(1));
+  });
+
+  it('mentre lavora (anche `inCorso` da fuori) «Annulla» è spento e non chiude', async () => {
+    const chiudi = vi.fn();
+    render(ModuloFoglio, { props: { primario: 'Salva', chiudi, onsalva: vi.fn(), inCorso: true, children: corpo } });
+    const annulla = screen.getByRole('button', { name: 'Annulla' });
+    expect(annulla).toBeDisabled();
+    await userEvent.click(annulla);
+    expect(chiudi).not.toHaveBeenCalled();
   });
 
   it('con un errore non chiude: lo mostra su due righe e tiene ciò che si era scritto', async () => {
