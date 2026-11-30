@@ -172,7 +172,7 @@ Props: `titolo`, `conseguenze`, `azione`, `onconferma` (può restituire una prom
 
 **Foglio dell'annullamento** (`FoglioAnnulla.svelte`, con `lib/annullo.ts`; ADR 0031). Lo stesso foglio per ogni annullamento: pagamento, addebito, ricevuta, certificato, tesseramento, abbonamento.
 - **Titolo.** La domanda intera, con l'oggetto: «Annullare il pagamento di 45,00 € del 3/12?».
-- **Motivo.** Le voci dell'ambito come tessere a scelta singola; «Altro» apre il testo con il contatore da 250 caratteri. Se il motivo è facoltativo, un secondo tocco sulla voce scelta la toglie.
+- **Motivo.** Le voci dell'ambito come tessere a scelta singola; «Altro» apre il testo (300 caratteri al massimo, il contatore compare da 250). Se il motivo è facoltativo, un secondo tocco sulla voce scelta la toglie.
 - **Limite di tempo.** Se l'annullamento non è più permesso, al posto dei motivi c'è il `MessaggioBlocco` (`blocco`) e il pulsante principale non c'è.
 - **Pulsanti.** `ModuloFoglio` con `pericolo` (rosso pieno quando il motivo basta) e «Torna indietro» come uscita.
 - **Props.** `ambito`, `titolo`, `chiudi`, `onannulla(corpo)`, `conseguenza` (una riga su cosa succede dopo), `obbligatorio`, `blocco`, `primario`; lo snippet `extra` per un'azione legata (la ricevuta: «Rifalla subito»).
