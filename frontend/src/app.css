@@ -415,6 +415,10 @@ label:has(.switch:disabled) { color: var(--muted); cursor: default; }
 .tile.t-passa :is(.lbl, .v, .n) { color: var(--passa-fg); }
 .tile.t-cloro { background: var(--cloro-soft); border-color: color-mix(in srgb, var(--cloro) 35%, transparent); }
 .tile.t-cloro :is(.lbl, .v, .n) { color: var(--cloro-ink); }
+/* il riquadro scuro del totale (il totale del giorno, il primo delle liste d'attesa): sfondo `hero` in tutti e due i temi, scritte `--on-ink-*` */
+.tile.t-hero { background: var(--hero); border-color: transparent; }
+.tile.t-hero .v { color: var(--on-ink); }
+.tile.t-hero :is(.lbl, .n) { color: var(--on-ink-soft); }
 button.tile { font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
 a.tile { color: var(--ink); text-decoration: none; }
 /* pulsante a croce, per chiudere o togliere */

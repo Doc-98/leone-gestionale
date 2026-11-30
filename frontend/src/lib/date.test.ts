@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggiungiGiorni, dataAgenda, dataBreve, dataOra, dataOraFrase, giornoTitolo, lunedi, ora, giornoEsteso, formatOre, nomeMese, spostaMese, titoloSettimana, turnoSettimanale } from './date';
+import { aggiungiGiorni, dataAgenda, dataBreve, dataOra, dataOraFrase, giornoTitolo, lunedi, ora, giornoEsteso, formatOre, nomeMese, periodoBreve, spostaMese, titoloSettimana, turnoSettimanale } from './date';
 
 describe('date', () => {
   it('somma giorni anche a cavallo del mese e dell’ora legale', () => {
@@ -43,5 +43,17 @@ describe('date', () => {
   it('data e ora', () => {
     expect(dataOra('2026-10-12T15:04:00Z')).toBe('12/10/2026 · 17:04');
     expect(dataOraFrase('2026-10-12T15:04:00Z')).toBe('il 12/10/2026 alle 17:04');
+  });
+});
+
+describe('periodoBreve (etichetta di un riquadro)', () => {
+  it('stesso anno: senza anno, così non finisce nei puntini', () => {
+    expect(periodoBreve('2026-11-01', '2026-11-29')).toBe('Dal 01/11 al 29/11');
+  });
+  it('anni diversi: anno a due cifre', () => {
+    expect(periodoBreve('2025-12-20', '2026-01-03')).toBe('Dal 20/12/25 al 03/01/26');
+  });
+  it('un giorno solo', () => {
+    expect(periodoBreve('2026-11-29', '2026-11-29')).toBe('Il 29/11');
   });
 });

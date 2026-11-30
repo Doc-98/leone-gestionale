@@ -4,14 +4,19 @@
   import Periodo from '../components/Periodo.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
   import PeriodoIncassi from '../components/cassa/PeriodoIncassi.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import CassaOggi from '../components/cassa/CassaOggi.svelte';
   import ChiusuraRiga from '../components/cassa/ChiusuraRiga.svelte';
   import CassaforteBox from '../components/cassa/Cassaforte.svelte';
   import DaIncassareLista from '../components/cassa/DaIncassare.svelte';
   import { api, messaggioErrore, type AvvisiCassa, type DaIncassare, type Incassi, type SessioneCassa } from '../lib/api';
   import { andamento, chiaveMetodo, coloreMetodo, conSegno, contanti, motivoDelPagamento, perPersona, registro, statoChiusura, VISTE_INCASSI, type VistaIncassi } from '../lib/cassa';
-  import { aggiungiGiorni, dataBreve, giornoEsteso, giornoTitolo, iso, oraDi } from '../lib/date';
+  import { aggiungiGiorni, dataBreve, giornoEsteso, giornoTitolo, iso, oraDi, periodoBreve } from '../lib/date';
+  import { adattaCifra } from '../lib/adattaCifra';
+  import type { MessaggioPagina } from '../lib/messaggio';
   import { euro, euroColonna, euroPerFile } from '../lib/numeri';
   import { quanti as nQuanti } from '../lib/plurali';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
@@ -34,16 +39,20 @@
   let avvisi = $state<AvvisiCassa | null>(null);
   let soloDaControllare = $state(false);
   let versioneCassa = $state(0);
-  let errore = $state('');
-  let messaggio = $state('');
+  /** Un solo messaggio per pagina, nella card dove si è agito («da-incassare») o sopra il contenuto («pagina»): il più recente toglie il precedente */
+  let msg = $state<MessaggioPagina | null>(null);
 
   function cambiaVista(v: VistaIncassi) {
     vista = v;
+    msg = null;
     if (v === 'cassa') da = a; // la cassa è di un giorno: l'ultimo del periodo
   }
 
-  async function carica() {
-    errore = '';
+  /** Le card della cassa (cassa di oggi, cassaforte, chiusure) cambiano il messaggio della pagina: il più recente toglie il precedente */
+  const segnala = (m: MessaggioPagina | null) => { msg = m; };
+
+  /** `true` se ha caricato */
+  async function carica(): Promise<boolean> {
     const conChiusure = vista === 'chiusure' || (vista === 'cassa' && da !== oggi);
     try {
       [dati, aperti, chiusure] = await Promise.all([
@@ -53,13 +62,19 @@
       ]);
       if (vista === 'chiusure') avvisi = await api.avvisiCassa().catch(() => null);
       versioneCassa++;
+      if (msg?.dove === 'pagina' && msg.tipo === 'err') msg = null;
+      return true;
     } catch (e) {
-      errore = messaggioErrore(e, 'Non riesco a caricare gli incassi.');
+      msg = { dove: 'pagina', tipo: 'err', testo: messaggioErrore(e, 'Non riesco a caricare gli incassi.') };
+      return false;
     }
   }
   $effect(() => {
     void vista;
-    if (da && a && a >= da) carica();
+    if (da && a && a >= da) {
+      msg = null; // un messaggio di prima (altra vista, altro giorno o periodo) non vale più
+      carica();
+    }
   });
 
   /** CSV delle chiusure per l'amministrazione: una per riga. */
@@ -89,13 +104,12 @@
   }
 
   async function incassa(x: DaIncassare) {
-    messaggio = '';
+    msg = null;
     try {
       await api.incassa(x.id);
-      messaggio = `${x.metodo} di ${euro(x.importo)} da ${x.pagante} segnato arrivato.`;
-      await carica();
+      if (await carica()) msg = { dove: 'da-incassare', tipo: 'ok', testo: `${x.metodo} di ${euro(x.importo)} da ${x.pagante} segnato arrivato.` };
     } catch (e) {
-      errore = messaggioErrore(e);
+      msg = { dove: 'da-incassare', tipo: 'err', testo: messaggioErrore(e) };
     }
   }
 
@@ -122,6 +136,8 @@
   const daIncassareTot = $derived(aperti.reduce((t, x) => t + Math.round(x.importo * 100), 0) / 100);
   const per = (p: Incassi['pagamenti'][number]) => p.voci.map((v) => `${v.persona && v.persona !== p.pagante ? v.persona + ' · ' : ''}${v.descrizione}`).join(' · ');
   const periodo = $derived(da === a ? giornoTitolo(da) : `dal ${dataBreve(da)} al ${dataBreve(a)}`);
+  /** L'etichetta del primo riquadro: corta, «Dal 01/11 al 29/11», così non finisce nei puntini */
+  const periodoTile = $derived(periodoBreve(da, a));
   const periodoFrase = $derived(da === a ? giornoEsteso(da) : `dal ${dataBreve(da)} al ${dataBreve(a)}`);
 
   // ── cassa del giorno ──
@@ -173,11 +189,10 @@
       </div>
     </div>
   {/if}
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
 
   {#if !dati}
-    {#if !errore}<p class="muted">Caricamento…</p>{/if}
+    {#if msg?.dove !== 'pagina'}<div class="card"><StatoVuoto caricamento /></div>{/if}
   {:else if vista === 'cassa'}
     <div class="colonne">
       <div class="sx">
@@ -219,7 +234,7 @@
                 </span>
               </li>
             {:else}
-              <li class="muted small vuoto">Nessun pagamento {da === oggi ? 'oggi' : 'in questo giorno'}.</li>
+              <StatoVuoto come="li" testo={`Nessun pagamento ${da === oggi ? 'oggi' : 'in questo giorno'}.`} />
             {/each}
           </ul>
         </section>
@@ -238,26 +253,27 @@
       </div>
       <aside class="dx">
         {#if da === oggi}
-          <CassaOggi versione={versioneCassa} cambiata={carica} />
+          <CassaOggi versione={versioneCassa} cambiata={carica} messaggio={msg} {segnala} />
         {:else}
           <section class="card chiusure-g" aria-label="Le chiusure di cassa del giorno">
-            <h2 class="lbl">Chiusure di cassa · {giornoEsteso(da)}</h2>
+            <div class="testa-ch"><h2 class="lbl">Chiusure di cassa · {giornoEsteso(da)}</h2>
+              {#if !chiusure.length}<Fumetto tema="i contanti del giorno">Sono i contanti entrati meno quelli restituiti, senza il fondo cassa.</Fumetto>{/if}</div>
             {#if chiusure.length}
-              <ul class="lista-ch">{#each chiusure as s (s.id)}<ChiusuraRiga chiusura={s} conCassa={piuCasse} />{/each}</ul>
+              <ul class="lista-ch">{#each chiusure as s (s.id)}<ChiusuraRiga chiusura={s} conCassa={piuCasse} messaggio={msg} {segnala} />{/each}</ul>
             {:else}
-              <p class="muted small nomargin">Nessuna chiusura in questo giorno. Contanti del giorno: {euro(cassa.entrati - cassa.usciti)} (entrati meno restituiti, senza il fondo).</p>
+              <StatoVuoto testo="Nessuna chiusura in questo giorno." sotto={`Contanti del giorno: ${euro(cassa.entrati - cassa.usciti)}`} />
             {/if}
           </section>
         {/if}
-        <DaIncassareLista {aperti} {oggi} onincassa={incassa} />
+        <DaIncassareLista {aperti} {oggi} onincassa={incassa} messaggio={msg} />
       </aside>
     </div>
   {:else if vista === 'periodo'}
-    <div class="tiles cinque">
-      <div class="tile hero-t"><span class="lbl">{periodo}</span><span class="v">{euro(dati.totale)}</span><span class="n">{restituiti ? `${euro(restituiti / 100)} restituiti` : 'incassati'}</span></div>
+    <div class="riep">
+      <div class="tile t-hero"><span class="lbl" use:adattaCifra>{periodoTile}</span><span class="v">{euro(dati.totale)}</span><span class="n">{restituiti ? `${euro(restituiti / 100)} restituiti` : 'incassati'}</span></div>
       <div class="tile"><span class="lbl">Pagamenti</span><span class="v">{validi.length}</span><span class="n">{clienti === 1 ? 'di 1 cliente' : `di ${clienti} clienti`}</span></div>
       <div class="tile"><span class="lbl">In media</span><span class="v">{validi.length ? euro(dati.totale / validi.length) : '–'}</span><span class="n">a pagamento</span></div>
-      <div class="tile" class:arancio={aperti.length > 0}><span class="lbl">Da incassare</span><span class="v">{euro(daIncassareTot)}</span><span class="n">{aperti.length} in attesa</span></div>
+      <div class="tile" class:t-warn={aperti.length > 0}><span class="lbl">Da incassare</span><span class="v">{euro(daIncassareTot)}</span><span class="n">{aperti.length} in attesa</span></div>
       <div class="tile"><span class="lbl">Restituiti</span><span class="v">{euro(restituiti / 100)}</span><span class="n">cauzioni e crediti</span></div>
     </div>
 
@@ -300,7 +316,7 @@
                     <td class="m imp dx-t">{euroColonna(p.importo)}</td>
                   </tr>
                 {:else}
-                  <tr><td colspan="5" class="muted">Nessun pagamento in questo periodo.</td></tr>
+                  <StatoVuoto come="tr" colonne={5} testo="Nessun pagamento nel periodo." />
                 {/each}
               </tbody>
             </table>
@@ -318,19 +334,19 @@
               <span class="m imp">{euroColonna(m.importo)}</span>
             </div>
           {:else}
-            <span class="muted small">Nessun incasso.</span>
+            <StatoVuoto testo="Nessun incasso." />
           {/each}
         </section>
-        <DaIncassareLista {aperti} {oggi} onincassa={incassa} />
+        <DaIncassareLista {aperti} {oggi} onincassa={incassa} messaggio={msg} />
       </aside>
     </div>
   {:else if vista === 'chiusure'}
-    <div class="tiles">
-      <div class="tile hero-t"><span class="lbl">{periodo}</span><span class="v">{chiusure.length}</span><span class="n">{chiusure.length === 1 ? 'chiusura di cassa' : 'chiusure di cassa'}</span></div>
+    <div class="riep">
+      <div class="tile t-hero"><span class="lbl" use:adattaCifra>{periodoTile}</span><span class="v">{chiusure.length}</span><span class="n">{chiusure.length === 1 ? 'chiusura di cassa' : 'chiusure di cassa'}</span></div>
       {#if avvisi?.daControllare}
-        <div class="tile arancio"><span class="lbl">Da controllare</span><span class="v">{avvisi.daControllare}</span><span class="n">{daControllare.length === avvisi.daControllare ? 'in questo periodo' : `${daControllare.length} in questo periodo`}</span></div>
+        <div class="tile t-warn"><span class="lbl">Da controllare</span><span class="v">{avvisi.daControllare}</span><span class="n">{daControllare.length === avvisi.daControllare ? 'in questo periodo' : `${daControllare.length} in questo periodo`}</span></div>
       {:else}
-        <div class="tile" class:arancio={nonTornano > 0}><span class="lbl">Non tornano</span><span class="v">{nonTornano}</span><span class="n">{nonTornano ? 'con una differenza' : 'tutte tornano'}</span></div>
+        <div class="tile" class:t-warn={nonTornano > 0}><span class="lbl">Non tornano</span><span class="v">{nonTornano}</span><span class="n">{nonTornano ? 'con una differenza' : 'tutte tornano'}</span></div>
       {/if}
       <div class="tile"><span class="lbl">Differenze</span><span class="v">{conSegno(differenze, euro)}</span><span class="n">più e meno sommati</span></div>
       {#if avvisi?.inCassaforte != null}
@@ -346,8 +362,8 @@
           <button type="button" class="chip" aria-pressed={soloDaControllare} onclick={() => (soloDaControllare = true)}>Da controllare{#if daControllare.length}<span class="n-ch">{daControllare.length}</span>{/if}</button>
         </div>
         <ul class="card lista-ch">
-          {#each visteChiusure as s (s.id)}<ChiusuraRiga chiusura={s} conCassa={piuCasse} cambiata={chiusuraCambiata} />
-          {:else}<li class="muted small vuoto">{soloDaControllare ? 'Niente da controllare in questo periodo.' : 'Nessuna chiusura in questo periodo.'}</li>{/each}
+          {#each visteChiusure as s (s.id)}<ChiusuraRiga chiusura={s} conCassa={piuCasse} cambiata={chiusuraCambiata} messaggio={msg} {segnala} />
+          {:else}<StatoVuoto come="li" testo={soloDaControllare ? 'Niente da controllare.' : 'Nessuna chiusura nel periodo.'} />{/each}
         </ul>
         <p class="muted small nomargin">Il riepilogo di ogni chiusura si stampa da firmare e conservare. Per correggere l'ultima chiusura (es. contati sbagliati) si riapre dalla cassa di oggi.</p>
       </section>
@@ -360,7 +376,7 @@
             {/each}
           </section>
         {/if}
-        {#if avvisi?.inCassaforte != null}<CassaforteBox cambiata={carica} />{/if}
+        {#if avvisi?.inCassaforte != null}<CassaforteBox cambiata={carica} messaggio={msg} {segnala} />{/if}
         {#if persone.length}
           <section class="card pann-ch">
             <span class="lbl">Chi ha chiuso · {periodo.toLowerCase()}</span>
@@ -376,11 +392,11 @@
       </aside>
     </div>
   {:else}
-    <div class="tiles">
+    <div class="riep">
       <div class="tile"><span class="lbl">Entrate</span><span class="v">{euro(dati.totale)}</span><span class="n">{nQuanti(validi.length, 'pagamento', 'pagamenti')}</span></div>
       <div class="tile"><span class="lbl">Uscite</span><span class="v">{restituiti ? '−' : ''}{euro(restituiti / 100)}</span><span class="n">{dati.uscite.length === 1 ? '1 restituzione' : `${dati.uscite.length} restituzioni`}</span></div>
-      <div class="tile hero-t"><span class="lbl">Contanti</span><span class="v">{euro(cassa.entrati - cassa.usciti)}</span><span class="n">senza il fondo cassa</span></div>
-      <div class="tile" class:arancio={aperti.length > 0}><span class="lbl">Da incassare</span><span class="v">{euro(daIncassareTot)}</span><span class="n">{aperti.length} in attesa</span></div>
+      <div class="tile t-hero"><span class="lbl">Contanti</span><span class="v">{euro(cassa.entrati - cassa.usciti)}</span><span class="n">senza il fondo cassa</span></div>
+      <div class="tile" class:t-warn={aperti.length > 0}><span class="lbl">Da incassare</span><span class="v">{euro(daIncassareTot)}</span><span class="n">{aperti.length} in attesa</span></div>
     </div>
     <div class="colonne">
       <div class="sx">
@@ -401,7 +417,7 @@
                     <td class="m dx-t muted">{r.contanti != null ? euroColonna(r.contanti) : ''}</td>
                   </tr>
                 {:else}
-                  <tr><td colspan="6" class="muted">Nessun movimento in questo periodo.</td></tr>
+                  <StatoVuoto come="tr" colonne={6} testo="Nessun movimento nel periodo." />
                 {/each}
               </tbody>
             </table>
@@ -411,7 +427,7 @@
         </section>
       </div>
       <aside class="dx">
-        <DaIncassareLista {aperti} {oggi} onincassa={incassa} />
+        <DaIncassareLista {aperti} {oggi} onincassa={incassa} messaggio={msg} />
         <section class="card metodi">
           <h2 class="lbl">Per metodo</h2>
           {#each metodi as m (chiaveMetodo(m))}
@@ -460,7 +476,6 @@
   .pagamenti { list-style: none; margin: 0; padding: 0; overflow: hidden; }
   .pagamenti li { display: grid; grid-template-columns: 48px 96px minmax(0, 1fr) auto; gap: var(--space-14); align-items: center; padding: var(--space-10) var(--space-16); border-top: 1px solid var(--line-soft); }
   .pagamenti li:first-child { border-top: none; }
-  .pagamenti .vuoto { display: block; padding: var(--space-16); }
   .ora { font-size: var(--text-sm); color: var(--muted); }
   .tags { display: flex; gap: var(--space-6); align-items: center; justify-content: flex-end; flex-wrap: wrap; }
   .tag-m { display: inline-flex; align-items: center; gap: var(--space-6); height: 22px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--surface-sunken);
@@ -468,11 +483,6 @@
   .tag-m.da { background: var(--warn-bg); color: var(--warn); }
   .tag-m i { width: 8px; height: 8px; border-radius: 2px; }
 
-  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-10); }
-  .tiles.cinque { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .tile.arancio { background: var(--warn-bg); border-color: transparent; } .tile.arancio .v { color: var(--warn); }
-  .tile.hero-t { background: var(--hero); color: var(--on-ink); border-color: transparent; }
-  .tile.hero-t .lbl, .tile.hero-t .n { color: var(--on-ink-muted); }
 
   .grafico { padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); }
   .g-testa { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
@@ -503,6 +513,8 @@
   .riga-m { display: flex; justify-content: space-between; font-size: var(--text-md); }
   .riga-m.tot { padding-top: var(--space-8); border-top: 1px solid var(--line); font-weight: 700; }
   .chiusure-g { padding: var(--space-14) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); }
+  .testa-ch { display: flex; align-items: center; gap: var(--space-6); }
+  .testa-ch h2 { margin: 0; }
   .chiusure-g .lista-ch { margin: 0 calc(-1 * var(--space-16)); }
   .lista-ch { list-style: none; margin: 0; padding: 0; overflow: hidden; }
   .colonne-ch { display: flex; flex-wrap: wrap; gap: var(--space-20); align-items: flex-start; }
@@ -519,10 +531,9 @@
   .r-ch .n { text-align: right; }
   .r-ch:not(.th) .n { font-family: var(--font-mono); }
   .r-ch .meno { color: var(--ferma-fg); }
-  .lista-ch .vuoto { display: block; padding: var(--space-16); }
 
   @media (max-width: 900px) {
-    .tiles, .tiles.cinque { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .riep { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pagamenti li { grid-template-columns: 44px minmax(0, 1fr) auto; }
     .pagamenti li .col { grid-column: 1 / -1; grid-row: 2; }
   }

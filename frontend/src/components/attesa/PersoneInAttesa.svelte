@@ -1,6 +1,9 @@
 <script lang="ts">
   import MenuAltro from '../MenuAltro.svelte';
+  import Fumetto from '../Fumetto.svelte';
   import Icona from '../Icona.svelte';
+  import StatoVuoto from '../StatoVuoto.svelte';
+  import MessaggioAttesa from './MessaggioAttesa.svelte';
   import AvvisoPosto from './AvvisoPosto.svelte';
   import { api, messaggioErrore, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../../lib/api';
   import { quanti as nQuanti } from '../../lib/plurali';
@@ -11,13 +14,19 @@
   import { colore } from '../../lib/piano';
   import { leggiPreferenza, salvaPreferenza } from '../../lib/preferenze';
   import type { VoceMenu } from '../../lib/menu';
+  import type { MessaggioPagina } from '../../lib/messaggio';
 
   /**
    * Vista «Persone in attesa» (variante C del mockup): una riga per persona con tutti i turni che aspetta e la posizione,
    * da quanto aspetta, un'azione dove serve e le altre nel menu. Si ordina per nome, corso o attesa; selezionando più
    * persone si chiede a tutte se aspettano ancora.
    */
-  let { pagina, cerca, schede, azioni }: { pagina: PaginaAttesa; cerca: string; schede: boolean; azioni: AzioniAttesa } = $props();
+  let { pagina, cerca, schede, azioni, messaggio = null, soprannumero = null }: {
+    pagina: PaginaAttesa; cerca: string; schede: boolean; azioni: AzioniAttesa;
+    /** Il messaggio della pagina: lo disegna la riga della persona dove si è agito */
+    messaggio?: MessaggioPagina | null;
+    soprannumero?: { voce: VoceAttesa; turno: TurnoPosti } | null;
+  } = $props();
 
   let filtro = $state<FiltroPersone>('tutti');
   let ordine = $state<OrdinePersone>(leggiPreferenza<OrdinePersone>('attesa.ordine', 'attesa', ['nome', 'corso', 'attesa']));
@@ -34,6 +43,13 @@
     && (!q || `${p.nome} ${p.cognome} ${p.cognome} ${p.nome}`.toLowerCase().includes(q) || p.turni.some((t) => t.turno.corso.toLowerCase().includes(q)))), ordine));
   const conteggi = $derived(Object.fromEntries(FILTRI_PERSONE.map((f) => [f.id, tutte.filter((p) => nelFiltro(p, f.id, pagina.oggi)).length])));
   const conPosto = $derived(conteggi.posto ?? 0);
+  const personaDi = (p: { personaId: string }) => `persona:${p.personaId}`;
+  /** Il messaggio di una riga che non c'è più (o fuori dal filtro) passa sopra la tabella */
+  const inCima = $derived.by(() => {
+    const d = messaggio?.dove;
+    if (!messaggio || !d) return null;
+    return d === 'pagina' || !visibili.slice(0, quanti).some((p) => personaDi(p) === d) ? { ...messaggio, dove: 'pagina' } : null;
+  });
   // le voci dei selezionati (una persona può aspettare più turni: si chiede una volta sola)
   const vociScelte = $derived(tutte.filter((p) => scelti.has(p.personaId)).flatMap((p) => p.turni.map((t) => t.voce.id)));
 
@@ -61,10 +77,10 @@
       ...(t.tocca && s !== 'saltata'
         ? [{ testo: s === 'nuovo' ? 'Avvisa del posto…' : 'Avvisa di nuovo…', icona: 'campana', onclick: () => apriAvviso(p, t.voce, t.turno) } satisfies VoceMenu]
         : []),
-      { testo: 'Iscrivi al turno', icona: 'persona-piu', onclick: () => azioni.iscrivi(t.voce, t.turno) },
-      { testo: 'Aspetta ancora', icona: 'check', onclick: () => azioni.esegui(() => api.confermataAttesa(t.voce.id), `${nome(p)} aspetta ancora: segnato.`) },
+      { testo: 'Iscrivi al turno', icona: 'persona-piu', onclick: () => azioni.iscrivi(t.voce, t.turno, personaDi(p)) },
+      { testo: 'Aspetta ancora', icona: 'check', onclick: () => azioni.esegui(() => api.confermataAttesa(t.voce.id), `${nome(p)} aspetta ancora: segnato.`, personaDi(p)) },
       { testo: 'Rimuovi dalla lista', icona: 'cestino', elimina: 'Rimuovi?',
-        onclick: () => azioni.esegui(() => api.rinunciaAttesa(t.voce.id), `${nome(p)} rimosso dalla lista di ${t.turno.corso}.`) },
+        onclick: () => azioni.esegui(() => api.rinunciaAttesa(t.voce.id), `${nome(p)} rimosso dalla lista di ${t.turno.corso}.`, personaDi(p)) },
     ];
   }
 
@@ -73,9 +89,9 @@
     const a = azionePersona(p, pagina.oggi);
     if (!a) return;
     if (a.tipo === 'avvisa') apriAvviso(p, t.voce, t.turno);
-    else if (a.tipo === 'iscrivi') await azioni.iscrivi(t.voce, t.turno);
+    else if (a.tipo === 'iscrivi') await azioni.iscrivi(t.voce, t.turno, personaDi(p));
     else {
-      const ok = await azioni.esegui(() => api.senzaRisposta(t.voce.id), `${nome(p)} resta in lista; il posto passa al prossimo.`);
+      const ok = await azioni.esegui(() => api.senzaRisposta(t.voce.id), `${nome(p)} resta in lista; il posto passa al prossimo.`, personaDi(p));
       const prossimo = ok ? postiDaAssegnare(pagina).find((x) => x.turno.lezioneId === t.turno.lezioneId)?.tocca : null;
       if (prossimo) {
         const turno = pagina.turni.find((x) => x.lezioneId === t.turno.lezioneId)!;
@@ -97,6 +113,8 @@
     }
   }
 </script>
+
+<MessaggioAttesa messaggio={inCima} dove="pagina" {soprannumero} {azioni} />
 
 <div class="barra">
   <div class="chips" role="group" aria-label="Chi mostrare">
@@ -169,13 +187,19 @@
       {#if avviso?.personaId === p.personaId}
         <div class="avviso-riga">
           {#key avviso.voce.id}
-            <AvvisoPosto voce={avviso.voce} turno={avviso.turno} {pagina} onchiudi={() => (avviso = null)} onfatto={(m) => { avviso = null; azioni.fatto(m); }} />
+            <AvvisoPosto voce={avviso.voce} turno={avviso.turno} {pagina} onchiudi={() => (avviso = null)} onfatto={(m) => { const d = `persona:${avviso!.personaId}`; avviso = null; azioni.fatto(m, d); }} />
           {/key}
         </div>
       {/if}
+      {#if messaggio?.dove === personaDi(p)}
+        <div class="msg-riga"><MessaggioAttesa {messaggio} dove={personaDi(p)} {soprannumero} {azioni} /></div>
+      {/if}
     </div>
   {:else}
-    <p class="vuoto muted small">{tutte.length ? 'Nessuno con questi filtri.' : 'Nessuno in lista d\'attesa. Quando un turno è pieno, dalla lista degli iscritti si può mettere in attesa.'}</p>
+    <div class="vuoto-riga">
+      <div class="grow"><StatoVuoto testo={tutte.length ? 'Nessuno con questi filtri.' : "Nessuno in lista d'attesa."} /></div>
+      {#if !tutte.length}<Fumetto tema="la lista d'attesa">Quando un turno è pieno, dalla lista degli iscritti si può mettere in attesa.</Fumetto>{/if}
+    </div>
   {/each}
   <div class="piede">
     <span class="muted small">{visibili.length === tutte.length ? `${tutte.length} ${tutte.length === 1 ? 'persona' : 'persone'}` : `${visibili.length} di ${tutte.length} persone`}{conPosto ? ` · ${conPosto} con un posto libero` : ''}</span>
@@ -222,18 +246,19 @@
   .azioni { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-4); }
   .azioni .btn { white-space: nowrap; }
   .avviso-riga { padding: 0 var(--space-16) var(--space-16) 60px; max-width: 760px; }
+  .msg-riga { display: flex; flex-direction: column; gap: var(--space-8); padding: 0 var(--space-16) var(--space-14) 60px; max-width: 760px; }
 
   .menu-turno { margin-block: calc(var(--space-6) * -1); flex-shrink: 0; }
 
+  .vuoto-riga { display: flex; align-items: center; gap: var(--space-8); background: var(--surface-sunken); padding-right: var(--space-14); }
   .piede { display: flex; align-items: center; padding: var(--space-10) var(--space-16); }
-  .vuoto { margin: var(--space-16); padding: var(--space-14); border: 1px dashed var(--line-dashed); border-radius: var(--radius-md); }
 
   @media (max-width: 900px) {
     .griglia { grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.2fr); }
     .testa > :nth-child(4), .testa > :nth-child(5) { display: none; }
     .quanto { grid-column: 2; }
     .azioni { grid-column: 3; justify-content: flex-start; }
-    .avviso-riga { padding-left: var(--space-16); }
+    .avviso-riga, .msg-riga { padding-left: var(--space-16); }
   }
   @media (max-width: 600px) {
     .griglia { grid-template-columns: 24px minmax(0, 1fr); gap: var(--space-8) var(--space-12); }

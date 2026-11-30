@@ -3,6 +3,7 @@
   import { motivoBreve, perCorso, perQuarto, tipoPassaggio, turnoDelPassaggio, type TipoPassaggio, type VistaPassaggi } from '../../lib/banco';
   import { oraDi } from '../../lib/date';
   import { colore } from '../../lib/piano';
+  import StatoVuoto from '../StatoVuoto.svelte';
   import PillolaCorso from './PillolaCorso.svelte';
 
   /**
@@ -78,6 +79,9 @@
 {/snippet}
 
 {#if vista === 'tessere'}
+  {#if !giornata.passaggi.length}
+    <div class="card"><StatoVuoto testo="Nessun passaggio oggi." /></div>
+  {:else}
   <ul class="tessere">
     {#each giornata.passaggi as p (p.id)}
       {@const tipo = tipoPassaggio(p)}
@@ -93,10 +97,9 @@
           <span class="piede">{@render sottoNome(p)}</span>
         </button>
       </li>
-    {:else}
-      <li class="vuoto muted small">Nessun passaggio oggi.</li>
     {/each}
   </ul>
+  {/if}
 {:else if vista === 'tabella'}
   <div class="filtri" role="group" aria-label="Quali passaggi mostrare">
     {#each FILTRI as f (f.id)}
@@ -113,7 +116,7 @@
         <span class="dx"><span class="esito-tag {tipo}" class:oro={p.goldenPass && p.verde}>{tipo === 'fermati' ? 'fermato' : tipo === 'uscite' ? 'uscita' : 'entrata'}</span></span>
       </button>
     {:else}
-      <p class="muted small vuoto">Nessun passaggio di questo tipo oggi.</p>
+      <StatoVuoto testo="Nessun passaggio di questo tipo oggi." />
     {/each}
   </div>
 {:else if vista === 'corsi'}
@@ -137,7 +140,7 @@
         {#if notaGruppo(g)}<p class="g-nota">{notaGruppo(g)}</p>{/if}
       </div>
     {:else}
-      <p class="muted small">Nessun passaggio oggi.</p>
+      <div class="card"><StatoVuoto testo="Nessun passaggio oggi." /></div>
     {/each}
   </div>
 {:else}
@@ -159,7 +162,7 @@
         </div>
       </div>
     {:else}
-      <p class="muted small">Nessun passaggio oggi.</p>
+      <StatoVuoto testo="Nessun passaggio oggi." />
     {/each}
   </div>
 {/if}
@@ -174,7 +177,6 @@
   .nota.rossa { color: var(--ferma); font-weight: 600; }
   .tag-o { padding: 1px 8px; border-radius: var(--radius-pill); background: var(--oro-bg); color: var(--oro-fg); font-size: 11px; font-weight: 600; white-space: nowrap; }
   .iniziali { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-size: 12px; font-weight: 700; }
-  .vuoto { padding: var(--space-12); }
   .altri { align-self: center; }
   .scelto { outline: 2px solid var(--cloro); outline-offset: -2px; background: var(--cloro-soft) !important; }
 

@@ -1,6 +1,8 @@
 <script lang="ts">
   import Azione from '../Azione.svelte';
   import Icona from '../Icona.svelte';
+  import MessaggioBlocco from '../MessaggioBlocco.svelte';
+  import StatoVuoto from '../StatoVuoto.svelte';
   import ContaTagli from './ContaTagli.svelte';
   import { untrack } from 'svelte';
   import {
@@ -10,6 +12,7 @@
   import { dataBreve, dataDi, dataOraFrase, iso, oraDi } from '../../lib/date';
   import { euro, euroColonna, numeroDa, perCampo } from '../../lib/numeri';
   import { sessione } from '../../lib/sessione.svelte';
+  import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
 
   /**
    * La cassa di oggi (ADR 0018, parte 11). Aprirla (con il fondo), i soldi tolti o messi a mano, poi la chiusura:
@@ -19,11 +22,22 @@
    * Dopo: il riepilogo da stampare, e se serve l'avviso che un responsabile la deve controllare.
    * «versione» cambia quando la pagina ricarica gli incassi.
    */
-  let { versione = 0, cambiata }: { versione?: number; cambiata?: () => void } = $props();
+  let { versione = 0, cambiata, messaggio = null, segnala }: {
+    versione?: number; cambiata?: () => void;
+    /** Il messaggio della pagina e come cambiarlo: così in tutta la pagina ce n'è uno solo, nella card dove si è agito */
+    messaggio?: MessaggioPagina | null; segnala?: (m: MessaggioPagina | null) => void;
+  } = $props();
+  const DOVE = 'cassa-oggi';
+  /** Il messaggio: della pagina se c'è `segnala` (uno solo in tutta la pagina), altrimenti locale */
+  let locale = $state<MessaggioPagina | null>(null);
+  const msg = $derived(messaggioIn(segnala ? messaggio : locale, DOVE));
+  function metti(tipo: 'err' | 'ok', testo: string) {
+    const m = testo ? { dove: DOVE, tipo, testo } : null;
+    if (segnala) segnala(m); else locale = m;
+  }
 
   let pagina = $state<PaginaCassa | null>(null);
   let scelta = $state<string | null>(cassaDelComputer());
-  let errore = $state('');
   let lavoro = $state(false);
   let fondoContato = $state('');
   let contati = $state('');
@@ -33,19 +47,22 @@
   let note = $state('');
   let tagli = $state(false);
   let esito = $state<EsitoConfronto | null>(null);
-  /** Cosa è appena successo, quando dalla pagina non si vedrebbe (un movimento annullato sparisce). */
-  let fatto = $state('');
   let mov = $state<{ tipo: TipoMovimentoCassa; importo: string; descrizione: string } | null>(null);
   let fatta = $state<SessioneCassa | null>(null);
   let riapri = $state<string | null>(null);
   let vediContanti = $state(false);
 
+  /** L'errore del caricamento della cassa: stato della card, si vede solo se nella pagina non c'è un altro messaggio */
+  let erroreCarica = $state('');
+  const erroreVisto = $derived(erroreCarica && !(segnala && messaggio) ? erroreCarica : '');
+
   async function carica() {
     try {
       pagina = await api.cassa();
-      errore = '';
+      erroreCarica = '';
     } catch (e) {
-      errore = messaggioErrore(e, 'Non riesco a caricare la cassa.');
+      // un errore di caricamento è della card: non toglie il messaggio che un'altra card ha messo nella pagina
+      erroreCarica = messaggioErrore(e, 'Non riesco a caricare la cassa.');
     }
   }
   $effect(() => {
@@ -91,15 +108,14 @@
   }
 
   async function fai<T>(azione: () => Promise<T>, poi?: (r: T) => void) {
-    errore = '';
-    fatto = '';
+    metti('ok', '');
     lavoro = true;
     try {
       const r = await azione();
       poi?.(r);
       await carica();
     } catch (e) {
-      errore = messaggioErrore(e);
+      metti('err', messaggioErrore(e));
       if (e instanceof ErroreApi && e.status === 409) {
         esito = null;
         await carica();
@@ -169,8 +185,7 @@
     <p class="avviso-c" role="status"><Icona nome="attesa" /><span>«{a.cassa}» è aperta {quando(a.apertaIl)}{a.apertaDa ? ` da ${a.apertaDa}` : ''}.</span></p>
   {/each}
 
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
-  {#if fatto}<p class="msg ok nomargin" role="status">{fatto}</p>{/if}
+  {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{:else if erroreVisto}<MessaggioBlocco testo={erroreVisto} />{/if}
 
   {#if fatta}
     {@const e = esitoDifferenza(fatta.differenza ?? 0)}
@@ -191,7 +206,7 @@
   {/if}
 
   {#if !pagina}
-    {#if !errore}<p class="muted small nomargin">Caricamento…</p>{/if}
+    {#if !erroreCarica}<StatoVuoto caricamento />{/if}
   {:else if stato && s && c && imp}
     {#if cieca && !daAprire && !fatta}
       <div class="passi" aria-label="Passi della chiusura">
@@ -232,7 +247,7 @@
             <span class="muted small"> · {oraDi(m.registratoIl)}{m.registratoDa ? `, ${nome1(m.registratoDa)}` : ''}</span></span>
             <span class="m imp-mov">{nomeTipo(m.tipo).segno}{euroColonna(m.importo)}</span>
             <Azione icona="annulla" etichetta={`Annulla ${nomeTipo(m.tipo).nome.toLowerCase()} di ${euro(m.importo)}`} conferma="Annulla?" disabled={lavoro}
-              onclick={() => fai(() => api.annullaMovimentoCassa(m.id), () => (fatto = `${nomeTipo(m.tipo).nome} di ${euro(m.importo)}: annullato.`))} /></span>
+              onclick={() => fai(() => api.annullaMovimentoCassa(m.id), () => metti('ok', `${nomeTipo(m.tipo).nome} di ${euro(m.importo)}: annullato.`))} /></span>
         {/each}
         {#if s.nascosti}
           <span class="spiega-c">Conta alla cieca: i contanti attesi si vedono dopo il conteggio.</span>
