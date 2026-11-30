@@ -75,7 +75,7 @@
   {@const n = nota(p)}
   {#if t}<PillolaCorso turno={t} />{/if}
   {#if n}<span class="nota" class:rossa={!p.verde}>{n}</span>{/if}
-  {#if p.goldenPass}<span class="tag-o">golden pass</span>{/if}
+  {#if p.goldenPass}<span class="pill oro">Golden pass</span>{/if}
 {/snippet}
 
 {#if vista === 'tessere'}
@@ -113,7 +113,7 @@
       <button type="button" class="riga {tipo}" class:scelto={p.id === scelto} onclick={() => onapri(p)}>
         <span class="m ora">{oraDi(p.istante)}</span>
         <span class="chi-riga"><span class="nome">{nome(p)}</span>{@render sottoNome(p)}</span>
-        <span class="dx"><span class="esito-tag {tipo}" class:oro={p.goldenPass && p.verde}>{tipo === 'fermati' ? 'fermato' : tipo === 'uscite' ? 'uscita' : 'entrata'}</span></span>
+        <span class="dx"><span class="pill" class:passa={tipo === 'entrate'} class:ferma={tipo === 'fermati'}>{tipo === 'fermati' ? 'Fermato' : tipo === 'uscite' ? 'Uscita' : 'Entrata'}</span></span>
       </button>
     {:else}
       <StatoVuoto testo="Nessun passaggio di questo tipo oggi." />
@@ -175,10 +175,8 @@
   .ora { font-size: var(--text-xs); color: var(--muted); font-weight: 400; }
   .nota { font-size: var(--text-xs); color: var(--muted); }
   .nota.rossa { color: var(--ferma); font-weight: 600; }
-  .tag-o { padding: 1px 8px; border-radius: var(--radius-pill); background: var(--oro-bg); color: var(--oro-fg); font-size: 11px; font-weight: 600; white-space: nowrap; }
   .iniziali { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-size: 12px; font-weight: 700; }
   .altri { align-self: center; }
-  .scelto { outline: 2px solid var(--cloro); outline-offset: -2px; background: var(--cloro-soft) !important; }
 
   /* tessere */
   .tessere { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--space-8); }
@@ -188,10 +186,12 @@
   .tessera.uscite { --e: var(--line-strong); }
   .tessera.oro { --e: var(--oro); }
   .tessera .testa { display: flex; align-items: center; gap: var(--space-10); min-width: 0; }
+  .tessera.scelto .testa { padding-right: var(--space-20); }
   .tessera .iniziali { background: var(--surface-sunken); color: var(--ink); box-shadow: inset 0 0 0 2px var(--e); }
-  .tessera.fermati .iniziali { background: var(--ferma); color: var(--surface); }
+  .tessera.fermati .iniziali { background: var(--ferma); color: var(--on-danger); }
   .tessera.uscite .iniziali { background: var(--surface); color: var(--muted); }
   .tessera .chi { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+  .tessera.scelto { background: var(--cloro-soft); color: var(--cloro-ink); box-shadow: inset 0 3px 0 var(--e), inset 0 0 0 2px var(--cloro); }
   .tessera .esito { font-size: var(--text-xs); font-weight: 600; color: var(--e); }
   .tessera.uscite .esito { color: var(--muted); }
   .piede { display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; min-height: 22px; }
@@ -201,20 +201,17 @@
   .conto { margin-left: var(--space-6); opacity: 0.65; }
   .tabella { padding: 0; overflow: hidden; }
   .riga { width: 100%; display: grid; grid-template-columns: 48px minmax(0, 1fr) 82px; gap: var(--space-10); align-items: center;
-    padding: var(--space-8) var(--space-14) var(--space-8) 11px; border: none; border-top: 1px solid var(--line-soft); border-left: 3px solid transparent;
+    padding: var(--space-8) var(--space-12) var(--space-8) 11px; border: none; border-top: 1px solid var(--line-soft); border-left: 3px solid transparent;
     background: transparent; font-size: var(--text-sm); cursor: pointer; }
   .riga.intest { cursor: default; border-top: none; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
   .riga.fermati { border-left-color: var(--ferma); background: var(--ferma-bg); }
   .riga:not(.intest):hover { background: var(--carta); }
+  .riga.scelto, .riga.scelto:not(.intest):hover { background: var(--cloro-soft); color: var(--cloro-ink); box-shadow: inset 0 0 0 2px var(--cloro); padding-right: calc(var(--space-16) + var(--space-12)); }
   .chi-riga { display: flex; align-items: center; gap: var(--space-8); min-width: 0; overflow: hidden; }
   .chi-riga :global(.pillola) { flex-shrink: 0; }
   .chi-riga .nome { flex: 0 0 auto; max-width: 60%; }
   .chi-riga .nota { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dx { justify-self: end; }
-  .esito-tag { padding: 1px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 700; color: var(--passa); }
-  .esito-tag.fermati { background: var(--ferma); color: var(--surface); }
-  .esito-tag.uscite { background: var(--surface-sunken); color: var(--muted); }
-  .esito-tag.oro { background: var(--oro-bg); color: var(--oro-fg); }
 
   /* per corso */
   .gruppi { display: flex; flex-direction: column; gap: var(--space-8); }
@@ -228,7 +225,9 @@
   .g-persone { display: flex; flex-wrap: wrap; gap: var(--space-6); padding: var(--space-10) var(--space-14) var(--space-10) 18px; }
   .persona { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 3px; border: none; border-radius: var(--radius-pill); background: var(--surface);
     box-shadow: inset 0 0 0 1px var(--line); font-size: var(--text-sm); cursor: pointer; max-width: 100%; }
+  .persona.scelto { padding-right: calc(var(--space-16) + var(--space-12)); background: var(--cloro-soft); color: var(--cloro-ink); box-shadow: inset 0 0 0 2px var(--cloro); }
   .persona .iniziali { width: 24px; height: 24px; font-size: 10px; background: var(--c-line, var(--line-strong)); color: var(--surface); }
+  .gruppo-passaggi.fermati .persona .iniziali { color: var(--on-danger); }
   .g-nota { margin: 0; padding: 0 var(--space-14) var(--space-10) 18px; font-size: var(--text-xs); color: var(--muted); }
 
   /* linea del tempo */
@@ -240,9 +239,10 @@
   .nodo { position: absolute; left: -23px; top: 11px; width: 12px; height: 12px; border-radius: 50%; background: var(--passa); box-shadow: 0 0 0 3px var(--surface); }
   .nodo.fermati { background: var(--ferma); }
   .nodo.uscite { background: var(--surface); box-shadow: 0 0 0 3px var(--surface), inset 0 0 0 2px var(--line-strong); }
-  .q-btn { width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; border: none; border-radius: var(--radius-sm); background: transparent; cursor: pointer; }
+  .q-btn { width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 6px var(--space-10) 6px 10px; border: none; border-radius: var(--radius-sm); background: transparent; cursor: pointer; }
   .q-btn:hover { background: var(--carta); }
   .q-btn.fermati { background: var(--ferma-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ferma) 35%, transparent); }
+  .q-btn.scelto, .q-btn.scelto:hover { background: var(--cloro-soft); color: var(--cloro-ink); box-shadow: inset 0 0 0 2px var(--cloro); padding-right: calc(var(--space-16) + var(--space-12)); }
   .q-btn.uscite .nome { color: var(--muted); }
   .q-riga { display: flex; align-items: baseline; gap: var(--space-8); }
   .q-riga .nome { flex: 1; font-size: var(--text-sm); }

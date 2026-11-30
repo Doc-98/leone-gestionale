@@ -166,7 +166,7 @@
     {@const a = azionePersona(p, pagina.oggi)}
     <div class="riga" tabindex="-1" data-card={personaDi(p)} class:pari={i % 2 === 1} class:scelta={scelti.has(p.personaId)}>
       <div class="griglia">
-        <input class="spunta" type="checkbox" checked={scelti.has(p.personaId)} onchange={() => scegli(p.personaId)} aria-label={`Seleziona ${nome(p)}`} />
+        <label class="casella"><input class="spunta" type="checkbox" checked={scelti.has(p.personaId)} onchange={() => scegli(p.personaId)} aria-label={`Seleziona ${nome(p)}`} /><span class="quadro" aria-hidden="true"></span></label>
         <span class="chi">
           {#if schede}<a class="nome" href={`#/clienti/${p.personaId}`}>{nome(p)}</a>{:else}<b class="nome">{nome(p)}</b>{/if}
           <span class="muted small">{eta(p.eta)}{p.eta != null && !p.contatti.length ? ' · ' : ''}{p.contatti.length ? '' : 'solo telefono'}</span>
@@ -239,7 +239,8 @@
   .riga.pari { background: color-mix(in srgb, var(--cloro) 7%, var(--surface)); }
   .riga.scelta { background: var(--cloro-soft); }
   .riga:last-of-type { border-bottom: 1px solid var(--line-soft); }
-  .spunta { width: 18px; height: 18px; accent-color: var(--fill); }
+  /* l'area di tocco è da 44px ma la riga non cresce: margini negativi, il quadro resta da 20px */
+  .griglia > .casella { margin: calc(-1 * var(--space-10)); }
   .chi { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
   .nome { font-weight: 700; color: var(--ink); text-decoration: none; }
   a.nome:hover { text-decoration: underline; }

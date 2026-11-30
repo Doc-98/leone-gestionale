@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
  * Chi non paga (ADR 0018, parte 6): dopo un certo numero di giorni dalla scadenza di un pagamento il tornello avvisa
  * (verde, con la segnalazione per il tornellista), dopo altri giorni dà rosso. Spento di base; i giorni e la soglia
  * minima si scelgono nella pagina delle regole. Senza i giorni del rosso, avvisa soltanto.
+ * I testi parlano all'operatore (è lui che li legge al banco), con gli importi a due decimali.
  */
 @Component
 class ControlloPagamenti implements ControlloAccesso {
@@ -54,7 +55,8 @@ class ControlloPagamenti implements ControlloAccesso {
         return List.of();
     }
 
+    /** L'esito al banco lo legge l'operatore, che deve poter dire la cifra al cliente: sempre due decimali («35,00 €»). */
     static String euro(BigDecimal importo) {
-        return Importi.testo(importo);
+        return Importi.colonna(importo);
     }
 }

@@ -80,13 +80,18 @@ class ChiNonPagaTest extends ProvaApi {
             assertThat(avviso.get("verde")).isEqualTo(true);
             assertThat(motivi(avviso)).singleElement().satisfies(m -> {
                 assertThat(m).containsEntry("codice", "PAGAMENTO_IN_RITARDO").containsEntry("blocca", false);
-                assertThat((String) m.get("messaggio")).isEqualTo("Da pagare 60\u00A0€, scaduto dal 05/03/2028.");
+                assertThat((String) m.get("messaggio")).isEqualTo("Da pagare 60,00\u00A0€, scaduto dal 05/03/2028.");
                 assertThat((String) m.get("rimedio")).contains("dal 04/04/2028 il tornello darà rosso");
             });
             // dal trentesimo giorno: rosso
             var rosso = passa(staff, "2028-04-05T10:00", codice);
             assertThat(rosso.get("verde")).isEqualTo(false);
             assertThat(motivi(rosso)).extracting(m -> m.get("codice")).containsExactly("PAGAMENTO_SCADUTO");
+            // l'esito al banco parla all'operatore: importo a due decimali e il rimedio da dire al cliente
+            assertThat(motivi(rosso)).singleElement().satisfies(m -> {
+                assertThat((String) m.get("messaggio")).isEqualTo("Da pagare 60,00\u00A0€, scaduto dal 05/03/2028.");
+                assertThat((String) m.get("rimedio")).isEqualTo("Pagare in segreteria (scheda del cliente, «Pagamenti»).");
+            });
             // sotto la soglia non conta; senza i giorni del rosso, solo l'avviso
             assertThat(admin.put("/api/accessi/regole/PAGAMENTI", regola("30", 60)).statusCode()).isEqualTo(204);
             assertThat(motivi(passa(staff, "2028-04-05T12:00", codice))).isEmpty();

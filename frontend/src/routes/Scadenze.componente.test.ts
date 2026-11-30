@@ -54,3 +54,18 @@ describe('Scadenze – barra e «entro»', () => {
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Entro quanti giorni' })).toBeNull());
   });
 });
+
+describe('Scadenze – caselle', () => {
+  it('la casella di ogni riga sta dentro una label (area di tocco da 44px)', async () => {
+    const voce = {
+      tipo: 'CERTIFICATO', personaId: 'p-anna', nome: 'Anna', cognome: 'Prova', eta: 30, descrizione: 'Certificato scaduto', corso: null, stagione: null,
+      scadenza: '2026-11-10', giorni: -8, riferimento: 'c1', email: null, ultimoPromemoria: null, importo: null,
+    };
+    vi.spyOn(api, 'scadenze').mockResolvedValue({ ...vuote, certificati: [voce as never] });
+    render(Scadenze);
+    const casella = await screen.findByRole('checkbox', { name: 'Scegli Anna Prova' });
+    const label = casella.closest('label');
+    expect(label).toHaveClass('casella');
+    expect(label?.querySelector('.quadro')).not.toBeNull();
+  });
+});

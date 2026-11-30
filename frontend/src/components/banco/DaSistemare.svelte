@@ -38,8 +38,8 @@
   const colonne = $derived(PROBLEMI.map((p) => ({ ...p, voci: fuori.filter((d) => problema(d.motivi) === p.id) })).filter((c) => c.voci.length || c.id !== 'altro'));
 </script>
 
-{#snippet azione(d: DaSistemare, cls = 'link-azione')}
-  {#if schede}{@const r = rimedio(d)}<a class={cls} href={r.href}>{r.azione}</a>{/if}
+{#snippet azione(d: DaSistemare)}
+  {#if schede}{@const r = rimedio(d)}<a class="btn btn-secondary btn-sm rimedio" href={r.href}><Icona nome="freccia" />{r.azione}</a>{/if}
 {/snippet}
 
 {#snippet storico(classe: string)}
@@ -81,7 +81,7 @@
         {#each d.motivi as m (m.codice + m.messaggio)}
           <span class="motivo"><span class="m-testo">{m.messaggio}</span><span class="m-rimedio">{m.rimedio}</span></span>
         {/each}
-        <span class="piede">{@render azione(d)}<span class="grow"></span><button type="button" class="link-muto" onclick={() => onapri(d.passaggioId)}>Riapri l'esito</button></span>
+        <span class="piede">{@render azione(d)}<span class="grow"></span><button type="button" class="btn btn-secondary btn-sm" onclick={() => onapri(d.passaggioId)}><Icona nome="freccia" />Riapri l'esito</button></span>
       </li>
     {/each}
   </ul>
@@ -94,9 +94,9 @@
         <span class="chi">
           <span class="r-testa"><button type="button" class="nome" onclick={() => onapri(d.passaggioId)}>{nome(d)}</button>
             <span class="m ora">{oraDi(d.istante)} · fuori da {daQuanto(d.primaVolta, adesso)}</span></span>
-          <span class="motivi">{#each d.motivi as m (m.codice + m.messaggio)}<span class="pastiglia">{m.messaggio}</span>{/each}</span>
+          <span class="motivi">{#each d.motivi as m (m.codice + m.messaggio)}<span class="pill ferma" title={m.messaggio}><span class="p-t">{m.messaggio}</span></span>{/each}</span>
         </span>
-        {@render azione(d, 'btn btn-sm bottone-ferma')}
+        {@render azione(d)}
       </div>
     {/each}
   </div>
@@ -140,13 +140,12 @@
 {/if}
 
 <style>
-  .nome, .link-muto, .pillola, .riga-da-sistemare { font: inherit; color: inherit; text-align: left; }
+  .nome, .pillola, .riga-da-sistemare { font: inherit; color: inherit; text-align: left; }
   .nome { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   button.nome { border: none; background: none; padding: 0; cursor: pointer; color: var(--ink); }
   button.nome:hover { text-decoration: underline; }
   .ora { font-size: var(--text-xs); color: var(--muted); font-weight: 400; }
-  .scelto { outline: 2px solid var(--cloro); outline-offset: -2px; }
-  .iniziali { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--ferma); color: var(--surface); font-size: 11px; font-weight: 700; }
+  .iniziali { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--ferma); color: var(--on-danger); font-size: 11px; font-weight: 700; }
   .ico { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; background: var(--ferma-bg); color: var(--ferma); }
   .ico.piccola { width: 28px; height: 28px; border-radius: 8px; }
   .scelta { grid-template-columns: 1fr 1fr; max-width: 320px; }
@@ -156,38 +155,41 @@
   .schede { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: var(--space-10); }
   .scheda { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-14) var(--space-14) var(--space-12) var(--space-16); border-radius: var(--radius-md);
     background: var(--surface); box-shadow: inset 4px 0 0 var(--ferma), inset 0 0 0 1px var(--line); }
-  .scheda.scelto { background: var(--cloro-soft); }
+  .scheda.scelto { background: var(--cloro-soft); color: var(--cloro-ink); box-shadow: inset 4px 0 0 var(--ferma), inset 0 0 0 2px var(--cloro); }
+  .scheda.scelto .testa { padding-right: var(--space-20); }
   .testa { display: flex; align-items: center; gap: var(--space-10); min-width: 0; }
   .chi { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
   .motivo { display: flex; flex-direction: column; gap: 2px; padding-top: var(--space-8); border-top: 1px solid var(--line-soft); font-size: var(--text-sm); }
   .m-testo { font-weight: 700; color: var(--ferma); }
   .m-rimedio { color: var(--muted); }
-  .piede { display: flex; align-items: center; gap: var(--space-12); margin-top: auto; }
-  .link-azione { font-size: var(--text-sm); font-weight: 700; color: var(--ferma); text-decoration: none; }
-  .link-azione::after { content: ' →'; }
-  .link-azione:hover { text-decoration: underline; }
-  .link-muto { border: none; background: none; padding: 0; cursor: pointer; font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
-  .link-muto:hover { color: var(--ink); }
+  .piede { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); margin-top: auto; }
 
   /* righe */
   .righe { padding: 0; overflow: hidden; }
   .riga { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-12); align-items: center; padding: var(--space-12) var(--space-16);
     border-top: 1px solid var(--line-soft); box-shadow: inset 3px 0 0 var(--ferma); }
   .riga:first-child { border-top: none; }
-  .riga.scelto { background: var(--cloro-soft); }
+  .riga.scelto { padding-right: calc(var(--space-16) + var(--space-16) + var(--space-8)); background: var(--cloro-soft); color: var(--cloro-ink);
+    box-shadow: inset 3px 0 0 var(--ferma), inset 0 0 0 2px var(--cloro); }
   .r-testa { display: flex; align-items: baseline; gap: var(--space-8); flex-wrap: wrap; }
-  .motivi { display: flex; gap: var(--space-6); flex-wrap: wrap; margin-top: 4px; }
-  .pastiglia { padding: 1px 8px; border-radius: var(--radius-pill); background: var(--ferma-bg); color: var(--ferma); font-size: var(--text-xs); font-weight: 600;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ferma) 30%, transparent); }
-  :global(.bottone-ferma) { background: var(--surface) !important; color: var(--ferma) !important; border: 1px solid color-mix(in srgb, var(--ferma) 45%, transparent) !important;
-    box-shadow: none !important; text-decoration: none; white-space: nowrap; }
+  @media (max-width: 479px) {
+    .riga { grid-template-columns: auto minmax(0, 1fr); }
+    .riga > .rimedio { grid-column: 1 / -1; justify-self: start; }
+  }
+  .motivi { display: flex; gap: var(--space-6); flex-wrap: wrap; margin-top: 4px; min-width: 0; }
+  /* motivo e importo vanno a capo: mai tagliati con «…» */
+  .motivi .pill { max-width: 100%; min-width: 0; height: auto; white-space: normal; padding-block: 2px; }
+  .p-t { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  /* il rimedio: pulsante piccolo chiaro, bordato di `ferma` (mai un link, mai pieno accanto alle pillole rosse) */
+  .rimedio { color: var(--ferma); border-color: color-mix(in srgb, var(--ferma) 45%, transparent); text-decoration: none; }
+  .rimedio :global(.ic) { color: inherit; }
 
   /* pillole */
   .pillole { display: flex; flex-wrap: wrap; gap: var(--space-8); padding: var(--space-12); border-radius: var(--radius-md); background: var(--ferma-bg);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ferma) 35%, transparent); }
   .pillola { display: inline-flex; align-items: center; gap: var(--space-10); padding: 5px 14px 5px 5px; border: none; border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--surface) 70%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ferma) 35%, transparent); cursor: pointer; max-width: 100%; }
-  .pillola.scelto { background: var(--surface); }
+  .pillola.scelto { padding-right: calc(var(--space-16) + var(--space-12)); background: var(--cloro-soft); color: var(--cloro-ink); box-shadow: inset 0 0 0 2px var(--cloro); }
   .p-testo { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
   .p-motivo { font-size: var(--text-xs); font-weight: 600; color: var(--ferma); }
 
@@ -198,6 +200,7 @@
   .c-n { color: var(--ferma); }
   .riga-da-sistemare { width: 100%; display: flex; flex-direction: column; gap: 3px; min-height: 56px; padding: var(--space-8) var(--space-10); border: none; border-radius: var(--radius-sm);
     background: var(--ferma-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ferma) 30%, transparent); cursor: pointer; }
+  .riga-da-sistemare.scelto { padding-right: calc(var(--space-16) + var(--space-12)); background: var(--cloro-soft); color: var(--cloro-ink); box-shadow: inset 0 0 0 2px var(--cloro); }
   .v-testa { display: flex; align-items: baseline; gap: var(--space-8); }
   .v-testa .nome { flex: 1; font-size: var(--text-sm); }
   .v-motivo { font-size: var(--text-xs); font-weight: 600; color: var(--ferma); }

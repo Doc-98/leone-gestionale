@@ -458,13 +458,8 @@
   .v-dett { grid-column: 2 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); min-width: 0; }
   .v-annullo { grid-column: 2 / -1; }
   .due-righe { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-  .casella { display: grid; place-items: center; width: 44px; height: 44px; margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-12)); cursor: pointer; }
-  /* la casella vera copre tutta l'area da 44px (trasparente); si vede il quadro da 20px che la segue */
-  .casella { position: relative; }
-  .casella input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-  .quadro { width: 20px; height: 20px; border: 2px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); box-sizing: border-box; pointer-events: none; }
-  .casella input:checked + .quadro { background: var(--cloro-ink); border-color: var(--cloro-ink); box-shadow: inset 0 0 0 3px var(--surface); }
-  .casella input:focus-visible + .quadro { outline: 2px solid var(--cloro); outline-offset: 2px; }
+  /* la casella è quella comune (`.casella`, app.css): qui solo i margini che non allargano la riga */
+  .casella { margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-12)); }
   .spento { opacity: 0.6; }
   .fam, .storico { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-8); border-top: 1px solid var(--line); }
   .azioni { display: flex; gap: var(--space-10); flex-wrap: wrap; }
