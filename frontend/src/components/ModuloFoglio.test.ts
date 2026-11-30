@@ -46,6 +46,14 @@ describe('ModuloFoglio', () => {
     expect(screen.queryByRole('button', { name: 'Salva' })).toBeNull();
   });
 
+  it('pericolo: rosso pieno quando si può premere, bordato (spento) finché manca qualcosa', () => {
+    const { unmount } = render(ModuloFoglio, { props: { primario: 'Annulla il pagamento', pericolo: true, chiudi: vi.fn(), onsalva: vi.fn(), children: corpo } });
+    expect(screen.getByRole('button', { name: 'Annulla il pagamento' })).toHaveClass('pieno');
+    unmount();
+    render(ModuloFoglio, { props: { primario: 'Annulla il pagamento', pericolo: true, disabilitato: true, chiudi: vi.fn(), onsalva: vi.fn(), children: corpo } });
+    expect(screen.getByRole('button', { name: 'Annulla il pagamento' })).not.toHaveClass('pieno');
+  });
+
   it('l\'importo sta nel nome accessibile del principale', () => {
     render(ModuloFoglio, { props: { primario: 'Registra il pagamento', importo: '50,00 €', chiudi: vi.fn(), onsalva: vi.fn(), children: corpo } });
     expect(screen.getByRole('button', { name: 'Registra il pagamento · 50,00 €' })).toBeInTheDocument();

@@ -13,7 +13,8 @@
    *     <ModuloFoglio primario="Registra il pagamento" {chiudi} onsalva={salva}>…campi…</ModuloFoglio>
    *   </Foglio>
    * - `importo`: sta nel pulsante da 480 px in su (`.solo-largo`), sotto va in una riga a parte (`.solo-stretto`); l'`aria-label` lo porta sempre.
-   * - `pericolo`: il pulsante è rosso (un'azione che toglie).
+   * - `pericolo`: il pulsante è rosso (un'azione che toglie): pieno quando si può premere, con il bordo (spento, come ogni pulsante
+   *   disabilitato) finché manca qualcosa.
    * - `uscita`: «Annulla»; accanto a un pulsante rosso che comincia con «Annulla…» e in «Termina l'abbonamento» è «Torna indietro».
    * - `senzaPrimario`: nessun pulsante principale (il foglio dei turni: ogni turno ha il suo pulsante).
    * - `inCorso`: dal di fuori, per i fogli che lavorano anche prima del salvataggio (leggere un braccialetto): il principale dice che lavora.
@@ -71,7 +72,7 @@
     {#if !senzaPrimario}
       <!-- sotto i 480 px l'importo sta sotto il pulsante principale, nella sua colonna -->
       <div class="princ grow">
-        <button class="btn {pericolo ? 'btn-danger' : 'btn-accent'}" disabled={disabilitato || occupato} aria-label={importo && !occupato ? `${primario} · ${importo}` : undefined}>
+        <button class="btn {pericolo ? 'btn-danger' : 'btn-accent'}" class:pieno={pericolo && !disabilitato} disabled={disabilitato || occupato} aria-label={importo && !occupato ? `${primario} · ${importo}` : undefined}>
           {#if lavoro}{lavoroTesto}{:else}{primario}{#if importo}<span class="solo-largo"> · {importo}</span>{/if}{/if}
         </button>
         {#if importo && !occupato}<span class="muted small solo-stretto importo-sotto">{importo}</span>{/if}
@@ -90,4 +91,5 @@
   .princ { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
   .princ .btn { width: 100%; }
   .importo-sotto { text-align: center; }
+  .princ .btn-danger.pieno { background: var(--danger); color: var(--on-danger); border-color: var(--danger); }
 </style>

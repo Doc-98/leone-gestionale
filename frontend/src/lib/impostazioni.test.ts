@@ -74,7 +74,7 @@ describe('regole di prezzo', () => {
 describe('le ancore della ricerca', () => {
   // la pagina di ogni sezione che ha voci con un riquadro (la ricerca porta a `#/<sezione>/<ancora>`, la pagina ha `id="imp-<ancora>"`)
   const PAGINE: Record<string, string> = {
-    societa: 'Societa', prezzi: 'RegolePrezzo', metodi: 'MetodiPagamento', ricevute: 'ImpostazioniRicevute', cassa: 'ImpostazioniCassa',
+    societa: 'Societa', prezzi: 'RegolePrezzo', metodi: 'MetodiPagamento', ricevute: 'ImpostazioniRicevute', annullamenti: 'Annullamenti', cassa: 'ImpostazioniCassa',
     promemoria: 'Promemoria', servizi: 'PhonDocce', account: 'Ruoli',
   };
   const sorgente = (nome: string) => readFileSync(new URL(`../routes/${nome}.svelte`, import.meta.url), 'utf8');

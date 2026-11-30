@@ -3,6 +3,8 @@
  * per le richieste che modificano dati si rimanda il token CSRF letto dal cookie XSRF-TOKEN.
  */
 
+import type { Ambito, LimitePagamenti, NuovaVoceMotivo, VoceMotivo, VoceScelta } from './annullo';
+
 /** Codice di un ruolo: i quattro di sistema o uno creato dagli admin. */
 export type Ruolo = string;
 
@@ -10,7 +12,7 @@ export type Ruolo = string;
 export type Permesso =
   | 'TURNI' | 'PIANIFICAZIONE' | 'APPROVAZIONI' | 'ORE_STAFF' | 'ANAGRAFICHE_STAFF'
   | 'PIANO_MODIFICA' | 'ISCRIZIONI' | 'PRESENZE' | 'LIVELLI'
-  | 'CLIENTI' | 'PROMEMORIA' | 'BRACCIALETTI' | 'GOLDEN_PASS' | 'SCONTI' | 'PAGAMENTI' | 'PAGAMENTI_FLESSIBILI' | 'PAGAMENTI_ANNULLA' | 'BORSELLINO' | 'BORSELLINO_RIMBORSI'
+  | 'CLIENTI' | 'PROMEMORIA' | 'BRACCIALETTI' | 'GOLDEN_PASS' | 'SCONTI' | 'PAGAMENTI' | 'PAGAMENTI_FLESSIBILI' | 'PAGAMENTI_ANNULLA' | 'ANNULLA_SENZA_LIMITE' | 'ANNULLAMENTI_ELENCO' | 'BORSELLINO' | 'BORSELLINO_RIMBORSI'
   | 'REGOLE_TORNELLO' | 'RUOLI' | 'ACCOUNT' | 'IMPOSTAZIONI';
 
 export interface Me {
@@ -1220,6 +1222,18 @@ export const api = {
   // ── Pagamenti (ADR 0018, parte 5) ──
   conto: (personaId: string) => richiesta<Conto>('GET', `/api/pagamenti/persone/${personaId}`),
   registraPagamento: (p: NuovoPagamento) => richiesta<{ id: string; ids: string[] }>('POST', '/api/pagamenti', p),
+  /** Le voci attive di un ambito, nell'ordine voluto: per il foglio «Annulla…». */
+  motiviAnnullamento: (ambito: Ambito) => richiesta<VoceScelta[]>('GET', `/api/annullamenti/motivi?ambito=${ambito}`),
+  /** Impostazioni › Annullamenti: le voci dei motivi, il limite di tempo dei pagamenti. */
+  vociMotivi: () => richiesta<VoceMotivo[]>('GET', '/api/impostazioni/motivi-annullamento'),
+  creaVoceMotivo: (v: NuovaVoceMotivo) => richiesta<VoceMotivo>('POST', '/api/impostazioni/motivi-annullamento', v),
+  modificaVoceMotivo: (id: string, v: Partial<NuovaVoceMotivo>) => richiesta<VoceMotivo>('PUT', `/api/impostazioni/motivi-annullamento/${id}`, v),
+  /** Tutte le voci nell'ordine voluto, in una chiamata sola; risponde con l'elenco aggiornato. */
+  ordinaVociMotivi: (ids: string[]) => richiesta<VoceMotivo[]>('PUT', '/api/impostazioni/motivi-annullamento/ordine', { ids }),
+  /** 409 su due righe se non si può (la voce richiesta dal sistema). */
+  eliminaVoceMotivo: (id: string) => richiesta<void>('DELETE', `/api/impostazioni/motivi-annullamento/${id}`),
+  impostazioniAnnullamenti: () => richiesta<ImpostazioniAnnullamenti>('GET', '/api/impostazioni/annullamenti'),
+  cambiaImpostazioniAnnullamenti: (i: ImpostazioniAnnullamenti) => richiesta<ImpostazioniAnnullamenti>('PUT', '/api/impostazioni/annullamenti', i),
   annullaPagamento: (id: string, motivo: string) => richiesta<void>('POST', `/api/pagamenti/${id}/annulla`, { motivo }),
   // Ricevute (ADR 0018, parte 10)
   impostazioniRicevute: () => richiesta<PaginaRicevute>('GET', '/api/ricevute/impostazioni'),
@@ -1910,6 +1924,10 @@ export interface NuovoPagamento {
 }
 
 export type PagamentiFamiglia = 'INSIEME' | 'PER_PERSONA' | 'A_SCELTA';
+
+export interface ImpostazioniAnnullamenti {
+  limitePagamenti: LimitePagamenti;
+}
 
 export interface MetodoPagamento {
   id: string;
