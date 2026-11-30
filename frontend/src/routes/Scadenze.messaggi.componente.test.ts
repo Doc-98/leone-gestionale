@@ -90,11 +90,12 @@ describe('Scadenze – altri messaggi', () => {
     await fixture();
     for (const n of ['Anna', 'Bruno']) await fireEvent.click(screen.getByRole('checkbox', { name: `Scegli ${n} Prova` }));
     await fireEvent.click(screen.getByRole('button', { name: /Manda 2 promemoria/ }));
-    const avviso = await screen.findByRole('status');
+    // con la posta spenta in cima c'è anche l'avviso fisso: l'esito dell'invio si cerca per il suo testo
+    const avviso = (await screen.findByText('Promemoria non riuscito:')).closest('.msg') as HTMLElement;
     const righe = avviso.querySelectorAll('.riga-b');
     expect(righe[0]).toHaveTextContent('Promemoria non riuscito: 1 su 2.');
     expect(righe[0].querySelector('b')?.textContent).toBe('Promemoria non riuscito:');
-    expect(righe[1]).toHaveTextContent('Non partono: il server di posta non è configurato.');
+    expect(righe[1]).toHaveTextContent('1 promemoria registrato.');
   });
 
   it('«fatto» e cambio di vista: il messaggio non resta', async () => {
