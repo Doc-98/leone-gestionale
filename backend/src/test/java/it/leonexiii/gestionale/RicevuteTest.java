@@ -132,7 +132,8 @@ class RicevuteTest extends ProvaApi {
             .allSatisfy(x -> assertThat(x.get("annullataIl")).isNotNull());
         assertThat(lista(segr.get("/api/ricevute?pagamentoId=" + pagamento))).map(ProvaApi::mappa)
             .filteredOn(x -> x.get("id").equals(perFiglio.getFirst().get("id"))).singleElement()
-            .satisfies(x -> assertThat(x).containsEntry("motivoAnnullamento", "Pagamento annullato: Errore di cassa"));
+            .satisfies(x -> assertThat(x).containsEntry("motivoVoce", "Pagamento annullato").containsEntry("motivoTesto", "Errore di cassa")
+                .containsEntry("annulloAutomatico", true).containsEntry("annullatoDa", "Paolo Galli"));
         assertThat(segr.post("/api/ricevute", "{\"pagamentoId\":\"" + pagamento + "\"}").statusCode()).isEqualTo(409);
         assertThat(segr.post("/api/ricevute", "{\"pagamentoId\":\"" + UUID.randomUUID() + "\"}").statusCode()).isEqualTo(404);
     }

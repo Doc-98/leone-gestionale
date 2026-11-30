@@ -64,9 +64,13 @@ public class CassaService {
 
     record ModificaCassa(String nome, Boolean attiva, Boolean principale, Integer ordine) {}
 
-    /** Un'entrata o uscita in contanti della sessione; «aCassaChiusa»: registrata prima che la cassa fosse aperta. */
+    /**
+     * Un'entrata o uscita in contanti della sessione; «aCassaChiusa»: registrata prima che la cassa fosse aperta;
+     * «annullatoDopo»: (solo nell'elenco di una chiusura fatta) annullata dopo la chiusura, che però la conta com'era;
+     * «pagamentoId»: per un'uscita, il pagamento annullato di cui restituisce i contanti (ADR 0031).
+     */
     record VoceContanti(UUID id, String tipo, Instant istante, String metodo, BigDecimal importo, String chi, String descrizione, String operatore,
-                        boolean aCassaChiusa) {}
+                        boolean aCassaChiusa, boolean annullatoDopo, UUID pagamentoId) {}
 
     record MovimentoDto(UUID id, String tipo, BigDecimal importo, String descrizione, String registratoDa, Instant registratoIl, boolean annullato) {}
 
@@ -377,9 +381,11 @@ public class CassaService {
             throw new Conflitto("«" + c.getNome() + "» è già stata riaperta dopo: si riapre solo l'ultima chiusura, a cassa chiusa.");
         Sessione ultima = sessioni.findFirstByCassaIdAndChiusaIlIsNotNullOrderByChiusaIlDesc(c.getId()).orElseThrow();
         if (!ultima.getId().equals(s.getId())) throw new Conflitto("Si riapre solo l'ultima chiusura di «" + c.getNome() + "».");
+        // i pagamenti annullati dopo la chiusura con i contanti restituiti restano tra le entrate della sessione riaperta: le uscite non si toccano
+        ImpostazioniCassa imp = imp();
         s.riapri(da == null ? null : nome(da), QUANDO.format(orologio.instant()), in.motivo().strip());
         sessioni.saveAndFlush(s);
-        return dettaglio(s, c, imp(), false);
+        return dettaglio(s, c, imp, false);
     }
 
     /** Un responsabile segna la chiusura come controllata; non chi l'ha chiusa (il controllo lo fa un'altra persona). */
@@ -463,7 +469,7 @@ public class CassaService {
     private SessioneDto dettaglio(Sessione s, Cassa c, ImpostazioniCassa imp, boolean inChiaro) {
         List<MovimentoCassa> mov = movimentiDi(s);
         Instant fine = s.aperta() ? null : s.getChiusaIl();
-        List<Pagamenti.VoceCassa> voci = vociDi(s.getDal(), fine, c, imp);
+        List<Pagamenti.VoceCassa> voci = vociDi(s.getDal(), fine, c, imp, !s.aperta());
         boolean nascosti = s.aperta() && imp.isCieca() && !inChiaro;
         Conti conti = s.aperta() ? conti(s, voci, mov) : contiChiusi(s);
         Map<UUID, String> nomi = nomi(Stream.concat(Stream.of(s.getApertaDa(), s.getChiusaDa(), s.getControllataDa()), mov.stream().map(MovimentoCassa::getRegistratoDa)).toList());
@@ -604,6 +610,67 @@ public class CassaService {
         return casse.letta(id).map(Cassa::isAttiva).orElse(false);
     }
 
+    /**
+     * Un movimento registrato in quell'istante, su quella cassa, sta dentro una chiusura già fatta (ADR 0031)? La cassa vuota è
+     * la principale, come con una cassa sola; l'id di una cassa eliminata si cerca nelle sue sessioni, che restano. La cassa si
+     * legge con blocco condiviso (se non è una sola lettura): una chiusura in corso (blocco in scrittura) fa aspettare chi annulla, e viceversa.
+     */
+    @Transactional
+    boolean inUnaChiusura(UUID cassaId, Instant registratoIl) {
+        UUID id = cassaDiConto(cassaId, imp().perPostazione(), casse.findByPrincipaleTrue().map(Cassa::getId).orElse(null));
+        if (id == null) return false;
+        // il blocco serve a chi annulla davvero; chi legge soltanto (il conto che dice se si può annullare) non può bloccare
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()) casse.letta(id);
+        return sessioni.existsByCassaIdAndDalLessThanAndChiusaIlGreaterThanEqual(id, registratoIl, registratoIl);
+    }
+
+    /** La cassa su cui conta un movimento: la sua, con le casse per postazione e se c'è; se no la principale (null se non c'è). */
+    private UUID cassaDiConto(UUID cassaId, boolean perPostazione, UUID principale) {
+        return cassaId != null && perPostazione ? cassaId : principale;
+    }
+
+    /** Come {@link #inUnaChiusura}, per molti movimenti: impostazioni, principale e sessioni si leggono una volta per cassa. */
+    @Transactional(readOnly = true)
+    java.util.Set<Integer> inChiusura(List<it.leonexiii.gestionale.pagamenti.ChiusureCassa.Movimento> movimenti) {
+        java.util.Set<Integer> dentro = new HashSet<>();
+        if (movimenti.isEmpty()) return dentro;
+        boolean perPostazione = imp().perPostazione();
+        UUID principale = casse.findByPrincipaleTrue().map(Cassa::getId).orElse(null);
+        Map<UUID, List<Integer>> perCassa = new HashMap<>();
+        for (int i = 0; i < movimenti.size(); i++) {
+            UUID id = cassaDiConto(movimenti.get(i).cassaId(), perPostazione, principale);
+            if (id != null) perCassa.computeIfAbsent(id, k -> new ArrayList<>()).add(i);
+        }
+        perCassa.forEach((id, indici) -> {
+            Instant primo = indici.stream().map(i -> movimenti.get(i).registratoIl()).min(Comparator.naturalOrder()).orElseThrow();
+            Instant ultimo = indici.stream().map(i -> movimenti.get(i).registratoIl()).max(Comparator.naturalOrder()).orElseThrow();
+            var chiuse = sessioni.findByCassaIdAndDalLessThanAndChiusaIlGreaterThanEqual(id, ultimo, primo);
+            for (int i : indici) {
+                Instant r = movimenti.get(i).registratoIl();
+                if (chiuse.stream().anyMatch(s -> s.getDal().isBefore(r) && !s.getChiusaIl().isBefore(r))) dentro.add(i);
+            }
+        });
+        return dentro;
+    }
+
+    /**
+     * Blocca, in scrittura e sempre in ordine di id, le casse coinvolte da un annullo con restituzione (l'id vuoto è la
+     * principale; con una cassa sola conta solo lei). Una chiusura o riapertura in corso (che blocca la sua cassa) fa
+     * aspettare chi annulla, e viceversa: l'uscita non finisce in una sessione che sta chiudendo senza essere contata.
+     */
+    @Transactional
+    void bloccaCasse(java.util.Collection<UUID> coinvolte) {
+        boolean perPostazione = imp().perPostazione();
+        UUID principale = casse.findByPrincipaleTrue().map(Cassa::getId).orElse(null);
+        java.util.TreeSet<UUID> ids = new java.util.TreeSet<>();
+        for (UUID id : coinvolte) {
+            UUID conto = cassaDiConto(id, perPostazione, principale);
+            if (conto != null) ids.add(conto);
+            if (id != null && perPostazione) ids.add(id);
+        }
+        ids.forEach(casse::bloccata);
+    }
+
     /** C'è una sessione di cassa non ancora chiusa (di qualunque cassa). */
     @Transactional(readOnly = true)
     boolean cassaAperta() {
@@ -615,9 +682,19 @@ public class CassaService {
      * senza cassa. Un id che non c'è più è di una cassa eliminata: i movimenti stanno nelle sue sessioni, non nella principale.
      */
     private List<Pagamenti.VoceCassa> vociDi(Instant dal, Instant fine, Cassa c, ImpostazioniCassa imp) {
-        var voci = pagamenti.vociCassa(dal, fine);
+        return vociDi(dal, fine, c, imp, false);
+    }
+
+    /** Con «comeEra» (una sessione chiusa) anche i movimenti annullati dopo la chiusura, segnati: l'elenco com'era alla chiusura. */
+    private List<Pagamenti.VoceCassa> vociDi(Instant dal, Instant fine, Cassa c, ImpostazioniCassa imp, boolean comeEra) {
+        var voci = pagamenti.vociCassa(dal, fine, comeEra);
         if (!imp.perPostazione()) return voci;
-        return voci.stream().filter(v -> c.getId().equals(v.cassaId()) || (c.isPrincipale() && v.cassaId() == null)).toList();
+        return voci.stream().filter(v -> staNellaCassa(c, imp, v.cassaId())).toList();
+    }
+
+    /** Un movimento con quella cassa (vuota = la principale) è della cassa «c»: con una cassa sola sono tutti suoi. */
+    private static boolean staNellaCassa(Cassa c, ImpostazioniCassa imp, UUID cassaDelMovimento) {
+        return !imp.perPostazione() || c.getId().equals(cassaDelMovimento) || (c.isPrincipale() && cassaDelMovimento == null);
     }
 
     /** Solo i contanti, per l'elenco: segnati quelli arrivati a cassa chiusa (prima dell'apertura, o un altro giorno). */
@@ -625,7 +702,7 @@ public class CassaService {
         Instant soglia = s.isEsplicita() ? s.getApertaIl()
             : LocalDate.ofInstant(s.getChiusaIl() != null ? s.getChiusaIl() : s.getApertaIl(), FUSO).atStartOfDay(FUSO).toInstant();
         return voci.stream().filter(Pagamenti.VoceCassa::contanti).map(v -> new VoceContanti(v.id(), v.tipo(), v.istante(), v.metodo(), v.importo(), v.chi(),
-            v.descrizione(), v.operatore(), v.istante().isBefore(soglia))).sorted(Comparator.comparing(VoceContanti::istante).reversed()).toList();
+            v.descrizione(), v.operatore(), v.istante().isBefore(soglia), v.annullatoDopo(), v.pagamentoId())).sorted(Comparator.comparing(VoceContanti::istante).reversed()).toList();
     }
 
     private SessioneDto dto(Sessione s, Cassa c, Conti conti, Map<UUID, String> nomi, List<VoceContanti> contanti, List<MovimentoDto> mov, boolean nascosti) {

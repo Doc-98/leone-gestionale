@@ -13,4 +13,7 @@ interface UscitaRepository extends JpaRepository<Uscita, UUID> {
 
     /** Quante uscite non annullate sono state registrate su una cassa dopo «dal». */
     long countByCassaIdAndRegistratoIlGreaterThanAndAnnullatoIlIsNull(java.util.UUID cassaId, java.time.Instant dal);
+
+    /** Le uscite non annullate che restituiscono i contanti di quei pagamenti. */
+    List<Uscita> findByPagamentoIdInAndAnnullatoIlIsNull(java.util.Collection<java.util.UUID> pagamenti);
 }

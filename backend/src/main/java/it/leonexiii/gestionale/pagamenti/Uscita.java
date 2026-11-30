@@ -36,6 +36,13 @@ class Uscita {
     private Instant registratoIl;
     @Column(name = "annullato_il")
     private Instant annullatoIl;
+    @Column(name = "annullato_da")
+    private UUID annullatoDa;
+    @Column(name = "motivo_annullamento")
+    private String motivoAnnullamento;
+    /** Il pagamento annullato dopo la chiusura della cassa di cui questa uscita restituisce i contanti (ADR 0031). */
+    @Column(name = "pagamento_id")
+    private UUID pagamentoId;
     /** La cassa da cui sono usciti i soldi (vuoto = la principale). */
     @Column(name = "cassa_id")
     private UUID cassaId;
@@ -55,6 +62,32 @@ class Uscita {
         this.registratoIl = ora;
     }
 
+    /**
+     * I contanti di un pagamento annullato dopo la chiusura della sua cassa: escono dalla cassa di oggi. Il metodo è quello
+     * della copia (il metodo vero può essere stato eliminato: allora «metodoId» è vuoto).
+     */
+    Uscita(UUID personaId, LocalDate data, BigDecimal importo, UUID metodoId, CopiaMetodo copia, String descrizione, UUID registratoDa, Instant ora,
+           UUID cassaId, UUID pagamentoId) {
+        this.cassaId = cassaId;
+        this.id = UUID.randomUUID();
+        this.personaId = personaId;
+        this.data = data;
+        this.importo = importo;
+        this.metodoId = metodoId;
+        this.copia = new CopiaMetodo(copia);
+        this.descrizione = descrizione;
+        this.registratoDa = registratoDa;
+        this.registratoIl = ora;
+        this.pagamentoId = pagamentoId;
+    }
+
+    /** Annulla l'uscita (a oggi solo alla riapertura della cassa che conteneva il pagamento): esce dai conti. */
+    void annulla(Instant ora, UUID da, String motivo) {
+        this.annullatoIl = ora;
+        this.annullatoDa = da;
+        this.motivoAnnullamento = motivo;
+    }
+
     UUID getId() { return id; }
     UUID getPersonaId() { return personaId; }
     LocalDate getData() { return data; }
@@ -66,4 +99,5 @@ class Uscita {
     Instant getRegistratoIl() { return registratoIl; }
     Instant getAnnullatoIl() { return annullatoIl; }
     UUID getCassaId() { return cassaId; }
+    UUID getPagamentoId() { return pagamentoId; }
 }

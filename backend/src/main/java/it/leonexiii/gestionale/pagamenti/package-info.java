@@ -3,6 +3,8 @@
  * pagamenti (chi paga, anche un genitore per più figli, con più metodi insieme) e i metodi di pagamento modificabili.
  * Il bonifico si registra «da incassare» e si segna incassato a mano. Gli altri moduli usano
  * {@link it.leonexiii.gestionale.pagamenti.Pagamenti}; quando un tesseramento risulta pagato, o non più pagato, il
- * modulo pubblica {@link it.leonexiii.gestionale.pagamenti.Pagamenti.Saldato}.
+ * modulo pubblica {@link it.leonexiii.gestionale.pagamenti.Pagamenti.Saldato}. Un pagamento in contanti annullato dopo la
+ * chiusura della sua cassa esce dalla cassa di oggi come uscita (ADR 0031): lo chiede alla cassa con
+ * {@link it.leonexiii.gestionale.pagamenti.ChiusureCassa}, che non conosce le sessioni.
  */
 package it.leonexiii.gestionale.pagamenti;

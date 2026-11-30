@@ -32,4 +32,12 @@ interface PagamentoRepository extends JpaRepository<Pagamento, UUID> {
 
     /** Quanti pagamenti non annullati sono stati registrati su una cassa dopo «dal». */
     long countByCassaIdAndRegistratoIlGreaterThanAndAnnullatoIlIsNull(UUID cassaId, java.time.Instant dal);
+
+    /** Il pagamento bloccato finché non finisce la transazione: due annulli insieme non si pestano i piedi. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Pagamento p where p.id = :id")
+    Optional<Pagamento> bloccato(UUID id);
+
+    /** Annullati dal «da» (compreso) all'«a» (escluso): per l'elenco «Annullamenti». */
+    List<Pagamento> findByAnnullatoIlGreaterThanEqualAndAnnullatoIlLessThan(java.time.Instant da, java.time.Instant a);
 }

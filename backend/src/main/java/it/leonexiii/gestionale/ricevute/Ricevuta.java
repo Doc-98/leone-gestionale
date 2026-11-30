@@ -1,5 +1,6 @@
 package it.leonexiii.gestionale.ricevute;
 
+import it.leonexiii.gestionale.annullamenti.MotiviAnnullamento;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -68,6 +69,13 @@ class Ricevuta {
     private UUID annullataDa;
     @Column(name = "motivo_annullamento")
     private String motivoAnnullamento;
+    @Column(name = "motivo_id")
+    private UUID motivoId;
+    @Column(name = "motivo_voce")
+    private String motivoVoce;
+    /** Annullata a catena, con il suo pagamento. */
+    @Column(name = "annullo_automatico", nullable = false)
+    private boolean annulloAutomatico;
     @Column(name = "sostituita_da")
     private UUID sostituitaDa;
     @Column(name = "stampata_il")
@@ -100,11 +108,14 @@ class Ricevuta {
         this.creataIl = ora;
     }
 
-    void annulla(String motivo, UUID da, Instant ora) {
+    void annulla(MotiviAnnullamento.Copia motivo, boolean automatico, UUID da, Instant ora) {
         if (annullataIl != null) throw new IllegalArgumentException("La ricevuta è già annullata.");
         this.annullataIl = ora;
         this.annullataDa = da;
-        this.motivoAnnullamento = motivo;
+        this.motivoId = motivo.motivoId();
+        this.motivoVoce = motivo.voce();
+        this.motivoAnnullamento = motivo.testo();
+        this.annulloAutomatico = automatico;
     }
 
     void sostituitaDa(UUID nuova) { this.sostituitaDa = nuova; }
@@ -135,6 +146,9 @@ class Ricevuta {
     Instant getCreataIl() { return creataIl; }
     Instant getAnnullataIl() { return annullataIl; }
     String getMotivoAnnullamento() { return motivoAnnullamento; }
+    UUID getAnnullataDa() { return annullataDa; }
+    String getMotivoVoce() { return motivoVoce; }
+    boolean isAnnulloAutomatico() { return annulloAutomatico; }
     UUID getSostituitaDa() { return sostituitaDa; }
     Instant getStampataIl() { return stampataIl; }
     Instant getInviataIl() { return inviataIl; }

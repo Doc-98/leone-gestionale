@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import it.leonexiii.gestionale.annullamenti.MotiviAnnullamento;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -65,11 +66,20 @@ class Pagamento {
     private UUID annullatoDa;
     @Column(name = "motivo_annullamento")
     private String motivoAnnullamento;
+    @Column(name = "motivo_id")
+    private UUID motivoId;
+    @Column(name = "motivo_voce")
+    private String motivoVoce;
+    /** Annullato a catena (non da una scelta di chi annulla). */
+    @Column(name = "annullo_automatico", nullable = false)
+    private boolean annulloAutomatico;
 
+    @org.hibernate.annotations.BatchSize(size = 100)
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "pagamento_id", nullable = false)
     private List<PagamentoMetodo> metodi = new ArrayList<>();
 
+    @org.hibernate.annotations.BatchSize(size = 100)
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "pagamento_addebito", joinColumns = @JoinColumn(name = "pagamento_id"))
     @OrderColumn(name = "posizione")
@@ -92,11 +102,13 @@ class Pagamento {
 
     void aggiungiVoce(UUID addebitoId, BigDecimal importo) { voci.add(new Voce(addebitoId, importo)); }
 
-    void annulla(String motivo, UUID da, Instant ora) {
+    void annulla(MotiviAnnullamento.Copia motivo, UUID da, Instant ora) {
         if (annullatoIl != null) throw new IllegalArgumentException("Il pagamento è già annullato.");
         this.annullatoIl = ora;
         this.annullatoDa = da;
-        this.motivoAnnullamento = motivo;
+        this.motivoId = motivo.motivoId();
+        this.motivoVoce = motivo.voce();
+        this.motivoAnnullamento = motivo.testo();
     }
 
     boolean attivo() { return annullatoIl == null; }
@@ -110,6 +122,9 @@ class Pagamento {
     Instant getRegistratoIl() { return registratoIl; }
     UUID getCassaId() { return cassaId; }
     Instant getAnnullatoIl() { return annullatoIl; }
+    UUID getAnnullatoDa() { return annullatoDa; }
+    String getMotivoVoce() { return motivoVoce; }
+    boolean isAnnulloAutomatico() { return annulloAutomatico; }
     String getMotivoAnnullamento() { return motivoAnnullamento; }
     List<PagamentoMetodo> getMetodi() { return metodi; }
     List<Voce> getVoci() { return voci; }

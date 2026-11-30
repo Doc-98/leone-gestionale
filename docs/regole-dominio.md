@@ -70,6 +70,32 @@ rompere senza accorgersene. Se una regola cambia, si aggiorna qui e nell'ADR che
   i pagamenti già registrati, anche quelli ancora da incassare, tengono la loro copia. Finché una cassa è aperta (non chiusa)
   un metodo non entra né esce da «Nel cassetto» (409: chiudi la cassa e poi cambia); il resto della modifica resta
   permesso. Il riscontro con il POS vale solo per i metodi incassati subito e si azzera passando a «Nel cassetto» o «Da incassare».
+- **Annullare una registrazione lascia traccia e ha un motivo** (ADR 0031). Una registrazione non si cancella: resta
+  annullata, con chi, quando e il motivo.
+  - **Motivo obbligatorio** per pagamenti, addebiti e ricevute: si sceglie una voce tra quelle delle Impostazioni
+    (modificabili dalla società); «Altro», che chiede un testo di al massimo 300 caratteri, è sempre acceso e non si
+    elimina. Per pagamento, addebito e ricevuta il testo libero serve solo con «Altro».
+  - **Motivo facoltativo** per abbonamenti, tesseramenti e certificati registrati per errore. Per il certificato mai
+    testo libero (potrebbe contenere dati sulla salute): solo voci fisse, e l'API rifiuta un testo.
+  - **Limite di tempo.** Un'impostazione dice fino a quando si annulla un pagamento: sempre, solo in giornata o fino alla
+    chiusura della cassa. Per gli addebiti non pagati «fino alla chiusura» vale «in giornata»; ricevute, certificati,
+    tesseramenti e abbonamenti non hanno limite. Oltre il limite annulla solo chi ha «Annullare senza limite di tempo»
+    (di partenza direzione e admin).
+  - **Annulli a catena** (le ricevute di un pagamento annullato, gli addebiti non pagati di un abbonamento o
+    tesseramento) sono segnati come automatici e portano il motivo di chi li ha causati.
+  - **Contanti annullati dopo la chiusura della cassa.** Il pagamento sta già in una chiusura: i contanti escono dalla
+    cassa di oggi con un'uscita di restituzione, e la chiusura passata non cambia mai. Il pagamento annullato resta tra
+    le entrate della sua sessione e del suo giorno; l'uscita lo compensa nella cassa e nel giorno dell'annullo, così
+    ogni sessione e ogni giorno restano veri e la somma dà zero. Riaprire una chiusura non tocca le restituzioni.
+    Carte e bancomat non muovono il cassetto: lo storno sul POS si fa sul POS.
+  - **Certificato «non più valido»** (sospeso o revocato dal medico) non è un annullamento ma uno stato, con la data da
+    cui non vale e il perché scelto tra «Sospeso» e «Revocato». Al tornello conta come scaduto da quella data, senza
+    dire il perché; non torna valido: serve un certificato nuovo. Lo stato segnato per errore si toglie, e restano chi
+    e quando.
+  - **L'elenco «Annullamenti»** (vista di Incassi, CSV compreso) lo vede chi ha «Vedere gli annullamenti» (di partenza
+    direzione, admin e coordinatori). Le righe di abbonamenti, tesseramenti, certificati e sospensioni solo chi ha anche
+    «Clienti». Sospensioni, turni e richieste dello staff, movimenti a mano della cassa e ricariche restano fuori dal
+    motivo scelto.
 - Pagamenti online: solo bonifico con causale generata dall'app e addebito diretto SEPA, senza spingere. Niente carte
   senza una richiesta esplicita.
 

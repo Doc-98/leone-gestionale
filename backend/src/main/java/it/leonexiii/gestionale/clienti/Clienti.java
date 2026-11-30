@@ -20,15 +20,30 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class Clienti {
 
-    /** Per i provvisori conta anche quando è stata firmata la dichiarazione (vale al massimo N giorni). */
-    public record Certificato(UUID id, String tipo, LocalDate rilasciatoIl, LocalDate scadenza) {
+    /**
+     * Per i provvisori conta anche quando è stata firmata la dichiarazione (vale al massimo N giorni). Se il medico lo ha
+     * sospeso o revocato, {@code nonValidoDal} è il primo giorno in cui non vale più (ADR 0031): il perché non esce dal
+     * modulo, il tornello non lo dice.
+     */
+    public record Certificato(UUID id, String tipo, LocalDate rilasciatoIl, LocalDate scadenza, LocalDate nonValidoDal) {
         public boolean provvisorio() { return "PROVVISORIO".equals(tipo); }
 
-        /** Ultimo giorno di validità: la scadenza, e per un provvisorio non oltre N giorni dalla firma. */
-        public LocalDate validoFino(int giorniMaxProvvisorio) {
+        /** La fine senza contare lo stato «non più valido»: la scadenza, e per un provvisorio non oltre N giorni dalla firma. */
+        private LocalDate fineNaturale(int giorniMaxProvvisorio) {
             if (!provvisorio() || rilasciatoIl == null) return scadenza;
             LocalDate limite = rilasciatoIl.plusDays(giorniMaxProvvisorio - 1L);
             return limite.isBefore(scadenza) ? limite : scadenza;
+        }
+
+        /** Ultimo giorno di validità: la scadenza (per un provvisorio non oltre N giorni dalla firma), o il giorno prima di «non più valido». */
+        public LocalDate validoFino(int giorniMaxProvvisorio) {
+            LocalDate fine = fineNaturale(giorniMaxProvvisorio);
+            return nonValidoDal != null && nonValidoDal.minusDays(1).isBefore(fine) ? nonValidoDal.minusDays(1) : fine;
+        }
+
+        /** Smette di valere perché «non più valido», e non per la scadenza: serve un certificato nuovo. */
+        public boolean fermatoDalMedico(int giorniMaxProvvisorio) {
+            return nonValidoDal != null && nonValidoDal.minusDays(1).isBefore(fineNaturale(giorniMaxProvvisorio));
         }
     }
 
@@ -146,7 +161,7 @@ public class Clienti {
     @Transactional(readOnly = true)
     public Situazione situazione(UUID personaId) {
         var cert = certificati.findByPersonaIdOrderByScadenzaDesc(personaId).stream().filter(c -> c.getAnnullatoIl() == null)
-            .map(c -> new Certificato(c.getId(), c.getTipo(), c.getRilasciatoIl(), c.getScadenza())).toList();
+            .map(c -> new Certificato(c.getId(), c.getTipo(), c.getRilasciatoIl(), c.getScadenza(), c.getNonValidoDal())).toList();
         var tess = tesseramenti.findByPersonaIdOrderByDalDesc(personaId).stream().filter(t -> t.getAnnullatoIl() == null)
             .map(t -> new TesseramentoBreve(t.getId(), t.getStagione(), t.getDal(), t.getAl())).toList();
         return new Situazione(personaId, cert, tess, abbonamentiDi(personaId));

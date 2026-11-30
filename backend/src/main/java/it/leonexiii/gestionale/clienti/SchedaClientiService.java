@@ -1,5 +1,6 @@
 package it.leonexiii.gestionale.clienti;
 
+import it.leonexiii.gestionale.annullamenti.MotiviAnnullamento;
 import it.leonexiii.gestionale.condiviso.Importi;
 import it.leonexiii.gestionale.condiviso.NonTrovato;
 import it.leonexiii.gestionale.identita.Autorizzazioni;
@@ -29,7 +30,21 @@ class SchedaClientiService {
 
     record PersonaDto(UUID id, String nome, String cognome, LocalDate dataNascita, Integer eta) {}
 
-    record CertificatoDto(UUID id, String tipo, LocalDate rilasciatoIl, LocalDate scadenza, String note, String firmatoDa, boolean valido) {}
+    /**
+     * «nonValidoDal» e «nonValidoPerche» (SOSPESO o REVOCATO) se il medico lo ha sospeso o revocato, con chi e quando l'ha
+     * segnato. Se lo stato era segnato per errore e si è tolto, restano solo «nonValidoToltoDa» e «nonValidoToltoIl».
+     */
+    record CertificatoDto(UUID id, String tipo, LocalDate rilasciatoIl, LocalDate scadenza, String note, String firmatoDa, boolean valido,
+                          LocalDate nonValidoDal, String nonValidoPerche, String nonValidoSegnatoDa, Instant nonValidoSegnatoIl,
+                          String nonValidoToltoDa, Instant nonValidoToltoIl) {}
+
+    /**
+     * Una registrazione annullata per errore (certificato, tesseramento o abbonamento), per mostrarla sbiadita nella scheda.
+     * tipo: CERTIFICATO, TESSERAMENTO, ABBONAMENTO. dettaglio: il tipo di certificato o di abbonamento, la stagione del
+     * tesseramento. «motivoTesto» è solo di tesseramento e abbonamento (mai del certificato). Dal più recente.
+     */
+    record Annullato(String tipo, UUID id, String dettaglio, LocalDate dal, LocalDate al, Instant annullatoIl, String annullatoDa,
+                     String motivoVoce, String motivoTesto) {}
 
     record TesseramentoDto(UUID id, String stagione, LocalDate dal, LocalDate al, BigDecimal importo, LocalDate pagatoIl, boolean valido) {}
 
@@ -55,7 +70,7 @@ class SchedaClientiService {
 
     record Scheda(PersonaDto persona, Persone.Anagrafica anagrafica, Persone.Contatti contatti, Famiglia famiglia, List<ConsensoDto> consensi,
                   List<CertificatoDto> certificati, List<TesseramentoDto> tesseramenti,
-                  List<AbbonamentoDto> abbonamenti, List<Frequenze.TurnoFrequentato> turni, List<Frequenze.InAttesa> attesa, StagioneDto stagioneProposta,
+                  List<AbbonamentoDto> abbonamenti, List<Annullato> annullati, List<Frequenze.TurnoFrequentato> turni, List<Frequenze.InAttesa> attesa, StagioneDto stagioneProposta,
                   List<StagioneDto> stagioniTesseramento, List<Clienti.GruppoDi> gruppi,
                   List<it.leonexiii.gestionale.notifiche.Posta.EmailBreve> email) {}
 
@@ -70,6 +85,12 @@ class SchedaClientiService {
      * o BORSELLINO, se la regola lascia scegliere al cliente.
      */
     record NuovaSospensione(LocalDate dal, LocalDate al, String motivo, Boolean certificato, String restituzione) {}
+
+    /** Il corpo, facoltativo, dell'annullo: la voce scelta e, con «Altro», il testo (mai per il certificato). */
+    record MotivoAnnullo(UUID motivoId, String testo) {}
+
+    /** {dal, perche}: da quando il certificato non vale più e perché (SOSPESO o REVOCATO). */
+    record NonValido(LocalDate dal, String perche) {}
 
     record NuovoTesseramento(String stagione, LocalDate dal, LocalDate al, BigDecimal importo, LocalDate pagatoIl) {}
 
@@ -101,13 +122,15 @@ class SchedaClientiService {
     private final Listino listino;
     private final Autorizzazioni autorizzazioni;
     private final Pagamenti pagamenti;
+    private final MotiviAnnullamento motivi;
     private final it.leonexiii.gestionale.pagamenti.Borsellino borsellino;
 
     SchedaClientiService(Persone persone, Clienti clienti, Frequenze frequenze, CertificatoRepository certificati, TesseramentoRepository tesseramenti,
                          AbbonamentoRepository abbonamenti, ConsultazioneRepository consultazioni, SospensioneRepository sospensioni,
                          ConsensoRepository consensi, it.leonexiii.gestionale.notifiche.Posta posta, Clock orologio,
                          it.leonexiii.gestionale.societa.Societa societa, Listino listino, Autorizzazioni autorizzazioni, Pagamenti pagamenti,
-                         it.leonexiii.gestionale.pagamenti.Borsellino borsellino) {
+                         it.leonexiii.gestionale.pagamenti.Borsellino borsellino, MotiviAnnullamento motivi) {
+        this.motivi = motivi;
         this.borsellino = borsellino;
         this.pagamenti = pagamenti;
         this.listino = listino;
@@ -132,11 +155,13 @@ class SchedaClientiService {
         Persone.PersonaScheda p = persona(personaId);
         LocalDate oggi = LocalDate.now(orologio);
         consultazioni.save(new ConsultazioneScheda(personaId, u.personaId(), orologio.instant()));
-        var cert = certificati.findByPersonaIdOrderByScadenzaDesc(personaId).stream().filter(c -> c.getAnnullatoIl() == null)
-            .map(c -> new CertificatoDto(c.getId(), c.getTipo(), c.getRilasciatoIl(), c.getScadenza(), c.getNote(), c.getFirmatoDa(), c.validoIl(oggi))).toList();
-        var tess = tesseramenti.findByPersonaIdOrderByDalDesc(personaId).stream().filter(t -> t.getAnnullatoIl() == null)
+        var tuttiCert = certificati.findByPersonaIdOrderByScadenzaDesc(personaId);
+        var tuttiTess = tesseramenti.findByPersonaIdOrderByDalDesc(personaId);
+        var tuttiAbb = abbonamenti.findByPersonaIdOrderByDalDesc(personaId);
+        var cert = tuttiCert.stream().filter(c -> c.getAnnullatoIl() == null).toList();
+        var tess = tuttiTess.stream().filter(t -> t.getAnnullatoIl() == null)
             .map(t -> new TesseramentoDto(t.getId(), t.getStagione(), t.getDal(), t.getAl(), t.getImporto(), t.getPagatoIl(), t.validoIl(oggi))).toList();
-        var note = abbonamenti.findByPersonaIdOrderByDalDesc(personaId).stream().filter(a -> a.getAnnullatoIl() == null).toList();
+        var note = tuttiAbb.stream().filter(a -> a.getAnnullatoIl() == null).toList();
         var abb = clienti.abbonamentiDi(personaId).stream().map(a -> {
             Abbonamento e = note.stream().filter(x -> x.getId().equals(a.id())).findFirst().orElseThrow();
             boolean valido = a.validoIl(oggi) && (!a.carnet() || a.residui() > 0);
@@ -144,6 +169,24 @@ class SchedaClientiService {
                 a.dal(), a.al(), a.alEffettivo(), a.sospensioni(), a.sospesoIl(oggi).isPresent(), e.getImporto(), e.getNote(), valido,
                 e.getOffertaId(), e.getImportoListino(), e.getMotivoImporto());
         }).toList();
+        // i nomi di chi ha segnato, tolto o annullato, con una sola lettura
+        var ids = new java.util.HashSet<UUID>();
+        tuttiCert.forEach(c -> { ids.add(c.getAnnullatoDa()); ids.add(c.getNonValidoSegnatoDa()); ids.add(c.getNonValidoToltoDa()); });
+        tuttiTess.forEach(t -> ids.add(t.getAnnullatoDa()));
+        tuttiAbb.forEach(a -> ids.add(a.getAnnullatoDa()));
+        ids.remove(null);
+        var nomi = new java.util.HashMap<>(persone.nomiCompleti(ids)); // get(null) con Map.of() darebbe errore
+        var certDto = cert.stream().map(c -> new CertificatoDto(c.getId(), c.getTipo(), c.getRilasciatoIl(), c.getScadenza(), c.getNote(), c.getFirmatoDa(),
+            c.validoIl(oggi), c.getNonValidoDal(), c.getNonValidoPerche(), nomi.get(c.getNonValidoSegnatoDa()), c.getNonValidoSegnatoIl(),
+            nomi.get(c.getNonValidoToltoDa()), c.getNonValidoToltoIl())).toList();
+        var annullati = new java.util.ArrayList<Annullato>();
+        tuttiCert.stream().filter(c -> c.getAnnullatoIl() != null).forEach(c -> annullati.add(new Annullato("CERTIFICATO", c.getId(), c.getTipo(),
+            c.getRilasciatoIl(), c.getScadenza(), c.getAnnullatoIl(), nomi.get(c.getAnnullatoDa()), c.getMotivoVoce(), null)));
+        tuttiTess.stream().filter(t -> t.getAnnullatoIl() != null).forEach(t -> annullati.add(new Annullato("TESSERAMENTO", t.getId(), t.getStagione(),
+            t.getDal(), t.getAl(), t.getAnnullatoIl(), nomi.get(t.getAnnullatoDa()), t.getMotivoVoce(), t.getMotivoTesto())));
+        tuttiAbb.stream().filter(a -> a.getAnnullatoIl() != null).forEach(a -> annullati.add(new Annullato("ABBONAMENTO", a.getId(), a.getTipo(),
+            a.getDal(), a.getAl(), a.getAnnullatoIl(), nomi.get(a.getAnnullatoDa()), a.getMotivoVoce(), a.getMotivoTesto())));
+        annullati.sort(java.util.Comparator.comparing(Annullato::annullatoIl).reversed());
         var daProporre = societa.stagioniDaProporre(oggi).stream().map(SchedaClientiService::dto).toList();
         var proposta = societa.stagioneIl(oggi).map(SchedaClientiService::dto).orElse(daProporre.isEmpty() ? null : daProporre.getFirst());
         Integer eta = p.dataNascita() == null ? null : Period.between(p.dataNascita(), oggi).getYears();
@@ -153,7 +196,7 @@ class SchedaClientiService {
             c.getDatoIl(), c.getValidoFino(), c.isEmail(), c.isSms(), c.isCartaceo(), c.getRevocatoIl(), c.validoIl(oggi))).toList();
         return new Scheda(new PersonaDto(p.id(), p.nome(), p.cognome(), p.dataNascita(), eta), persone.anagrafica(personaId),
             persone.contatti(List.of(personaId)).get(personaId), famiglia, cons,
-            cert, tess, abb, frequenze.turniDi(personaId, oggi), frequenze.attesaDi(personaId), proposta, daProporre, clienti.gruppiDi(personaId), posta.diPersona(personaId, 10));
+            certDto, tess, abb, annullati, frequenze.turniDi(personaId, oggi), frequenze.attesaDi(personaId), proposta, daProporre, clienti.gruppiDi(personaId), posta.diPersona(personaId, 10));
     }
 
     @Transactional
@@ -355,7 +398,7 @@ class SchedaClientiService {
         a.termina(al);
         if (!Boolean.TRUE.equals(in.recesso())) return new EsitoTermine(BigDecimal.ZERO, null);
         BigDecimal pagato = pagato(a);
-        BigDecimal annullato = pagamenti.chiudi(Pagamenti.Origine.ABBONAMENTO, id, "Recesso dal " + al.plusDays(1), u.personaId());
+        BigDecimal annullato = pagamenti.chiudi(Pagamenti.Origine.ABBONAMENTO, id, "Recesso", "Recesso dal " + al.plusDays(1), u.personaId());
         Listino.Rimborso r = a.getOffertaId() == null ? null : listino.recesso(listino.stagioneDi(a.getOffertaId()), pagato, al).orElse(null);
         if (r != null && Listino.A_SCELTA.equals(r.modo())) {
             // la regola lascia scegliere al cliente: senza niente da rimborsare non serve chiederlo
@@ -426,31 +469,71 @@ class SchedaClientiService {
     void annullaSospensione(Utente u, UUID id) {
         Sospensione s = sospensioni.findById(id).orElseThrow(() -> new NonTrovato("Sospensione non trovata."));
         if (s.getAnnullataIl() != null) return;
-        s.annulla(orologio.instant());
+        s.annulla(orologio.instant(), u.personaId());
         if (s.getCredito().signum() > 0) {
             Abbonamento a = abbonamenti.findById(s.getAbbonamentoId()).orElseThrow(() -> new NonTrovato("Abbonamento non trovato."));
             borsellino.stornaAccredito(a.getPersonaId(), s.getCredito(), "Sospensione annullata: si toglie il credito", u.personaId());
         }
     }
 
-    /** Per gli errori di inserimento: la riga resta nello storico ma non conta più. */
+    /**
+     * Per gli errori di inserimento: la riga resta nello storico ma non conta più, con chi l'ha annullata e, se c'è, il
+     * motivo (voce facoltativa; il testo libero solo con «Altro», mai per il certificato: potrebbe contenere dati sulla salute).
+     * Gli addebiti non pagati di un abbonamento o tesseramento annullato si annullano con lui, col suo motivo.
+     */
     @Transactional
-    void annulla(Utente u, String cosa, UUID id) {
+    void annulla(Utente u, String cosa, UUID id, MotivoAnnullo motivo) {
         Instant ora = orologio.instant();
+        UUID voce = motivo == null ? null : motivo.motivoId();
+        String testo = motivo == null ? null : motivo.testo();
         switch (cosa) {
-            case "certificati" -> certificati.findById(id).orElseThrow(() -> new NonTrovato("Certificato non trovato.")).annulla(ora);
+            case "certificati" -> {
+                var c = certificati.findById(id).orElseThrow(() -> new NonTrovato("Certificato non trovato."));
+                c.annulla(ora, u.personaId(), motivi.scelto(MotiviAnnullamento.Ambito.CERTIFICATO, voce, testo, false));
+            }
             case "tesseramenti" -> {
                 var t = tesseramenti.findById(id).orElseThrow(() -> new NonTrovato("Tesseramento non trovato."));
-                pagamenti.annullaDi(Pagamenti.Origine.TESSERAMENTO, id, "Tesseramento annullato", u.personaId());
-                t.annulla(ora);
+                var copia = motivi.scelto(MotiviAnnullamento.Ambito.TESSERAMENTO, voce, testo, false);
+                pagamenti.annullaDi(Pagamenti.Origine.TESSERAMENTO, id, copia, u.personaId());
+                t.annulla(ora, u.personaId(), copia);
             }
             case "abbonamenti" -> {
                 var a = abbonamenti.findById(id).orElseThrow(() -> new NonTrovato("Abbonamento non trovato."));
-                pagamenti.annullaDi(Pagamenti.Origine.ABBONAMENTO, id, "Abbonamento annullato", u.personaId());
-                a.annulla(ora);
+                var copia = motivi.scelto(MotiviAnnullamento.Ambito.ABBONAMENTO, voce, testo, false);
+                pagamenti.annullaDi(Pagamenti.Origine.ABBONAMENTO, id, copia, u.personaId());
+                a.annulla(ora, u.personaId(), copia);
             }
             default -> throw new NonTrovato("Non trovato.");
         }
+    }
+
+    /**
+     * Il medico ha sospeso o revocato il certificato: da {@code dal} non vale più (tornello, scadenze e promemoria lo
+     * contano come scaduto) e non torna valido, serve un certificato nuovo. Non è un annullamento: resta nello storico.
+     */
+    @Transactional
+    void segnaNonValido(Utente u, UUID id, NonValido in) {
+        var c = certificati.findById(id).orElseThrow(() -> new NonTrovato("Certificato non trovato."));
+        if (in == null || in.dal() == null) throw new IllegalArgumentException("Indica da quando il certificato non vale più.");
+        if (!CertificatoMedico.SOSPESO.equals(in.perche()) && !CertificatoMedico.REVOCATO.equals(in.perche()))
+            throw new IllegalArgumentException("Scegli se il certificato è sospeso o revocato.");
+        if (c.getRilasciatoIl() != null && in.dal().isBefore(c.getRilasciatoIl()))
+            throw new IllegalArgumentException("La data è prima del rilascio del certificato (" + data(c.getRilasciatoIl()) + "): controllala.");
+        if (c.getAnnullatoIl() != null)
+            throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può segnare: il certificato è annullato.\nSegna lo stato su un certificato che non sia annullato.");
+        if (c.nonValido())
+            throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può segnare: il certificato non è più valido dal " + data(c.getNonValidoDal()) + ".\nSe lo avevi segnato per errore, toglilo e segnalo di nuovo.");
+        c.segnaNonValido(in.dal(), in.perche(), u.personaId(), orologio.instant());
+    }
+
+    /** Lo stato «non più valido» era stato segnato per errore: il certificato torna a valere fino alla sua scadenza. Senza stato non fa niente. */
+    @Transactional
+    void togliNonValido(Utente u, UUID id) {
+        certificati.findById(id).orElseThrow(() -> new NonTrovato("Certificato non trovato.")).togliNonValido(u.personaId(), orologio.instant());
+    }
+
+    private static String data(LocalDate d) {
+        return d.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
     }
 
     private Persone.PersonaScheda persona(UUID id) {
