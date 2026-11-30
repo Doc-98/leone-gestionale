@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PagamentoRegistrato, VoceScadenza } from './api';
 import type { PaginaCassa, StatoCassa } from './api';
-import { andamento, chiaveMetodo, conSegno, oltreTolleranza, perPersona, statoChiusura, contanti, esitoDifferenza, lasciatoProposto, nelFiltro, perGiornoScadenze, quando, registro, serveAprire, metodiRiscontrati, testoCassaEliminata, settimane, sommaTagli, testoRiscontro, statoDaMostrare, tipoBreve, urgenza } from './cassa';
+import { annullatoDopo, righeCsvPagamenti, testoUscita, traLeEntrate, visteIncassiPer, andamento, chiaveMetodo, conSegno, oltreTolleranza, perPersona, statoChiusura, contanti, esitoDifferenza, lasciatoProposto, nelFiltro, perGiornoScadenze, quando, registro, serveAprire, metodiRiscontrati, testoCassaEliminata, settimane, sommaTagli, testoRiscontro, statoDaMostrare, tipoBreve, urgenza } from './cassa';
 import { euro, numeroDa } from './numeri';
 
 const voce = (p: Partial<VoceScadenza>): VoceScadenza => ({
@@ -194,5 +194,44 @@ describe('testoCassaEliminata', () => {
     expect(testoCassaEliminata('Segreteria 2', 58)).toBe('«Segreteria 2» eliminata: le sue 58 sessioni restano nello storico.');
     expect(testoCassaEliminata('Segreteria 2', 1)).toBe('«Segreteria 2» eliminata: la sua sessione resta nello storico.');
     expect(testoCassaEliminata('Segreteria 2', 0)).toBe('Cassa «Segreteria 2» eliminata.');
+  });
+});
+
+describe('annullati con i contanti restituiti (ADR 0031)', () => {
+  const metodo = { id: 'mu1', metodoId: 'm1', metodo: 'Contanti', importo: 45, daIncassare: false, contanti: true, incassatoIl: null, riferimento: null };
+  const pag = (extra: object = {}) => ({ id: 'p1', data: '2026-11-12', importo: 45, paganteId: 'c1', pagante: 'Marta Prova', metodi: [metodo], voci: [], note: null, registratoDa: null,
+    registratoIl: '2026-11-12T10:00:00Z', annullatoIl: '2026-11-20T09:00:00Z', motivoAnnullamento: null, ...extra }) as never;
+  const uscita = { id: 'u1', data: '2026-11-20', personaId: 'c1', persona: 'Marta Prova', metodoId: 'm1', metodo: 'Contanti', contanti: true, importo: 45,
+    descrizione: 'Contanti restituiti · pagamento del 12/11 annullato', registratoDa: null, registratoIl: '2026-11-20T09:00:00Z', pagamentoId: 'p1' };
+
+  it('il pagamento annullato con restituzione resta tra le entrate, dal flag `annullatoDopo`', () => {
+    expect(traLeEntrate(pag())).toBe(false);
+    expect(traLeEntrate(pag({ annullatoDopo: true }))).toBe(true);
+    expect(annullatoDopo(pag({ annullatoIl: null, annullatoDopo: true }))).toBe(false);
+  });
+  it('i contanti del registro seguono la stessa regola: entrata e uscita si compensano', () => {
+    const righe = registro({ pagamenti: [pag({ annullatoDopo: true })], uscite: [uscita] });
+    expect(righe.map((r) => r.contanti)).toEqual([45, 0]);
+    expect(righe[0]).toMatchObject({ annullato: false, annullatoDopo: true });
+    expect(contanti({ pagamenti: [pag({ annullatoDopo: true })], uscite: [uscita] })).toEqual({ entrati: 45, usciti: 45 });
+  });
+  it('il CSV dei pagamenti ha le uscite con importo negativo: pagamento e restituzione danno zero', () => {
+    const righe = righeCsvPagamenti({ pagamenti: [pag({ annullatoDopo: true })], uscite: [uscita] });
+    expect(righe.map((r) => r[1])).toEqual(['Importo', '45,00', '-45,00']);
+    expect(righe[1][6]).toBe('annullato dopo la chiusura');
+    expect(righe[2][4]).toBe('Contanti restituiti · pagamento del 12/11 annullato');
+  });
+  it('senza restituzione l\'annullato esce dalle entrate come prima', () => {
+    expect(contanti({ pagamenti: [pag()], uscite: [] })).toEqual({ entrati: 0, usciti: 0 });
+  });
+  it('l\'uscita di restituzione si legge con il giorno del pagamento', () => {
+    expect(testoUscita(uscita)).toBe('Contanti restituiti · pagamento del 12/11 annullato');
+    expect(testoUscita({ descrizione: 'x', pagamentoId: 'p1' }, { data: '2026-11-12' })).toBe('Contanti restituiti · pagamento del 12/11 annullato');
+    expect(testoUscita({ descrizione: 'x', pagamentoId: 'p1' })).toBe('Contanti restituiti · pagamento annullato');
+    expect(testoUscita({ descrizione: 'Cauzione', pagamentoId: null })).toBe('Cauzione');
+  });
+  it('«Annullamenti» è tra le viste solo con il permesso', () => {
+    expect(visteIncassiPer(true).map((v) => v.id)).toContain('annullamenti');
+    expect(visteIncassiPer(false).map((v) => v.id)).toEqual(['cassa', 'periodo', 'registro', 'chiusure']);
   });
 });

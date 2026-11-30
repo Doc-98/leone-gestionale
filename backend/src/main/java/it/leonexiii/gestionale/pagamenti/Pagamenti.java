@@ -87,8 +87,11 @@ public class Pagamenti {
     /**
      * Un'entrata o un'uscita vista dalla cassa (modulo cassa): un metodo usato in un pagamento (tipo ENTRATA) o dei soldi
      * restituiti (USCITA), con la cassa da cui sono passati (vuoto = la principale), se il metodo finisce nel cassetto o
-     * si riscontra con il POS, e chi l'ha registrato al banco (operatore). «annullatoDopo»: nell'elenco di una chiusura già fatta,
-     * un pagamento annullato dopo la chiusura (c'era, quindi i totali fotografati combaciano). «pagamentoId»: per un'uscita, il
+     * si riscontra con il POS, e chi l'ha registrato al banco (operatore). «annullatoDopo»: un pagamento annullato dopo la
+     * chiusura della sua cassa, con i contanti restituiti (resta tra le entrate; l'uscita lo compensa), oppure, nell'elenco di
+     * una chiusura già fatta, annullato dopo quella chiusura (c'era, quindi i totali fotografati combaciano). Vale anche nella
+     * sessione riaperta e nella chiusura richiusa. Di un pagamento misto annullato con restituzione restano solo le righe in
+     * contanti: la parte su carta o bancomat è stornata sul POS ed esce dai conti. «pagamentoId»: per un'uscita, il
      * pagamento annullato di cui restituisce i contanti (ADR 0031); vuoto per tutto il resto.
      */
     public record VoceCassa(UUID id, String tipo, Instant istante, UUID cassaId, UUID metodoId, String metodo, boolean contanti, boolean riscontro,
@@ -116,11 +119,22 @@ public class Pagamenti {
     record PagamentoDto(UUID id, LocalDate data, BigDecimal importo, UUID paganteId, String pagante, List<MetodoUsato> metodi, List<VocePagata> voci,
                         String note, String registratoDa, Instant registratoIl, Instant annullatoIl, String motivoAnnullamento,
                         String annullatoDa, String motivoVoce, String motivoTesto, boolean annulloAutomatico,
-                        Boolean annullabile, String bloccoAnnullo) {
+                        Boolean annullabile, String bloccoAnnullo, boolean annullatoDopo, BigDecimal importoOriginale) {
 
         PagamentoDto conAnnullo(Boolean annullabile, String bloccoAnnullo) {
             return new PagamentoDto(id, data, importo, paganteId, pagante, metodi, voci, note, registratoDa, registratoIl, annullatoIl, motivoAnnullamento,
-                annullatoDa, motivoVoce, motivoTesto, annulloAutomatico, annullabile, bloccoAnnullo);
+                annullatoDa, motivoVoce, motivoTesto, annulloAutomatico, annullabile, bloccoAnnullo, annullatoDopo, importoOriginale);
+        }
+
+        /**
+         * Il pagamento annullato con i contanti restituiti, com'è negli Incassi: «importo» e «metodi» ridotti alla sola parte
+         * in contanti (la parte su carta o bancomat è stornata sul POS e non conta), «importoOriginale» l'importo pagato davvero.
+         */
+        PagamentoDto annullatoConRestituzione() {
+            List<MetodoUsato> contanti = metodi.stream().filter(MetodoUsato::contanti).toList();
+            BigDecimal soloContanti = contanti.stream().map(MetodoUsato::importo).reduce(ZERO, BigDecimal::add);
+            return new PagamentoDto(id, data, soloContanti, paganteId, pagante, contanti, voci, note, registratoDa, registratoIl, annullatoIl, motivoAnnullamento,
+                annullatoDa, motivoVoce, motivoTesto, annulloAutomatico, annullabile, bloccoAnnullo, true, importo);
         }
     }
 
@@ -462,7 +476,7 @@ public class Pagamenti {
             }).toList(),
             p.getNote(), p.getRegistratoDa() == null ? null : nomi.get(p.getRegistratoDa()), p.getRegistratoIl(), p.getAnnullatoIl(),
             p.getMotivoAnnullamento(), p.getAnnullatoDa() == null ? null : nomi.get(p.getAnnullatoDa()), p.getMotivoVoce(), p.getMotivoAnnullamento(),
-            p.isAnnulloAutomatico(), null, null)).toList();
+            p.isAnnulloAutomatico(), null, null, false, null)).toList();
     }
 
     // ── Addebiti scritti a mano ─────────────────────────────────────────────
@@ -617,13 +631,16 @@ public class Pagamenti {
             .collect(Collectors.toSet())).stream().collect(Collectors.toMap(Addebito::getId, x -> x));
         List<VoceCassa> lista = new ArrayList<>();
         for (Pagamento p : pag) {
+            // annullato con i contanti restituiti (e non l'elenco com'era alla chiusura): resta solo la parte in contanti
+            boolean soloContanti = !p.attivo() && conRestituzione.contains(p.getId()) && !(comeEra && p.getAnnullatoIl().isAfter(fine));
             String per = p.getVoci().stream().map(v -> voci.containsKey(v.getAddebitoId()) ? voci.get(v.getAddebitoId()).getDescrizione() : "?")
                 .distinct().collect(Collectors.joining(" · "));
             for (PagamentoMetodo m : p.getMetodi()) {
                 CopiaMetodo mp = m.getCopia();
+                if (soloContanti && !mp.isContanti()) continue;
                 lista.add(new VoceCassa(p.getId(), "ENTRATA", p.getRegistratoIl(), p.getCassaId(), m.getMetodoId(), mp.getNome(),
                     mp.isContanti(), mp.isRiscontro(), mp.isDaIncassare(), m.getImporto(), nomi.get(p.getPaganteId()), per,
-                    p.getRegistratoDa() == null ? null : nomi.get(p.getRegistratoDa()), comeEra && !p.attivo() && p.getAnnullatoIl().isAfter(fine), null));
+                    p.getRegistratoDa() == null ? null : nomi.get(p.getRegistratoDa()), !p.attivo() && (conRestituzione.contains(p.getId()) || (comeEra && p.getAnnullatoIl().isAfter(fine))), null));
             }
         }
         for (Uscita u : out) {
@@ -757,9 +774,11 @@ public class Pagamenti {
         if (fine.isBefore(inizio)) throw new IllegalArgumentException("La data di fine viene prima di quella di inizio.");
         if (ChronoUnit.DAYS.between(inizio, fine) > 92) throw new IllegalArgumentException("Al massimo tre mesi alla volta.");
         var registrati = pagamenti.findByDataBetweenOrderByDataDescRegistratoIlDesc(inizio, fine);
-        var lista = dtoPagamenti(registrati);
         // un pagamento annullato con i contanti restituiti resta nei totali del suo giorno: l'uscita lo compensa nel giorno dell'annullo
+        // ma solo per la parte in contanti (carta e bancomat sono stornati sul POS), così i totali per metodo tornano a zero sul periodo;
+        // una sola lettura delle uscite per tutta la richiesta; nell'elenco porta «annullatoDopo» e l'importo ridotto
         Set<UUID> conRestituzione = conRestituzione(registrati);
+        var lista = dtoPagamenti(registrati).stream().map(d -> conRestituzione.contains(d.id()) ? d.annullatoConRestituzione() : d).toList();
         var out = uscite.findByDataBetweenOrderByDataDescRegistratoIlDesc(inizio, fine).stream().filter(u -> u.getAnnullatoIl() == null).toList();
         Set<UUID> ids = new HashSet<>();
         out.forEach(u -> {
