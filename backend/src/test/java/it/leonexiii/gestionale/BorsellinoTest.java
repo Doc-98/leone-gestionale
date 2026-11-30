@@ -78,7 +78,7 @@ class BorsellinoTest extends ProvaApi {
         assertThat(segr.post("/api/borsellino/persone/" + persona + "/correzioni", "{\"saldo\":\"EURO\",\"quantita\":20,\"motivo\":\"x\"}").statusCode()).isEqualTo(403);
         String pag = creaId(segr, "/api/pagamenti", "{\"addebiti\":[\"" + cuffia + "\"],\"metodi\":[{\"metodoId\":\"" + borsellino + "\",\"importo\":8}]}");
         assertThat(saldo(segr, persona)).containsEntry("euro", 12.00);
-        assertThat(coord.post("/api/pagamenti/" + pag + "/annulla", "{\"motivo\":\"Prova\"}").statusCode()).isEqualTo(204);
+        assertThat(coord.post("/api/pagamenti/" + pag + "/annulla", annullo(coord, "PAGAMENTO")).statusCode()).isEqualTo(204);
         assertThat(saldo(segr, persona)).containsEntry("euro", 20.00);
 
         // restituire in denaro: le regole demo non lo permettono

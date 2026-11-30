@@ -1,11 +1,12 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
-  import Fumetto from './Fumetto.svelte';
+  import FoglioAnnulla from './FoglioAnnulla.svelte';
   import Icona from './Icona.svelte';
   import MenuAltro from './MenuAltro.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
   import RigaSwitch from './RigaSwitch.svelte';
   import { ErroreApi, api, messaggioErrore, type Ricevuta } from '../lib/api';
+  import { conseguenzaAnnullo, storicoDi, titoloAnnullo, type CorpoAnnullo } from '../lib/annullo';
   import { nomeRicevuta, perChi, pillolaRicevuta } from '../lib/ricevute';
   import { scorriQui } from '../lib/scorri';
   import { sessione } from '../lib/sessione.svelte';
@@ -13,23 +14,25 @@
 
   /**
    * Una ricevuta con quello che ci si fa: stampa (apre il PDF), PDF da scaricare, email a chi paga (o a un altro
-   * indirizzo), tutte come pulsanti-icona sulla riga, e, con il permesso, annullare (e rifarla subito) dal «⋯». «cambiata» avvisa chi la mostra.
+   * indirizzo), tutte come pulsanti-icona sulla riga, e, con il permesso, annullare (e rifarla subito) dal «⋯»: apre il foglio
+   * «Annulla…» con il motivo obbligatorio. «cambiata» avvisa chi la mostra.
    */
   let { ricevuta, cambiata, compatta = false }: { ricevuta: Ricevuta; cambiata?: (nuove?: Ricevuta[]) => void; compatta?: boolean } = $props();
 
   let errore = $state('');
   let lavoro = $state(false);
   let altraEmail = $state<string | null>(null);
-  let annulla = $state<{ motivo: string; rifai: boolean } | null>(null);
+  /** Il foglio «Annulla la ricevuta» è aperto; `rifai` è la sua scelta «Rifalla subito» (di partenza accesa, come oggi). */
+  let annulla = $state<{ rifai: boolean } | null>(null);
   const r = $derived(ricevuta);
   const stato = $derived(pillolaRicevuta(r));
   const attiva = $derived(!r.annullataIl);
   const puoPagare = $derived(sessione.puo('PAGAMENTI'));
   const puoAnnullare = $derived(sessione.puo('PAGAMENTI_ANNULLA'));
 
-  /** Sulla riga stampa, PDF ed email; l'annullamento è raro: sta nel «⋯» e apre il modulo di sempre. */
+  /** Sulla riga stampa, PDF ed email; l'annullamento è raro: sta nel «⋯» e apre il foglio. */
   const vociAltre = $derived<VoceMenu[]>([
-    { testo: `Annulla la ${nomeRicevuta(r).toLowerCase()}…`, icona: 'annulla', rossa: true, onclick: () => (annulla = { motivo: '', rifai: true }) },
+    { testo: `Annulla la ${nomeRicevuta(r).toLowerCase()}…`, icona: 'annulla', rossa: true, onclick: () => (annulla = { rifai: true }) },
   ]);
 
   async function fai(azione: () => Promise<Ricevuta[] | Ricevuta | void>) {
@@ -43,6 +46,13 @@
     } finally {
       lavoro = false;
     }
+  }
+
+  /** L'annullo dal foglio: un errore resta dentro il foglio (che resta aperto); se va a buon fine chi mostra la ricevuta si aggiorna. */
+  async function annullaLaRicevuta(corpo: CorpoAnnullo) {
+    const nuove = await api.annullaRicevuta(r.id, corpo, annulla?.rifai ?? false);
+    errore = ''; // un errore di prima (invio, stampa) non resta dopo un annullo riuscito
+    cambiata?.(nuove);
   }
 
   function stampata() {
@@ -75,7 +85,7 @@
       {:else if altraEmail === null}
         <Azione icona="promemoria" etichetta="Manda la ricevuta a un'altra email…" onclick={() => (altraEmail = '')} />
       {/if}
-      {#if puoAnnullare && !annulla}
+      {#if puoAnnullare}
         <MenuAltro voci={vociAltre} etichetta={nomeRicevuta(r)} pulsante={`Altre azioni per la ${nomeRicevuta(r).toLowerCase()}`} />
       {/if}
     {/if}
@@ -90,23 +100,21 @@
       </div>
     </form>
   {/if}
-  {#if annulla}
-    <form class="sotto annulla" onsubmit={(e) => { e.preventDefault(); fai(() => api.annullaRicevuta(r.id, annulla!.motivo.trim(), annulla!.rifai)).then(() => (annulla = null)); }} use:scorriQui>
-      <span class="titolo-a"><b>Annullare la {nomeRicevuta(r).toLowerCase()}?</b>
-        <Fumetto tema="l'annullamento">Il numero resta usato e la ricevuta resta, barrata, con il motivo. Il pagamento non cambia.</Fumetto></span>
-      <label class="field"><span class="lbl">Motivo</span>
-        <input class="inp" bind:value={annulla.motivo} placeholder="Es. intestata al genitore sbagliato" maxlength="300" aria-label="Motivo dell'annullamento" /></label>
-      <RigaSwitch etichetta="Rifalla subito" bind:acceso={annulla.rifai}>
-        {#snippet spiega()}La rifà con i dati di adesso e prende il numero successivo.{/snippet}
-      </RigaSwitch>
-      <div class="row a-capo">
-        <button type="button" class="btn btn-secondary btn-sm" onclick={() => (annulla = null)}>Torna indietro</button>
-        <button class="btn btn-danger btn-sm" disabled={lavoro || !annulla.motivo.trim()}>{annulla.rifai ? 'Annulla e rifai' : 'Annulla la ricevuta'}</button>
-      </div>
-    </form>
-  {/if}
+  {#if r.annullataIl}<p class="sotto riga-annullo nome-2r">{storicoDi({ ...r, annullatoIl: r.annullataIl }, { femminile: true, conCosa: 'il pagamento' })}</p>{/if}
   {#if errore}<div class="sotto"><MessaggioBlocco testo={errore} /></div>{/if}
 </div>
+
+{#if annulla}
+  <FoglioAnnulla ambito="RICEVUTA" titolo={titoloAnnullo('RICEVUTA', { documento: r.tipo === 'FATTURA' ? 'fattura' : 'ricevuta', numero: r.numero })}
+                 conseguenza={conseguenzaAnnullo('RICEVUTA')} primario={annulla.rifai ? 'Annulla e rifai' : r.tipo === 'FATTURA' ? 'Annulla la fattura' : 'Annulla la ricevuta'}
+                 chiudi={() => (annulla = null)} onannulla={annullaLaRicevuta}>
+    {#snippet extra()}
+      <RigaSwitch etichetta="Rifalla subito" bind:acceso={annulla!.rifai}>
+        {#snippet spiega()}La rifà con i dati di adesso e prende il numero successivo.{/snippet}
+      </RigaSwitch>
+    {/snippet}
+  </FoglioAnnulla>
+{/if}
 
 <style>
   .ric { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; padding: var(--space-12) 0; }
@@ -115,13 +123,13 @@
   .t { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: var(--text-sm); }
   .t > span { color: var(--muted); }
   .num { font-size: var(--text-base); font-weight: 500; color: var(--ink); }
+  /* annullata (ADR 0031): sbiadita, con il numero barrato e sotto la riga «annullata il 12/11 da Giulia Rossi · Persona sbagliata» */
+  .annullata { opacity: 0.6; }
   .annullata .num { text-decoration: line-through; color: var(--muted); }
   .stato { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); }
   .det { color: var(--muted); }
   .azioni-r { display: flex; gap: var(--space-4); align-items: center; flex-shrink: 0; }
   .sotto { flex-basis: 100%; display: flex; gap: var(--space-8); flex-wrap: wrap; align-items: center; }
-  .modulo-e, .annulla { flex-direction: column; align-items: stretch; }
-  /* l'annullamento è armato: la domanda a parole dentro un bordo nel colore dell'azione (rosso `danger`), non un fondo di significato */
-  .annulla { padding: var(--space-12) var(--space-14); border-radius: var(--radius-md); background: var(--surface-sunken); border: 1px solid var(--danger-line); }
-  .titolo-a { display: flex; align-items: center; gap: var(--space-4); }
+  .modulo-e { flex-direction: column; align-items: stretch; }
+  .riga-annullo.sotto { display: block; }
 </style>

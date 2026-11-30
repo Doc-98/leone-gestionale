@@ -200,9 +200,9 @@ tabelle; lui non legge le loro (vedi «Elenco»).
 ### API
 
 - `POST /api/pagamenti/{id}/annulla` e `POST /api/pagamenti/addebiti/{id}/annulla`: corpo `{motivoId, testo}`
-  (`PAGAMENTI_ANNULLA`, più il limite di tempo). Per il passaggio accettano ancora `{motivo}` (diventa «Altro» con quel
-  testo), finché il frontend non passa al foglio; poi si toglie.
-- `POST /api/ricevute/{id}/annulla`: `{motivoId, testo, rifai}` (`PAGAMENTI_ANNULLA`), stesso passaggio.
+  (`PAGAMENTI_ANNULLA`, più il limite di tempo). Senza `motivoId` rispondono 400 su due righe: il vecchio corpo `{motivo}`,
+  tenuto per il passaggio al foglio, è stato tolto (30/11/2026).
+- `POST /api/ricevute/{id}/annulla`: `{motivoId, testo, rifai}` (`PAGAMENTI_ANNULLA`), senza più il vecchio `{motivo}`.
 - `POST /api/clienti/{cosa}/{id}/annulla`: corpo facoltativo `{motivoId, testo}` (`CLIENTI`); per `certificati` un
   testo dà 400.
 - `POST /api/clienti/certificati/{id}/non-valido` `{dal, perche}` e `DELETE /api/clienti/certificati/{id}/non-valido`
@@ -214,7 +214,8 @@ tabelle; lui non legge le loro (vedi «Elenco»).
   (`ANNULLAMENTI_ELENCO`).
 - I DTO delle registrazioni portano `annullatoDa`, `motivoVoce`, `motivoTesto`, `annullabile`, `bloccoAnnullo`; il
   certificato porta `nonValidoDal` e `nonValidoPerche`. Nella scheda, certificati, tesseramenti e abbonamenti annullati
-  stanno in elenchi a parte rispetto a quelli validi.
+  stanno in elenchi a parte rispetto a quelli validi; ogni riga annullata di un abbonamento porta anche `corso` (nome, se
+  c'è) e `ingressi` (del carnet), come l'abbonamento valido; per certificati e tesseramenti sono `null`.
 - Le voci di cassa e di Incassi portano `annullatoDopo` (pagamento annullato con restituzione) e le uscite di
   restituzione il `pagamentoId`.
 

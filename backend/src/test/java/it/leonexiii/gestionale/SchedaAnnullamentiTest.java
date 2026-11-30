@@ -54,6 +54,34 @@ class SchedaAnnullamentiTest extends ProvaApi {
     // ── Annulli ─────────────────────────────────────────────────────────────
 
     @Test
+    void gliAbbonamentiAnnullatiDellaSchedaPortanoIlCorsoELIngressiDelCarnet() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        String p = persona(segr, "Corsoannullato");
+        String corso = creaId(segr, "/api/clienti/" + p + "/abbonamenti",
+            "{\"tipo\":\"CORSO\",\"corsoId\":\"" + PagamentiTest.DELFINO_GIALLO + "\",\"volteASettimana\":1,\"importo\":300}");
+        String carnetLibero = creaId(segr, "/api/clienti/" + p + "/abbonamenti", "{\"tipo\":\"CARNET\",\"ingressi\":5,\"dal\":\"2028-01-01\"}");
+        String carnetCorso = creaId(segr, "/api/clienti/" + p + "/abbonamenti",
+            "{\"tipo\":\"CARNET\",\"ingressi\":8,\"corsoId\":\"" + PagamentiTest.DELFINO_GIALLO + "\",\"dal\":\"2028-01-01\"}");
+        String tess = creaId(segr, "/api/clienti/" + p + "/tesseramenti", "{}");
+        String cert = certificato(segr, p, "2030-12-31");
+        // il nome del corso, come lo mostra l'abbonamento vivo
+        String nomeCorso = (String) elenco(json(segr.get("/api/clienti/" + p)).get("abbonamenti")).stream()
+            .filter(a -> corso.equals(a.get("id"))).findFirst().orElseThrow().get("corso");
+        assertThat(nomeCorso).isNotBlank();
+        for (String[] x : new String[][] {{"abbonamenti", corso}, {"abbonamenti", carnetLibero}, {"abbonamenti", carnetCorso}, {"tesseramenti", tess}, {"certificati", cert}})
+            assertThat(segr.post("/api/clienti/" + x[0] + "/" + x[1] + "/annulla", "").statusCode()).isEqualTo(204);
+        var annullati = elenco(json(segr.get("/api/clienti/" + p)).get("annullati"));
+        assertThat(annullati).hasSize(5);
+        java.util.function.Function<String, Map<String, Object>> per = id -> annullati.stream().filter(a -> id.equals(a.get("id"))).findFirst().orElseThrow();
+        assertThat(per.apply(corso)).containsEntry("dettaglio", "CORSO").containsEntry("corso", nomeCorso).containsEntry("ingressi", null);
+        assertThat(per.apply(carnetLibero)).containsEntry("dettaglio", "CARNET").containsEntry("corso", null).containsEntry("ingressi", 5);
+        assertThat(per.apply(carnetCorso)).containsEntry("dettaglio", "CARNET").containsEntry("corso", nomeCorso).containsEntry("ingressi", 8);
+        // certificati e tesseramenti: sempre null
+        assertThat(per.apply(tess)).containsEntry("corso", null).containsEntry("ingressi", null);
+        assertThat(per.apply(cert)).containsEntry("corso", null).containsEntry("ingressi", null);
+    }
+
+    @Test
     void annulloSenzaCorpoComeOggiMaConLAutore() throws Exception {
         var segr = come("segreteria@demo.leone");
         String p = persona(segr, "Senzacorpo");
