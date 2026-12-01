@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
@@ -97,10 +98,23 @@
     { id: 'dettagli', nome: 'Dettagli' },
   ]);
 
-  /** «Impostazioni del turno» aperte: il principale del foglio è il loro «Salva il turno», «Salva le presenze» passa a secondario. */
-  let impostazioniAperte = $state(false);
+  /** «Modifica il turno…» aperta: il modulo prende il posto di iscritti e presenze dentro lo stesso foglio (Esc e «Annulla» tornano al turno). */
+  let modificaTurno = $state(false);
+  let bottoneModifica = $state<HTMLButtonElement>();
+  /** Apre il modulo con il fuoco sul primo campo; tornando, il fuoco va a «Modifica il turno…». */
+  async function apriModifica() {
+    modificaTurno = true;
+    msg = null;
+    await tick();
+    document.querySelector<HTMLElement>('[role="dialog"] form .inp')?.focus({ preventScroll: true });
+  }
+  async function chiudiModifica() {
+    modificaTurno = false;
+    await tick();
+    bottoneModifica?.focus({ preventScroll: true });
+  }
   $effect(() => {
-    if (foglio?.tipo !== 'turno') impostazioniAperte = false;
+    if (foglio?.tipo !== 'turno') modificaTurno = false;
   });
 
   const modificaCorso = () => ((foglio = { tipo: 'corso' }), (msg = null));
@@ -134,7 +148,7 @@
       await api.togliLezione(l.id);
       await ricarica();
       foglio = null;
-      msg = { dove: 'pagina', tipo: 'ok', testo: l.validaDal > oggi ? 'Turno eliminato.' : 'Turno rimosso dal piano da domani; le date passate restano nello storico.' };
+      msg = { dove: 'pagina', tipo: 'ok', testo: l.iniziato ? 'Turno terminato: smette da domani; le date passate restano nello storico.' : 'Turno eliminato.' };
     } catch (e) {
       msg = { dove: 'pannello', tipo: 'err', testo: messaggioErrore(e) };
     }
@@ -524,7 +538,13 @@
   </Foglio>
 {:else if turnoAperto}
   {@const l = turnoAperto}
-  <Foglio titolo="Gestisci il turno · {nomeTurno(l)}" chiudi={() => (foglio = null)}>
+  <Foglio titolo="{modificaTurno ? 'Modifica il turno' : 'Gestisci il turno'} · {nomeTurno(l)}" chiudi={() => (foglio = null)}>
+    {#if modificaTurno}
+      {#key l.id}
+        <LezioneForm {corso} lezione={l} {spazi} {personale} escAnnulla chiudi={chiudiModifica}
+          fatto={async (testo, nuovi) => { await ricarica(); msg = conAvvisi('pannello', testo, nuovi); }} />
+      {/key}
+    {:else}
     <div class="foglio-turno">
       <p class="muted nomargin">{[corso.nome, doveBreve(l.spazi, spazi), nomiBrevi(istruttoriDi(l)), notaTurno(l)].filter(Boolean).join(' · ')}</p>
       <div class="kpis piccoli">
@@ -534,22 +554,20 @@
       </div>
       {#if messaggioIn(msg, 'pannello')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
       {#key l.id}
-        <Iscritti lezioneId={l.id} data={prossimaOccorrenza(l)} principale={!impostazioniAperte} cambiato={() => ricarica()} messaggio={msg} {segnala} />
+        <Iscritti lezioneId={l.id} data={prossimaOccorrenza(l)} principale cambiato={() => ricarica()} messaggio={msg} {segnala} />
       {/key}
       {#if gestore}
-        <details class="impostazioni" open={impostazioniAperte} ontoggle={(e) => (impostazioniAperte = e.currentTarget.open)}>
-          <summary>Impostazioni del turno</summary>
-          {#key l.id}
-            <LezioneForm {corso} lezione={l} {spazi} {personale} chiudi={() => (impostazioniAperte = false)}
-              fatto={async (testo, nuovi) => { await ricarica(); msg = conAvvisi('pannello', testo, nuovi); }} />
-          {/key}
-          <div class="togli">
-            <span class="muted small grow">{l.validaDal > oggi ? 'Il turno non è ancora iniziato: si elimina.' : 'Il turno smette da domani; le date passate restano nello storico.'}</span>
-            <Azione icona="cestino" tono="danger" etichetta="Elimina il turno {nomeTurno(l)}" conferma="Elimina?" onclick={() => togli(l)} />
-          </div>
-        </details>
+        <div class="piu-azioni">
+          <button type="button" class="btn btn-sm btn-secondary" bind:this={bottoneModifica} onclick={apriModifica}><Icona nome="matita" />Modifica il turno…</button>
+          {#if l.iniziato}
+            <Azione icona="cestino" tono="danger" etichetta="Termina il turno da domani" conferma="Termina?" onclick={() => togli(l)} />
+          {:else}
+            <Azione icona="cestino" tono="danger" etichetta="Elimina il turno" conferma="Elimina?" onclick={() => togli(l)} />
+          {/if}
+        </div>
       {/if}
     </div>
+    {/if}
   </Foglio>
 {/if}
 
@@ -669,10 +687,7 @@
   dd { margin: 0; }
 
   .foglio-turno { display: flex; flex-direction: column; gap: var(--space-14); }
-  .impostazioni { border-top: 1px solid var(--line); padding-top: var(--space-12); }
-  .impostazioni summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
-  .impostazioni[open] summary { margin-bottom: var(--space-12); }
-  .togli { display: flex; align-items: center; gap: var(--space-10); margin-top: var(--space-14); padding-top: var(--space-12); border-top: 1px solid var(--line-soft); }
+  .piu-azioni { display: flex; align-items: center; justify-content: space-between; gap: var(--space-10); padding-top: var(--space-12); border-top: 1px solid var(--line-soft); }
 
   @media (max-width: 1023px) {
     .riassunto, .turni { padding: var(--space-14); }

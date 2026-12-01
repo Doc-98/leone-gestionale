@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, type Corso, type ElencoIscritti, type Lezione, type SpazioPiano } from '../lib/api';
+import { api, ErroreApi, type Corso, type ElencoIscritti, type Lezione, type SpazioPiano } from '../lib/api';
 import SchedaCorso from './SchedaCorso.svelte';
 
 /** La scheda del corso (blocco 7, Piscina, lotto 1): schede con le frecce, un solo principale, righe «Aggiungi…», fuoco nel menu rapido. Dati inventati. */
@@ -152,24 +152,95 @@ describe('SchedaCorso – gli errori del menu rapido', () => {
 });
 
 describe('SchedaCorso – il foglio del turno', () => {
-  it('con «Impostazioni del turno» aperte il principale è «Salva il turno» e «Salva le presenze» è secondario', async () => {
-    const elenco: ElencoIscritti = {
-      lezioneId: 'l1', corsoId: 'k1', corso: 'Delfini', giornoSettimana: 1, inizio: '17:00:00', fine: '17:45:00', data: '2099-01-05', siTiene: true, posti: 8,
-      iscritti: [{ iscrizioneId: 'i1', personaId: 'p1', nome: 'Ada', cognome: 'Esempio', dataNascita: null, eta: 7, dal: '2026-09-01', al: null, presente: null }],
-      puoSegnarePresenze: true, puoIscrivere: true,
-    };
+  const elenco: ElencoIscritti = {
+    lezioneId: 'l1', corsoId: 'k1', corso: 'Delfini', giornoSettimana: 1, inizio: '17:00:00', fine: '17:45:00', data: '2099-01-05', siTiene: true, posti: 8,
+    iscritti: [{ iscrizioneId: 'i1', personaId: 'p1', nome: 'Ada', cognome: 'Esempio', dataNascita: null, eta: 7, dal: '2026-09-01', al: null, presente: null }],
+    puoSegnarePresenze: true, puoIscrivere: true,
+  };
+  const apriTurno = async (l: Lezione) => {
     vi.spyOn(api, 'iscritti').mockResolvedValue(elenco);
     vi.spyOn(api, 'attesaDelTurno').mockResolvedValue([]);
-    monta([lezione('l1', 1)]);
+    monta([l]);
     await fireEvent.click(screen.getByRole('button', { name: /^lun 17:00–17:45/ }));
-    const presenze = await screen.findByRole('button', { name: 'Salva le presenze' });
-    expect(presenze).toHaveClass('btn-accent');
-    const dettagli = document.querySelector('details.impostazioni') as HTMLDetailsElement;
-    dettagli.open = true;
-    dettagli.dispatchEvent(new Event('toggle'));
-    await waitFor(() => expect(presenze).toHaveClass('btn-secondary'));
+    await screen.findByRole('button', { name: 'Salva le presenze' });
+    return screen.getByRole('dialog', { name: /Gestisci il turno/ });
+  };
+
+  it('mostra iscritti e presenze, con «Modifica il turno…» al posto di «Impostazioni del turno»: il principale è «Salva le presenze»', async () => {
+    const foglio = await apriTurno(lezione('l1', 1));
+    expect(document.querySelector('details')).toBeNull();
+    expect(within(foglio).queryByText('Impostazioni del turno')).toBeNull();
+    expect(within(foglio).getByRole('button', { name: 'Modifica il turno…' })).toHaveClass('btn-sm', 'btn-secondary');
+    expect(within(foglio).getByRole('button', { name: 'Salva le presenze' })).toHaveClass('btn-accent');
     expect(document.querySelectorAll('.btn-primary, .btn-accent')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Salva il turno' })).toHaveClass('btn-accent');
+  });
+
+  it('«Modifica il turno…» sostituisce il contenuto con il modulo: Esc e «Annulla» tornano al turno senza chiudere il foglio', async () => {
+    const foglio = await apriTurno(lezione('l1', 1));
+    await fireEvent.click(within(foglio).getByRole('button', { name: 'Modifica il turno…' }));
+    const modulo = await screen.findByRole('dialog', { name: /Modifica il turno · lun 17:00–17:45/ });
+    expect(within(modulo).getByRole('button', { name: 'Salva il turno' })).toHaveClass('btn-accent');
+    expect(document.querySelectorAll('.btn-primary, .btn-accent')).toHaveLength(1);
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    window.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+    await screen.findByRole('dialog', { name: /Gestisci il turno · lun/ });
+    await fireEvent.click(screen.getByRole('button', { name: 'Modifica il turno…' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Annulla' }));
+    expect(await screen.findByRole('dialog', { name: /Gestisci il turno/ })).toBeInTheDocument();
+  });
+
+  it('«Salva il turno» chiama modificaLezione con gli stessi dati, torna al turno con il «fatto» e il fuoco su «Modifica il turno…»', async () => {
+    const modifica = vi.spyOn(api, 'modificaLezione').mockResolvedValue({ valore: lezione('l1', 1), avvisi: [] } as never);
+    const foglio = await apriTurno(lezione('l1', 1));
+    await fireEvent.click(within(foglio).getByRole('button', { name: 'Modifica il turno…' }));
+    const modulo = await screen.findByRole('dialog', { name: /Modifica il turno/ });
+    await waitFor(() => expect(modulo.querySelector('form .inp')).toHaveFocus());
+    await fireEvent.input(within(modulo).getByLabelText('Fine'), { target: { value: '18:00' } });
+    await fireEvent.click(within(modulo).getByRole('button', { name: 'Salva il turno' }));
+    await waitFor(() => expect(modifica).toHaveBeenCalledWith('l1', {
+      giornoSettimana: 1, inizio: '17:00', fine: '18:00', validaDal: '2026-09-01', validaAl: null, spazi: ['c1'], istruttori: [], cadenza: 'SETTIMANALE', posti: 8,
+    }));
+    const torna = await screen.findByRole('dialog', { name: /Gestisci il turno/ });
+    expect(await within(torna).findByText('Turno del corso aggiornato.')).toBeInTheDocument();
+    await waitFor(() => expect(within(torna).getByRole('button', { name: 'Modifica il turno…' })).toHaveFocus());
+  });
+
+  it('turno già iniziato: il cestino è «Termina il turno da domani» e la conferma rossa è «Termina?» (due tocchi)', async () => {
+    const togli = vi.spyOn(api, 'togliLezione').mockResolvedValue(undefined);
+    const foglio = await apriTurno(lezione('l1', 1, { iniziato: true }));
+    expect(within(foglio).queryByRole('button', { name: 'Elimina il turno' })).toBeNull();
+    const cestino = within(foglio).getByRole('button', { name: 'Termina il turno da domani' });
+    await fireEvent.click(cestino);
+    expect(togli).not.toHaveBeenCalled();
+    expect(cestino).toHaveTextContent('Termina?');
+    await fireEvent.click(cestino);
+    await waitFor(() => expect(togli).toHaveBeenCalledWith('l1'));
+    expect(await screen.findByText(/Turno terminato: smette da domani/)).toBeInTheDocument();
+  });
+
+  it('turno futuro: il cestino è «Elimina il turno» e la conferma è «Elimina?»', async () => {
+    const togli = vi.spyOn(api, 'togliLezione').mockResolvedValue(undefined);
+    const foglio = await apriTurno(lezione('l1', 1, { iniziato: false, validaDal: '2099-01-05' }));
+    expect(within(foglio).queryByRole('button', { name: 'Termina il turno da domani' })).toBeNull();
+    const cestino = within(foglio).getByRole('button', { name: 'Elimina il turno' });
+    await fireEvent.click(cestino);
+    expect(cestino).toHaveTextContent('Elimina?');
+    await fireEvent.click(cestino);
+    await waitFor(() => expect(togli).toHaveBeenCalledWith('l1'));
+    expect(await screen.findByText('Turno eliminato.')).toBeInTheDocument();
+  });
+
+  it('con iscritti il server dice 409: il motivo resta nel foglio, su due righe, e il foglio non si chiude', async () => {
+    vi.spyOn(api, 'togliLezione').mockRejectedValue(new ErroreApi(409, 'Non si può eliminare: ha 3 iscritti.\nRitira prima gli iscritti: poi potrai eliminarlo.'));
+    const foglio = await apriTurno(lezione('l1', 1, { iscritti: 3 }));
+    const cestino = within(foglio).getByRole('button', { name: 'Elimina il turno' });
+    await fireEvent.click(cestino);
+    await fireEvent.click(cestino);
+    const errore = await within(foglio).findByRole('alert');
+    expect(errore).toHaveTextContent('Non si può eliminare: ha 3 iscritti.');
+    expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
+    expect(screen.getByRole('dialog', { name: /Gestisci il turno/ })).toBeInTheDocument();
   });
 });
 

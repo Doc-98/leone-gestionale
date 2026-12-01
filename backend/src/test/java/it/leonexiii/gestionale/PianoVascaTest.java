@@ -273,7 +273,7 @@ class PianoVascaTest extends ProvaApi {
         assertThat(segr.post("/api/lezioni/" + futuro.get("id") + "/iscritti", "{\"nuovaPersona\":{\"nome\":\"Prova\",\"cognome\":\"Inventata\"},\"dal\":\"2099-01-05\"}").statusCode()).isEqualTo(201);
         var bloccato = coord.delete("/api/lezioni/" + futuro.get("id"));
         assertThat(bloccato.statusCode()).isEqualTo(409);
-        assertThat(bloccato.body()).contains("Non si può eliminare: il turno ha 1 iscritto.").contains("Togli prima gli iscritti");
+        assertThat(bloccato.body()).contains("Non si può eliminare: il turno ha 1 iscritto.").contains("Ritira prima gli iscritti");
         assertThat(turniDelCorso(coord, corsoId).stream().filter(t -> futuro.get("id").equals(t.get("id"))).findFirst().orElseThrow()).containsEntry("validaAl", null);
 
         // non ancora iniziato e senza iscritti: si elimina davvero

@@ -11,7 +11,7 @@
    * Un turno del corso: giorno, orario, dove, posti. Dalla scheda del corso il corso è dato; dalla pianta della vasca
    * (casella libera) si sceglie il corso e giorno, orario e corsia arrivano già compilati. Sta in un `Foglio` (`ModuloFoglio`).
    */
-  let { corso, corsi = [], lezione, spazi, personale, proposta, fatto, chiudi }: {
+  let { corso, corsi = [], lezione, spazi, personale, proposta, fatto, chiudi, escAnnulla = false }: {
     corso: Corso | null;
     corsi?: Corso[];
     lezione: Lezione | null;
@@ -20,6 +20,8 @@
     proposta?: { giornoSettimana: number; inizio: string; fine: string; spazio: string; dal: string };
     fatto: (messaggio: string, avvisi: string[]) => void | Promise<unknown>;
     chiudi: () => void;
+    /** Esc fa quello che fa «Annulla» (il modulo sta al posto del turno dentro lo stesso foglio) */
+    escAnnulla?: boolean;
   } = $props();
 
   const l = untrack(() => $state.snapshot(lezione));
@@ -48,7 +50,7 @@
   }
 </script>
 
-<ModuloFoglio primario={lezione ? 'Salva il turno' : 'Aggiungi il turno'} lavoroTesto={lezione ? 'Salvo…' : 'Aggiungo…'} {chiudi} onsalva={salva}>
+<ModuloFoglio primario={lezione ? 'Salva il turno' : 'Aggiungi il turno'} lavoroTesto={lezione ? 'Salvo…' : 'Aggiungo…'} {chiudi} {escAnnulla} onsalva={salva}>
   {#if !corso}
     <label class="field"><span class="lbl">Corso</span>
       <select class="inp" bind:value={corsoId} required>
