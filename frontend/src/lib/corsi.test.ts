@@ -4,7 +4,7 @@ import { assettoIn, cadeIl, corsieInAssetto, corsieDelCorso, dateDi, doveBreve, 
 
 const lez = (p: Partial<Lezione>): Lezione => ({
   id: Math.random().toString(36).slice(2), giornoSettimana: 1, inizio: '17:00:00', fine: '17:45:00', validaDal: '2026-09-14', validaAl: null,
-  spazi: [], istruttore: null, istruttori: [], cadenza: 'SETTIMANALE', posti: 8, iscritti: 0, inAttesa: 0, ...p,
+  spazi: [], istruttore: null, istruttori: [], cadenza: 'SETTIMANALE', posti: 8, iscritti: 0, inAttesa: 0, iniziato: false, ...p,
 });
 const sp = (id: string, nome: string, padreId: string | null, assetto: number | null = null, tipo = padreId ? 'CORSIA' : 'VASCA'): SpazioPiano =>
   ({ id, impiantoId: 'i', nome, tipo, padreId, assetto });

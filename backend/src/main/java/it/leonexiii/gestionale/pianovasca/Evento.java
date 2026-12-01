@@ -67,12 +67,12 @@ class Evento {
 
     void modifica(TipoEvento tipo, String titolo, LocalDate data, LocalDate dataFine, LocalTime inizio, LocalTime fine,
                   Set<UUID> spazi, UUID istruttoreId, String note) {
-        if (tipo == null) throw new IllegalArgumentException("Scegli il tipo di evento.");
-        if (data == null) throw new IllegalArgumentException("Indica il giorno.");
-        if (dataFine != null && dataFine.isBefore(data)) throw new IllegalArgumentException("L'ultimo giorno è prima del primo.");
-        if (inizio == null || fine == null || !fine.isAfter(inizio)) throw new IllegalArgumentException("La fine deve essere dopo l'inizio.");
+        if (tipo == null) throw new IllegalArgumentException("Non si può salvare l'evento: manca il tipo.\nScegli il tipo di evento: poi salva di nuovo.");
+        if (data == null) throw new IllegalArgumentException("Non si può salvare l'evento: manca il giorno.\nIndica il giorno: poi salva di nuovo.");
+        if (dataFine != null && dataFine.isBefore(data)) throw new IllegalArgumentException("Non si può salvare l'evento: l'ultimo giorno è prima del primo.\nCambia le date: l'ultimo giorno deve essere uguale o dopo il primo.");
+        if (inizio == null || fine == null || !fine.isAfter(inizio)) throw new IllegalArgumentException("Non si può salvare l'evento: la fine è prima dell'inizio.\nCambia l'orario: la fine deve essere dopo l'inizio.");
         if (dataFine != null && java.time.temporal.ChronoUnit.DAYS.between(data, dataFine) > 62)
-            throw new IllegalArgumentException("Un evento dura al massimo due mesi.");
+            throw new IllegalArgumentException("Non si può salvare l'evento: dura più di due mesi.\nAccorcia l'evento: al massimo due mesi, oppure creane due.");
         this.tipo = tipo;
         this.titolo = Testi.obbligatorio(titolo, "il titolo", 120);
         this.data = data;

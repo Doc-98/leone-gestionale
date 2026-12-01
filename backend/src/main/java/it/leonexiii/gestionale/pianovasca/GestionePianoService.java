@@ -28,10 +28,13 @@ class GestionePianoService {
 
     private static final ZoneId FUSO = ZoneId.of("Europe/Rome");
 
-    /** Un turno, con gli iscritti di oggi e quanti aspettano un posto. */
+    /**
+     * Un turno, con gli iscritti di oggi e quanti aspettano un posto. {@code iniziato}: il turno è già cominciato
+     * (prima data di oggi o passata): toglierlo lo termina da domani e lo storico resta; se non è ancora iniziato si elimina.
+     */
     record LezioneDto(UUID id, int giornoSettimana, LocalTime inizio, LocalTime fine, LocalDate validaDal, LocalDate validaAl,
                       List<UUID> spazi, PersonaBreve istruttore, List<PersonaBreve> istruttori, Cadenza cadenza, Integer posti,
-                      int iscritti, int inAttesa) {}
+                      int iscritti, int inAttesa, boolean iniziato) {}
 
     /** Un corso con il suo parco istruttori ({@code istruttore} è il primo, per compatibilità) e i turni. */
     record CorsoDto(UUID id, UUID impiantoId, String nome, TipoCorso tipo, String livello, Integer etaDa, Integer etaA,
@@ -48,6 +51,9 @@ class GestionePianoService {
     /** {@code istruttori}: chi tiene il turno (se manca vale {@code istruttoreId}); {@code cadenza}: di base ogni settimana. */
     record LezioneInput(int giornoSettimana, LocalTime inizio, LocalTime fine, LocalDate validaDal, LocalDate validaAl,
                         List<UUID> spazi, UUID istruttoreId, List<UUID> istruttori, Cadenza cadenza, Integer posti) {}
+
+    /** Più turni dello stesso corso in una volta: si creano tutti o nessuno. */
+    record LezioniInput(List<LezioneInput> lezioni) {}
 
     record EccezioneInput(LocalDate data, TipoEccezione tipo, LocalDate nuovaData, LocalTime nuovoInizio, LocalTime nuovoFine, String motivo) {}
 
@@ -107,7 +113,7 @@ class GestionePianoService {
 
     @Transactional
     CorsoDto creaCorso(Utente u, CorsoInput in) {
-        if (in.impiantoId() == null) throw new IllegalArgumentException("Scegli l'impianto.");
+        if (in.impiantoId() == null) throw new IllegalArgumentException("Non si può creare il corso: manca l'impianto.\nScegli l'impianto: poi salva di nuovo.");
         accesso.richiediGestione(u, in.impiantoId());
         List<UUID> parco = elenco(in.istruttori(), in.istruttoreId());
         parco.forEach(p -> controllaIstruttore(p, in.impiantoId()));
@@ -141,6 +147,47 @@ class GestionePianoService {
         return new Esito<>(dto(l, nomi(List.of(c), List.of(l)), numeri(List.of(l))), avvisiLezione(l));
     }
 
+    /** Giorni della settimana al massimo in una volta (uno per ogni giorno). */
+    private static final int TURNI_MASSIMI = 7;
+
+    /**
+     * Crea più turni dello stesso corso in una sola transazione: se uno non va, nessuno resta creato e l'errore dice
+     * quale giorno. Gli avvisi di sovrapposizione sono quelli di tutti i turni creati.
+     */
+    @Transactional
+    Esito<List<LezioneDto>> aggiungiLezioni(Utente u, UUID corsoId, LezioniInput in) {
+        Corso c = corso(u, corsoId);
+        if (in == null || in.lezioni() == null || in.lezioni().isEmpty())
+            throw new IllegalArgumentException("Non si possono aggiungere i turni: non ne hai indicato nessuno.\nScegli almeno un giorno: poi aggiungi di nuovo.");
+        if (in.lezioni().size() > TURNI_MASSIMI)
+            throw new IllegalArgumentException("Non si possono aggiungere tanti turni insieme: al massimo " + TURNI_MASSIMI + " per volta.\nAggiungili in due volte: nessun turno è stato creato.");
+        List<Lezione> nuove = new ArrayList<>();
+        for (LezioneInput li : in.lezioni()) {
+            Lezione l = new Lezione(c);
+            try {
+                if (li == null) throw new IllegalArgumentException("Non si può salvare il turno: mancano i dati.\nCompila il turno: poi salva di nuovo.");
+                applica(l, c, li);
+            } catch (IllegalArgumentException e) {
+                throw perGiorno(li == null ? null : li.giornoSettimana(), e);
+            }
+            nuove.add(l);
+        }
+        lezioni.saveAllAndFlush(nuove);
+        Map<UUID, String> nomi = nomi(List.of(c), nuove);
+        Numeri numeri = numeri(nuove);
+        List<String> avvisi = nuove.stream().flatMap(l -> avvisiLezione(l).stream()).distinct().limit(10).toList();
+        return new Esito<>(nuove.stream().map(l -> dto(l, nomi, numeri)).toList(), avvisi);
+    }
+
+    /** Lo stesso errore, ma che dice quale giorno non va e che nessun turno è stato creato (due righe, come gli altri). */
+    private static IllegalArgumentException perGiorno(Integer giornoSettimana, IllegalArgumentException e) {
+        String[] righe = (e.getMessage() == null ? "" : e.getMessage()).split("\n", 2);
+        String giorno = giornoSettimana == null ? "uno dei turni" : "quello di " + Testi.giorno(giornoSettimana);
+        String causa = righe[0].contains(":") ? righe[0].substring(righe[0].indexOf(':') + 1).strip() : righe[0].strip();
+        String cosaFare = righe.length > 1 ? righe[1] : "Correggi il turno: poi aggiungi di nuovo.";
+        return new IllegalArgumentException("Nessun turno aggiunto, " + giorno + " non va: " + causa + "\n" + cosaFare);
+    }
+
     @Transactional
     Esito<LezioneDto> modificaLezione(Utente u, UUID id, LezioneInput in) {
         Lezione l = lezione(u, id);
@@ -150,22 +197,27 @@ class GestionePianoService {
     }
 
     /**
-     * Toglie il turno dal piano. Se è già iniziato (o ha degli iscritti) resta nello storico e smette da oggi;
-     * se non è ancora iniziato e nessuno è iscritto si elimina.
+     * Toglie il turno dal piano. Se non è ancora iniziato si elimina (409 se ha iscritti: vanno tolti prima); se è già
+     * iniziato si termina: l'ultimo giorno è oggi, quindi non si tiene più da domani, e lo storico (presenze, iscrizioni) resta.
      */
     @Transactional
     void togliLezione(Utente u, UUID id) {
         Lezione l = lezione(u, id);
         LocalDate oggi = LocalDate.now(FUSO);
         boolean conIscritti = !iscrizioni.findByLezioneIdOrderByDal(id).isEmpty();
-        if (l.getValidaDal().isAfter(oggi) && !conIscritti) lezioni.delete(l);
-        else l.terminaIl(l.getValidaDal().isAfter(oggi) ? l.getValidaDal() : oggi);
+        if (l.getValidaDal().isAfter(oggi)) {
+            if (conIscritti) {
+                int n = iscrizioni.findByLezioneIdOrderByDal(id).size();
+                throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può eliminare: il turno ha " + n + (n == 1 ? " iscritto" : " iscritti") + ".\nTogli prima gli iscritti: poi potrai eliminarlo.");
+            }
+            lezioni.delete(l);
+        } else l.terminaIl(oggi);
     }
 
     @Transactional
     Esito<UUID> aggiungiEccezione(Utente u, UUID lezioneId, EccezioneInput in) {
         Lezione l = lezione(u, lezioneId);
-        if (in.data() == null) throw new IllegalArgumentException("Indica il giorno della lezione.");
+        if (in.data() == null) throw new IllegalArgumentException("Non si può modificare quel giorno: manca la data.\nIndica il giorno del turno: poi salva di nuovo.");
         Eccezione e = l.aggiungiEccezione(in.data(), in.tipo(), in.nuovaData(), in.nuovoInizio(), in.nuovoFine(), in.motivo());
         lezioni.flush();
         List<String> avvisi = e.getTipo() == TipoEccezione.SPOSTATA
@@ -177,7 +229,7 @@ class GestionePianoService {
     /** Annulla il salto o lo spostamento: la lezione torna regolare in quella data. */
     @Transactional
     void togliEccezione(Utente u, UUID id) {
-        Eccezione e = eccezioni.findById(id).orElseThrow(() -> new NonTrovato("Modifica non trovata."));
+        Eccezione e = eccezioni.findById(id).orElseThrow(() -> new NonTrovato("Non si trova la modifica: forse è già stata annullata.\nAggiorna la pagina: il piano è già cambiato."));
         Lezione l = lezione(u, e.getLezione().getId());
         l.getEccezioni().remove(e);
     }
@@ -189,8 +241,8 @@ class GestionePianoService {
 
     @Transactional(readOnly = true)
     Calendario chiusure(Utente u, LocalDate da, LocalDate a) {
-        if (a.isBefore(da)) throw new IllegalArgumentException("La data finale è prima di quella iniziale.");
-        if (java.time.temporal.ChronoUnit.DAYS.between(da, a) > 400) throw new IllegalArgumentException("Intervallo troppo lungo: al massimo una stagione.");
+        if (a.isBefore(da)) throw new IllegalArgumentException("Non si può mostrare il calendario: la data finale è prima di quella iniziale.\nCambia le date: la finale deve essere uguale o dopo l'iniziale.");
+        if (java.time.temporal.ChronoUnit.DAYS.between(da, a) > 400) throw new IllegalArgumentException("Non si può mostrare il calendario: l'intervallo è troppo lungo.\nScegli un periodo più breve: al massimo una stagione.");
         Set<UUID> imp = accesso.visibili(u);
         List<UUID> gestiti = List.copyOf(accesso.gestiti(u));
         if (imp.isEmpty()) return new Calendario(gestiti, List.of());
@@ -201,7 +253,7 @@ class GestionePianoService {
 
     @Transactional
     Esito<EventoDto> creaEvento(Utente u, EventoInput in) {
-        if (in.impiantoId() == null) throw new IllegalArgumentException("Scegli l'impianto.");
+        if (in.impiantoId() == null) throw new IllegalArgumentException("Non si può creare l'evento: manca l'impianto.\nScegli l'impianto: poi salva di nuovo.");
         accesso.richiediGestione(u, in.impiantoId());
         Evento e = new Evento(in.impiantoId());
         applica(e, in);
@@ -212,7 +264,7 @@ class GestionePianoService {
     @Transactional
     Esito<EventoDto> modificaEvento(Utente u, UUID id, EventoInput in) {
         Evento e = evento(u, id);
-        if (e.isAnnullato()) throw new it.leonexiii.gestionale.condiviso.Conflitto("L'evento è annullato: non si può modificare.");
+        if (e.isAnnullato()) throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può modificare l'evento: è annullato.\nCrea un nuovo evento: quello annullato resta nello storico.");
         applica(e, in);
         eventi.flush();
         return new Esito<>(dto(e), avvisiEvento(e));
@@ -227,8 +279,8 @@ class GestionePianoService {
 
     @Transactional(readOnly = true)
     EventoDto evento(Utente u, UUID id, boolean soloLettura) {
-        Evento e = eventi.findById(id).orElseThrow(() -> new NonTrovato("Evento non trovato."));
-        if (!accesso.visibili(u).contains(e.getImpiantoId())) throw new NonTrovato("Evento non trovato.");
+        Evento e = eventi.findById(id).orElseThrow(() -> new NonTrovato("Non si trova l'evento: forse è stato tolto.\nAggiorna la pagina: il piano è già cambiato."));
+        if (!accesso.visibili(u).contains(e.getImpiantoId())) throw new NonTrovato("Non si trova l'evento: forse è stato tolto.\nAggiorna la pagina: il piano è già cambiato.");
         return dto(e);
     }
 
@@ -272,7 +324,7 @@ class GestionePianoService {
         if (java.time.temporal.ChronoUnit.DAYS.between(da, a) > PianoService.GIORNI_MASSIMI) a = da.plusDays(PianoService.GIORNI_MASSIMI);
         return piano.calcola(Set.of(impiantoId), spazi, da, a).stream()
             .filter(mia).filter(o -> !o.conflitti().isEmpty())
-            .map(o -> o.data() + ": si sovrappone a " + String.join(", ", o.conflitti()))
+            .map(o -> Testi.data(o.data()) + ": si sovrappone a " + String.join(", ", o.conflitti()))
             .distinct().limit(10).toList();
     }
 
@@ -284,11 +336,11 @@ class GestionePianoService {
         Map<UUID, Integer> assettoPerVasca = new java.util.HashMap<>();
         for (UUID id : spazi) {
             Impianti.SpazioBreve s = perId.get(id);
-            if (s == null) throw new IllegalArgumentException("Uno spazio non appartiene all'impianto.");
+            if (s == null) throw new IllegalArgumentException("Non si può salvare: uno spazio non è di questo impianto.\nScegli vasche e corsie dell'impianto del corso: poi salva di nuovo.");
             if (s.padreId() == null || s.assetto() == null) continue;
             Integer prima = assettoPerVasca.putIfAbsent(s.padreId(), s.assetto());
             if (prima != null && !prima.equals(s.assetto()))
-                throw new IllegalArgumentException("Corsie di assetti diversi: scegli corsie della vasca divisa tutte nello stesso modo (a " + prima + " o a " + s.assetto() + ").");
+                throw new IllegalArgumentException("Non si può salvare: le corsie sono di assetti diversi.\nScegli corsie divise tutte nello stesso modo: tutte a " + prima + " oppure tutte a " + s.assetto() + ".");
         }
     }
 
@@ -301,8 +353,8 @@ class GestionePianoService {
             if (s == null || s.padreId() == null || s.assetto() == null) continue;
             Integer richiesto = fasce.assettoPer(s.padreId(), in.giornoSettimana(), in.inizio(), in.fine(), in.validaDal(), in.validaAl());
             if (richiesto != null && !richiesto.equals(s.assetto()))
-                throw new IllegalArgumentException("In quella fascia la vasca è divisa in " + richiesto + " corsie: scegli le corsie a " + richiesto
-                    + " (o cambia prima l'assetto della fascia).");
+                throw new IllegalArgumentException("Non si può salvare: in quella fascia la vasca è divisa in " + richiesto + " corsie.\nScegli le corsie a " + richiesto
+                    + ": oppure cambia prima l'assetto della fascia.");
         }
     }
 
@@ -312,34 +364,34 @@ class GestionePianoService {
             c.livelloSuccessivo(null);
             return;
         }
-        Corso dopo = corsi.findById(successivoId).orElseThrow(() -> new IllegalArgumentException("Il livello successivo non esiste."));
-        if (!dopo.getImpiantoId().equals(c.getImpiantoId())) throw new IllegalArgumentException("Il livello successivo deve essere un corso dello stesso impianto.");
+        Corso dopo = corsi.findById(successivoId).orElseThrow(() -> new IllegalArgumentException("Non si può scegliere il livello successivo: il corso non esiste più.\nScegli un altro corso: oppure nessuno."));
+        if (!dopo.getImpiantoId().equals(c.getImpiantoId())) throw new IllegalArgumentException("Non si può scegliere il livello successivo: è di un altro impianto.\nScegli un corso dello stesso impianto: oppure nessuno.");
         Set<UUID> visti = new java.util.HashSet<>();
         for (Corso x = dopo; x != null && visti.add(x.getId()); x = x.getLivelloSuccessivoId() == null ? null : corsi.findById(x.getLivelloSuccessivoId()).orElse(null))
-            if (x.getId().equals(c.getId())) throw new IllegalArgumentException("Con questo livello successivo i livelli girerebbero in tondo: «" + dopo.getNome() + "» porta già a «" + c.getNome() + "».");
+            if (x.getId().equals(c.getId())) throw new IllegalArgumentException("Non si può scegliere questo livello successivo: i livelli girerebbero in tondo.\nScegli un altro corso: «" + dopo.getNome() + "» porta già a «" + c.getNome() + "».");
         c.livelloSuccessivo(successivoId);
     }
 
     private void controllaIstruttore(UUID personaId, UUID impiantoId) {
         if (personaId == null) return;
         if (!persone.haPermesso(personaId, Permesso.TURNI, impiantoId) && !persone.haPermesso(personaId, Permesso.PIANO_MODIFICA, impiantoId))
-            throw new IllegalArgumentException("L'istruttore deve far parte dello staff dell'impianto.");
+            throw new IllegalArgumentException("Non si può scegliere questo istruttore: non fa parte dello staff dell'impianto.\nScegli una persona dello staff: oppure aggiungila prima allo staff.");
     }
 
     private Corso corso(Utente u, UUID id) {
-        Corso c = corsi.findById(id).orElseThrow(() -> new NonTrovato("Corso non trovato."));
+        Corso c = corsi.findById(id).orElseThrow(() -> new NonTrovato("Non si trova il corso: forse è stato tolto.\nAggiorna la pagina: l'elenco è già cambiato."));
         accesso.richiediGestione(u, c.getImpiantoId());
         return c;
     }
 
     private Lezione lezione(Utente u, UUID id) {
-        Lezione l = lezioni.completa(id).orElseThrow(() -> new NonTrovato("Lezione non trovata."));
+        Lezione l = lezioni.completa(id).orElseThrow(() -> new NonTrovato("Non si trova il turno: forse è stato tolto.\nAggiorna la pagina: il piano è già cambiato."));
         accesso.richiediGestione(u, l.getCorso().getImpiantoId());
         return l;
     }
 
     private Evento evento(Utente u, UUID id) {
-        Evento e = eventi.findById(id).orElseThrow(() -> new NonTrovato("Evento non trovato."));
+        Evento e = eventi.findById(id).orElseThrow(() -> new NonTrovato("Non si trova l'evento: forse è stato tolto.\nAggiorna la pagina: il piano è già cambiato."));
         accesso.richiediGestione(u, e.getImpiantoId());
         return e;
     }
@@ -393,7 +445,8 @@ class GestionePianoService {
     private static LezioneDto dto(Lezione l, Map<UUID, String> nomi, Numeri numeri) {
         return new LezioneDto(l.getId(), l.getGiornoSettimana(), l.getInizio(), l.getFine(), l.getValidaDal(), l.getValidaAl(),
             l.getSpazi().stream().sorted().toList(), breve(l.getIstruttoreId(), nomi), brevi(l.getIstruttori(), l.getIstruttoreId(), nomi),
-            l.getCadenza(), l.getPosti(), numeri.iscritti().getOrDefault(l.getId(), 0), numeri.inAttesa().getOrDefault(l.getId(), 0));
+            l.getCadenza(), l.getPosti(), numeri.iscritti().getOrDefault(l.getId(), 0), numeri.inAttesa().getOrDefault(l.getId(), 0),
+            !l.getValidaDal().isAfter(LocalDate.now(FUSO)));
     }
 
     private EventoDto dto(Evento e) {

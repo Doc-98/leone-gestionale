@@ -48,7 +48,7 @@ class EsitoLivello {
     }
 
     void decidi(Esito esito, UUID chi, Instant quando) {
-        if (esito == null) throw new IllegalArgumentException("Scegli l'esito.");
+        if (esito == null) throw new IllegalArgumentException("Non si può salvare: manca l'esito.\nScegli l'esito: poi salva di nuovo.");
         this.esito = esito;
         this.decisoDa = chi;
         this.decisoIl = quando;

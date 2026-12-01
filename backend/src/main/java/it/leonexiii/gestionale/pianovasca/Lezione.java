@@ -85,11 +85,11 @@ class Lezione {
 
     void modifica(int giornoSettimana, LocalTime inizio, LocalTime fine, LocalDate validaDal, LocalDate validaAl, Set<UUID> spazi,
                   List<UUID> istruttori, Cadenza cadenza) {
-        if (giornoSettimana < 1 || giornoSettimana > 7) throw new IllegalArgumentException("Giorno della settimana tra 1 (lunedì) e 7 (domenica).");
-        if (inizio == null || fine == null || !fine.isAfter(inizio)) throw new IllegalArgumentException("La fine della lezione deve essere dopo l'inizio.");
-        if (validaDal == null) throw new IllegalArgumentException("Indica da quando vale la lezione.");
-        if (validaAl != null && validaAl.isBefore(validaDal)) throw new IllegalArgumentException("La fine della validità è prima dell'inizio.");
-        if (spazi == null || spazi.isEmpty()) throw new IllegalArgumentException("Scegli almeno una vasca o una corsia.");
+        if (giornoSettimana < 1 || giornoSettimana > 7) throw new IllegalArgumentException("Non si può salvare il turno: il giorno della settimana non è valido.\nScegli un giorno da lunedì a domenica: poi salva di nuovo.");
+        if (inizio == null || fine == null || !fine.isAfter(inizio)) throw new IllegalArgumentException("Non si può salvare il turno: la fine è prima dell'inizio.\nCambia l'orario: la fine deve essere dopo l'inizio.");
+        if (validaDal == null) throw new IllegalArgumentException("Non si può salvare il turno: manca la data di inizio.\nIndica da quando vale: poi salva di nuovo.");
+        if (validaAl != null && validaAl.isBefore(validaDal)) throw new IllegalArgumentException("Non si può salvare il turno: l'ultimo giorno è prima del primo.\nCambia le date: l'ultimo giorno deve essere uguale o dopo il primo.");
+        if (spazi == null || spazi.isEmpty()) throw new IllegalArgumentException("Non si può salvare il turno: manca lo spazio.\nScegli almeno una vasca o una corsia: poi salva di nuovo.");
         this.giornoSettimana = (short) giornoSettimana;
         this.inizio = inizio;
         this.fine = fine;
@@ -103,7 +103,7 @@ class Lezione {
         this.istruttori.addAll(suoi);
         this.cadenza = cadenza == null ? Cadenza.SETTIMANALE : cadenza;
         if (this.cadenza == Cadenza.MENSILE && validaDal.getDayOfWeek().getValue() != giornoSettimana)
-            throw new IllegalArgumentException("Per un turno mensile la prima data deve cadere di " + Testi.giorno(giornoSettimana) + ".");
+            throw new IllegalArgumentException("Non si può salvare il turno mensile: la prima data non cade di " + Testi.giorno(giornoSettimana) + ".\nScegli una data che cada di " + Testi.giorno(giornoSettimana) + ": il turno si ripete in quel giorno del mese.");
     }
 
     /** La lezione cade in quella data (giorno della settimana e validità)? */
@@ -127,8 +127,8 @@ class Lezione {
     }
 
     Eccezione aggiungiEccezione(LocalDate data, TipoEccezione tipo, LocalDate nuovaData, LocalTime nuovoInizio, LocalTime nuovoFine, String motivo) {
-        if (!cadeIl(data)) throw new IllegalArgumentException("La lezione non si tiene il " + data + ".");
-        if (eccezioneIl(data).isPresent()) throw new it.leonexiii.gestionale.condiviso.Conflitto("Per quel giorno c'è già una modifica: annullala prima.");
+        if (!cadeIl(data)) throw new IllegalArgumentException("Non si può modificare quel giorno: il turno non si tiene " + Testi.data(data) + ".\nScegli un giorno in cui il turno si tiene: lo vedi nel piano.");
+        if (eccezioneIl(data).isPresent()) throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può modificare quel giorno: c'è già una modifica per " + Testi.data(data) + ".\nAnnulla la modifica che c'è: poi falla di nuovo.");
         Eccezione e = new Eccezione(this, data, tipo, nuovaData, nuovoInizio, nuovoFine, motivo);
         eccezioni.add(e);
         return e;
@@ -145,7 +145,7 @@ class Lezione {
     Integer getPosti() { return posti == null ? null : posti.intValue(); }
 
     void posti(Integer posti) {
-        if (posti != null && (posti < 1 || posti > 500)) throw new IllegalArgumentException("Posti non validi.");
+        if (posti != null && (posti < 1 || posti > 500)) throw new IllegalArgumentException("Non si può salvare il turno: i posti non sono validi.\nScrivi un numero da 1 a 500: oppure lascia vuoto se non c'è un limite.");
         this.posti = posti == null ? null : posti.shortValue();
     }
 
@@ -157,7 +157,7 @@ class Lezione {
 
     /** Nuovo orario (quando la fascia in cui sta cambia orario). */
     void orario(LocalTime inizio, LocalTime fine) {
-        if (!fine.isAfter(inizio)) throw new IllegalArgumentException("La fine deve essere dopo l'inizio.");
+        if (!fine.isAfter(inizio)) throw new IllegalArgumentException("Non si può cambiare l'orario: la fine è prima dell'inizio.\nCambia l'orario: la fine deve essere dopo l'inizio.");
         this.inizio = inizio;
         this.fine = fine;
     }
