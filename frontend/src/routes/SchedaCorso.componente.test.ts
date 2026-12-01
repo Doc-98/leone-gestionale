@@ -11,7 +11,7 @@ const spazi: SpazioPiano[] = [
 ];
 const lezione = (id: string, giorno: number, extra: Partial<Lezione> = {}): Lezione => ({
   id, giornoSettimana: giorno, inizio: '17:00:00', fine: '17:45:00', validaDal: '2026-09-01', validaAl: null, spazi: ['c1'], istruttore: null, istruttori: [],
-  cadenza: 'SETTIMANALE', posti: 8, iscritti: 3, inAttesa: 0, ...extra,
+  cadenza: 'SETTIMANALE', posti: 8, iscritti: 3, inAttesa: 0, ...extra, iniziato: extra.iniziato ?? false,
 });
 const corso = (lezioni: Lezione[]): Corso => ({
   id: 'k1', impiantoId: 'i1', nome: 'Delfini', tipo: 'SCUOLA_NUOTO', livello: null, etaDa: null, etaA: null,
