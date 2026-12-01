@@ -122,8 +122,8 @@ class RichiestaTurno {
 
     /** Il coordinatore propone la sostituzione a un collega preciso, anche se era aperta o già presa da un altro. */
     void proponiA(UUID collega, UUID coordinatore) {
-        if (tipo != TipoRichiesta.SOSTITUZIONE) throw new Conflitto("Si propongono solo le sostituzioni.");
-        if (!stato.aperta()) throw new Conflitto("La richiesta è già chiusa.");
+        if (tipo != TipoRichiesta.SOSTITUZIONE) throw new Conflitto("Non si può proporre: si propongono a un collega solo le sostituzioni.\nApprova la richiesta: cambi orario e scambi si confermano, non si propongono a un altro.");
+        if (!stato.aperta()) throw giaChiusa("proporre");
         this.collegaId = collega;
         this.propostaDa = coordinatore;
         this.stato = StatoRichiesta.IN_ATTESA_COLLEGA;
@@ -131,21 +131,21 @@ class RichiestaTurno {
 
     /** Nessuno può sostituire: la sostituzione si chiude e il turno resta da assegnare. */
     void lasciaScoperto(UUID decisore, String nota) {
-        if (tipo != TipoRichiesta.SOSTITUZIONE) throw new Conflitto("Solo una sostituzione lascia il turno scoperto.");
-        if (!stato.aperta()) throw new Conflitto("La richiesta è già chiusa.");
+        if (tipo != TipoRichiesta.SOSTITUZIONE) throw new Conflitto("Non si può lasciare scoperto: solo per una sostituzione il turno può restare da assegnare.\nApprova la richiesta: per gli altri tipi il turno cambia orario o persona.");
+        if (!stato.aperta()) throw giaChiusa("lasciare scoperto");
         this.collegaId = null;
         chiudi(StatoRichiesta.APPROVATA, decisore, nota);
     }
 
     void annulla() {
-        if (!stato.aperta()) throw new Conflitto("La richiesta è già chiusa.");
+        if (!stato.aperta()) throw giaChiusa("annullare");
         this.stato = StatoRichiesta.ANNULLATA;
         this.decisaIl = Instant.now();
     }
 
     /** Chiusa dal programma (es. la postazione del turno è stata eliminata): nessuno l'ha decisa. */
     void chiudiDaSistema(String nota) {
-        if (!stato.aperta()) throw new Conflitto("La richiesta è già chiusa.");
+        if (!stato.aperta()) throw giaChiusa("chiudere");
         this.stato = StatoRichiesta.ANNULLATA;
         this.decisaIl = Instant.now();
         this.notaDecisione = nota;
@@ -163,14 +163,29 @@ class RichiestaTurno {
      */
     void respingi(UUID decisore, String nota) {
         throw new Conflitto(switch (tipo) {
-            case SOSTITUZIONE -> "Una sostituzione non si respinge: chi la chiede ha avvisato che sarà assente. Proponila a un collega o lascia il turno scoperto.";
-            case CAMBIO_ORARIO -> "Un cambio orario non si respinge: chi lo chiede ha avvisato che non ci sarà. Approvalo, creando un turno per l'orario che resta scoperto o lasciandolo scoperto.";
-            case SCAMBIO -> "Uno scambio non si respinge: i due colleghi l'hanno già concordato. Confermalo.";
+            case SOSTITUZIONE -> "Non si può respingere: chi chiede una sostituzione ha avvisato che sarà assente.\nProponila a un collega o lascia il turno scoperto: così il turno resta da coprire.";
+            case CAMBIO_ORARIO -> "Non si può respingere: chi chiede un cambio orario ha avvisato che non ci sarà.\nApprovalo: puoi creare un turno per l'orario che resta scoperto o lasciarlo scoperto.";
+            case SCAMBIO -> "Non si può respingere: i due colleghi hanno già concordato lo scambio.\nConfermalo: approvandolo i due turni si scambiano.";
         });
     }
 
     private void richiedi(StatoRichiesta atteso) {
-        if (stato != atteso) throw new Conflitto("La richiesta non è più in questo stato (ora: " + stato + ").");
+        if (stato != atteso)
+            throw new Conflitto("Non si può procedere: la richiesta ora è " + descrizione(stato) + ".\nAggiorna l'elenco: qualcuno l'ha già fatta avanzare o chiusa.");
+    }
+
+    private static Conflitto giaChiusa(String verbo) {
+        return new Conflitto("Non si può " + verbo + ": la richiesta è già chiusa.\nAggiorna l'elenco: è già stata decisa o annullata.");
+    }
+
+    private static String descrizione(StatoRichiesta s) {
+        return switch (s) {
+            case IN_ATTESA_COLLEGA -> "in attesa del collega";
+            case IN_ATTESA_APPROVAZIONE -> "in attesa di approvazione";
+            case APPROVATA -> "approvata";
+            case RESPINTA -> "respinta";
+            case ANNULLATA -> "annullata";
+        };
     }
 
     private void chiudi(StatoRichiesta esito, UUID decisore, String nota) {

@@ -201,7 +201,7 @@ class PianificazioneERichiesteTest extends ProvaApi {
         // come le sostituzioni, uno scambio non si respinge: si conferma
         var resp = coord.post("/api/richieste/" + id + "/respingi", "{}");
         assertThat(resp.statusCode()).isEqualTo(409);
-        assertThat(resp.body()).contains("Uno scambio non si respinge");
+        assertThat(resp.body()).contains("Non si può respingere").contains("Confermalo");
         assertThat(json(coord.post("/api/richieste/" + id + "/approva", ""))).containsEntry("stato", "APPROVATA");
 
         var turni = lista(coord.get("/api/turni?da=2027-04-12&a=2027-04-13")).stream().map(ProvaApi::mappa).toList();

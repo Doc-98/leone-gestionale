@@ -281,7 +281,7 @@ button.x-btn.conf-armata { height: 32px; padding: 0 var(--space-8); border-radiu
 .page-title { margin: var(--space-2) 0 0; font-family: var(--font-display); font-size: var(--text-3xl); font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; }
 .muted { color: var(--muted); }
 .small { font-size: var(--text-sm); }
-.msg { margin: 0; padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); font-size: var(--text-md); line-height: 1.4; }
+.msg { margin: 0; padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); font-size: var(--text-md); line-height: 1.4; white-space: pre-line; }
 .msg.err { position: relative; padding-left: 38px; background: var(--warn-bg); color: var(--warn); }
 /* Un errore si riconosce anche senza colore: triangolo d'avviso disegnato nel colore del testo */
 .msg.err::before {
