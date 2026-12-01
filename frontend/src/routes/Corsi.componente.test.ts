@@ -6,7 +6,7 @@ import Corsi from './Corsi.svelte';
 /** L'elenco dei corsi (blocco 7, Piscina, lotto 1): stati vuoti, un solo principale, pillole, chip con la ✓. Dati inventati. */
 const lezione = (inAttesa: number): Lezione => ({
   id: 'l1', giornoSettimana: 1, inizio: '17:00:00', fine: '17:45:00', validaDal: '2026-09-01', validaAl: null, spazi: [], istruttore: null, istruttori: [],
-  cadenza: 'SETTIMANALE', posti: 8, iscritti: 3, inAttesa,
+  cadenza: 'SETTIMANALE', posti: 8, iscritti: 3, inAttesa, iniziato: false,
 });
 const corso = (id: string, nome: string, inAttesa: number, attivo = true): Corso => ({
   id, impiantoId: 'i1', nome, tipo: 'SCUOLA_NUOTO', livello: null, etaDa: null, etaA: null, istruttore: { id: 'p1', nome: 'Marta Esempio' },
