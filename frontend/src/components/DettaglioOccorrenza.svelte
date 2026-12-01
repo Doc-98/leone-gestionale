@@ -26,7 +26,7 @@
 <div class="dett {colore(o.categoria)}">
   <div class="testa">
     <span class="tag cat">{nomeCategoria(o)}</span>
-    {#if STATI[o.stato]}<span class="tag t-warn">{STATI[o.stato]}</span>{/if}
+    {#if STATI[o.stato]}<span class="pill warn">{STATI[o.stato]}</span>{/if}
   </div>
   <h3>{o.titolo}</h3>
   {#if o.dettaglio}<p class="muted nomargin">{o.dettaglio}</p>{/if}
@@ -49,7 +49,7 @@
   {/if}
 
   {#if vediIscritti}
-    <div class="azioni"><button class="btn btn-primary" onclick={azioni.iscritti}>Iscritti e presenze</button></div>
+    <div class="azioni"><button class="btn btn-accent" onclick={azioni.iscritti}><Icona nome="persone" />Apri iscritti e presenze</button></div>
   {/if}
   {#if gestore}
     <div class="azioni">
@@ -74,7 +74,7 @@
 <style>
   .dett { display: flex; flex-direction: column; gap: var(--space-8); }
   .testa { display: flex; gap: var(--space-6); flex-wrap: wrap; }
-  .cat { background: var(--c-bg); color: var(--c-fg); box-shadow: inset 3px 0 0 var(--c-line); }
+  .cat { background: var(--c-bg); color: var(--c-fg); }
   h3 { margin: 0; font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 800; line-height: 1.15; }
   dl { display: grid; grid-template-columns: 96px 1fr; gap: var(--space-6) var(--space-12); margin: var(--space-4) 0 0; }
   dt { font-size: var(--text-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 2px; }

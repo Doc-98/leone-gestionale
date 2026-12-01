@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SpazioPiano } from '../lib/api';
+  import Icona from './Icona.svelte';
 
   /** Vasche e corsie da toccare: la vasca intera oppure alcune corsie. */
   let { spazi, scelti = $bindable(), vuotoSignifica = '' }: {
@@ -37,13 +38,13 @@
 
 <div class="scelta">
   {#if vuotoSignifica}
-    <button type="button" class="chip" aria-pressed={scelti.length === 0} onclick={() => (scelti = [])}>{vuotoSignifica}</button>
+    <button type="button" class="chip" aria-pressed={scelti.length === 0} onclick={() => (scelti = [])}>{#if scelti.length === 0}<Icona nome="check" />{/if}{vuotoSignifica}</button>
   {/if}
   {#each vasche as v (v.id)}
     {@const corsie = corsieDi(v.id)}
     <div class="vasca">
       <button type="button" class="chip" aria-pressed={scelti.includes(v.id)} onclick={() => alterna(v.id, null)}>
-        {v.nome}{corsie.length ? ' (intera)' : ''}
+        {#if scelti.includes(v.id)}<Icona nome="check" />{/if}{v.nome}{corsie.length ? ' (intera)' : ''}
       </button>
       {#if assettiDi(v.id).length > 1}
         <div class="seg assetti" style="grid-template-columns: repeat({assettiDi(v.id).length}, 1fr)" role="group" aria-label="Divisione in corsie">
@@ -56,7 +57,7 @@
         <div class="corsie" role="group" aria-label="Corsie di {v.nome}">
           {#each corsie as c (c.id)}
             <button type="button" class="chip corsia" aria-pressed={scelti.includes(c.id)} onclick={() => alterna(c.id, v.id)}>
-              {c.nome.replace(/^Corsia\s*/i, '')}
+              {#if scelti.includes(c.id)}<Icona nome="check" />{/if}{c.nome.replace(/^Corsia\s*/i, '')}
             </button>
           {/each}
         </div>
@@ -69,6 +70,6 @@
   .scelta { display: flex; flex-direction: column; gap: var(--space-10); }
   .vasca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
   .corsie { display: flex; flex-wrap: wrap; gap: var(--space-6); }
-  .corsia { min-width: 40px; padding: 0 var(--space-10); }
+  .corsia { min-width: 44px; padding: 0 var(--space-10); }
   .assetti { width: 220px; }
 </style>

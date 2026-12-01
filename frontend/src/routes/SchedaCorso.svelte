@@ -2,10 +2,14 @@
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
   import Foglio from '../components/Foglio.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
+  import Schede from '../components/Schede.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import Iscritti from './Iscritti.svelte';
   import CorsoForm from './CorsoForm.svelte';
   import LezioneForm from './LezioneForm.svelte';
-  import { tick } from 'svelte';
+  import { intrappola } from '../lib/fuoco';
+  import type { Scheda as SchedaDef } from '../lib/schede';
   import { api, messaggioErrore, type Corso, type FasciaOraria, type Lezione, type PersonaBreve, type SpazioPiano } from '../lib/api';
   import { aggiungiGiorni, dataBreve, dataLunga, GIORNI_BREVI, GIORNI_ESTESI, giornoTitolo, iso, ora, turnoSettimanale } from '../lib/date';
   import { quanti } from '../lib/plurali';
@@ -39,14 +43,14 @@
   type ModoTurni = 'orario' | 'giorno';
 
   const oggi = iso(new Date());
-  const SCHEDE: { id: Scheda; nome: string }[] = [
-    { id: 'turni', nome: 'Turni' }, { id: 'attesa', nome: "Lista d'attesa" }, { id: 'dettagli', nome: 'Dettagli' },
-  ];
   const leggiScheda = (): Scheda => {
     try { const s = sessionStorage.getItem('scheda-corso'); if (s === 'turni' || s === 'attesa' || s === 'dettagli') return s; } catch { /* niente */ }
     return 'turni';
   };
   let scheda = $state<Scheda>(leggiScheda());
+  $effect(() => {
+    try { sessionStorage.setItem('scheda-corso', scheda); } catch { /* niente */ }
+  });
   let modo = $state<ModoTurni>(leggiPreferenza<ModoTurni>('corso.turni', 'orario', ['orario', 'giorno']));
   $effect(() => salvaPreferenza('corso.turni', modo));
   const modoEffettivo = $derived<ModoTurni>(schermo.larga ? modo : 'giorno');
@@ -71,26 +75,25 @@
   const conPostiLiberi = $derived(attivi.filter((l) => l.posti != null && l.posti > l.iscritti));
   const doveAbituale = $derived(doveBreve([...new Set(attivi.flatMap((l) => l.spazi))], spazi));
 
-  const turnoAperto = $derived(foglio?.tipo === 'turno' ? corso.lezioni.find((l) => l.id === (foglio as { id: string }).id) ?? null : null);
+  /** Le schede con il loro segno: quanti turni, e (ambra) quante persone aspettano. */
+  const SCHEDE = $derived<SchedaDef<Scheda>[]>([
+    { id: 'turni', nome: 'Turni', segno: attivi.length ? { testo: String(attivi.length) } : undefined },
+    { id: 'attesa', nome: "Lista d'attesa", segno: r.inAttesa ? { testo: String(r.inAttesa), warn: true } : undefined },
+    { id: 'dettagli', nome: 'Dettagli' },
+  ]);
 
-  function vai(s: Scheda) {
-    scheda = s;
-    try { sessionStorage.setItem('scheda-corso', s); } catch { /* niente */ }
-  }
-  async function tastiSchede(e: KeyboardEvent) {
-    const i = SCHEDE.findIndex((x) => x.id === scheda);
-    const j = e.key === 'ArrowRight' ? (i + 1) % SCHEDE.length : e.key === 'ArrowLeft' ? (i - 1 + SCHEDE.length) % SCHEDE.length
-      : e.key === 'Home' ? 0 : e.key === 'End' ? SCHEDE.length - 1 : -1;
-    if (j < 0) return;
-    e.preventDefault();
-    vai(SCHEDE[j].id);
-    await tick();
-    document.getElementById(`tab-c-${SCHEDE[j].id}`)?.focus();
-  }
+  /** «Impostazioni del turno» aperte: il principale del foglio è il loro «Salva il turno», «Salva le presenze» passa a secondario. */
+  let impostazioniAperte = $state(false);
+  $effect(() => {
+    if (foglio?.tipo !== 'turno') impostazioniAperte = false;
+  });
+
+  const turnoAperto = $derived(foglio?.tipo === 'turno' ? corso.lezioni.find((l) => l.id === (foglio as { id: string }).id) ?? null : null);
 
   // ── Un turno ──
   const orario = (l: Pick<Lezione, 'inizio' | 'fine'>) => `${ora(l.inizio)}–${ora(l.fine)}`;
-  const nomeTurno = (l: Lezione) => `${GIORNI_ESTESI[l.giornoSettimana]} ${orario(l)}`;
+  /** «lun 17:00–17:45» */
+  const nomeTurno = (l: Lezione) => turnoSettimanale(l.giornoSettimana, l.inizio, l.fine);
   const istruttoriDi = (l: Lezione) => (l.istruttori.length ? l.istruttori : corso.istruttore ? [corso.istruttore] : []);
   const pieno = (l: Lezione) => l.posti != null && l.iscritti >= l.posti;
   /** La prossima data (da oggi) in cui il turno si tiene; se è finito, l'ultima. */
@@ -258,7 +261,7 @@
 <svelte:window onclick={chiudiRapido} onkeydown={(e) => e.key === 'Escape' && (rapido = null)} />
 
 <section class="page scheda-corso {colore(corso.tipo)}">
-  <a class="briciole" href="#/corsi"><Icona nome="sx" />Corsi</a>
+  <a class="btn btn-secondary btn-sm sx" href="#/corsi"><Icona nome="indietro" />Corsi</a>
 
   <section class="card riassunto">
     <div class="chi">
@@ -269,13 +272,12 @@
           {#if corso.livello || corso.etaDa != null || corso.etaA != null}<span>{[corso.livello, eta(corso.etaDa, corso.etaA)].filter(Boolean).join(' · ')}</span>{/if}
           {#if parco.length}<span>{parco.length === 1 ? 'Istruttore' : 'Istruttori'} {#each parco as p, i (p.id)}<b>{p.nome}</b>{i < parco.length - 1 ? ', ' : ''}{/each}</span>{/if}
           {#if doveAbituale}<span>{doveAbituale}</span>{/if}
-          {#if !corso.attivo}<span class="tag t-altro">non attivo</span>{/if}
+          {#if !corso.attivo}<span class="pill">non attivo</span>{/if}
         </div>
       </div>
       {#if gestore}
         <div class="azioni-r">
-          <button class="btn btn-primary" onclick={() => ((foglio = { tipo: 'nuovo' }), (messaggio = ''))}><Icona nome="piu" />Aggiungi un turno…</button>
-          <button class="btn btn-secondary" onclick={() => vai('dettagli')}><Icona nome="matita" />Modifica il corso…</button>
+          <button class="btn btn-secondary" onclick={() => (scheda = 'dettagli')}><Icona nome="matita" />Modifica il corso…</button>
         </div>
       {/if}
     </div>
@@ -295,22 +297,14 @@
   {#each avvisi as av (av)}<p class="msg err nomargin">Attenzione: {av}</p>{/each}
   {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
 
-  <div class="schede" role="tablist" aria-label="Sezioni del corso" tabindex="-1" onkeydown={tastiSchede}>
-    {#each SCHEDE as t (t.id)}
-      <button id="tab-c-{t.id}" class="scheda-tab" role="tab" aria-selected={scheda === t.id} aria-controls="pannello-c-{t.id}" tabindex={scheda === t.id ? 0 : -1} onclick={() => vai(t.id)}>
-        {t.nome}
-        {#if t.id === 'turni'}<span class="conta">{attivi.length}</span>{/if}
-        {#if t.id === 'attesa' && r.inAttesa}<span class="conta warn">{r.inAttesa}</span>{/if}
-      </button>
-    {/each}
-  </div>
-
-  <div id="pannello-c-{scheda}" role="tabpanel" aria-labelledby="tab-c-{scheda}">
-    {#if scheda === 'turni'}
+  <Schede schede={SCHEDE} bind:attiva={scheda} etichetta="Sezioni del corso" id="corso">
+    {#snippet children(s)}
+    {#if s === 'turni'}
       <section class="card turni">
         <div class="testa-t">
           <h2>Settimana tipo</h2>
-          <span class="muted small grow">Ogni turno è un gruppo con i suoi iscritti: un clic apre iscritti e impostazioni.</span>
+          <Fumetto tema="la settimana tipo">Ogni turno è un gruppo con i suoi iscritti: un clic apre iscritti e impostazioni.</Fumetto>
+          <span class="grow"></span>
           {#if schermo.larga}
             <div class="seg modo" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Come mostrare i turni">
               <button aria-pressed={modo === 'orario'} onclick={() => (modo = 'orario')}>Per orario</button>
@@ -320,7 +314,7 @@
         </div>
 
         {#if !attivi.length}
-          <p class="muted nomargin">Ancora nessun turno.{gestore ? ' Aggiungine uno con «Aggiungi un turno…».' : ''}</p>
+          <StatoVuoto testo="Nessun turno." />
         {:else if modoEffettivo === 'orario'}
           <div class="matrice" role="grid" aria-label="Turni per orario e giorno">
             <span class="ang"></span>
@@ -363,26 +357,35 @@
         {/if}
 
         {#if r.inAttesa && conPostiLiberi.length}
-          <div class="hint">
-            <Icona nome="info" />
-            <span>{r.inAttesa === 1 ? 'Una persona aspetta' : `${r.inAttesa} persone aspettano`} un posto. Ci sono posti liberi
-              {#each conPostiLiberi.slice(0, 4) as l, i (l.id)}{i ? ', ' : ''}<button class="link" onclick={() => (foglio = { tipo: 'turno', id: l.id })}>{turnoSettimanale(l.giornoSettimana, l.inizio)} ({(l.posti ?? 0) - l.iscritti})</button>{/each}{conPostiLiberi.length > 4 ? '…' : '.'}</span>
+          <div class="posti-liberi">
+            <span class="hint"><Icona nome="info" />{quanti(r.inAttesa, 'persona aspetta', 'persone aspettano')} un posto: ci sono posti liberi qui.</span>
+            <div class="row a-capo">
+              {#each conPostiLiberi.slice(0, 4) as l (l.id)}
+                <button type="button" class="btn btn-secondary btn-sm" onclick={() => (foglio = { tipo: 'turno', id: l.id })}><Icona nome="freccia" />{turnoSettimanale(l.giornoSettimana, l.inizio)} · {quanti((l.posti ?? 0) - l.iscritti, 'libero', 'liberi')}</button>
+              {/each}
+            </div>
           </div>
         {/if}
+
+        {#if gestore}
+          <button type="button" class="aggiungi-riga" onclick={() => ((foglio = { tipo: 'nuovo' }), (messaggio = ''))}><Icona nome="piu" /><span>Aggiungi un turno…</span></button>
+        {/if}
       </section>
-    {:else if scheda === 'attesa'}
+    {:else if s === 'attesa'}
       <section class="card blocco">
-        <h2>Lista d'attesa</h2>
+        <div class="testa-t">
+          <h2>Lista d'attesa</h2>
+          <Fumetto tema="la lista d'attesa">Le persone in attesa si iscrivono, si avvisano o si tolgono dal turno: aprilo per vederle.</Fumetto>
+        </div>
         {#each conAttesa as l (l.id)}
           <button class="riga-a" onclick={() => (foglio = { tipo: 'turno', id: l.id })}>
-            <span class="grow"><b>{nomeTurno(l)}</b><br /><span class="muted small">{doveBreve(l.spazi, spazi)} · {l.iscritti}{l.posti != null ? `/${l.posti}` : ''} iscritti</span></span>
-            <span class="attesa-t">{l.inAttesa} in attesa</span>
+            <span class="grow riga-d"><b class="nome-2r">{nomeTurno(l)}</b><span class="muted small">{doveBreve(l.spazi, spazi)} · {l.iscritti}{l.posti != null ? `/${l.posti}` : ''} iscritti</span></span>
+            <span class="pill warn">{l.inAttesa} in attesa</span>
             <Icona nome="dx" />
           </button>
         {:else}
-          <p class="muted nomargin">Nessuno in lista d'attesa per questo corso.</p>
+          <StatoVuoto testo="Nessuno in lista d'attesa." />
         {/each}
-        <p class="muted small nomargin">Le persone in attesa si iscrivono, si avvisano o si tolgono dal turno: aprilo per vederle.</p>
       </section>
     {:else}
       <section class="card blocco dettagli">
@@ -399,7 +402,8 @@
         {/if}
       </section>
     {/if}
-  </div>
+    {/snippet}
+  </Schede>
 </section>
 
 {#snippet turno(l: Lezione, conOrario: boolean)}
@@ -424,10 +428,10 @@
 
 {#snippet menuRapido(g: number)}
   {@const fisso = rapido?.fisso}
-  <div class="rapido" class:dx={g >= 5} role="dialog" aria-label="Nuovo turno">
+  <div class="rapido" class:dx={g >= 5} role="dialog" aria-label="Nuovo turno" use:intrappola={{ iniziale: '.rapido-corpo button:not([disabled]), .rapido-corpo input, .rapido-corpo select' }}>
     <div class="rapido-testa">
       <div><p class="lbl">Nuovo turno</p><span class="titolo-r">{titoloRapido}{#if fisso}{' · '}<span class="m">{dalle}–{alle}</span>{/if}</span></div>
-      <button class="azione chiudi" aria-label="Chiudi" title="Chiudi" onclick={() => (rapido = null)}><Icona nome="chiudi" /></button>
+      <span class="chiudi"><Azione cornice icona="chiudi" etichetta="Chiudi" onclick={() => (rapido = null)} /></span>
     </div>
     <div class="rapido-corpo">
       {#if !fisso}
@@ -470,7 +474,7 @@
       <div class="campo-r"><span class="lbl">Istruttori</span>
         <div class="mini-chips larghi" role="group" aria-label="Istruttori">
           {#each parco as p (p.id)}
-            <button aria-pressed={istruttori.includes(p.id)} onclick={() => (istruttori = istruttori.includes(p.id) ? istruttori.filter((x) => x !== p.id) : [...istruttori, p.id])}>{p.nome}</button>
+            <button aria-pressed={istruttori.includes(p.id)} onclick={() => (istruttori = istruttori.includes(p.id) ? istruttori.filter((x) => x !== p.id) : [...istruttori, p.id])}>{#if istruttori.includes(p.id)}<Icona nome="check" />{/if}{p.nome}</button>
           {:else}<span class="muted small">Il corso non ha ancora istruttori: aggiungili nei dettagli.</span>{/each}
         </div>
       </div>
@@ -484,7 +488,7 @@
         {#if ripeti === 'giorni'}
           <div class="mini-chips" role="group" aria-label="Giorni">
             {#each [1, 2, 3, 4, 5, 6, 7] as d (d)}
-              <button aria-pressed={giorni.includes(d)} aria-label={GIORNI_ESTESI[d]} onclick={() => (giorni = giorni.includes(d) ? giorni.filter((x) => x !== d) : [...giorni, d])}>{GIORNI_BREVI[d][0].toUpperCase()}</button>
+              <button aria-pressed={giorni.includes(d)} aria-label={GIORNI_ESTESI[d]} onclick={() => (giorni = giorni.includes(d) ? giorni.filter((x) => x !== d) : [...giorni, d])}>{#if giorni.includes(d)}<Icona nome="check" />{/if}{GIORNI_BREVI[d][0].toUpperCase()}</button>
             {/each}
           </div>
         {/if}
@@ -495,7 +499,7 @@
     </div>
     <div class="rapido-piede">
       <span class="muted small">{riepilogoRapido}</span>
-      <button class="btn btn-primary" disabled={creando || !corsia || (ripeti !== 'una' && !date.length)} onclick={creaRapido}>
+      <button class="btn btn-accent" disabled={creando || !corsia || (ripeti !== 'una' && !date.length)} onclick={creaRapido}>
         <Icona nome="piu" />{creando ? 'Aggiungo…' : ripeti === 'una' || date.length === 1 ? 'Aggiungi il turno' : ripeti === 'giorni' && giorni.length > 1 ? `Aggiungi ${giorni.length} turni` : 'Aggiungi il turno'}
       </button>
     </div>
@@ -508,7 +512,7 @@
   </Foglio>
 {:else if turnoAperto}
   {@const l = turnoAperto}
-  <Foglio titolo={turnoSettimanale(l.giornoSettimana, l.inizio, l.fine, true).replace(/^./, (c) => c.toUpperCase())} chiudi={() => (foglio = null)}>
+  <Foglio titolo="Gestisci il turno · {nomeTurno(l)}" chiudi={() => (foglio = null)}>
     <div class="foglio-turno">
       <p class="muted nomargin">{[corso.nome, doveBreve(l.spazi, spazi), nomiBrevi(istruttoriDi(l)), notaTurno(l)].filter(Boolean).join(' · ')}</p>
       <div class="kpis piccoli">
@@ -517,10 +521,10 @@
         <div class="kpi"><span class="lbl">Prossima</span><span class="val small-v">{dataBreve(prossimaOccorrenza(l))}</span></div>
       </div>
       {#key l.id}
-        <Iscritti lezioneId={l.id} data={prossimaOccorrenza(l)} cambiato={() => ricarica()} />
+        <Iscritti lezioneId={l.id} data={prossimaOccorrenza(l)} principale={!impostazioniAperte} cambiato={() => ricarica()} />
       {/key}
       {#if gestore}
-        <details class="impostazioni">
+        <details class="impostazioni" ontoggle={(e) => (impostazioniAperte = e.currentTarget.open)}>
           <summary>Impostazioni del turno</summary>
           {#key l.id}
             <LezioneForm {corso} lezione={l} {spazi} {personale} fatto={async (testo, nuovi) => { await ricarica(); messaggio = testo; avvisi = nuovi; }} />
@@ -537,13 +541,11 @@
 
 <style>
   .scheda-corso { gap: var(--space-14); }
-  .briciole { display: inline-flex; align-items: center; gap: var(--space-4); align-self: flex-start; font-size: var(--text-sm); font-weight: 600; text-decoration: none; }
-  .briciole :global(.ic) { width: 16px; height: 16px; }
 
   .riassunto { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16) var(--space-20) var(--space-20); }
   .chi { display: flex; align-items: flex-start; gap: var(--space-16); flex-wrap: wrap; }
   h1 { margin: 0; font-size: var(--text-4xl); font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; display: flex; align-items: center; gap: var(--space-12); }
-  .livello { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 1px rgba(16, 33, 43, 0.25); }
+  .livello { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--line-strong); box-sizing: border-box; }
   .dati { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-14); margin-top: var(--space-6); font-size: var(--text-md); color: var(--muted); }
   .dati b { color: var(--ink); font-weight: 600; }
   .cat-tag { background: var(--c-bg); color: var(--c-fg); }
@@ -556,21 +558,11 @@
   .kpi.warn { background: var(--warn-bg); }
   .kpi.warn .val, .kpi.warn .kpi-nota, .kpi.warn .lbl { color: var(--warn); }
   .kpis.piccoli .val { font-size: var(--text-2xl); }
-  .kpis.piccoli .small-v { font-size: var(--text-lg); padding: 4px 0; }
-
-  .schede { display: flex; gap: var(--space-4); border-bottom: 1px solid var(--line); overflow-x: auto; }
-  .scheda-tab { position: relative; display: inline-flex; align-items: center; gap: var(--space-8); min-height: 46px; padding: 0 var(--space-14); border: none; background: none;
-    color: var(--muted); font: inherit; font-size: var(--text-md); font-weight: 600; cursor: pointer; white-space: nowrap; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
-  .scheda-tab:hover { color: var(--ink); background: var(--surface-sunken); }
-  .scheda-tab[aria-selected='true'] { color: var(--cloro-ink); }
-  .scheda-tab[aria-selected='true']::after { content: ''; position: absolute; left: var(--space-10); right: var(--space-10); bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--cloro); }
-  .scheda-tab:focus-visible { outline-offset: -2px; }
-  .conta { min-width: 20px; height: 20px; padding: 0 var(--space-6); border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink);
-    font-size: var(--text-2xs); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-  .conta.warn { background: var(--warn-bg); color: var(--warn); }
+  .kpis.piccoli .small-v { font-size: var(--text-lg); padding: var(--space-4) 0; }
 
   .turni { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-16) var(--space-20) var(--space-20); }
-  .testa-t { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
+  .testa-t { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+  .testa-t .seg { margin-left: var(--space-8); }
   h2 { margin: 0; font-size: var(--text-xl); font-weight: 700; }
   .modo { width: 220px; }
 
@@ -581,8 +573,8 @@
   .ot small { font-size: var(--text-2xs); color: var(--muted); }
   .ancora { position: relative; display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
   .turno { display: flex; flex-direction: column; justify-content: center; gap: var(--space-4); width: 100%; min-height: 56px; padding: var(--space-8) var(--space-10); border: none;
-    border-radius: 10px; background: var(--c-bg); color: var(--c-fg); font: inherit; text-align: left; cursor: pointer; }
-  .turno:hover { box-shadow: inset 0 0 0 1.5px var(--c-line); }
+    border-radius: var(--radius-sm); background: var(--c-bg); color: var(--c-fg); font: inherit; text-align: left; cursor: pointer; }
+  .turno:hover { outline: 2px solid var(--c-line); outline-offset: -2px; }
   .turno .ora { font-size: var(--text-sm); color: var(--ink); }
   .r1 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-6); }
   .posti-g { display: inline-flex; align-items: baseline; gap: var(--space-6); min-width: 0; }
@@ -593,13 +585,13 @@
   .dove { font-size: var(--text-2xs); color: var(--ink); white-space: nowrap; }
   .ist { font-size: var(--text-2xs); line-height: 1.3; }
   .ist.nota { font-style: italic; }
-  .pt { display: flex; gap: 2px; }
-  .pt i { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
+  .pt { display: flex; gap: var(--space-2); }
+  .pt i { flex: 1; height: 4px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 14%, transparent); }
   .pt i.si { background: var(--c-line); }
   .turno.pieno .pt i.si { background: var(--warn); }
-  .barra-t { display: block; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+  .barra-t { display: block; height: 4px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
   .barra-t span { display: block; height: 100%; background: var(--c-line); }
-  .vuoto-t { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; border: 1px dashed var(--line-dashed); border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+  .vuoto-t { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; border: 1px dashed var(--line-dashed); border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
   .vuoto-t :global(.ic) { width: 16px; height: 16px; opacity: 0; }
   .vuoto-t:hover, .vuoto-t[aria-expanded='true'], .vuoto-t:focus-visible { border-color: var(--cloro); background: var(--cloro-soft); color: var(--cloro-ink); }
   .vuoto-t:hover :global(.ic), .vuoto-t[aria-expanded='true'] :global(.ic), .vuoto-t:focus-visible :global(.ic) { opacity: 1; }
@@ -610,53 +602,56 @@
   .col-g { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
   .col-g h3 { margin: 0 0 var(--space-2); display: flex; justify-content: space-between; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
   .col-g .turno { min-height: 0; }
-  .agg-g { display: flex; align-items: center; justify-content: center; gap: var(--space-6); width: 100%; height: 36px; border: 1px dashed var(--line-dashed); border-radius: 10px; background: none;
+  .agg-g { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--space-6); width: 100%; height: 36px; border: 1px dashed var(--line-dashed); border-radius: var(--radius-sm); background: none;
     color: var(--muted); font: inherit; font-size: var(--text-sm); cursor: pointer; }
   .agg-g :global(.ic) { width: 16px; height: 16px; }
+  .agg-g::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   .agg-g:hover, .agg-g[aria-expanded='true'] { border-color: var(--cloro); color: var(--cloro-ink); background: var(--cloro-soft); }
 
   /* menu rapido */
   .rapido { position: absolute; top: calc(100% + 6px); left: 0; z-index: 6; width: min(400px, calc(100vw - 32px)); display: flex; flex-direction: column; overflow: hidden;
-    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: 0 6px 20px rgba(16, 33, 43, 0.14); color: var(--ink); cursor: default; }
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md); color: var(--ink); cursor: default; }
   .rapido.dx { left: auto; right: 0; }
   .rapido-testa { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-8); padding: var(--space-14) var(--space-10) var(--space-14) var(--space-16); background: var(--hero); color: var(--on-ink); }
   .rapido-testa .lbl { margin: 0 0 2px; color: var(--on-ink-soft); }
   .titolo-r { font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; }
   .titolo-r .m { font-family: var(--font-mono); font-size: var(--text-lg); font-weight: 500; letter-spacing: 0; }
-  .chiudi { color: var(--on-ink); }
-  .chiudi:hover { background: var(--on-ink-track) !important; }
+  .chiudi :global(.azione) { color: var(--on-ink); }
+  .chiudi :global(.azione:hover) { background: var(--on-ink-track); }
   .rapido-corpo { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16); }
   .rapido-corpo > * + * { padding-top: var(--space-16); border-top: 1px solid var(--line-soft); }
   .campo-r { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
-  .due-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-16); }
+  .due-r { display: flex; flex-wrap: wrap; gap: var(--space-12) var(--space-16); }
   .mini-chips { display: flex; flex-wrap: wrap; gap: var(--space-4); }
-  .mini-chips button { min-width: 36px; height: 36px; padding: 0 var(--space-10); border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface);
-    font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--ink); cursor: pointer; }
+  .mini-chips button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); min-width: 36px; height: 36px; padding: 0 var(--space-10); border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface);
+    font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--ink); white-space: nowrap; cursor: pointer; }
+  .mini-chips button::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); } /* area di tocco da 44 px */
+  .mini-chips button :global(.ic) { width: 16px; height: 16px; flex-shrink: 0; }
   .mini-chips:not(.larghi) button:not(.larga) { padding: 0; font-family: var(--font-mono); font-weight: 500; }
   .mini-chips button.m { font-family: var(--font-mono); font-weight: 500; }
   .mini-chips button[aria-pressed='true'] { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
   .mini-chips button.occupata, .mini-chips button:disabled { background: var(--surface-sunken); border-style: dashed; color: var(--muted); cursor: not-allowed; }
-  .mini-chips.tre { display: grid; grid-template-columns: repeat(3, 40px); gap: var(--space-6); }
-  .mini-chips.tre button { width: 40px; }
+  .mini-chips.tre { display: grid; grid-template-columns: repeat(3, 44px); gap: var(--space-4); }
+  .mini-chips.tre button { width: 44px; }
+  /* 44 px a vista e 4 px tra l'uno e l'altro: le aree di tocco si toccano senza sovrapporsi */
   .passo { display: inline-flex; align-items: center; gap: var(--space-4); }
-  .passo button { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .passo button { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink); cursor: pointer; }
   .passo button:disabled { opacity: 0.4; cursor: not-allowed; }
   .passo :global(.ic) { width: 16px; height: 16px; }
   .passo .m { min-width: 32px; text-align: center; font-size: var(--text-lg); }
   .orari { display: flex; align-items: center; gap: var(--space-6); }
-  .orari .inp { height: 40px; width: 110px; font-size: var(--text-md); }
+  .orari .inp { height: 44px; width: 110px; font-size: var(--text-md); }
   .fino { display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-sm); color: var(--muted); }
-  .fino .inp { height: 40px; width: 170px; font-size: var(--text-md); }
+  .fino .inp { height: 44px; width: 170px; font-size: var(--text-md); }
   .rapido-piede { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-14) var(--space-16) var(--space-16); background: var(--carta); border-top: 1px solid var(--line-soft); }
 
-  .hint { gap: var(--space-10); } /* più largo del .hint globale (8px) */
-  .hint .link { display: inline; min-height: 0; height: auto; padding: 0; border: none; background: none; font: inherit; color: var(--cloro); text-decoration: underline; cursor: pointer; }
+  .posti-liberi { display: flex; flex-direction: column; gap: var(--space-8); }
 
   .blocco { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-16) var(--space-20); }
-  .riga-a { display: flex; align-items: center; gap: var(--space-12); width: 100%; padding: var(--space-10) 0; border: none; border-top: 1px solid var(--line-soft); background: none;
+  .riga-a { display: flex; align-items: center; gap: var(--space-12); width: 100%; min-height: 44px; padding: var(--space-10) 0; border: none; border-top: 1px solid var(--line-soft); background: none;
     font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
   .riga-a :global(.ic) { width: 18px; height: 18px; color: var(--chevron); }
-  .attesa-t { display: inline-flex; padding: 2px var(--space-8); border-radius: var(--radius-pill); background: var(--warn-bg); color: var(--warn); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }
+  .riga-d { min-width: 0; display: flex; flex-direction: column; }
   .dettagli { max-width: 760px; }
   dl { display: grid; grid-template-columns: 160px 1fr; gap: var(--space-6) var(--space-12); margin: 0; }
   dt { color: var(--muted); }

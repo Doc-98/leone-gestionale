@@ -4,6 +4,7 @@
   import { GIORNI_ESTESI, iso, ora } from '../lib/date';
   import SceltaSpazi from '../components/SceltaSpazi.svelte';
   import SceltaIstruttori from '../components/SceltaIstruttori.svelte';
+  import RigaSwitch from '../components/RigaSwitch.svelte';
 
   /**
    * Un turno del corso: giorno, orario, dove, posti. Dalla scheda del corso il corso è dato; dalla pianta della vasca
@@ -61,7 +62,7 @@
   {#if !corso}
     <label class="field"><span class="lbl">Corso</span>
       <select class="inp" bind:value={corsoId} required>
-        <option value="" disabled>Scegli il corso…</option>
+        <option value="" disabled>Scegli il corso</option>
         {#each corsi.filter((c) => c.attivo) as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
       </select>
     </label>
@@ -79,18 +80,17 @@
   <label class="field"><span class="lbl">Posti (facoltativo)</span><input class="inp m" type="number" min="1" max="500" bind:value={posti} placeholder="senza limite" /></label>
   <div class="field"><span class="lbl">Istruttori del turno</span>
     <SceltaIstruttori bind:scelti={istruttori} proposte={corsoScelto?.istruttori ?? []} altri={personale} etichetta="Istruttori del turno" />
-    {#if !istruttori.length}<span class="muted small">Nessuno scelto: vale l'istruttore del corso{corsoScelto?.istruttore ? ` (${corsoScelto.istruttore.nome})` : ''}.</span>{/if}
+    {#if !istruttori.length}<span class="muted small">Vale l'istruttore del corso{corsoScelto?.istruttore ? ` (${corsoScelto.istruttore.nome})` : ''}.</span>{/if}
   </div>
-  <label class="riga-switch">
-    <span>Una volta al mese<br /><span class="muted small">Lo stesso giorno della settimana nella stessa posizione del mese della prima data (per esempio il quarto mercoledì).</span></span>
-    <button type="button" class="switch" role="switch" aria-checked={mensile} aria-label="Una volta al mese" onclick={() => (mensile = !mensile)}><span></span></button>
-  </label>
+  <RigaSwitch etichetta="Una volta al mese" bind:acceso={mensile}>
+    {#snippet spiega()}Lo stesso giorno della settimana nella stessa posizione del mese della prima data (per esempio il quarto mercoledì).{/snippet}
+  </RigaSwitch>
   <div class="due">
     <label class="field"><span class="lbl">Dal</span><input class="inp" type="date" bind:value={validaDal} required /></label>
     <label class="field"><span class="lbl">Fino al (facoltativo)</span><input class="inp" type="date" bind:value={validaAl} min={validaDal} /></label>
   </div>
   {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-  <button class="btn btn-primary" disabled={lavoro}>{lezione ? 'Salva il turno' : 'Aggiungi il turno'}</button>
+  <button class="btn btn-accent" disabled={lavoro}>{lezione ? 'Salva il turno' : 'Aggiungi il turno'}</button>
 </form>
 
 <style>

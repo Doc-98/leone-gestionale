@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PersonaBreve } from '../lib/api';
+  import Icona from './Icona.svelte';
 
   /**
    * Uno o più istruttori, come pillole da accendere e spegnere. Le pillole sono le persone «proposte» (per un turno:
@@ -42,7 +43,7 @@
 <div class="scelta" role="group" aria-label={etichetta}>
   <div class="chips">
     {#each pillole as p (p.id)}
-      <button type="button" class="chip" aria-pressed={scelti.includes(p.id)} onclick={() => cambia(p.id)}>{p.nome}</button>
+      <button type="button" class="chip" aria-pressed={scelti.includes(p.id)} onclick={() => cambia(p.id)}>{#if scelti.includes(p.id)}<Icona nome="check" />{/if}{p.nome}</button>
     {:else}
       <span class="muted small">Nessun istruttore ancora.</span>
     {/each}
@@ -57,5 +58,5 @@
 
 <style>
   .scelta { display: flex; flex-direction: column; gap: var(--space-8); }
-  .aggiungi { appearance: auto; height: 40px; font-size: var(--text-md); max-width: 320px; }
+  .aggiungi { appearance: auto; height: 44px; font-size: var(--text-md); max-width: 320px; }
 </style>

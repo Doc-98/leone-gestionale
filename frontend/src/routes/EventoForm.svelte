@@ -4,6 +4,8 @@
   import { ora } from '../lib/date';
   import { TIPI_EVENTO } from '../lib/piano';
   import SceltaSpazi from '../components/SceltaSpazi.svelte';
+  import RigaSwitch from '../components/RigaSwitch.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import Conferma from '../components/Conferma.svelte';
 
   let { evento, impiantoId, spazi, personale, data = '', inizio = '17:00', spazio = '', fatto, annullato }: {
@@ -84,18 +86,16 @@
       {#each Object.entries(TIPI_EVENTO) as [k, v] (k)}<option value={k}>{v}</option>{/each}
     </select>
   </label>
-  <label class="field"><span class="lbl">Titolo</span><input class="inp" bind:value={titolo} maxlength="120" placeholder={titoloProposto} /></label>
-  {#if tipo === 'LEZIONE_PRIVATA' || tipo === 'LEZIONE_PROVA'}
-    <p class="hint nomargin">Niente nomi di clienti nel titolo.</p>
-  {/if}
+  <div class="field">
+    <span class="etichetta"><label class="lbl" for="evento-titolo">Titolo</label>
+      {#if tipo === 'LEZIONE_PRIVATA' || tipo === 'LEZIONE_PROVA'}<Fumetto tema="il titolo">Niente nomi di clienti nel titolo.</Fumetto>{/if}</span>
+    <input id="evento-titolo" class="inp" bind:value={titolo} maxlength="120" placeholder={titoloProposto} />
+  </div>
   <div class="due">
     <label class="field"><span class="lbl">{fineGiorno || chiusura ? 'Dal' : 'Giorno'}</span><input class="inp" type="date" bind:value={giorno} required /></label>
     <label class="field"><span class="lbl">Fino al (facoltativo)</span><input class="inp" type="date" bind:value={fineGiorno} min={giorno} /></label>
   </div>
-  <label class="riga-switch">
-    <span>Tutto il giorno</span>
-    <button type="button" class="switch" role="switch" aria-checked={tuttoIlGiorno} aria-label="Tutto il giorno" onclick={() => (tuttoIlGiorno = !tuttoIlGiorno)}><span></span></button>
-  </label>
+  <RigaSwitch etichetta="Tutto il giorno" bind:acceso={tuttoIlGiorno} />
   {#if !tuttoIlGiorno}
     <div class="due">
       <label class="field"><span class="lbl">Inizio</span><input class="inp m" type="time" bind:value={oraInizio} required /></label>
@@ -103,22 +103,22 @@
     </div>
   {/if}
   <div class="field">
-    <span class="lbl">{chiusura ? 'Cosa chiude' : 'Dove'}</span>
+    <span class="etichetta"><span class="lbl">{chiusura ? 'Cosa chiude' : 'Dove'}</span>
+      {#if chiusura}<Fumetto tema="la chiusura">Le lezioni che cadono nella chiusura risultano sospese, senza toccarle.</Fumetto>{/if}</span>
     <SceltaSpazi {spazi} bind:scelti vuotoSignifica={chiusura ? "Tutto l'impianto" : 'Nessuno spazio in particolare'} />
   </div>
   {#if !chiusura}
     <label class="field"><span class="lbl">Istruttore (facoltativo)</span>
       <select class="inp" bind:value={istruttoreId}>
-        <option value="">—</option>
+        <option value="">Nessuno</option>
         {#each personale as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}
       </select>
     </label>
   {/if}
   <label class="field"><span class="lbl">Note (facoltative)</span><input class="inp" bind:value={note} maxlength="500" /></label>
-  {#if chiusura}<p class="muted small nomargin">Le lezioni che cadono nella chiusura risultano sospese, senza toccarle.</p>{/if}
 
   {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-  <button class="btn btn-primary" disabled={lavoro}>{evento ? "Salva l'evento" : 'Aggiungi al piano'}</button>
+  <button class="btn btn-accent" disabled={lavoro}>{evento ? "Salva l'evento" : "Aggiungi l'evento"}</button>
   {#if evento}
     <Conferma class="btn btn-danger" disabled={lavoro} domanda="Annulla?" onclick={annulla}>Annulla l'evento</Conferma>
   {/if}
@@ -127,4 +127,5 @@
 <style>
   .form { display: flex; flex-direction: column; gap: var(--space-14); }
   select.inp { appearance: auto; }
+  .etichetta { display: flex; align-items: center; gap: var(--space-4); }
 </style>

@@ -18,6 +18,8 @@
   import { schermo } from '../lib/schermo.svelte';
   import OrarioGriglia from '../components/OrarioGriglia.svelte';
   import Foglio from '../components/Foglio.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
+  import { menuTastiera } from '../lib/fuoco';
   import DettaglioOccorrenza from '../components/DettaglioOccorrenza.svelte';
   import EccezioneForm from './EccezioneForm.svelte';
   import EventoForm from './EventoForm.svelte';
@@ -309,7 +311,7 @@
       <Azione cornice icona="regole" etichetta={`Fasce del ${GIORNI_ESTESI[dow(giorno)].toLowerCase()}`} onclick={() => ((pannello = { tipo: 'fasce' }), (messaggio = ''))} />
     {/if}
     {#if gestore}
-      <button class="btn btn-primary compatto" onclick={() => ((pannello = { tipo: 'evento', evento: null, data: giorno }), (messaggio = ''))}><Icona nome="piu" />Nuovo evento…</button>
+      <button class="btn btn-primary" onclick={() => ((pannello = { tipo: 'evento', evento: null, data: giorno }), (messaggio = ''))}><Icona nome="piu" />Nuovo evento…</button>
     {/if}
   </div>
 
@@ -329,26 +331,26 @@
   {#each avvisi as av (av)}<p class="msg err nomargin">Attenzione: {av}</p>{/each}
   {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
   {#if sovrapposte && !caricamento}
-    <p class="muted small nomargin sovr"><span class="avviso-ico" aria-hidden="true"></span>{sovrapposte === 1 ? 'Una attività si sovrappone' : `${sovrapposte} attività si sovrappongono`} ad altre sugli stessi spazi.</p>
+    <p class="muted small nomargin sovr"><Icona nome="avviso" />{quanti(sovrapposte, 'attività si sovrappone', 'attività si sovrappongono')} ad altre sugli stessi spazi.</p>
   {/if}
 
   {#if piano}
     {#if vista === 'giorno' && (modoGiorno === 'fasce' || !schermo.larga)}
       {#each chiusureDelGiorno as c (c.chiave)}<p class="chiusura-g">{c.titolo}{c.nota ? ` · ${c.nota}` : ''}</p>{/each}
       {#if !fasceGiorno.fasce.length}
-        <p class="muted">{caricamento ? '' : 'Niente in programma in questo giorno.'}</p>
+        <div class="card"><StatoVuoto caricamento={caricamento} testo="Niente in programma in questo giorno." /></div>
       {:else}
         <div class="striscia" role="group" aria-label="Fasce del giorno" bind:this={striscia}>
           {#each fasceGiorno.fasce as f (f.chiave)}
             {@const dentro = contaInFascia(f)}
             {@const conf = dentro.filter((o) => o.conflitti.length).length}
             <button class="fascia-chip" aria-pressed={fasciaCorrente?.chiave === f.chiave} onclick={() => (fasciaScelta = f.chiave)}
-                    aria-label="{orarioFascia(f)}: {dentro.length} attività{conf ? ', con sovrapposizioni' : ''}">
+                    aria-label="{orarioFascia(f)}: {quanti(dentro.length, 'attività', 'attività')}{conf ? ', con sovrapposizioni' : ''}">
               <span class="m ora-f">{orarioFascia(f)}</span>
               <span class="punti" aria-hidden="true">
                 {#each dentro.slice(0, 8) as o (o.chiave)}<span class="pallino {colore(o.categoria)}"></span>{/each}
               </span>
-              <span class="quante">{dentro.length} {schermo.larga ? 'attività' : ''}{#if conf}<span class="warn-t"> · sovrapp.</span>{/if}</span>
+              <span class="quante">{schermo.larga ? quanti(dentro.length, 'attività', 'attività') : dentro.length}{#if conf}<span class="warn-t"><Icona nome="avviso" /><span class="sr">sovrapposizioni</span></span>{/if}</span>
             </button>
           {/each}
         </div>
@@ -357,9 +359,9 @@
           <section class="card fascia-scelta">
             <div class="testa-fascia">
               <h2 class="d">{orarioFascia(f)}</h2>
-              <span class="muted small">{nellaFascia.length} attività{iscrittiFascia ? ` · ${quanti(iscrittiFascia, 'iscritto', 'iscritti')}` : ''}{istruttoriFascia ? ` · ${istruttoriFascia} ${istruttoriFascia === 1 ? 'istruttore' : 'istruttori'} in vasca` : ''}</span>
+              <span class="muted small">{quanti(nellaFascia.length, 'attività', 'attività')}{iscrittiFascia ? ` · ${quanti(iscrittiFascia, 'iscritto', 'iscritti')}` : ''}{istruttoriFascia ? ` · ${quanti(istruttoriFascia, 'istruttore', 'istruttori')} in vasca` : ''}</span>
               <span class="grow"></span>
-              {#if sovrapposteFascia}<span class="tag t-warn"><Icona nome="avviso" />{sovrapposteFascia} attività si sovrappongono</span>{/if}
+              {#if sovrapposteFascia}<span class="pill warn"><Icona nome="avviso" />{quanti(sovrapposteFascia, 'attività si sovrappone', 'attività si sovrappongono')}</span>{/if}
             </div>
             <PiantaVasche {spazi} occorrenze={inFascia(f, delGiorno, fasceGiorno.fasciaDi)} fascia={f} compatta={!schermo.larga}
               definite={definitePerVasca(definiteGiorno, f)}
@@ -387,7 +389,7 @@
             <tr><th class="col-fascia">Fascia</th>
               {#each giorni as g (g)}
                 {@const ch = occorrenze.find((o) => o.data === g && o.categoria === 'CHIUSURA' && o.stato !== 'ANNULLATO')}
-                <th class:oggi={g === oggi}>{colonneGiorni([g])[0].etichetta} {colonneGiorni([g])[0].numero}{#if ch}<span class="tag t-altro chiuso" title={ch.titolo}>chiuso</span>{/if}</th>
+                <th class:oggi={g === oggi}>{colonneGiorni([g])[0].etichetta} {colonneGiorni([g])[0].numero}{#if ch}<span class="pill chiuso" title={ch.titolo}>chiuso</span>{/if}</th>
               {/each}
             </tr>
           </thead>
@@ -445,7 +447,7 @@
                                         title="{o.titolo} · {doveBreve(o) || v.nome}{o.iscritti != null ? ` · ${o.posti != null ? `${o.iscritti}/${o.posti} iscritti` : quanti(o.iscritti, 'iscritto', 'iscritti')}` : ''}{o.conflitti.length ? ' · si sovrappone' : ''}"
                                         onclick={() => ((pannello = { tipo: 'dettaglio', o }), (messaggio = ''))}>
                                   <span class="n">{v.corsie.length ? (p.quante > 1 ? `${v.corsie[p.da].numero}–${v.corsie[p.da + p.quante - 1].numero}` : v.corsie[p.da].numero) : 'VP'}</span>
-                                  <span class="nome-c">{o.titolo}</span>
+                                  <span class="nome-c"><span class="nome-2r">{o.titolo}</span></span>
                                   {#if o.iscritti != null}<span class="dove-c" class:pieno>{o.iscritti}{o.posti != null ? `/${o.posti}` : ''}</span>{/if}
                                 </button>
                               {/each}
@@ -458,7 +460,7 @@
                 {/each}
               </tr>
             {:else}
-              <tr><td colspan="8" class="muted">{caricamento ? '' : 'Niente in programma questa settimana.'}</td></tr>
+              <StatoVuoto come="tr" colonne={8} caricamento={caricamento} testo="Niente in programma questa settimana." />
             {/each}
           </tbody>
         </table>
@@ -478,17 +480,19 @@
               </span>
             </button>
           {:else}
-            <p class="muted small nomargin">{delG.some((o) => o.categoria === 'CHIUSURA') ? 'Chiuso' : 'Niente in programma.'}</p>
+            <div class="card"><StatoVuoto testo={delG.some((o) => o.categoria === 'CHIUSURA') ? 'Chiuso.' : 'Niente in programma.'} /></div>
           {/each}
         </div>
       {/each}
     {/if}
+  {:else if caricamento}
+    <div class="card"><StatoVuoto caricamento /></div>
   {/if}
 </section>
 
 {#snippet menuRapido(riga: number)}
   {@const r = rapido!}
-  <div class="rapido" role="menu" aria-label="Aggiungi in {r.nome}" style="grid-row: {riga + 1}">
+  <div class="rapido" role="menu" aria-label="Aggiungi in {r.nome}" style="grid-row: {riga + 1}" use:menuTastiera={{ chiudi: () => (rapido = null) }}>
     <span class="lbl">{r.nome} · {orarioFascia(r.fascia)}</span>
     <button role="menuitem" onclick={() => inCorsia(r.data, r.fascia, r.spazio, 'turno')}><Icona nome="corsi" />Turno di un corso…</button>
     <button role="menuitem" onclick={() => inCorsia(r.data, r.fascia, r.spazio, 'evento')}><Icona nome="oggi" />Evento…</button>
@@ -499,7 +503,7 @@
 
 {#if pannello?.tipo === 'dettaglio'}
   {@const o = pannello.o}
-  <Foglio titolo={o.tipo === 'LEZIONE' ? 'Lezione' : 'Evento'} chiudi={() => (pannello = null)}>
+  <Foglio titolo={o.tipo === 'LEZIONE' ? 'Vedi la lezione' : "Vedi l'evento"} chiudi={() => (pannello = null)}>
     <DettaglioOccorrenza occorrenza={o} {spazi} {gestore} vediIscritti={vediIscritti(o)} azioni={{
       iscritti: () => apriIscritti(o),
       saltaOSposta: () => (pannello = { tipo: 'eccezione', o }),
@@ -523,11 +527,11 @@
   </Foglio>
 {:else if pannello?.tipo === 'iscritti'}
   {@const o = pannello.o}
-  <Foglio titolo="Iscritti · {o.titolo}" chiudi={() => (pannello = null)}>
+  <Foglio titolo="Gestisci gli iscritti · {o.titolo}" chiudi={() => (pannello = null)}>
     <Iscritti lezioneId={o.lezioneId!} data={o.data} cambiato={carica} />
   </Foglio>
 {:else if pannello?.tipo === 'fasce' && piano}
-  <Foglio titolo="Fasce · {GIORNI_ESTESI[dow(giorno)]}" chiudi={() => (pannello = null)}>
+  <Foglio titolo="Modifica le fasce · {GIORNI_ESTESI[dow(giorno)]}" chiudi={() => (pannello = null)}>
     <GestioneFasce giornoSettimana={dow(giorno)} fasce={piano.fasce} {spazi} cambiato={(m) => { messaggio = m; avvisi = []; carica(); }} />
   </Foglio>
 {:else if pannello?.tipo === 'inCorsia' && piano}
@@ -548,7 +552,7 @@
     {/if}
   </Foglio>
 {:else if pannello?.tipo === 'evento' && piano}
-  <Foglio titolo={pannello.evento ? 'Modifica evento' : 'Nuovo evento'} chiudi={() => (pannello = null)}>
+  <Foglio titolo={pannello.evento ? "Modifica l'evento" : 'Nuovo evento'} chiudi={() => (pannello = null)}>
     <EventoForm evento={pannello.evento} impiantoId={pannello.evento?.impiantoId ?? piano.impiantiGestiti[0]} {spazi} {personale}
       data={pannello.data ?? giorno} inizio={pannello.inizio ?? '17:00'} spazio={pannello.spazio ?? ''}
       {fatto} annullato={() => fatto('Evento annullato.')} />
@@ -562,9 +566,8 @@
   .quando { font-size: var(--text-xl); font-weight: 800; min-width: 200px; text-align: center; }
   .legenda { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-14); margin-top: calc(-1 * var(--space-6)); }
   .voce-leg { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--text-xs); color: var(--muted); }
-  .compatto { height: 40px; font-size: var(--text-md); padding: 0 var(--space-14); }
   .sovr { display: flex; align-items: center; gap: var(--space-6); }
-  .avviso-ico { width: 14px; height: 14px; background: var(--danger); flex-shrink: 0; -webkit-mask: var(--icona-avviso) center / contain no-repeat; mask: var(--icona-avviso) center / contain no-repeat; }
+  .sovr :global(.ic) { width: 14px; height: 14px; flex-shrink: 0; color: var(--warn); }
   /* telefono: agenda */
   @media (max-width: 1023px) {
     .vista { width: 100%; }
@@ -581,17 +584,18 @@
     border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
   .fascia-chip:hover { border-color: var(--line-strong); }
   .ora-f { font-size: var(--text-md); }
-  .punti { display: flex; gap: 3px; height: 10px; align-items: center; }
+  .punti { display: flex; gap: var(--space-4); height: 10px; align-items: center; }
   .punti .pallino { width: 8px; height: 8px; }
   .quante { font-size: var(--text-xs); color: var(--muted); }
-  .warn-t { color: var(--warn); font-weight: 600; }
+  .warn-t { display: inline-flex; vertical-align: middle; margin-left: var(--space-4); color: var(--warn); font-weight: 600; }
+  .warn-t :global(.ic) { width: 14px; height: 14px; }
   .fascia-chip[aria-pressed='true'] { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
   .fascia-chip[aria-pressed='true'] .quante { color: var(--on-fill); }
-  .fascia-chip[aria-pressed='true'] .warn-t { color: var(--on-fill); text-decoration: underline; }
+  .fascia-chip[aria-pressed='true'] .warn-t { color: var(--on-fill); }
   .fascia-scelta { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-16) var(--space-20) var(--space-20); }
   .testa-fascia { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-14); }
   .testa-fascia h2 { margin: 0; font-size: var(--text-2xl); font-weight: 800; }
-  .testa-fascia .tag :global(.ic) { width: 14px; height: 14px; }
+  .testa-fascia .pill :global(.ic) { width: 14px; height: 14px; }
   @media (max-width: 1023px) {
     .fascia-scelta { padding: var(--space-12); }
     .fascia-chip { min-width: 100px; }
@@ -600,7 +604,7 @@
   .quale button { padding: 0 var(--space-14); }
   .nomi { min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-4); }
   .fascia-sett { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); width: 100%; padding: var(--space-10) var(--space-12); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-  .nome-chip { display: inline-flex; align-items: center; gap: var(--space-4); padding: 2px var(--space-8); border-radius: 8px; background: var(--c-bg); color: var(--ink); font-size: var(--text-sm); font-weight: 600; }
+  .nome-chip { display: inline-flex; align-items: center; gap: var(--space-4); padding: 2px var(--space-8); border-radius: var(--radius-sm); background: var(--c-bg); color: var(--ink); font-size: var(--text-sm); font-weight: 600; }
   .nome-chip.spento { opacity: 0.5; text-decoration: line-through; }
   .nome-chip.conflitto { box-shadow: inset 0 0 0 2px var(--warn); }
   .tabella-sett { overflow: auto; max-height: calc(100vh - 200px); }
@@ -611,22 +615,22 @@
   .col-fascia { width: 108px; }
   .tabella-sett td { vertical-align: top; padding: var(--space-4); border-bottom: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); }
   .tabella-sett td.oggi { background: color-mix(in srgb, var(--cloro-soft) 30%, transparent); }
-  .chiuso { height: 18px; margin-left: var(--space-6); }
-  .cella { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 2px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .chiuso { margin-left: var(--space-6); }
+  .cella { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; padding: var(--space-2); border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
   .cella:hover { border-color: var(--line-strong); background: var(--surface); }
   /* Riquadri: un corso, nella tinta della sua categoria */
-  .box-s { display: flex; flex-direction: column; gap: 1px; padding: var(--space-4) var(--space-8); border-radius: 8px; background: var(--c-bg); color: var(--c-fg); }
+  .box-s { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) var(--space-8); border-radius: var(--radius-sm); background: var(--c-bg); color: var(--c-fg); }
   .nome-c { display: flex; align-items: center; gap: var(--space-4); font-size: var(--text-xs); font-weight: 700; color: var(--ink); line-height: 1.25; overflow-wrap: anywhere; }
   .dove-c { font-family: var(--font-mono); font-size: var(--text-2xs); white-space: nowrap; }
   .dove-c.pieno { color: var(--warn); font-weight: 600; }
-  .livello { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 1px rgba(16, 33, 43, 0.25); }
+  .livello { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--line-strong); box-sizing: border-box; }
   .box-s.spento, .slot.spento { opacity: 0.5; }
   .box-s.spento .nome-c, .slot.spento .nome-c { text-decoration: line-through; }
   .box-s.conflitto, .slot.conflitto { box-shadow: inset 0 0 0 2px var(--warn); }
   /* Per corsia: ogni casella è una piccola vasca, la stessa corsia sta alla stessa altezza ogni giorno */
   .mini { display: flex; flex-direction: column; gap: var(--space-4); }
-  .mini-vasca { position: relative; display: grid; gap: 2px; }
-  .slot { display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: 0 var(--space-6); border: none; border-radius: 6px;
+  .mini-vasca { position: relative; display: grid; gap: var(--space-2); }
+  .slot { display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: 0 var(--space-6); border: none; border-radius: var(--radius-xs);
     background: var(--c-bg); color: var(--c-fg); font: inherit; text-align: left; cursor: pointer; }
   .slot .nome-c { flex: 1; min-width: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .slot .n { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--muted); min-width: 1.4em; }
@@ -638,7 +642,7 @@
   button.slot.libero:hover, button.slot.libero[aria-expanded='true'] { border-color: var(--cloro); color: var(--cloro-ink); background: var(--cloro-soft); }
   button.slot.libero:hover :global(.ic), button.slot.libero[aria-expanded='true'] :global(.ic), button.slot.libero:focus-visible :global(.ic) { opacity: 1; }
   .rapido { position: absolute; left: 0; z-index: 5; grid-column: 1 / -1; display: flex; flex-direction: column; min-width: 210px; padding: var(--space-6);
-    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: 0 6px 20px rgba(16, 33, 43, 0.14); }
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md); }
   .rapido .lbl { padding: var(--space-4) var(--space-8); }
   .rapido button { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-8); border: none; background: none; border-radius: var(--radius-sm);
     font: inherit; font-size: var(--text-md); color: var(--ink); cursor: pointer; text-align: left; white-space: nowrap; }

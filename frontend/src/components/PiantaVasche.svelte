@@ -41,12 +41,12 @@
     <button class="apri" onclick={() => apri(o)}>
       <span class="riga1">
         {#if o.colore}<span class="livello" style="background: {o.colore}" aria-hidden="true"></span>{/if}
-        <span class="tit">{o.titolo}</span>
+        <span class="tit"><span class="nome-2r">{o.titolo}</span></span>
       </span>
       <span class="riga2">
         {#if spento(o)}{STATI[o.stato]}{:else}{[compatta ? '' : nomeCategoria(o), o.istruttore?.nome, o.dettaglio].filter(Boolean).join(' · ')}{/if}
       </span>
-      {#if o.conflitti.length}<span class="insieme"><span class="avviso" aria-hidden="true"></span>Insieme a {o.conflitti.join(', ')}</span>{/if}
+      {#if o.conflitti.length}<span class="insieme"><Icona nome="avviso" />Insieme a {o.conflitti.join(', ')}</span>{/if}
     </button>
     {#if fuoriOrario(o)}<span class="m orario">{ora(o.inizio)}–{ora(o.fine)}</span>{/if}
     {#if o.iscritti != null}
@@ -72,8 +72,8 @@
               <button aria-pressed={def.assetto === a} onclick={() => def.assetto !== a && cambiaAssetto(def, a)}>{a} corsie</button>
             {/each}
           </div>
-        {:else if v.assetto}<span class="tag t-soft">{v.assetto} corsie</span>{/if}
-        {#if v.assettiMisti}<span class="tag t-warn">corsie divise in due modi diversi</span>{/if}
+        {:else if v.assetto}<span class="pill">{v.assetto} corsie</span>{/if}
+        {#if v.assettiMisti}<span class="pill warn">corsie divise in due modi diversi</span>{/if}
       </header>
       {#if v.corsie.length}
         <div class="acqua" style="--corsie: {v.corsie.length}; --colonne: {Math.max(1, ...v.pezzi.map((p) => p.colonne))}">
@@ -121,7 +121,6 @@
   header { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
   .nome { font-family: var(--font-display); font-weight: 800; font-size: var(--text-xl); }
   .compatta .nome { font-size: var(--text-lg); }
-  header .tag { height: 22px; }
 
   /* L'acqua: corsie orizzontali con i galleggianti tratteggiati in mezzo */
   .acqua {
@@ -142,7 +141,7 @@
   button.libera:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
   .pezzo { padding: var(--space-6); display: flex; gap: 2px; z-index: 1; min-width: 0; }
   .assetto { padding: 2px; }
-  .assetto button { min-height: 28px; padding: 0 var(--space-10); font-size: var(--text-xs); }
+  .assetto button { padding: 0 var(--space-10); font-size: var(--text-xs); }
   .acqua.piccola { display: flex; flex-wrap: wrap; gap: var(--space-8); padding: var(--space-8); min-height: 64px; align-items: stretch; }
   .acqua.piccola > .pezzo { flex: 1 1 260px; padding: 0; }
   .altrove { display: flex; flex-wrap: wrap; gap: var(--space-8); }
@@ -150,15 +149,19 @@
 
   /* La lezione: tutta nella tinta della sua categoria (non una barra a sinistra) */
   .lez { flex: 1; display: flex; align-items: center; gap: var(--space-8); min-width: 0; min-height: 50px; padding: 0 var(--space-4) 0 0;
-    border-radius: var(--radius-md); background: var(--c-bg); color: var(--c-fg); border: 1px solid rgba(16, 33, 43, 0.06); }
+    border-radius: var(--radius-md); background: var(--c-bg); color: var(--c-fg); border: 1px solid var(--line-soft); }
   .apri { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 1px;
     padding: var(--space-6) 0 var(--space-6) var(--space-12); border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-md); }
   .apri:hover .tit { text-decoration: underline; }
+  /* nel pannello stretto l'orario e i posti vanno sotto il nome invece di schiacciarlo */
+  .compatta .lez { flex-wrap: wrap; row-gap: var(--space-4); padding-bottom: var(--space-4); }
+  .compatta .apri { flex: 1 1 120px; }
   .riga1 { display: flex; align-items: center; gap: var(--space-6); max-width: 100%; }
-  .livello { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 1px rgba(16, 33, 43, 0.25); }
+  .livello { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--line-strong); box-sizing: border-box; }
   .tit { font-weight: 700; font-size: var(--text-md); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .riga2 { font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .insieme { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--text-xs); font-weight: 600; color: var(--warn); }
+  .insieme :global(.ic) { width: 14px; height: 14px; flex-shrink: 0; }
   .posti { flex-shrink: 0; font-size: var(--text-xs); padding: 2px var(--space-8); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--surface) 75%, transparent); color: var(--ink); }
   .posti.pieno { background: var(--warn-bg); color: var(--warn); }
   .orario { flex-shrink: 0; font-size: var(--text-2xs); padding: 2px var(--space-6); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--surface) 75%, transparent); color: var(--ink); }
@@ -167,5 +170,4 @@
   .spento { opacity: 0.6; }
   .spento .tit { text-decoration: line-through; }
   .conflitto { border: 2px solid var(--warn); }
-  .avviso { width: 13px; height: 13px; flex-shrink: 0; background: var(--warn); -webkit-mask: var(--icona-avviso) center / contain no-repeat; mask: var(--icona-avviso) center / contain no-repeat; }
 </style>
