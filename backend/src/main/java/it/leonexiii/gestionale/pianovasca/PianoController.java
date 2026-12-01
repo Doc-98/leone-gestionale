@@ -132,6 +132,15 @@ class PianoController {
         return gestione.aggiungiLezione(u, id, in);
     }
 
+    /** {"lezioni": [LezioneInput, …]}: più turni dello stesso corso, tutti o nessuno (se uno non va, nessuno è creato e l'errore dice quale giorno). */
+    @PostMapping("/corsi/{id}/lezioni/gruppo")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'PIANO_MODIFICA')")
+    GestionePianoService.Esito<List<GestionePianoService.LezioneDto>> aggiungiLezioni(@AuthenticationPrincipal Utente u, @PathVariable UUID id,
+                                                                                     @RequestBody GestionePianoService.LezioniInput in) {
+        return gestione.aggiungiLezioni(u, id, in);
+    }
+
     @PutMapping("/lezioni/{id}")
     @PreAuthorize("@autorizzazioni.ha(authentication, 'PIANO_MODIFICA')")
     GestionePianoService.Esito<GestionePianoService.LezioneDto> modificaLezione(@AuthenticationPrincipal Utente u, @PathVariable UUID id,
@@ -139,6 +148,7 @@ class PianoController {
         return gestione.modificaLezione(u, id, in);
     }
 
+    /** Un turno non ancora iniziato (e senza iscritti) si elimina; uno già iniziato (campo {@code iniziato}) termina da domani e lo storico resta. */
     @DeleteMapping("/lezioni/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@autorizzazioni.ha(authentication, 'PIANO_MODIFICA')")

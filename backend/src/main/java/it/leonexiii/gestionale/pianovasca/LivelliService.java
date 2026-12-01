@@ -130,14 +130,14 @@ class LivelliService {
         Societa.Stagione s = stagione();
         LocalDate rif = riferimento(s);
         Lezione l = valutabile(u, lezioneId);
-        if (in == null || in.esiti() == null || in.esiti().isEmpty()) throw new IllegalArgumentException("Nessun esito da salvare.");
+        if (in == null || in.esiti() == null || in.esiti().isEmpty()) throw new IllegalArgumentException("Non si può salvare: non c'è nessun esito.\nScegli almeno un esito: poi salva di nuovo.");
         Set<UUID> iscritti = iscrittiIl(List.of(l), rif).getOrDefault(l.getId(), List.of()).stream().map(Iscrizione::getPersonaId).collect(Collectors.toSet());
         UUID corsoId = l.getCorso().getId();
         Map<UUID, EsitoLivello> gia = esiti.findByStagioneIdAndCorsoIdIn(s.id(), List.of(corsoId)).stream()
             .collect(Collectors.toMap(EsitoLivello::getPersonaId, Function.identity()));
         Instant adesso = orologio.instant();
         for (EsitoInput e : in.esiti()) {
-            if (e.personaId() == null || !iscritti.contains(e.personaId())) throw new IllegalArgumentException("Si dà l'esito solo a chi è iscritto al turno.");
+            if (e.personaId() == null || !iscritti.contains(e.personaId())) throw new IllegalArgumentException("Non si può dare l'esito: la persona non è iscritta al turno.\nAggiorna l'elenco: l'esito si dà solo a chi è iscritto.");
             EsitoLivello x = gia.get(e.personaId());
             if (e.esito() == null) {
                 if (x != null) esiti.delete(x);
@@ -161,16 +161,16 @@ class LivelliService {
      */
     @Transactional
     DettaglioTurno passa(Utente u, NuovoPassaggio in) {
-        if (in == null || in.iscrizioneId() == null) throw new IllegalArgumentException("Scegli chi passa di livello.");
-        Iscrizione i = iscrizioni.findById(in.iscrizioneId()).orElseThrow(() -> new NonTrovato("Iscrizione non trovata."));
+        if (in == null || in.iscrizioneId() == null) throw new IllegalArgumentException("Non si può far passare di livello: manca la persona.\nScegli chi passa di livello: poi conferma.");
+        Iscrizione i = iscrizioni.findById(in.iscrizioneId()).orElseThrow(() -> new NonTrovato("Non si trova l'iscrizione: forse è stata tolta.\nAggiorna la pagina: l'elenco è già cambiato."));
         LocalDate oggi = oggi();
-        if (!i.attivaIl(oggi)) throw new Conflitto("L'iscrizione non è in corso.");
+        if (!i.attivaIl(oggi)) throw new Conflitto("Non si può far passare di livello: l'iscrizione non è in corso.\nScegli una persona iscritta oggi: poi conferma.");
         Lezione l = valutabile(u, i.getLezioneId());
-        if (!passaggi.aperti(List.of(i.getId())).isEmpty()) throw new Conflitto("Il passaggio è già in corso.");
+        if (!passaggi.aperti(List.of(i.getId())).isEmpty()) throw new Conflitto("Non si può far passare di livello: il passaggio è già in corso.\nApri i passaggi in corso: lì lo trovi.");
         UUID dopoId = l.getCorso().getLivelloSuccessivoId();
         List<Lezione> nuovi = lezioni.deiCorsi(List.of(dopoId)).stream()
             .filter(x -> x.getValidaAl() == null || !x.getValidaAl().isBefore(oggi)).toList();
-        if (nuovi.isEmpty()) throw new Conflitto("Il livello successivo non ha turni in cui aspettare un posto.");
+        if (nuovi.isEmpty()) throw new Conflitto("Non si può far passare di livello: il livello successivo non ha turni.\nAggiungi un turno al livello successivo: poi riprova.");
         Instant adesso = orologio.instant();
         PassaggioLivello p = passaggi.saveAndFlush(new PassaggioLivello(i, l.getCorso().getId(), dopoId, u.personaId(), adesso));
         String nota = "Passa di livello da " + l.getCorso().getNome();
@@ -189,8 +189,8 @@ class LivelliService {
     /** Annulla un passaggio ancora aperto: esce dalle liste d'attesa del livello nuovo. */
     @Transactional
     DettaglioTurno annulla(Utente u, UUID passaggioId) {
-        PassaggioLivello p = passaggi.findById(passaggioId).orElseThrow(() -> new NonTrovato("Passaggio non trovato."));
-        if (!p.aperto()) throw new Conflitto("Il passaggio è già chiuso.");
+        PassaggioLivello p = passaggi.findById(passaggioId).orElseThrow(() -> new NonTrovato("Non si trova il passaggio: forse è già chiuso.\nAggiorna la pagina: l'elenco è già cambiato."));
+        if (!p.aperto()) throw new Conflitto("Non si può cambiare il passaggio: è già chiuso.\nAggiorna la pagina: l'elenco è già cambiato.");
         Iscrizione i = iscrizioni.findById(p.getIscrizioneId()).orElseThrow();
         valutabile(u, i.getLezioneId());
         Instant adesso = orologio.instant();
@@ -220,10 +220,10 @@ class LivelliService {
     }
 
     private Lezione valutabile(Utente u, UUID lezioneId) {
-        Lezione l = lezioni.findById(lezioneId).orElseThrow(() -> new NonTrovato("Turno non trovato."));
-        if (l.getCorso().getLivelloSuccessivoId() == null) throw new Conflitto("Il corso non ha un livello successivo.");
+        Lezione l = lezioni.findById(lezioneId).orElseThrow(() -> new NonTrovato("Non si trova il turno: forse è stato tolto.\nAggiorna la pagina: poi scegli di nuovo il turno."));
+        if (l.getCorso().getLivelloSuccessivoId() == null) throw new Conflitto("Non si possono dare esiti: il corso non ha un livello successivo.\nScegli il livello successivo nel corso: poi riprova.");
         if (!insegna(u, l) && !autorizzazioni.puo(u, Permesso.LIVELLI, l.getCorso().getImpiantoId()))
-            throw new AccessDeniedException("Gli esiti li danno gli istruttori del turno o chi ha il permesso «Livelli».");
+            throw new AccessDeniedException("Non puoi dare gli esiti: li danno gli istruttori del turno e chi ha il permesso «Livelli».\nChiedi a chi gestisce i ruoli: può dartelo.");
         return l;
     }
 
@@ -294,7 +294,7 @@ class LivelliService {
         LocalDate oggi = oggi();
         return societa.stagioneIl(oggi).orElseGet(() -> societa.stagioni().stream()
             .filter(s -> s.al().isBefore(oggi)).max(Comparator.comparing(Societa.Stagione::al))
-            .orElseThrow(() -> new Conflitto("Crea prima la stagione in Impostazioni › Dati, stagioni e gruppi.")));
+            .orElseThrow(() -> new Conflitto("Non c'è nessuna stagione: i livelli ne hanno bisogno.\nCrea la stagione in Impostazioni › Dati, stagioni e gruppi: poi riprova.")));
     }
 
     /** Il giorno in cui si guardano gli iscritti: oggi o, a stagione finita, il suo ultimo giorno. */

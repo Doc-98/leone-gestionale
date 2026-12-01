@@ -139,27 +139,27 @@ class AttesaService {
         LocalDate oggi = oggi();
         List<Lezione> turni = lezioni.deiCorsi(List.of(corsoId)).stream().filter(l -> l.getValidaAl() == null || !l.getValidaAl().isBefore(oggi)).toList();
         if (!turni.isEmpty() && !accesso.gestisceIscrizioni(u, turni.getFirst().getCorso().getImpiantoId()))
-            throw new AccessDeniedException("Per iscrivere serve il permesso «Iscrizioni».");
+            throw new AccessDeniedException("Non puoi iscrivere: ti manca il permesso «Iscrizioni».\nChiedi a chi gestisce i ruoli: può dartelo.");
         return posti(turni, false).stream().sorted(Comparator.comparingInt(TurnoPosti::giornoSettimana).thenComparing(TurnoPosti::inizio)).toList();
     }
 
     @Transactional
     VoceAttesa aggiungi(Utente u, UUID lezioneId, NuovaAttesa in) {
-        Lezione l = lezioni.completa(lezioneId).orElseThrow(() -> new NonTrovato("Turno del corso non trovato."));
+        Lezione l = lezioni.completa(lezioneId).orElseThrow(() -> new NonTrovato("Non si trova il turno: forse è stato tolto.\nAggiorna la pagina: poi scegli di nuovo il turno."));
         richiedi(u, l);
         LocalDate oggi = oggi();
-        if (l.getValidaAl() != null && l.getValidaAl().isBefore(oggi)) throw new IllegalArgumentException("Il turno è finito.");
+        if (l.getValidaAl() != null && l.getValidaAl().isBefore(oggi)) throw new IllegalArgumentException("Non si può mettere in lista d'attesa: il turno è finito.\nScegli un altro turno: questo non si tiene più.");
         Persone.PersonaScheda p;
         if (in.personaId() != null) {
             p = persone.schede(List.of(in.personaId())).get(in.personaId());
-            if (p == null) throw new NonTrovato("Persona non trovata.");
+            if (p == null) throw new NonTrovato("Non si trova la persona: forse è stata tolta.\nAggiorna la pagina: poi scegline un'altra.");
         } else if (in.nuovaPersona() != null) {
             p = persone.crea(in.nuovaPersona().nome(), in.nuovaPersona().cognome(), in.nuovaPersona().dataNascita());
-        } else throw new IllegalArgumentException("Scegli chi mettere in lista d'attesa.");
+        } else throw new IllegalArgumentException("Non si può mettere in lista d'attesa: manca la persona.\nScegli chi mettere in lista: oppure inserisci nome, cognome e data di nascita.");
         boolean iscritta = iscrizioni.findByLezioneIdOrderByDal(lezioneId).stream()
             .anyMatch(i -> i.getPersonaId().equals(p.id()) && (i.getAl() == null || !i.getAl().isBefore(oggi)));
-        if (iscritta) throw new Conflitto(p.nome() + " " + p.cognome() + " è già iscritto a questo turno.");
-        if (attese.inAttesa(lezioneId, p.id()).isPresent()) throw new Conflitto(p.nome() + " " + p.cognome() + " è già in lista d'attesa per questo turno.");
+        if (iscritta) throw new Conflitto("Non si può mettere in lista d'attesa: " + p.nome() + " " + p.cognome() + " è già iscritto a questo turno.\nControlla gli iscritti del turno: non serve aspettare un posto.");
+        if (attese.inAttesa(lezioneId, p.id()).isPresent()) throw new Conflitto("Non si può aggiungere di nuovo: " + p.nome() + " " + p.cognome() + " è già in lista d'attesa per questo turno.\nApri la lista d'attesa del turno: la persona c'è già.");
         Attesa a = attese.saveAndFlush(new Attesa(lezioneId, p.id(), in.note(), u.personaId(), orologio.instant()));
         evento(a, AttesaEvento.Tipo.AGGIUNTA, u);
         return voci(attese.inAttesa(List.of(lezioneId))).get(lezioneId).stream().filter(v -> v.id().equals(a.getId())).findFirst().orElseThrow();
@@ -168,7 +168,7 @@ class AttesaService {
     /** La lista d'attesa di un turno, in ordine. */
     @Transactional(readOnly = true)
     List<VoceAttesa> diTurno(Utente u, UUID lezioneId) {
-        richiedi(u, lezioni.completa(lezioneId).orElseThrow(() -> new NonTrovato("Turno del corso non trovato.")));
+        richiedi(u, lezioni.completa(lezioneId).orElseThrow(() -> new NonTrovato("Non si trova il turno: forse è stato tolto.\nAggiorna la pagina: poi scegli di nuovo il turno.")));
         return voci(attese.inAttesa(List.of(lezioneId))).getOrDefault(lezioneId, List.of());
     }
 
@@ -193,7 +193,7 @@ class AttesaService {
         Attesa a = aperta(attesaId);
         richiedi(u, lezioni.completa(a.getLezioneId()).orElseThrow());
         if (in.oggetto() == null || in.oggetto().isBlank() || in.testo() == null || in.testo().isBlank())
-            throw new IllegalArgumentException("Scrivi oggetto e testo.");
+            throw new IllegalArgumentException("Non si può inviare: mancano oggetto o testo.\nScrivi oggetto e testo: poi invia di nuovo.");
         List<String> aChi = persone.destinatari(List.of(a.getPersonaId())).getOrDefault(a.getPersonaId(), List.of());
         Posta.Esito esito = posta.invia(a.getPersonaId(), aChi.isEmpty() ? null : String.join(", ", aChi), in.oggetto().strip(), in.testo().strip(), u.personaId());
         if (esito.stato() == Posta.Stato.INVIATA || esito.stato() == Posta.Stato.NON_INVIATA) {
@@ -217,7 +217,7 @@ class AttesaService {
     void senzaRisposta(Utente u, UUID attesaId) {
         Attesa a = aperta(attesaId);
         richiedi(u, lezioni.completa(a.getLezioneId()).orElseThrow());
-        if (a.getAvvisataIl() == null) throw new IllegalArgumentException("Non è ancora stata avvisata.");
+        if (a.getAvvisataIl() == null) throw new IllegalArgumentException("Non si può segnare la mancata risposta: la persona non è stata ancora avvisata.\nAvvisala prima: poi segna che non ha risposto.");
         a.senzaRisposta(orologio.instant());
         evento(a, AttesaEvento.Tipo.SENZA_RISPOSTA, u);
     }
@@ -234,9 +234,9 @@ class AttesaService {
     /** Chiede alle persone scelte se aspettano ancora: una sola email per persona, anche se è in più liste. */
     @Transactional
     ConfermeChieste chiediConferma(Utente u, ChiediConferma in) {
-        if (in.ids() == null || in.ids().isEmpty()) throw new IllegalArgumentException("Scegli a chi chiedere.");
+        if (in.ids() == null || in.ids().isEmpty()) throw new IllegalArgumentException("Non si può chiedere conferma: non hai scelto nessuno.\nScegli almeno una persona: poi chiedi di nuovo.");
         if (in.oggetto() == null || in.oggetto().isBlank() || in.testo() == null || in.testo().isBlank())
-            throw new IllegalArgumentException("Scrivi oggetto e testo.");
+            throw new IllegalArgumentException("Non si può inviare: mancano oggetto o testo.\nScrivi oggetto e testo: poi invia di nuovo.");
         List<Attesa> scelte = in.ids().stream().distinct().map(this::aperta).toList();
         Map<UUID, Lezione> turni = lezioni.findAllById(scelte.stream().map(Attesa::getLezioneId).distinct().toList()).stream()
             .collect(Collectors.toMap(Lezione::getId, Function.identity()));
@@ -348,13 +348,13 @@ class AttesaService {
     }
 
     private Attesa aperta(UUID id) {
-        Attesa a = attese.findById(id).orElseThrow(() -> new NonTrovato("Voce della lista d'attesa non trovata."));
-        if (!a.inAttesa()) throw new Conflitto("Non è più in lista d'attesa.");
+        Attesa a = attese.findById(id).orElseThrow(() -> new NonTrovato("Non si trova la voce della lista d'attesa: forse è stata chiusa.\nAggiorna la pagina: la lista è già cambiata."));
+        if (!a.inAttesa()) throw new Conflitto("Non si può cambiare la voce: la persona non è più in lista d'attesa.\nAggiorna la pagina: la lista è già cambiata.");
         return a;
     }
 
     private void richiedi(Utente u, Lezione l) {
-        if (!accesso.gestisceIscrizioni(u, l.getCorso().getImpiantoId())) throw new AccessDeniedException("Per la lista d'attesa serve il permesso «Iscrizioni».");
+        if (!accesso.gestisceIscrizioni(u, l.getCorso().getImpiantoId())) throw new AccessDeniedException("Non puoi gestire la lista d'attesa: ti manca il permesso «Iscrizioni».\nChiedi a chi gestisce i ruoli: può dartelo.");
     }
 
     private LocalDate oggi() {

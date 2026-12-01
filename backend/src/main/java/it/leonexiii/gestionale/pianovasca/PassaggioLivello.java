@@ -50,7 +50,7 @@ class PassaggioLivello {
     protected PassaggioLivello() {}
 
     PassaggioLivello(Iscrizione iscrizione, UUID daCorsoId, UUID aCorsoId, UUID chi, Instant quando) {
-        if (aCorsoId == null) throw new IllegalArgumentException("Il corso non ha un livello successivo.");
+        if (aCorsoId == null) throw new IllegalArgumentException("Non si può far passare di livello: il corso non ha un livello successivo.\nScegli il livello successivo nel corso: poi riprova.");
         this.id = UUID.randomUUID();
         this.personaId = iscrizione.getPersonaId();
         this.iscrizioneId = iscrizione.getId();
@@ -62,7 +62,7 @@ class PassaggioLivello {
     }
 
     void chiudi(Stato come, Instant quando) {
-        if (stato != Stato.IN_ATTESA) throw new IllegalStateException("Il passaggio è già chiuso.");
+        if (stato != Stato.IN_ATTESA) throw new IllegalStateException("Non si può cambiare il passaggio: è già chiuso.\nAggiorna la pagina: l'elenco è già cambiato.");
         this.stato = come;
         this.chiusoIl = quando;
     }

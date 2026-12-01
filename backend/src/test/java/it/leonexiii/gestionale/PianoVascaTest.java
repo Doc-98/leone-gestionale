@@ -218,4 +218,74 @@ class PianoVascaTest extends ProvaApi {
         assertThat(occorrenze(coord, "2028-03-20", "2028-03-26").stream().noneMatch(o -> "AquaFitness".equals(o.get("titolo")))).isTrue();
         assertThat(coord.put("/api/corsi/" + fitness, "{\"nome\":\"AquaFitness\",\"tipo\":\"ACQUAGYM\",\"etaDa\":18,\"attivo\":true}").statusCode()).isEqualTo(200);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void piuTurniInUnaVoltaTuttiONessuno() throws Exception {
+        var coord = come("coordinatore@demo.leone");
+        String corsoId = creaId(coord, "/api/corsi", "{\"impiantoId\":\"" + IMPIANTO + "\",\"nome\":\"Corso a gruppi\",\"tipo\":\"ALTRO\"}");
+        String turno = "{\"giornoSettimana\":%d,\"inizio\":\"%s\",\"fine\":\"%s\",\"validaDal\":\"%s\",\"spazi\":[\"" + CORSIA_6 + "\"]}";
+
+        // un giorno non valido (il secondo): errore su due righe che dice quale giorno, e nessun turno resta
+        var rifiutato = coord.post("/api/corsi/" + corsoId + "/lezioni/gruppo", "{\"lezioni\":["
+            + turno.formatted(1, "06:00", "06:45", "2028-03-06") + ","
+            + turno.formatted(3, "07:00", "06:30", "2028-03-08") + "]}");
+        assertThat(rifiutato.statusCode()).isEqualTo(400);
+        assertThat(rifiutato.body()).contains("Nessun turno aggiunto, quello di mercoledì non va: la fine è prima dell").contains("\\n").doesNotContain("2028-03");
+        assertThat(turniDelCorso(coord, corsoId)).isEmpty();
+
+        // tutti validi: creati insieme, con il loro giorno
+        var esito = crea(coord, "/api/corsi/" + corsoId + "/lezioni/gruppo", "{\"lezioni\":["
+            + turno.formatted(1, "06:00", "06:45", "2028-03-06") + ","
+            + turno.formatted(3, "06:00", "06:45", "2028-03-08") + "]}");
+        var creati = ((List<Object>) esito.get("valore")).stream().map(ProvaApi::mappa).toList();
+        assertThat(creati).extracting(t -> t.get("giornoSettimana")).containsExactly(1, 3);
+        assertThat(turniDelCorso(coord, corsoId)).hasSize(2);
+
+        // niente turni, o troppi: rifiutato; chi non pianifica non può
+        assertThat(coord.post("/api/corsi/" + corsoId + "/lezioni/gruppo", "{\"lezioni\":[]}").statusCode()).isEqualTo(400);
+        assertThat(come("staff@demo.leone").post("/api/corsi/" + corsoId + "/lezioni/gruppo", "{\"lezioni\":[" + turno.formatted(5, "06:00", "06:45", "2028-03-10") + "]}")
+            .statusCode()).isEqualTo(403);
+        assertThat(turniDelCorso(coord, corsoId)).hasSize(2);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void unTurnoGiaIniziatoTerminaInveceDiEliminarsi() throws Exception {
+        var coord = come("coordinatore@demo.leone");
+        String corsoId = creaId(coord, "/api/corsi", "{\"impiantoId\":\"" + IMPIANTO + "\",\"nome\":\"Corso che termina\",\"tipo\":\"ALTRO\"}");
+        String turno = "{\"giornoSettimana\":1,\"inizio\":\"06:00\",\"fine\":\"06:45\",\"validaDal\":\"%s\",\"spazi\":[\"" + CORSIA_6 + "\"]}";
+        var iniziato = mappa(crea(coord, "/api/corsi/" + corsoId + "/lezioni", turno.formatted("2020-01-06")).get("valore"));
+        var futuro = mappa(crea(coord, "/api/corsi/" + corsoId + "/lezioni", turno.formatted("2099-01-05")).get("valore"));
+        assertThat(iniziato).containsEntry("iniziato", true);
+        assertThat(futuro).containsEntry("iniziato", false);
+
+        // già iniziato: resta nell'elenco, con l'ultimo giorno oggi (non si tiene più da domani)
+        assertThat(coord.delete("/api/lezioni/" + iniziato.get("id")).statusCode()).isEqualTo(204);
+        var rimasti = turniDelCorso(coord, corsoId);
+        assertThat(rimasti).hasSize(2);
+        var terminato = rimasti.stream().filter(t -> iniziato.get("id").equals(t.get("id"))).findFirst().orElseThrow();
+        assertThat(terminato.get("validaAl")).isEqualTo(java.time.LocalDate.now(java.time.ZoneId.of("Europe/Rome")).toString());
+        assertThat(terminato).containsEntry("iniziato", true);
+
+        // non ancora iniziato ma con iscritti: 409 su due righe, il turno resta com'è (niente turno di un giorno)
+        var segr = come("segreteria@demo.leone");
+        assertThat(segr.post("/api/lezioni/" + futuro.get("id") + "/iscritti", "{\"nuovaPersona\":{\"nome\":\"Prova\",\"cognome\":\"Inventata\"},\"dal\":\"2099-01-05\"}").statusCode()).isEqualTo(201);
+        var bloccato = coord.delete("/api/lezioni/" + futuro.get("id"));
+        assertThat(bloccato.statusCode()).isEqualTo(409);
+        assertThat(bloccato.body()).contains("Non si può eliminare: il turno ha 1 iscritto.").contains("Togli prima gli iscritti");
+        assertThat(turniDelCorso(coord, corsoId).stream().filter(t -> futuro.get("id").equals(t.get("id"))).findFirst().orElseThrow()).containsEntry("validaAl", null);
+
+        // non ancora iniziato e senza iscritti: si elimina davvero
+        var vuoto = mappa(crea(coord, "/api/corsi/" + corsoId + "/lezioni", turno.formatted("2099-02-02")).get("valore"));
+        assertThat(coord.delete("/api/lezioni/" + vuoto.get("id")).statusCode()).isEqualTo(204);
+        assertThat(turniDelCorso(coord, corsoId)).extracting(t -> t.get("id")).containsExactlyInAnyOrder(iniziato.get("id"), futuro.get("id"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> turniDelCorso(ClientApi c, String corsoId) throws Exception {
+        var elenco = (List<Object>) JsonParserFactory.getJsonParser().parseList(c.get("/api/corsi").body());
+        var corso = elenco.stream().map(ProvaApi::mappa).filter(x -> corsoId.equals(x.get("id"))).findFirst().orElseThrow();
+        return ((List<Object>) corso.get("lezioni")).stream().map(ProvaApi::mappa).toList();
+    }
 }

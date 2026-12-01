@@ -79,14 +79,14 @@ class Attesa {
         this.lezioneId = lezioneId;
         this.personaId = personaId;
         this.note = note == null || note.isBlank() ? null : note.strip();
-        if (this.note != null && this.note.length() > 300) throw new IllegalArgumentException("La nota è troppo lunga (al massimo 300 caratteri).");
+        if (this.note != null && this.note.length() > 300) throw new IllegalArgumentException("Non si può salvare la nota: è troppo lunga.\nAccorcia la nota: al massimo 300 caratteri.");
         this.aggiuntaDa = aggiuntaDa;
         this.aggiuntaIl = adesso;
         this.stato = Stato.IN_ATTESA;
     }
 
     void chiudi(Stato come, Instant adesso) {
-        if (stato != Stato.IN_ATTESA) throw new IllegalStateException("Non è più in lista d'attesa.");
+        if (stato != Stato.IN_ATTESA) throw new IllegalStateException("Non si può chiudere la voce: non è più in lista d'attesa.\nAggiorna la pagina: la lista è già cambiata.");
         this.stato = come;
         this.chiusaIl = adesso;
     }
@@ -99,7 +99,7 @@ class Attesa {
     }
 
     void senzaRisposta(Instant adesso) {
-        if (avvisataIl == null) throw new IllegalStateException("Non è stata avvisata.");
+        if (avvisataIl == null) throw new IllegalStateException("Non si può segnare la mancata risposta: la persona non è stata avvisata.\nAvvisala prima: poi segna che non ha risposto.");
         this.senzaRispostaIl = adesso;
     }
 

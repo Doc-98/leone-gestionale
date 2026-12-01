@@ -82,7 +82,7 @@ class IscrizioniService {
         boolean istruttore = l.tenutoDa(u.personaId());
         boolean coordinatore = accesso.segnaTutteLePresenze(u, impianto(l));
         if (!iscrive && !istruttore && !coordinatore)
-            throw new AccessDeniedException("La lista degli iscritti la vedono l'istruttore del turno e chi gestisce iscrizioni o presenze.");
+            throw new AccessDeniedException("Non puoi vedere gli iscritti: la lista è dell'istruttore del turno e di chi gestisce iscrizioni o presenze.\nChiedi a chi gestisce i ruoli: può darti il permesso «Iscrizioni» o «Presenze di tutti».");
         LocalDate giorno = data != null ? data : LocalDate.now(FUSO);
 
         List<Iscrizione> attive = iscrizioni.findByLezioneIdOrderByDal(lezioneId).stream().filter(i -> i.attivaIl(giorno)).toList();
@@ -104,17 +104,17 @@ class IscrizioniService {
     @Transactional
     IscrittoDto iscrivi(Utente u, UUID lezioneId, NuovaIscrizione in) {
         Lezione l = lezione(lezioneId);
-        if (!accesso.gestisceIscrizioni(u, impianto(l))) throw new AccessDeniedException("Per iscrivere serve il permesso «Iscrizioni».");
+        if (!accesso.gestisceIscrizioni(u, impianto(l))) throw new AccessDeniedException("Non puoi iscrivere: ti manca il permesso «Iscrizioni».\nChiedi a chi gestisce i ruoli: può dartelo.");
         LocalDate dal = in.dal() != null ? in.dal() : LocalDate.now(FUSO);
-        if (l.getValidaAl() != null && dal.isAfter(l.getValidaAl())) throw new IllegalArgumentException("Il turno finisce prima di quella data.");
+        if (l.getValidaAl() != null && dal.isAfter(l.getValidaAl())) throw new IllegalArgumentException("Non si può iscrivere da quella data: il turno finisce prima.\nScegli una data in cui il turno è ancora in corso: oppure un altro turno.");
         controllaPosti(l, dal, in.forza());
         Persone.PersonaScheda p;
         if (in.personaId() != null) {
             p = persone.schede(List.of(in.personaId())).get(in.personaId());
-            if (p == null) throw new NonTrovato("Persona non trovata.");
+            if (p == null) throw new NonTrovato("Non si trova la persona: forse è stata tolta.\nAggiorna la pagina: poi scegline un'altra.");
         } else if (in.nuovaPersona() != null) {
             p = persone.crea(in.nuovaPersona().nome(), in.nuovaPersona().cognome(), in.nuovaPersona().dataNascita());
-        } else throw new IllegalArgumentException("Scegli chi iscrivere.");
+        } else throw new IllegalArgumentException("Non si può iscrivere: manca la persona.\nScegli chi iscrivere: oppure inserisci nome, cognome e data di nascita.");
         Iscrizione i = iscrizioni.saveAndFlush(new Iscrizione(lezioneId, p.id(), dal));
         chiudiAttesa(u, lezioneId, p.id(), dal);
         Integer eta = p.dataNascita() == null ? null : Period.between(p.dataNascita(), dal).getYears();
@@ -124,24 +124,24 @@ class IscrizioniService {
     /** Ultimo giorno di frequenza (ritiro, cambio di turno). */
     @Transactional
     void termina(Utente u, UUID iscrizioneId, Termine in) {
-        Iscrizione i = iscrizioni.findById(iscrizioneId).orElseThrow(() -> new NonTrovato("Iscrizione non trovata."));
+        Iscrizione i = iscrizioni.findById(iscrizioneId).orElseThrow(() -> new NonTrovato("Non si trova l'iscrizione: forse è stata tolta.\nAggiorna la pagina: l'elenco è già cambiato."));
         Lezione l = lezione(i.getLezioneId());
-        if (!accesso.gestisceIscrizioni(u, impianto(l))) throw new AccessDeniedException("Per iscrivere serve il permesso «Iscrizioni».");
+        if (!accesso.gestisceIscrizioni(u, impianto(l))) throw new AccessDeniedException("Non puoi iscrivere: ti manca il permesso «Iscrizioni».\nChiedi a chi gestisce i ruoli: può dartelo.");
         i.termina(in.al() != null ? in.al() : LocalDate.now(FUSO));
     }
 
     @Transactional
     CambioFatto cambia(Utente u, UUID iscrizioneId, Cambio in) {
-        Iscrizione vecchia = iscrizioni.findById(iscrizioneId).orElseThrow(() -> new NonTrovato("Iscrizione non trovata."));
+        Iscrizione vecchia = iscrizioni.findById(iscrizioneId).orElseThrow(() -> new NonTrovato("Non si trova l'iscrizione: forse è stata tolta.\nAggiorna la pagina: l'elenco è già cambiato."));
         Lezione da = lezione(vecchia.getLezioneId());
-        if (in.lezioneId() == null) throw new IllegalArgumentException("Scegli il nuovo turno.");
-        if (in.lezioneId().equals(da.getId())) throw new IllegalArgumentException("È già iscritto a questo turno.");
+        if (in.lezioneId() == null) throw new IllegalArgumentException("Non si può cambiare turno: manca il nuovo turno.\nScegli il turno in cui spostare la persona: poi conferma.");
+        if (in.lezioneId().equals(da.getId())) throw new IllegalArgumentException("Non si può cambiare turno: la persona è già iscritta a questo turno.\nScegli un turno diverso: poi conferma.");
         Lezione a = lezione(in.lezioneId());
         if (!accesso.gestisceIscrizioni(u, impianto(da)) || !accesso.gestisceIscrizioni(u, impianto(a)))
-            throw new AccessDeniedException("Per cambiare turno serve il permesso «Iscrizioni».");
+            throw new AccessDeniedException("Non puoi cambiare turno: ti manca il permesso «Iscrizioni».\nChiedi a chi gestisce i ruoli: può dartelo.");
         LocalDate dal = in.dal() != null ? in.dal() : LocalDate.now(FUSO);
-        if (vecchia.getAl() != null && vecchia.getAl().isBefore(dal)) throw new IllegalArgumentException("L'iscrizione attuale finisce prima di quella data.");
-        if (a.getValidaAl() != null && dal.isAfter(a.getValidaAl())) throw new IllegalArgumentException("Il nuovo turno finisce prima di quella data.");
+        if (vecchia.getAl() != null && vecchia.getAl().isBefore(dal)) throw new IllegalArgumentException("Non si può cambiare turno da quella data: l'iscrizione attuale finisce prima.\nScegli una data in cui l'iscrizione è ancora in corso.");
+        if (a.getValidaAl() != null && dal.isAfter(a.getValidaAl())) throw new IllegalArgumentException("Non si può cambiare turno da quella data: il nuovo turno finisce prima.\nScegli una data in cui il nuovo turno è ancora in corso: oppure un altro turno.");
         controllaPosti(a, dal, in.forza());
         LocalDate fine = vecchia.getAl();
         // non ancora iniziata: si sostituisce; altrimenti l'ultimo giorno nel vecchio turno è il giorno prima
@@ -164,7 +164,7 @@ class IscrizioniService {
         long occupati = iscrizioni.findByLezioneIdOrderByDal(l.getId()).stream().filter(i -> i.attivaIl(dal)).count();
         if (occupati >= l.getPosti())
             throw new Conflitto("Il turno è al completo: " + occupati + (occupati == 1 ? " iscritto" : " iscritti") + " su " + l.getPosti() + ".\n"
-                + "Per iscriverlo lo stesso: usa il soprannumero.", "TURNO_PIENO");
+                + "Iscrivi lo stesso: usa il soprannumero, oppure metti la persona in lista d'attesa.", "TURNO_PIENO");
     }
 
     /** Chi viene iscritto esce dalla lista d'attesa di quel turno. */
@@ -182,17 +182,17 @@ class IscrizioniService {
         Lezione l = lezione(lezioneId);
         boolean istruttore = l.tenutoDa(u.personaId());
         if (!istruttore && !accesso.segnaTutteLePresenze(u, impianto(l)))
-            throw new AccessDeniedException("Le presenze le segna l'istruttore del turno (o chi ha «Presenze di tutti»).");
+            throw new AccessDeniedException("Non puoi segnare le presenze: le segna l'istruttore del turno o chi ha «Presenze di tutti».\nChiedi a chi gestisce i ruoli: può darti il permesso.");
         LocalDate g = in.data();
-        if (g == null) throw new IllegalArgumentException("Indica la data.");
-        if (g.isAfter(LocalDate.now(FUSO))) throw new IllegalArgumentException("Le presenze si segnano il giorno della lezione o dopo, non prima.");
-        if (!siTiene(l, g)) throw new IllegalArgumentException("In quella data il turno non si tiene.");
+        if (g == null) throw new IllegalArgumentException("Non si possono segnare le presenze: manca la data.\nIndica il giorno della lezione: poi segna di nuovo.");
+        if (g.isAfter(LocalDate.now(FUSO))) throw new IllegalArgumentException("Non si possono segnare le presenze: il giorno non è ancora arrivato.\nTorna il giorno della lezione: le presenze si segnano da quel giorno in poi.");
+        if (!siTiene(l, g)) throw new IllegalArgumentException("Non si possono segnare le presenze: in quella data il turno non si tiene.\nScegli un giorno in cui il turno si tiene: lo vedi nel piano.");
         Set<UUID> iscritti = iscrizioni.findByLezioneIdOrderByDal(lezioneId).stream().filter(i -> i.attivaIl(g)).map(Iscrizione::getPersonaId)
             .collect(Collectors.toSet());
         Map<UUID, Presenza> esistenti = new HashMap<>();
         presenze.delGiorno(lezioneId, g).forEach(p -> esistenti.put(p.getChiave().personaId(), p));
         for (PresenzaInput p : in.presenze() == null ? List.<PresenzaInput>of() : in.presenze()) {
-            if (!iscritti.contains(p.personaId())) throw new IllegalArgumentException("Una persona non è iscritta a questo turno in quella data.");
+            if (!iscritti.contains(p.personaId())) throw new IllegalArgumentException("Non si possono segnare le presenze: una persona non è iscritta in quella data.\nAggiorna l'elenco: poi segna di nuovo.");
             Presenza riga = esistenti.computeIfAbsent(p.personaId(), k -> new Presenza(new Presenza.Chiave(lezioneId, g, k)));
             riga.segna(p.presente(), u.personaId());
             presenze.save(riga);
@@ -209,7 +209,7 @@ class IscrizioniService {
     }
 
     private Lezione lezione(UUID id) {
-        return lezioni.completa(id).orElseThrow(() -> new NonTrovato("Turno del corso non trovato."));
+        return lezioni.completa(id).orElseThrow(() -> new NonTrovato("Non si trova il turno: forse è stato tolto.\nAggiorna la pagina: poi scegli di nuovo il turno."));
     }
 
     private static UUID impianto(Lezione l) {
