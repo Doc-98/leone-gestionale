@@ -163,18 +163,22 @@
     text-align: left; min-width: 0; }
   button.blk { cursor: pointer; }
   .blk .o { font-family: var(--font-mono); font-size: 10.5px; white-space: nowrap; overflow: hidden; }
-  .blk .p { font-size: var(--text-xs); font-weight: 700; color: var(--ink); overflow: hidden; white-space: nowrap; }
+  /* il nome breve della postazione («Femminile · 3») può andare su due righe: accanto al «+» ambra lo spazio è poco, e il numero deve leggersi */
+  .blk .p { font-size: var(--text-xs); font-weight: 700; color: var(--ink); overflow: hidden; overflow-wrap: anywhere; }
   .blk.vuoto { background: repeating-linear-gradient(135deg, var(--surface) 0 7px, var(--ferma-bg) 7px 10px); color: var(--ferma-fg); box-shadow: inset 0 0 0 2px var(--ferma); }
   .blk.vuoto .p { color: var(--ferma-fg); }
   .blk.vuoto.scelto { box-shadow: inset 0 0 0 3px var(--ink); }
+  .blk.scelto::after { content: none; } /* il ✓ di `.scelto` coprirebbe l'orario: nel blocco basta il bordo */
   .blk.spento { opacity: 0.7; filter: grayscale(1); }
   .riga-blk { display: flex; gap: 4px; align-items: stretch; min-width: 0; }
   .riga-blk .blk { flex: 1; }
   /* si accavalla: un piccolo + tratteggiato accanto al turno con cui si sovrappone, per assegnare comunque */
-  .piu-acc { width: 24px; flex-shrink: 0; padding: 0; border: 1.5px dashed var(--warn); border-radius: 8px; background: var(--warn-bg); color: var(--warn); font: inherit; display: grid; place-items: center;
+  .piu-acc { position: relative; width: 24px; flex-shrink: 0; padding: 0; border: 1.5px dashed var(--warn); border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn); font: inherit; display: grid; place-items: center;
     font-weight: 800; line-height: 1; cursor: pointer; }
+  .piu-acc::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); } /* area di tocco da 44 px */
   .piu-acc :global(.ic) { width: 16px; height: 16px; }
   .piu-acc:hover { border-style: solid; }
-  .qui-btn { flex: 1; min-height: 30px; border: 1.5px dashed var(--cloro); border-radius: 8px; background: var(--cloro-soft); color: var(--cloro-ink); font: inherit; font-size: var(--text-xs);
+  .qui-btn { position: relative; flex: 1; min-height: 36px; border: 1.5px dashed var(--cloro); border-radius: var(--radius-sm); background: var(--cloro-soft); color: var(--cloro-ink); font: inherit; font-size: var(--text-xs);
     font-weight: 700; cursor: pointer; }
+  .qui-btn::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); } /* area di tocco da 44 px */
 </style>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { conteggioRichieste, conteggioRichiesteAperte, cosaCambia, cosaDaFare, descrivi, descriviRichiestaSulTurno, esito, gruppoRichiesta, ordinaDaCoprire, passi } from './richieste';
+import { conteggioRichieste, conteggioRichiesteAperte, cosaCambia, cosaDaFare, descrivi, descriviRichiestaSulTurno, esito, gruppoRichiesta, ordinaDaCoprire, passi, titoloDecisione } from './richieste';
 import type { Richiesta, Turno } from './api';
 
 const turno = (data: string): Turno => ({
@@ -117,5 +117,14 @@ describe('le righe delle richieste', () => {
     expect(conteggioRichiesteAperte(2, 1)).toBe('2 da decidere · 1 da coprire');
     expect(conteggioRichiesteAperte(0, 3)).toBe('3 da coprire');
     expect(conteggioRichiesteAperte(0, 0)).toBe('');
+  });
+});
+
+describe('titoloDecisione', () => {
+  it('verbo e oggetto per ogni tipo, con il giorno breve', () => {
+    const turnoR = { data: '2026-11-17' } as Turno;
+    expect(titoloDecisione({ tipo: 'SOSTITUZIONE', turno: turnoR })).toBe('Decidi la sostituzione di mar 17/11');
+    expect(titoloDecisione({ tipo: 'CAMBIO_ORARIO', turno: turnoR })).toBe("Decidi il cambio d'orario di mar 17/11");
+    expect(titoloDecisione({ tipo: 'SCAMBIO', turno: turnoR })).toBe('Decidi lo scambio di mar 17/11');
   });
 });

@@ -52,7 +52,7 @@
     {#if periodo || (azioni && vista)}
       <div class="seconda">
         {#if periodo}<span class="p">{@render periodo()}</span>{/if}
-        {#if azioni && vista}<span class="v">{@render vista()}</span>{/if}
+        {#if azioni && vista}<span class="v" class:solo={!periodo}>{@render vista()}</span>{/if}
       </div>
     {/if}
   {/if}
@@ -74,4 +74,6 @@
   .seconda { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); margin-top: var(--space-4); min-width: 0; }
   .p { min-width: 0; display: inline-flex; }
   .v { display: inline-flex; margin-left: auto; }
+  /* la vista è sola nella seconda riga (nessun periodo): prende tutta la riga, e ciò che contiene resta a destra */
+  .v.solo { flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
 </style>

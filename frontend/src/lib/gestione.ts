@@ -3,7 +3,7 @@
  * area, chi può lavorare dove, i candidati per un turno e le ore per persona.
  */
 import type { PersonaBreve, PersonaStaff, Postazione } from './api';
-import { oreTra } from './date';
+import { dataAgenda, oreTra } from './date';
 import { areaDi, NOMI_AREA, type Area } from './turni';
 import { quanti } from './plurali';
 
@@ -254,3 +254,15 @@ export function tonoScoperti(scoperti: number, caricamento: boolean): 't-ferma' 
 
 /** L'esito di un'assegnazione dalla vista per persona o dalla pianta: andata, non andata (l'errore è il messaggio della pagina), o il server chiede conferma. */
 export type EsitoAssegna = boolean | { avviso: string };
+
+/**
+ * Il titolo del pannello o del foglio di un turno, con verbo e oggetto (design system, «Foglio»): «Assegna il turno di
+ * mar 17/11» se è scoperto, «Modifica il turno di mar 17/11» se ha qualcuno, «Vedi il turno di …» se la postazione è
+ * stata eliminata (si legge e basta), «Nuovo turno» se non c'è ancora.
+ */
+export function titoloTurno(t: { data: string; persona: unknown; postazioneId: string | null } | null | undefined): string {
+  if (!t) return 'Nuovo turno';
+  const di = `il turno di ${dataAgenda(t.data)}`;
+  if (senzaPostazione(t)) return `Vedi ${di}`;
+  return `${t.persona ? 'Modifica' : 'Assegna'} ${di}`;
+}

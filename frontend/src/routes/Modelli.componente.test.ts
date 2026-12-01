@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, type Me, type Modello, type PersonaStaff, type Postazione } from '../lib/api';
+import { api, ErroreApi, type Me, type Modello, type PersonaStaff, type Postazione } from '../lib/api';
 import { schermo } from '../lib/schermo.svelte';
 import { sessione } from '../lib/sessione.svelte';
 import Modelli from './Modelli.svelte';
@@ -86,5 +86,224 @@ describe('Settimana tipo – genera un mese', () => {
     await waitFor(() => expect(screen.getByText(/Attenzione:/)).toBeInTheDocument());
     expect(document.querySelectorAll('.msg')).toHaveLength(1);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('Settimana tipo – «Nuova settimana tipo…» si apre in un foglio', () => {
+  const apri = async () => {
+    render(Modelli);
+    const tendina = await screen.findByRole('combobox', { name: 'Quale settimana tipo' });
+    await waitFor(() => expect(tendina.querySelectorAll('option')).toHaveLength(2));
+    await fireEvent.click(screen.getByRole('button', { name: /Nuova settimana tipo…/ }));
+    return screen.findByRole('dialog', { name: 'Nuova settimana tipo' });
+  };
+
+  it('sul computer e sul telefono è un Foglio con «Crea la settimana tipo» (btn-accent) e «Annulla»', async () => {
+    for (const larga of [true, false]) {
+      schermo.larga = larga;
+      const f = await apri();
+      expect(within(f).getByRole('button', { name: 'Crea la settimana tipo' })).toHaveClass('btn-accent');
+      expect(within(f).getByRole('button', { name: 'Annulla' })).toBeInTheDocument();
+      expect(document.querySelector('.mini-btn')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('«Parti da» è un segmentato a due con --n; «Una copia» è la scelta di partenza', async () => {
+    const f = await apri();
+    const g = within(f).getByRole('group', { name: 'Parti da' });
+    expect(g).toHaveClass('seg');
+    expect(g.style.getPropertyValue('--n')).toBe('2');
+    expect(within(g).getByRole('button', { name: 'Una copia' })).toHaveAttribute('aria-pressed', 'true');
+    await fireEvent.click(within(g).getByRole('button', { name: 'Vuota' }));
+    expect(within(g).getByRole('button', { name: 'Vuota' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('crea con gli stessi dati di prima, poi si chiude e il «fatto» sta nella griglia', async () => {
+    const crea = vi.spyOn(api, 'creaModello').mockResolvedValue(modello('c', 'Estate 2'));
+    const f = await apri();
+    await fireEvent.input(within(f).getByLabelText('Nome'), { target: { value: 'Estate 2' } });
+    await fireEvent.click(within(f).getByRole('button', { name: 'Crea la settimana tipo' }));
+    await waitFor(() => expect(crea).toHaveBeenCalledWith({ impiantoId: 'i', nome: 'Estate 2', validoDal: '2000-01-01', validoAl: null, copiaDa: 'a' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('Settimana tipo «Estate 2» creata.')).toBeInTheDocument();
+  });
+
+  it('«Parti da: Vuota» crea senza copiare (copiaDa null, valida da sempre)', async () => {
+    const crea = vi.spyOn(api, 'creaModello').mockResolvedValue(modello('c', 'Estate 2'));
+    const f = await apri();
+    await fireEvent.click(within(f).getByRole('button', { name: 'Vuota' }));
+    await fireEvent.input(within(f).getByLabelText('Nome'), { target: { value: 'Estate 2' } });
+    await fireEvent.click(within(f).getByRole('button', { name: 'Crea la settimana tipo' }));
+    await waitFor(() => expect(crea).toHaveBeenCalledWith({ impiantoId: 'i', nome: 'Estate 2', validoDal: '2000-01-01', validoAl: null, copiaDa: null }));
+  });
+
+  it('un errore resta nel foglio su due righe, che non si chiude; Esc chiude se non lavora', async () => {
+    vi.spyOn(api, 'creaModello').mockRejectedValue(new ErroreApi(400, 'Non si può creare: il nome c\'è già.\nPuoi scegliere un altro nome: ad esempio con l\'anno.'));
+    const f = await apri();
+    await fireEvent.click(within(f).getByRole('button', { name: 'Crea la settimana tipo' }));
+    const errore = await within(f).findByRole('alert');
+    expect(errore.querySelectorAll('b')).toHaveLength(2);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('mentre crea né Esc né «Annulla» chiudono il foglio', async () => {
+    let finisci: (m: Modello) => void = () => {};
+    vi.spyOn(api, 'creaModello').mockReturnValue(new Promise<Modello>((r) => (finisci = r)));
+    const f = await apri();
+    await fireEvent.click(within(f).getByRole('button', { name: 'Crea la settimana tipo' }));
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(f).getByRole('button', { name: 'Annulla' })).toBeDisabled();
+    finisci(modello('c', 'Nuova'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('Settimana tipo – rinomina, pannello della riga, pulsanti', () => {
+  it('«Rinomina» apre il campo in pagina con «Salva il nome» (btn-sm secondario) e «Annulla»; salva con gli stessi dati', async () => {
+    const mod = vi.spyOn(api, 'modificaModello').mockResolvedValue(modello('a', 'Inverno 2'));
+    render(Modelli);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Rinomina/ }));
+    const salva = screen.getByRole('button', { name: 'Salva il nome' });
+    expect(salva).toHaveClass('btn-sm', 'btn-secondary');
+    expect(salva).not.toHaveClass('btn-primary');
+    expect(screen.getByRole('button', { name: 'Annulla' })).toHaveClass('btn-sm');
+    expect(document.querySelector('.mini-btn')).toBeNull();
+    await fireEvent.input(screen.getByLabelText('Nome della settimana tipo'), { target: { value: 'Inverno 2' } });
+    await fireEvent.click(salva);
+    await waitFor(() => expect(mod).toHaveBeenCalledWith('a', { impiantoId: 'i', nome: 'Inverno 2', validoDal: '2000-01-01', validoAl: null }));
+  });
+
+  it('«Annulla» e «Salva il nome» rimandano il fuoco al pulsante «Rinomina»', async () => {
+    vi.spyOn(api, 'modificaModello').mockResolvedValue(modello('a', 'Inverno 2'));
+    render(Modelli);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Rinomina/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Rinomina/ })).toHaveFocus());
+    await fireEvent.click(screen.getByRole('button', { name: /^Rinomina/ }));
+    await fireEvent.input(screen.getByLabelText('Nome della settimana tipo'), { target: { value: 'Inverno 2' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Salva il nome' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Rinomina/ })).toHaveFocus());
+  });
+
+  const apriRiga = async () => {
+    render(Modelli);
+    await waitFor(() => expect(document.querySelector('.blk')).not.toBeNull());
+    await fireEvent.click(document.querySelector('.blk') as HTMLElement);
+    return screen.findByRole('heading', { level: 2, name: 'Modifica il turno della settimana tipo' });
+  };
+
+  it('sul computer la riga è il pannello a destra con titolo, «Chiudi» con cornice, Esc e fuoco al titolo', async () => {
+    const titolo = await apriRiga();
+    expect(titolo.closest('.pann')).not.toBeNull();
+    expect(titolo).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Chiudi' })).toHaveClass('cornice');
+    expect(document.querySelector('.x-btn')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Salva il turno' })).toHaveClass('btn-accent');
+    expect(screen.getByRole('button', { name: 'Annulla' })).toBeInTheDocument();
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Modifica il turno della settimana tipo' })).toBeNull());
+  });
+
+  it('«Genera N turni» è l\'unico pulsante scuro della vista', async () => {
+    render(Modelli);
+    await screen.findByRole('button', { name: /^Genera \d+ turni/ });
+    expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
+  });
+
+  it('«Si ripete» sono chip con ✓ quando scelti; senza giorni «Salva il turno» è spento e c\'è la riga d\'aiuto', async () => {
+    await apriRiga();
+    const g = screen.getByRole('group', { name: 'Si ripete' });
+    const scelti = within(g).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(scelti.length).toBeGreaterThan(0);
+    for (const b of scelti) expect(b.querySelector('svg')).not.toBeNull();
+    for (const b of within(g).getAllByRole('button')) expect(b).toHaveClass('chip');
+    expect(screen.queryByText('Scegli almeno un giorno per poter salvare.')).toBeNull();
+    for (const b of scelti) await fireEvent.click(b);
+    expect(scelti[0].querySelector('svg')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Salva il turno' })).toBeDisabled();
+    expect(screen.getByText('Scegli almeno un giorno per poter salvare.')).toBeInTheDocument();
+  });
+
+  it('salvando una riga chiama aggiungiRiga/modificaRiga con gli stessi dati e poi il pannello si chiude', async () => {
+    const modifica = vi.spyOn(api, 'modificaRiga').mockResolvedValue(modello('a', 'Inverno'));
+    const aggiungi = vi.spyOn(api, 'aggiungiRiga').mockResolvedValue(modello('a', 'Inverno'));
+    await apriRiga();
+    await fireEvent.click(screen.getByRole('button', { name: /^giovedì$/i })); // un giorno in più: nasce una riga
+    await fireEvent.input(screen.getByLabelText('Fine'), { target: { value: '20:00' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Salva il turno' }));
+    const base = { postazioneId: 'm1', inizio: '16:00', fine: '20:00', personaId: null };
+    await waitFor(() => expect(modifica).toHaveBeenCalledTimes(3));
+    expect(modifica).toHaveBeenNthCalledWith(1, 'a', 'a-1', { ...base, giornoSettimana: 1 });
+    expect(modifica).toHaveBeenNthCalledWith(2, 'a', 'a-2', { ...base, giornoSettimana: 2 });
+    expect(modifica).toHaveBeenNthCalledWith(3, 'a', 'a-3', { ...base, giornoSettimana: 3 });
+    expect(aggiungi).toHaveBeenCalledTimes(1);
+    expect(aggiungi).toHaveBeenCalledWith('a', { ...base, giornoSettimana: 4 });
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Modifica il turno della settimana tipo' })).toBeNull());
+    expect(await screen.findByText('Settimana tipo aggiornata: vale dai prossimi mesi che generi.')).toBeInTheDocument();
+  });
+
+  it('mentre salva la riga non si chiude (Esc e «Chiudi»), e un altro turno toccato non la distrugge', async () => {
+    let finisci: (m: Modello) => void = () => {};
+    vi.spyOn(api, 'modificaRiga').mockReturnValue(new Promise<Modello>((r) => (finisci = r)));
+    await apriRiga();
+    await fireEvent.click(screen.getByRole('button', { name: 'Salva il turno' }));
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+    const blocchi = document.querySelectorAll('.blk');
+    await fireEvent.click(blocchi[1] as HTMLElement);
+    expect(screen.getByRole('heading', { name: 'Modifica il turno della settimana tipo' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Salvo…' })).toBeDisabled();
+    finisci(modello('a', 'Inverno'));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Modifica il turno della settimana tipo' })).toBeNull());
+  });
+
+  it('«Duplica» chiude la riga aperta della settimana tipo di prima', async () => {
+    vi.spyOn(api, 'creaModello').mockResolvedValue(modello('c', 'Copia di Inverno'));
+    await apriRiga();
+    await fireEvent.click(screen.getByRole('button', { name: /^Duplica/ }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Modifica il turno della settimana tipo' })).toBeNull());
+  });
+
+  it('«Nuova settimana tipo…» non svuota la bozza della rinomina', async () => {
+    render(Modelli);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Rinomina/ }));
+    await fireEvent.input(screen.getByLabelText('Nome della settimana tipo'), { target: { value: 'Inverno nuovo' } });
+    await fireEvent.click(screen.getByRole('button', { name: /Nuova settimana tipo…/ }));
+    await screen.findByRole('dialog', { name: 'Nuova settimana tipo' });
+    expect((screen.getByLabelText('Nome della settimana tipo') as HTMLInputElement).value).toBe('Inverno nuovo');
+  });
+
+  it('«Elimina il turno» chiede «Elimina?»; chiama togliRiga con gli stessi id', async () => {
+    const togli = vi.spyOn(api, 'togliRiga').mockResolvedValue(modello('a', 'Inverno', []));
+    await apriRiga();
+    const el = screen.getByRole('button', { name: 'Elimina il turno' });
+    expect(el).toHaveClass('btn-danger');
+    await fireEvent.click(el);
+    expect(togli).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: /^Elimina\?/ }));
+    await waitFor(() => expect(togli).toHaveBeenCalledWith('a', 'a-1'));
+  });
+
+  it('sul telefono: «Aggiungi un turno…» in fondo al giorno al posto del «+» nell\'intestazione', async () => {
+    schermo.larga = false;
+    render(Modelli);
+    const righe = await screen.findAllByRole('button', { name: /^Aggiungi un turno di / });
+    expect(righe).toHaveLength(7);
+    expect(righe[0]).toHaveAccessibleName(/^Aggiungi un turno di lunedì$/i);
+    expect(righe[0].textContent).toContain('Aggiungi un turno…');
+    expect(righe[0]).toHaveClass('aggiungi-riga');
+    await fireEvent.click(righe[0]);
+    expect(await screen.findByRole('dialog', { name: 'Nuovo turno della settimana tipo' })).toBeInTheDocument();
+  });
+
+  it('nessun .mini-btn, nessun .x-btn nella pagina', async () => {
+    render(Modelli);
+    await screen.findByRole('button', { name: /^Genera \d+ turni/ });
+    expect(document.querySelector('.mini-btn')).toBeNull();
+    expect(document.querySelector('.x-btn')).toBeNull();
   });
 });

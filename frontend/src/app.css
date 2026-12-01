@@ -181,6 +181,7 @@ body {
 }
 button, input, select { font: inherit; color: inherit; }
 a { color: var(--cloro); }
+a.btn { text-decoration: none; }
 
 .d { font-family: var(--font-display); letter-spacing: -0.01em; }
 .m { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; } /* 500: il 400 di Plex Mono non è caricato */
