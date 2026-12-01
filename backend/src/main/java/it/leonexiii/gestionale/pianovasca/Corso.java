@@ -71,12 +71,12 @@ class Corso {
     }
 
     void modifica(String nome, TipoCorso tipo, String livello, Integer etaDa, Integer etaA, List<UUID> istruttori, String note, boolean attivo, String colore) {
-        if (colore != null && !colore.isBlank() && !colore.matches("^#[0-9A-Fa-f]{6}$")) throw new IllegalArgumentException("Colore non valido: usa il formato #RRGGBB.");
+        if (colore != null && !colore.isBlank() && !colore.matches("^#[0-9A-Fa-f]{6}$")) throw new IllegalArgumentException("Non si può salvare il corso: il colore non è valido.\nScrivi il colore nel formato #RRGGBB: per esempio #E6B400.");
         this.colore = colore == null || colore.isBlank() ? null : colore.toUpperCase();
-        if (tipo == null) throw new IllegalArgumentException("Scegli il tipo di corso.");
+        if (tipo == null) throw new IllegalArgumentException("Non si può salvare il corso: manca il tipo.\nScegli il tipo di corso: poi salva di nuovo.");
         if (etaDa != null && (etaDa < 0 || etaDa > 120) || etaA != null && (etaA < 0 || etaA > 120))
-            throw new IllegalArgumentException("Età non valida.");
-        if (etaDa != null && etaA != null && etaA < etaDa) throw new IllegalArgumentException("L'età massima è minore della minima.");
+            throw new IllegalArgumentException("Non si può salvare il corso: l'età non è valida.\nScrivi età da 0 a 120: oppure lascia vuoto.");
+        if (etaDa != null && etaA != null && etaA < etaDa) throw new IllegalArgumentException("Non si può salvare il corso: l'età massima è minore della minima.\nCambia le età: la massima deve essere uguale o più alta.");
         this.nome = Testi.obbligatorio(nome, "il nome del corso", 120);
         this.tipo = tipo;
         this.livello = Testi.facoltativo(livello, "il livello", 60);
@@ -111,7 +111,7 @@ class Corso {
     UUID getLivelloSuccessivoId() { return livelloSuccessivoId; }
 
     void livelloSuccessivo(UUID corsoId) {
-        if (id.equals(corsoId)) throw new IllegalArgumentException("Il livello successivo non può essere il corso stesso.");
+        if (id.equals(corsoId)) throw new IllegalArgumentException("Non si può scegliere questo livello successivo: è il corso stesso.\nScegli un altro corso: oppure nessuno.");
         this.livelloSuccessivoId = corsoId;
     }
 }

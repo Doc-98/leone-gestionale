@@ -556,6 +556,8 @@ export interface Lezione {
   iscritti: number;
   /** persone in lista d'attesa */
   inAttesa: number;
+  /** già cominciato: toglierlo lo termina da domani (lo storico resta); altrimenti si elimina */
+  iniziato: boolean;
 }
 
 export type Cadenza = 'SETTIMANALE' | 'MENSILE';
@@ -1026,6 +1028,9 @@ export const api = {
   creaCorso: (c: CorsoInput) => richiesta<Corso>('POST', '/api/corsi', c),
   modificaCorso: (id: string, c: CorsoInput) => richiesta<Corso>('PUT', `/api/corsi/${id}`, c),
   aggiungiLezione: (corsoId: string, l: LezioneInput) => richiesta<Esito<Lezione>>('POST', `/api/corsi/${corsoId}/lezioni`, l),
+  /** Più turni dello stesso corso: tutti o nessuno. */
+  aggiungiLezioni: (corsoId: string, lezioni: LezioneInput[]) =>
+    richiesta<Esito<Lezione[]>>('POST', `/api/corsi/${corsoId}/lezioni/gruppo`, { lezioni }),
   modificaLezione: (id: string, l: LezioneInput) => richiesta<Esito<Lezione>>('PUT', `/api/lezioni/${id}`, l),
   togliLezione: (id: string) => richiesta<void>('DELETE', `/api/lezioni/${id}`),
   aggiungiEccezione: (lezioneId: string, e: EccezioneInput) => richiesta<Esito<string>>('POST', `/api/lezioni/${lezioneId}/eccezioni`, e),

@@ -29,7 +29,7 @@ class Iscrizione {
     protected Iscrizione() {}
 
     Iscrizione(UUID lezioneId, UUID personaId, LocalDate dal) {
-        if (dal == null) throw new IllegalArgumentException("Indica da quando vale l'iscrizione.");
+        if (dal == null) throw new IllegalArgumentException("Non si può iscrivere: manca la data di inizio.\nIndica da quando vale l'iscrizione: poi salva di nuovo.");
         this.id = UUID.randomUUID();
         this.lezioneId = lezioneId;
         this.personaId = personaId;
@@ -38,7 +38,7 @@ class Iscrizione {
 
     /** Ultimo giorno di frequenza; prima dell'inizio non ha senso. */
     void termina(LocalDate al) {
-        if (al == null || al.isBefore(dal)) throw new IllegalArgumentException("L'ultimo giorno è prima dell'inizio dell'iscrizione.");
+        if (al == null || al.isBefore(dal)) throw new IllegalArgumentException("Non si può terminare l'iscrizione: l'ultimo giorno è prima dell'inizio.\nScegli un giorno uguale o dopo l'inizio dell'iscrizione.");
         this.al = al;
     }
 

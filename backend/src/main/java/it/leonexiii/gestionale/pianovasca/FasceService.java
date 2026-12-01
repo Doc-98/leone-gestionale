@@ -73,7 +73,7 @@ class FasceService {
     @Transactional
     List<FasciaDto> crea(Utente u, NuoveFasce in) {
         Vasca v = vasca(u, in.vascaId());
-        if (in.giorni() == null || in.giorni().isEmpty()) throw new IllegalArgumentException("Scegli almeno un giorno.");
+        if (in.giorni() == null || in.giorni().isEmpty()) throw new IllegalArgumentException("Non si può salvare la fascia: manca il giorno.\nScegli almeno un giorno: poi salva di nuovo.");
         Integer assetto = v.assettoValido(in.assetto());
         List<FasciaDto> out = new ArrayList<>();
         for (Integer g : new LinkedHashSet<>(in.giorni())) {
@@ -124,7 +124,7 @@ class FasceService {
             spostamenti.put(l, nuovi);
         }
         if (!senzaPosto.isEmpty())
-            throw new Conflitto("A " + nuovo + " corsie quelle corsie non esistono: prima sposta " + String.join(", ", senzaPosto) + ".");
+            throw new Conflitto("Non si può passare a " + nuovo + " corsie: alcune corsie non esistono più.\nSposta prima i turni di " + String.join(", ", senzaPosto) + ": poi cambia l'assetto.");
         spostamenti.forEach(Lezione::spostaSu);
         f.assetto(nuovo);
         fasce.flush();
@@ -137,7 +137,7 @@ class FasceService {
         FasciaOraria f = fascia(u, id);
         List<Lezione> qui = dentro(f, f.getInizio(), f.getFine());
         if (!qui.isEmpty())
-            throw new Conflitto("Nella fascia ci sono " + qui.size() + (qui.size() == 1 ? " turno di corso" : " turni di corsi") + ": spostali o toglili prima, oppure indica fino a quando vale.");
+            throw new Conflitto("Non si può cambiare la fascia: ci sono " + qui.size() + (qui.size() == 1 ? " turno di corso" : " turni di corsi") + ".\nSpostali o toglili prima: oppure indica fino a quando la fascia vale.");
         fasce.delete(f);
     }
 
@@ -174,7 +174,7 @@ class FasceService {
     }
 
     private FasciaOraria fascia(Utente u, UUID id) {
-        FasciaOraria f = fasce.findById(id).orElseThrow(() -> new NonTrovato("Fascia non trovata."));
+        FasciaOraria f = fasce.findById(id).orElseThrow(() -> new NonTrovato("Non si trova la fascia: forse è stata tolta.\nAggiorna la pagina: l'elenco è già cambiato."));
         vasca(u, f.getVascaId());
         return f;
     }
@@ -184,7 +184,7 @@ class FasceService {
         Integer assettoValido(Integer a) {
             if (perAssetto.isEmpty()) return null;
             if (a == null) return perAssetto.keySet().stream().max(Integer::compare).orElseThrow();
-            if (!perAssetto.containsKey(a)) throw new IllegalArgumentException("Questa vasca non si divide in " + a + " corsie.");
+            if (!perAssetto.containsKey(a)) throw new IllegalArgumentException("Non si può usare questo assetto: la vasca non si divide in " + a + " corsie.\nScegli un assetto che la vasca ha: poi salva di nuovo.");
             return a;
         }
 
@@ -198,10 +198,10 @@ class FasceService {
     }
 
     private Vasca vasca(Utente u, UUID vascaId) {
-        if (vascaId == null) throw new IllegalArgumentException("Scegli la vasca.");
+        if (vascaId == null) throw new IllegalArgumentException("Non si può salvare la fascia: manca la vasca.\nScegli la vasca: poi salva di nuovo.");
         Impianti.SpazioBreve v = impianti.spazi(accesso.visibili(u)).stream().filter(s -> s.id().equals(vascaId)).findFirst()
-            .orElseThrow(() -> new NonTrovato("Vasca non trovata."));
-        if (v.padreId() != null) throw new IllegalArgumentException("Le fasce si definiscono per vasca, non per corsia.");
+            .orElseThrow(() -> new NonTrovato("Non si trova la vasca: forse è stata tolta.\nAggiorna la pagina: poi scegli di nuovo la vasca."));
+        if (v.padreId() != null) throw new IllegalArgumentException("Non si può salvare la fascia: hai scelto una corsia.\nScegli la vasca intera: le fasce valgono per vasca, non per corsia.");
         accesso.richiediGestione(u, v.impiantoId());
         Map<UUID, Integer> numeri = new HashMap<>();
         Map<Integer, Map<Integer, UUID>> perAssetto = new HashMap<>();

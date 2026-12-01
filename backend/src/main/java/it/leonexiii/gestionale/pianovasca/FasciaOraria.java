@@ -42,7 +42,7 @@ class FasciaOraria {
     protected FasciaOraria() {}
 
     FasciaOraria(UUID vascaId, int giornoSettimana, LocalTime inizio, LocalTime fine, Integer assetto, LocalDate validaDal, LocalDate validaAl) {
-        if (giornoSettimana < 1 || giornoSettimana > 7) throw new IllegalArgumentException("Giorno della settimana tra 1 (lunedì) e 7 (domenica).");
+        if (giornoSettimana < 1 || giornoSettimana > 7) throw new IllegalArgumentException("Non si può salvare la fascia: il giorno della settimana non è valido.\nScegli un giorno da lunedì a domenica: poi salva di nuovo.");
         this.id = UUID.randomUUID();
         this.vascaId = vascaId;
         this.giornoSettimana = (short) giornoSettimana;
@@ -51,9 +51,9 @@ class FasciaOraria {
     }
 
     void orari(LocalTime inizio, LocalTime fine, LocalDate validaDal, LocalDate validaAl) {
-        if (inizio == null || fine == null || !fine.isAfter(inizio)) throw new IllegalArgumentException("La fine della fascia deve essere dopo l'inizio.");
-        if (validaDal == null) throw new IllegalArgumentException("Indica da quando vale la fascia.");
-        if (validaAl != null && validaAl.isBefore(validaDal)) throw new IllegalArgumentException("La fine della validità è prima dell'inizio.");
+        if (inizio == null || fine == null || !fine.isAfter(inizio)) throw new IllegalArgumentException("Non si può salvare la fascia: la fine è prima dell'inizio.\nCambia l'orario: la fine deve essere dopo l'inizio.");
+        if (validaDal == null) throw new IllegalArgumentException("Non si può salvare la fascia: manca la data di inizio.\nIndica da quando vale: poi salva di nuovo.");
+        if (validaAl != null && validaAl.isBefore(validaDal)) throw new IllegalArgumentException("Non si può salvare la fascia: l'ultimo giorno è prima del primo.\nCambia le date: l'ultimo giorno deve essere uguale o dopo il primo.");
         this.inizio = inizio;
         this.fine = fine;
         this.validaDal = validaDal;

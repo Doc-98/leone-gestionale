@@ -238,16 +238,11 @@
       : [{ ...base, giornoSettimana: rapido.giorno, validaDal: primaData, validaAl: ripeti === 'una' ? primaData : finoAl || null,
         cadenza: ripeti === 'mese' ? ('MENSILE' as const) : ('SETTIMANALE' as const) }];
     try {
-      const creati: Lezione[] = [];
-      const nuoviAvvisi: string[] = [];
-      for (const l of richieste) {
-        const esito = await api.aggiungiLezione(corso.id, l);
-        creati.push(esito.valore);
-        nuoviAvvisi.push(...esito.avvisi);
-      }
+      const esito = await api.aggiungiLezioni(corso.id, richieste);
+      const creati: Lezione[] = esito.valore;
       await ricarica();
       rapido = null;
-      avvisi = nuoviAvvisi;
+      avvisi = esito.avvisi;
       messaggio = creati.length === 1 ? 'Turno aggiunto.' : `${creati.length} turni aggiunti.`;
       foglio = { tipo: 'turno', id: creati[0].id };
     } catch (e) {

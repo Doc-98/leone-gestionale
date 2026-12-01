@@ -46,10 +46,10 @@ class Eccezione {
     protected Eccezione() {}
 
     Eccezione(Lezione lezione, LocalDate data, TipoEccezione tipo, LocalDate nuovaData, LocalTime nuovoInizio, LocalTime nuovoFine, String motivo) {
-        if (tipo == null) throw new IllegalArgumentException("Scegli se la lezione è saltata o spostata.");
+        if (tipo == null) throw new IllegalArgumentException("Non si può salvare la modifica: manca il tipo.\nScegli se il turno è saltato o spostato: poi salva di nuovo.");
         if (tipo == TipoEccezione.SPOSTATA) {
-            if (nuovaData == null || nuovoInizio == null || nuovoFine == null) throw new IllegalArgumentException("Indica il nuovo giorno e il nuovo orario.");
-            if (!nuovoFine.isAfter(nuovoInizio)) throw new IllegalArgumentException("La fine deve essere dopo l'inizio.");
+            if (nuovaData == null || nuovoInizio == null || nuovoFine == null) throw new IllegalArgumentException("Non si può spostare il turno: mancano giorno od orario nuovi.\nIndica il nuovo giorno e il nuovo orario: poi salva di nuovo.");
+            if (!nuovoFine.isAfter(nuovoInizio)) throw new IllegalArgumentException("Non si può spostare il turno: la fine è prima dell'inizio.\nCambia l'orario: la fine deve essere dopo l'inizio.");
         }
         this.id = UUID.randomUUID();
         this.lezione = lezione;

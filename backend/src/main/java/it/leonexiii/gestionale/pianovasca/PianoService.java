@@ -89,8 +89,8 @@ class PianoService {
 
     @Transactional(readOnly = true)
     Piano piano(Utente u, LocalDate da, LocalDate a) {
-        if (a.isBefore(da)) throw new IllegalArgumentException("La data finale è prima di quella iniziale.");
-        if (ChronoUnit.DAYS.between(da, a) > GIORNI_MASSIMI) throw new IllegalArgumentException("Intervallo troppo lungo: al massimo due mesi.");
+        if (a.isBefore(da)) throw new IllegalArgumentException("Non si può mostrare il piano: la data finale è prima di quella iniziale.\nCambia le date: la finale deve essere uguale o dopo l'iniziale.");
+        if (ChronoUnit.DAYS.between(da, a) > GIORNI_MASSIMI) throw new IllegalArgumentException("Non si può mostrare il piano: l'intervallo è troppo lungo.\nScegli un periodo più breve: al massimo due mesi.");
         Set<UUID> visibili = accesso.visibili(u);
         if (visibili.isEmpty()) return new Piano(da, a, List.of(), List.of(), List.of(), List.of(), List.of());
         List<SpazioDto> spazi = impianti.spazi(visibili).stream()
