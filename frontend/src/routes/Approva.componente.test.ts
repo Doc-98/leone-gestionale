@@ -118,3 +118,69 @@ describe('Richieste – un solo messaggio', () => {
     expect(errore.querySelectorAll('b')).toHaveLength(2);
   });
 });
+
+describe('Richieste – pulsanti e scelte del design system', () => {
+  const candidati = [
+    { persona: { id: 'g', nome: 'Giulia Conti' }, occupato: null },
+    { persona: { id: 'm', nome: 'Marco Sironi' }, occupato: '16:00–19:00' },
+  ];
+
+  it('«Lascia scoperto» è btn-sm secondario con l\'icona; «Proponi a un collega» senza i puntini', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta]);
+    render(Approva);
+    const l = await screen.findByRole('button', { name: 'Lascia scoperto' });
+    expect(l).toHaveClass('btn', 'btn-sm', 'btn-secondary');
+    expect(l.querySelector('svg')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Proponi a un collega' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Proponi a…/ })).toBeNull();
+  });
+
+  it('«Mostra anche chi è già in turno» ha aria-expanded e la freccia, e mostra gli occupati', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta]);
+    vi.spyOn(api, 'candidati').mockResolvedValue(candidati);
+    render(Approva);
+    await screen.findByRole('radio', { name: /Giulia Conti/ });
+    const b = screen.getByRole('button', { name: 'Mostra anche chi è già in turno (1)' });
+    expect(b).toHaveClass('btn-sm', 'btn-quieto');
+    expect(b).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('radio', { name: /Marco Sironi/ })).toBeNull();
+    await fireEvent.click(b);
+    expect(screen.getByRole('button', { name: 'Nascondi chi è già in turno' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('radio', { name: /Marco Sironi/ })).toBeInTheDocument();
+  });
+
+  it('la richiesta e il candidato scelti hanno `.scelto`, non la barra laterale', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta]);
+    vi.spyOn(api, 'candidati').mockResolvedValue(candidati);
+    render(Approva);
+    const voce = await waitFor(() => {
+      const v = document.querySelector('.elenco > button.scelto');
+      expect(v).not.toBeNull();
+      return v!;
+    });
+    expect(voce).toHaveAttribute('aria-pressed', 'true');
+    const g = await screen.findByRole('radio', { name: /Giulia Conti/ });
+    expect(g).not.toHaveClass('scelto');
+    await fireEvent.click(g);
+    expect(g).toHaveClass('scelto');
+  });
+
+  it('sul telefono il foglio ha il titolo con verbo e oggetto e il principale è btn-accent', async () => {
+    schermo.larga = false;
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta]);
+    render(Approva);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Proponi a…' }));
+    const f = await screen.findByRole('dialog');
+    expect(f).toHaveAccessibleName('Decidi la sostituzione di mer 18/11');
+    expect(f.querySelector('.azioni .btn-accent')).not.toBeNull();
+    expect(f.querySelector('.btn-primary')).toBeNull();
+  });
+
+  it('nessun .mini-btn nella pagina', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta]);
+    vi.spyOn(api, 'candidati').mockResolvedValue(candidati);
+    render(Approva);
+    await screen.findByRole('radio', { name: /Giulia Conti/ });
+    expect(document.querySelector('.mini-btn')).toBeNull();
+  });
+});

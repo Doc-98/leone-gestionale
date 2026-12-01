@@ -42,6 +42,14 @@
   const due = creaConferma((v) => (armata = v));
   onDestroy(due.disarma);
 
+  /** Esc disarma il pulsante armato e basta: il foglio o il pannello che lo contiene non si chiudono (in cattura, prima di loro) */
+  function tasto(e: KeyboardEvent) {
+    if (armata && e.key === 'Escape') {
+      e.preventDefault();
+      due.disarma();
+    }
+  }
+
   function clic(e: MouseEvent) {
     if (!due.tocca()) {
       e.preventDefault();
@@ -50,6 +58,8 @@
     onclick();
   }
 </script>
+
+<svelte:window onkeydowncapture={tasto} />
 
 <button
   {type}

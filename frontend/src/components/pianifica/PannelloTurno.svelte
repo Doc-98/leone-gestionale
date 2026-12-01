@@ -3,8 +3,11 @@
   import Icona from '../Icona.svelte';
   import Conferma from '../Conferma.svelte';
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
+  import MostraOccupati from './MostraOccupati.svelte';
+  import { getContext, onDestroy } from 'svelte';
+  import { CHIAVE_FOGLIO, type StatoFoglio } from '../../lib/foglio';
   import { api, eAvviso, messaggioErrore, type PersonaStaff, type Postazione, type Richiesta, type Turno } from '../../lib/api';
-  import { giornoTitolo, ora } from '../../lib/date';
+  import { ora } from '../../lib/date';
   import { accavallato, candidati, formatH, gruppoDi, testoPostazioneEliminata, testoRiservata, type TurnoBreve } from '../../lib/gestione';
   import { areaDi } from '../../lib/turni';
   import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
@@ -12,9 +15,11 @@
 
   /**
    * Il turno scelto nella pianificazione: orario, chi lo fa (un tocco su «Assegna»), annulla o lascia scoperto.
-   * Con turno null è un turno nuovo su una postazione libera.
+   * Con turno null è un turno nuovo su una postazione libera. Sta dentro un `PannelloLaterale` (computer) o un `Foglio`
+   * (telefono), che portano titolo, «Chiudi», Esc e il fuoco; qui ci sono i campi e i pulsanti. Mentre salva dice al
+   * contenitore di non chiudersi (contesto `CHIAVE_FOGLIO`), così l'errore non va perso.
    */
-  let { turno, nuovo, postazioni, personale, turni, richiesta, compatto = false, fatto, messaggio = null, segnala, chiudi }: {
+  let { turno, nuovo, postazioni, personale, turni, richiesta, sceltaPostazione = false, lavorando = $bindable(false), fatto, messaggio = null, segnala, chiudi }: {
     turno: Turno | null;
     nuovo?: { postazioneId: string; data: string; inizio?: string; fine?: string };
     postazioni: Postazione[];
@@ -22,8 +27,10 @@
     /** i turni pianificati della settimana, per le ore e gli accavallamenti */
     turni: Turno[];
     richiesta?: Richiesta;
-    /** sul telefono (dentro un foglio): senza intestazione propria */
-    compatto?: boolean;
+    /** un turno nuovo senza postazione già scelta (il «Nuovo turno…» del telefono): la postazione si sceglie qui */
+    sceltaPostazione?: boolean;
+    /** Sta salvando: la pagina non apre un altro turno finché non finisce (l'errore andrebbe perso) */
+    lavorando?: boolean;
     /** Il turno è cambiato: la pagina mostra il «fatto» (e `chiude` se il pannello si chiude subito dopo) */
     fatto: (messaggio: string, chiude?: boolean) => void;
     /** Il messaggio della pagina (uno solo per tutta la pagina): qui si vede quello della card «pannello» */
@@ -47,6 +54,10 @@
   let fine = $state(iniziale.fine);
   let mostraOccupati = $state(false);
   let lavoro = $state(false);
+  const contenitore = getContext<StatoFoglio | undefined>(CHIAVE_FOGLIO);
+  $effect(() => { if (contenitore) contenitore.occupato = lavoro; });
+  $effect(() => { lavorando = lavoro; });
+  onDestroy(() => { if (contenitore) contenitore.occupato = false; lavorando = false; });
   let avviso = $state<{ testo: string; riprova: () => void } | null>(null);
   // svelte-ignore state_referenced_locally
   let postazioneScelta = $state(nuovo?.postazioneId ?? '');
@@ -80,6 +91,12 @@
       const input = { postazioneId, data, inizio, fine, personaId, note: turno?.note ?? null, forza };
       if (turno) await api.modificaTurno(turno.id, input);
       else await api.creaTurno(input);
+      if (!turno) {
+        // un turno nuovo è nato: il pannello si chiude, altrimenti un secondo tocco ne creerebbe un doppione
+        fatto(testoFatto, true);
+        chiudi();
+        return;
+      }
       if (!segnala) locale = { dove: DOVE, tipo: 'ok', testo: testoFatto };
       fatto(testoFatto);
     } catch (e) {
@@ -108,12 +125,7 @@
 </script>
 
 <div class="pannello ar-{area}">
-  {#if !compatto}
-    <span class="intesta"><span class="lbl grow">{turno ? (turno.persona ? 'Turno' : 'Turno scoperto') : 'Nuovo turno'}</span>
-      <button class="x-btn" type="button" aria-label="Chiudi" onclick={chiudi}><Icona nome="chiudi" /></button></span>
-  {/if}
-  <h2>{giornoTitolo(data)}</h2>
-  {#if !turno && compatto}
+  {#if !turno && sceltaPostazione}
     <label class="field"><span class="lbl">Postazione</span>
       <select class="inp" bind:value={postazioneScelta}>{#each postazioni as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select>
     </label>
@@ -128,11 +140,14 @@
     <p class="sola-lettura" role="note"><Icona nome="info" /><span>{testoPostazioneEliminata(turno.postazione)}</span></p>
   {/if}
   {#if orarioCambiato && !eliminata}
-    <button class="btn btn-secondary" type="button" disabled={lavoro} onclick={() => salva(turno?.persona?.id ?? null, false, 'Orario aggiornato.')}>Salva il nuovo orario</button>
+    <button class="btn btn-accent" type="button" disabled={lavoro} onclick={() => salva(turno?.persona?.id ?? null, false, 'Orario aggiornato.')}>Salva il nuovo orario</button>
   {/if}
 
   {#if richiesta}
-    <a class="richiesta" href={`#/approva/${richiesta.id}`}>{descriviRichiestaSulTurno(richiesta)} →</a>
+    <div class="richiesta">
+      <span>{descriviRichiestaSulTurno(richiesta)}</span>
+      <a class="btn btn-secondary btn-sm sx" href={`#/approva/${richiesta.id}`}><Icona nome="freccia" />Apri la richiesta</a>
+    </div>
   {/if}
 
   <span class="lbl">Chi lo fa</span>
@@ -153,9 +168,13 @@
       <p class="muted small nessuno">Nessuno dello staff può lavorare qui.</p>
     {/each}
   </div>
-  {#if occupati}
-    <button type="button" class="mini-btn tratteggio" aria-expanded={mostraOccupati} onclick={() => (mostraOccupati = !mostraOccupati)}>
-      {mostraOccupati ? 'Nascondi chi è già in turno' : `Mostra anche chi è già in turno (${occupati})`}</button>
+  {#if occupati || turno?.persona}
+    <div class="piccoli">
+      {#if occupati}<MostraOccupati bind:aperto={mostraOccupati} conto={occupati} />{/if}
+      {#if turno?.persona}
+        <button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} onclick={() => salva(null, false, 'Il turno ora è scoperto.')}><Icona nome="persona-meno" />Lascia scoperto</button>
+      {/if}
+    </div>
   {/if}
   {#if conflitto && turno?.persona}
     <span class="avviso">{turno.persona.nome} ha anche un turno che si accavalla: {nomePostazioneDi(conflitto)}, {conflitto.inizio}–{conflitto.fine}.</span>
@@ -167,51 +186,56 @@
   {#if msg && !avviso}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
 
   {/if}
-  {#if eliminata}
-    <!-- niente azioni: il turno resta nello storico com'era -->
-  {:else if turno}
-    <div class="fondo">
-      <Conferma class="btn rosso-pieno" disabled={lavoro} domanda="Annulla?" onclick={annulla}>Annulla il turno</Conferma>
-      {#if turno.persona}<button type="button" class="btn rosso-bordo" disabled={lavoro} onclick={() => salva(null, false, 'Il turno ora è scoperto.')}>Lascia scoperto</button>{/if}
+  {#if !eliminata}
+    <!-- l'uscita sta sempre a sinistra; accanto a «Annulla il turno» si chiama «Torna indietro» (design system, «Uscita dai moduli») -->
+    <div class="row a-capo azioni-turno">
+      <button type="button" class="btn btn-secondary" disabled={lavoro} onclick={chiudi}>{turno ? 'Torna indietro' : 'Annulla'}</button>
+      {#if turno}
+        <Conferma class="btn btn-danger" disabled={lavoro} domanda="Annulla?" onclick={annulla}>Annulla il turno</Conferma>
+      {:else}
+        <button type="button" class="btn btn-secondary" disabled={lavoro} onclick={() => salva(null, false, 'Turno scoperto creato.')}>Crea scoperto</button>
+      {/if}
     </div>
-  {:else}
-    <button type="button" class="btn btn-secondary" disabled={lavoro} onclick={() => salva(null, false, 'Turno scoperto creato.')}>Crea scoperto</button>
   {/if}
 </div>
 
 <style>
   .pannello { display: flex; flex-direction: column; gap: var(--space-12); }
-  .intesta { display: flex; align-items: center; gap: var(--space-8); }
-  h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 800; }
   .dove { display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-md); }
   .dove i { width: 10px; height: 10px; border-radius: 3px; background: var(--a); flex-shrink: 0; }
   .sola-lettura { margin: 0; display: flex; align-items: flex-start; gap: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md);
     background: var(--surface-sunken); color: var(--ink); font-size: var(--text-sm); font-weight: 600; }
   .sola-lettura :global(.ic) { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; color: var(--muted); }
-  .richiesta { display: flex; gap: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn);
-    font-size: var(--text-sm); font-weight: 600; text-decoration: none; }
+  .richiesta { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn);
+    font-size: var(--text-sm); font-weight: 600; }
   .cand { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
-  .riga-c { display: flex; align-items: center; gap: var(--space-10); min-height: 44px; padding: var(--space-6) var(--space-8) var(--space-6) var(--space-12); border-top: 1px solid var(--line-soft);
+  .riga-c { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-10); min-height: 44px; padding: var(--space-6) var(--space-8) var(--space-6) var(--space-12); border-top: 1px solid var(--line-soft);
     background: var(--surface); font-size: var(--text-md); }
   .riga-c:first-child { border-top: none; }
-  .riga-c .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* il nome si legge: fino a due righe, poi «…» */
+  .riga-c .n { flex: 1 1 4rem; min-width: 4rem; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: break-word; line-height: 1.25; }
   .ore-b { width: 32px; height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; flex-shrink: 0; }
   .ore-b i { display: block; height: 100%; background: var(--cloro); }
   .ore { width: 34px; text-align: right; font-size: var(--text-xs); }
-  .azione-c { position: relative; flex-shrink: 0; min-width: 84px; height: 32px; padding: 0 var(--space-12); display: inline-flex; align-items: center; justify-content: center;
+  /* «Assegna» sulla riga: 36 px a vista e l'area di tocco da 44 px (::after) */
+  .azione-c { position: relative; flex-shrink: 0; min-width: 84px; height: 36px; padding: 0 var(--space-12); display: inline-flex; align-items: center; justify-content: center;
     white-space: nowrap; border-radius: var(--radius-sm); font: inherit; font-size: var(--text-sm); font-weight: 700; }
-  button.azione-c { border: 1px solid color-mix(in srgb, var(--cloro) 45%, transparent); background: var(--cloro-soft); color: var(--cloro-ink); cursor: pointer; }
+  button.azione-c { border: 1px solid var(--cloro); background: var(--cloro-soft); color: var(--cloro-ink); cursor: pointer; }
   button.azione-c::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
-  button.azione-c:hover { background: color-mix(in srgb, var(--cloro) 22%, var(--surface)); }
+  button.azione-c:hover:not(:disabled) { background: var(--surface); }
+  button.azione-c:disabled { opacity: 0.5; cursor: default; }
   button.azione-c.comunque { border-color: var(--warn-line); color: var(--warn); background: var(--warn-bg); }
+  /* «Assegna comunque» sta su una riga sua, sotto il nome */
+  button.azione-c.comunque { flex: 1 1 100%; }
   .azione-c.ora { color: var(--cloro-ink); font-size: var(--text-xs); }
   .nessuno { padding: var(--space-12); margin: 0; }
-  .mini-btn { height: 34px; } /* un po' più alto del .mini-btn globale (32px) */
-  .mini-btn.tratteggio { align-self: flex-start; border-style: dashed; white-space: normal; text-align: left; height: auto; min-height: 34px; padding: var(--space-6) var(--space-12); }
+  /* «Mostra anche…» e «Lascia scoperto»: due pulsanti piccoli, in riga se ci stanno */
+  .piccoli { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
   .avviso { padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn); font-size: var(--text-sm); font-weight: 600; }
-  .fondo { display: flex; gap: var(--space-8); justify-content: space-between; flex-wrap: wrap; }
-  .fondo :global(.btn.rosso-pieno) { height: 40px; padding: 0 var(--space-16); background: var(--danger); border: 1.5px solid var(--danger); color: var(--on-danger); }
-  /* armato resta pieno: altrimenti «Annulla?» diventa uguale a «Lascia scoperto» lì accanto */
-  .fondo :global(button.btn.rosso-pieno.conf-armata.conf-armata) { background: var(--danger); border: 1.5px solid var(--danger); color: var(--on-danger); }
-  .rosso-bordo { height: 40px; padding: 0 var(--space-16); background: var(--surface); border: 1.5px solid var(--danger); color: var(--danger); }
+  /* come in ogni foglio: i due pulsanti non vanno a capo; se non ci stanno in riga vanno uno sotto l'altro */
+  .azioni-turno :global(.btn) { white-space: nowrap; }
+  @media (max-width: 359px) {
+    .azioni-turno { gap: var(--space-6); }
+    .azioni-turno :global(.btn) { padding-inline: var(--space-6); font-size: var(--text-sm); }
+  }
 </style>

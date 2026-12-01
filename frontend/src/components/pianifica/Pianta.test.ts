@@ -60,4 +60,28 @@ describe('Pianta', () => {
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Assegna comunque' })).toBeNull());
     expect(screen.queryByText('Ora tocca la postazione per Luca.')).toBeNull();
   });
+
+  it('il nome in mano ha `.scelto` e il selettore del giorno è quello comune', async () => {
+    render(Pianta, { props: { giorni, turni: [turno], personale, postazioni, assegna: vi.fn() } as never });
+    const riga = screen.getByRole('button', { name: /Luca Bianchi/ });
+    expect(riga).not.toHaveClass('scelto');
+    await fireEvent.click(riga);
+    expect(riga).toHaveClass('scelto');
+    expect(riga).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('group', { name: 'Giorno' })).toHaveLength(1);
+  });
+
+  it('«Mostra anche chi è già in turno» ha aria-expanded; «Lascia scoperto» toglie la persona', async () => {
+    const occupato: Turno = { ...turno, id: 't2', persona: { id: 'g', nome: 'Giulia Conti' } };
+    const assegna = vi.fn().mockResolvedValue(true);
+    render(Pianta, { props: { giorni, turni: [turno, occupato], personale, postazioni, assegna } as never });
+    const b = screen.getByRole('button', { name: 'Mostra anche chi è già in turno (1)' });
+    expect(b).toHaveClass('btn-sm', 'btn-quieto');
+    expect(b).toHaveAttribute('aria-expanded', 'false');
+    await fireEvent.click(b);
+    expect(b).toHaveAttribute('aria-expanded', 'true');
+    await fireEvent.click(screen.getByRole('button', { name: 'Lascia scoperto il turno di Giulia Conti' }));
+    expect(assegna).toHaveBeenCalledWith(occupato, null, false);
+    expect(document.querySelector('.mini-btn')).toBeNull();
+  });
 });

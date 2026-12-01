@@ -232,3 +232,137 @@ describe('Pianificazione – conferma dell\'accavallamento', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 });
+
+describe('Pianificazione – il pannello del turno si comporta come un foglio', () => {
+  const apri = async () => fireEvent.click(await screen.findByRole('button', { name: /^Assegna il turno di/ }));
+
+  it('ha un titolo con verbo e oggetto, il fuoco va al titolo e «Chiudi» è il pulsante-icona', async () => {
+    render(Pianifica);
+    await apri();
+    const titolo = await screen.findByRole('heading', { level: 2, name: /^Assegna il turno di \w{3} \d+\/\d+$/ });
+    expect(titolo.closest('.pann')).not.toBeNull();
+    expect(titolo).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Chiudi' })).toHaveClass('azione', 'cornice');
+    expect(document.querySelector('.x-btn')).toBeNull();
+    expect(document.querySelector('.mini-btn')).toBeNull();
+  });
+
+  it('Esc chiude il pannello quando non sta lavorando', async () => {
+    render(Pianifica);
+    await apri();
+    await screen.findByRole('button', { name: 'Assegna a Luca Bianchi' });
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Assegna a Luca Bianchi' })).toBeNull());
+    expect(screen.getByRole('heading', { level: 2, name: 'Da sistemare' })).toBeInTheDocument();
+  });
+
+  it('mentre salva né Esc né «Chiudi» chiudono; a salvataggio finito sì', async () => {
+    let finisci: (t: Turno) => void = () => {};
+    vi.spyOn(api, 'modificaTurno').mockReturnValue(new Promise<Turno>((r) => (finisci = r)));
+    render(Pianifica);
+    await apri();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Assegna a Luca Bianchi' }));
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+    expect(screen.getByRole('button', { name: 'Chiudi' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /^Assegna il turno di/ })).toBeInTheDocument();
+    finisci(turno('t1', { id: 'l', nome: 'Luca Bianchi' }));
+    await screen.findByText('Assegnato a Luca Bianchi.');
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByText('Assegnato a Luca Bianchi.', { selector: '.pann *' })).toBeNull());
+  });
+
+  it('alla chiusura il fuoco torna al turno da cui si era partiti', async () => {
+    render(Pianifica);
+    await screen.findByRole('button', { name: /^Assegna il turno di/ });
+    const blocco = document.querySelector('.blk') as HTMLElement;
+    blocco.focus();
+    await fireEvent.click(blocco);
+    await screen.findByRole('button', { name: 'Chiudi' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Chiudi' })).toBeNull());
+    expect(blocco).toHaveFocus();
+  });
+
+  it('«Annulla il turno» chiede «Annulla?» e accanto c\'è «Torna indietro»; l\'API è chiamata con l\'id', async () => {
+    vi.spyOn(api, 'turniTutti').mockResolvedValue([turno('t1', { id: 'l', nome: 'Luca Bianchi' })]);
+    const annulla = vi.spyOn(api, 'annullaTurno').mockResolvedValue(turno('t1', null));
+    render(Pianifica);
+    await screen.findByRole('button', { name: /^Assegna il turno di|Turno|Luca/ }).catch(() => {});
+    await waitFor(() => expect(document.querySelector('.blk')).not.toBeNull());
+    await fireEvent.click(document.querySelector('.blk') as HTMLElement);
+    expect(await screen.findByRole('heading', { level: 2, name: /^Modifica il turno di/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Torna indietro' })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Annulla il turno' }));
+    expect(annulla).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: /^Annulla\?/ }));
+    await waitFor(() => expect(annulla).toHaveBeenCalledWith('t1'));
+  });
+
+  it('sul telefono il turno si apre nel foglio, con lo stesso titolo', async () => {
+    schermo.larga = false;
+    render(Pianifica);
+    const giorni = await screen.findByRole('group', { name: 'Giorno' });
+    await fireEvent.click(within(giorni).getAllByRole('button')[0]); // il lunedì, dove sta il turno
+    await waitFor(() => expect(document.querySelector('.rt')).not.toBeNull());
+    await fireEvent.click(document.querySelector('.rt') as HTMLElement);
+    const foglio = await screen.findByRole('dialog');
+    expect(foglio).toHaveAccessibleName(/^Assegna il turno di \w{3} \d+\/\d+$/);
+    expect(within(foglio).getByRole('button', { name: 'Torna indietro' })).toBeInTheDocument();
+  });
+});
+
+describe('Pianificazione – un solo selettore del giorno', () => {
+  it('sul telefono e nella pianta è lo stesso gruppo «Giorno» di sette giorni', async () => {
+    schermo.larga = false;
+    const { unmount } = render(Pianifica);
+    const tel = await screen.findByRole('group', { name: 'Giorno' });
+    expect(within(tel).getAllByRole('button')).toHaveLength(7);
+    unmount();
+    schermo.larga = true;
+    render(Pianifica);
+    await fireEvent.click(screen.getByRole('button', { name: 'Pianta' }));
+    const pianta = await screen.findByRole('group', { name: 'Giorno' });
+    expect(within(pianta).getAllByRole('button')).toHaveLength(7);
+    expect(document.querySelectorAll('[aria-label="Giorno"]')).toHaveLength(1);
+  });
+});
+
+describe('Pianificazione – pannello e salvataggio', () => {
+  it('mentre il pannello salva, toccare un altro turno non lo distrugge: l\'errore resta', async () => {
+    vi.spyOn(api, 'turniTutti').mockResolvedValue([turno('t1', null), { ...turno('t2', { id: 'g', nome: 'Giulia Conti' }), data: aggiungiGiorni(lunedi(oggi), 1) }]);
+    let fallisci: (e: Error) => void = () => {};
+    vi.spyOn(api, 'modificaTurno').mockReturnValue(new Promise<Turno>((_, r) => (fallisci = r)));
+    render(Pianifica);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Assegna il turno di/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Assegna a Luca Bianchi' }));
+    await fireEvent.click(document.querySelectorAll('.blk')[1] as HTMLElement);
+    expect(screen.getByRole('heading', { level: 2, name: /^Assegna il turno di/ })).toBeInTheDocument();
+    fallisci(new ErroreApi(400, 'Non si può assegnare: Luca è in ferie.\nPuoi scegliere un altro: chi è libero.'));
+    const errore = await screen.findByRole('alert');
+    expect(errore.closest('.pann')).not.toBeNull();
+    // finito il salvataggio, un altro turno si apre
+    await fireEvent.click(document.querySelectorAll('.blk')[1] as HTMLElement);
+    expect(await screen.findByRole('heading', { level: 2, name: /^Modifica il turno di/ })).toBeInTheDocument();
+  });
+
+  it('un turno nuovo creato chiude il pannello: niente doppione', async () => {
+    const crea = vi.spyOn(api, 'creaTurno').mockResolvedValue(turno('t9', null));
+    render(Pianifica);
+    await screen.findByRole('button', { name: /^Assegna il turno di/ });
+    await fireEvent.click(document.querySelector('.piu-c') as HTMLElement);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Crea scoperto' }));
+    await waitFor(() => expect(crea).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Crea scoperto' })).toBeNull());
+    expect(await screen.findByText('Turno scoperto creato.')).toBeInTheDocument();
+  });
+
+  it('aperto da «Da sistemare», alla chiusura il fuoco va al blocco del turno nella griglia', async () => {
+    render(Pianifica);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Assegna il turno di/ }));
+    await screen.findByRole('button', { name: 'Chiudi' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Chiudi' })).toBeNull());
+    expect(document.querySelector('[data-blocco="t1"]')).toHaveFocus();
+  });
+});

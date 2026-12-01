@@ -4,13 +4,14 @@
   import Icona from '../components/Icona.svelte';
   import Foglio from '../components/Foglio.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import MostraOccupati from '../components/pianifica/MostraOccupati.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import { api, eAvviso, messaggioErrore, TIPI_RICHIESTA, type Candidato, type Postazione, type Richiesta, type Turno } from '../lib/api';
   import { aggiungiGiorni, dataAgenda, giornoEsteso, giornoTitolo, iso, lunedi, ora } from '../lib/date';
   import { formatH, gruppoDi, orePerPersona } from '../lib/gestione';
   import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
   import { CARICO } from '../lib/testi';
-  import { asse, buchi, conteggioRichieste, gruppoRichiesta, quandoInviata, type GruppoRichieste } from '../lib/richieste';
+  import { asse, buchi, conteggioRichieste, gruppoRichiesta, quandoInviata, titoloDecisione, type GruppoRichieste } from '../lib/richieste';
   import { areaDi, giornoBreve, traQuanto } from '../lib/turni';
   import { sessione } from '../lib/sessione.svelte';
   import { schermo } from '../lib/schermo.svelte';
@@ -122,12 +123,14 @@
     if (r.tipo === 'SOSTITUZIONE' && r.collega) return `${r.richiedente.nome} → ${r.collega.nome}`;
     return r.richiedente.nome;
   }
+  /** Una fascia oraria che non si spezza a capo: il trattino è legato alle due ore (U+2060) */
+  const fascia = (da: string, a: string) => `${ora(da)}\u2060–\u2060${ora(a)}`;
   function sotto(r: Richiesta): string {
     const t = r.turno;
-    if (r.tipo === 'CAMBIO_ORARIO') return `${dataAgenda(t.data)} · ${ora(t.inizio)}–${ora(t.fine)} → ${ora(r.nuovoInizio!)}–${ora(r.nuovoFine!)}`;
+    if (r.tipo === 'CAMBIO_ORARIO') return `${dataAgenda(t.data)} · ${fascia(t.inizio, t.fine)} → ${fascia(r.nuovoInizio!, r.nuovoFine!)}`;
     if (r.tipo === 'SCAMBIO' && r.turnoCollega) return `${dataAgenda(t.data)} per ${dataAgenda(r.turnoCollega.data)}`;
     if (r.propostaDa && r.collega) return `${dataAgenda(t.data)} · proposta da ${r.propostaDa.id === sessione.utente?.personaId ? 'te' : r.propostaDa.nome}`;
-    return `${dataAgenda(t.data)} · ${ora(t.inizio)}–${ora(t.fine)} · ${doveBreve(t)}`;
+    return `${dataAgenda(t.data)} · ${fascia(t.inizio, t.fine)} · ${doveBreve(t)}`;
   }
   function inviata(r: Richiesta): string {
     if (r.stato === 'IN_ATTESA_APPROVAZIONE' && r.collega && r.tipo !== 'CAMBIO_ORARIO') return `${nome1(r.collega.nome)} ha accettato`;
@@ -232,14 +235,15 @@
   const notaPredefinita = $derived(`Va bene · ${sessione.utente?.nome ?? ''}`);
 
   /** Le due azioni della richiesta: [testo, cosa fa, serve scegliere un collega?] */
-  function azioni(r: Richiesta): { t: string; f: () => void; collega?: boolean; primaria?: boolean }[] {
+  function azioni(r: Richiesta): { t: string; f: () => void; collega?: boolean; lascia?: boolean }[] {
     const sceltoNome = candidati?.find((x) => x.persona.id === collega)?.persona.nome;
-    const proponiT = sceltoNome ? `Proponi a ${nome1(sceltoNome)}` : 'Proponi a…';
+    // senza i puntini: qui non si apre un modulo, si sceglie dall'elenco e il pulsante si accende (i puntini restano sul telefono, dove apre il foglio)
+    const proponiT = sceltoNome ? `Proponi a ${nome1(sceltoNome)}` : 'Proponi a un collega';
     if (r.tipo === 'SOSTITUZIONE') {
       if (r.stato === 'IN_ATTESA_APPROVAZIONE' && r.collega)
         return [{ t: `Conferma ${nome1(r.collega.nome)}`, f: () => esegui(r, () => api.approva(r.id, nota || undefined), `Confermata: il turno passa a ${r.collega!.nome}.`) },
           { t: sceltoNome ? proponiT : 'Proponi a un altro', f: () => proponi(r), collega: true }];
-      return [{ t: proponiT, f: () => proponi(r), collega: true }, { t: 'Lascia scoperto', f: () => scoperto(r) }];
+      return [{ t: proponiT, f: () => proponi(r), collega: true }, { t: 'Lascia scoperto', f: () => scoperto(r), lascia: true }];
     }
     if (r.tipo === 'CAMBIO_ORARIO') {
       const b = buchi(r.turno.inizio, r.turno.fine, r.nuovoInizio!, r.nuovoFine!);
@@ -272,7 +276,7 @@
     {#if !candidati}<StatoVuoto caricamento />{/if}
     {#each visibili as c (c.persona.id)}
       {@const o = oreSettimana(c.persona.id, r.turno.data)}
-      <button type="button" role="radio" aria-checked={collega === c.persona.id} class:occ={!!c.occupato} onclick={() => ((collega = c.persona.id), (avviso = null))}>
+      <button type="button" role="radio" aria-checked={collega === c.persona.id} class:scelto={collega === c.persona.id} class:occ={!!c.occupato} onclick={() => ((collega = c.persona.id), (avviso = null))}>
         <span class="n">{c.persona.nome}</span>
         <span class="ore-b"><i style="width: {Math.min(100, (o / 20) * 100)}%"></i></span><span class="m s muted ore">{formatH(o)}</span>
         <span class="s stato" class:libero={!c.occupato}>{statoCand(c, r)}</span>
@@ -281,8 +285,7 @@
       {#if candidati}<StatoVuoto testo="Nessuno è libero." spiega={{ tema: 'chi può coprire', testo: 'Tutti quelli che possono lavorare qui sono già in turno: con «Mostra anche chi è già in turno» li vedi comunque.' }} />{/if}
     {/each}
   </div>
-  {#if nOccupati}<button type="button" class="mini-btn tratteggio" aria-expanded={mostraOccupati} onclick={() => (mostraOccupati = !mostraOccupati)}>
-    {mostraOccupati ? 'Nascondi chi è già in turno' : `Mostra anche chi è già in turno (${nOccupati})`}</button>{/if}
+  {#if nOccupati}<MostraOccupati bind:aperto={mostraOccupati} conto={nOccupati} />{/if}
   {#if avviso}<AvvisoConferma testo={avviso.testo} conferma="Proponi comunque" {lavoro} onconferma={avviso.conferma} onlascia={() => (avviso = null)} />{/if}
   <span class="muted small">Se la proposta viene accettata, la sostituzione è approvata da sola; altrimenti torna aperta a tutti.</span>
 {/snippet}
@@ -294,13 +297,13 @@
   <header class="testa-d">
     <span class="riga">{@render tipo(r)}<span class="grow"></span><span class="muted small">{inviata(r)}</span></span>
     <h2>{titolo(r)}</h2>
-    <span class="m sotto-d">{giornoTitolo(r.turno.data)} · {ora(r.turno.inizio)}–{ora(r.turno.fine)} · {dove(r.turno)}</span>
+    <span class="m sotto-d">{giornoTitolo(r.turno.data)} · <span class="nowrap">{ora(r.turno.inizio)}–{ora(r.turno.fine)}</span> · {dove(r.turno)}</span>
   </header>
   {#if r.messaggio}<span class="muted citazione">«{r.messaggio}»</span>{/if}
   <div class="tl-box ar-{l.area}">
     <span class="lbl">{l.titolo}</span>
     <div class="tl">
-      <div class="asse-t"><span></span><span class="ore-t">{#each l.asse.ore as o (o)}<span>{o}</span>{/each}</span></div>
+      <div class="asse-t"><span></span><span class="ore-t" class:molte={l.asse.ore.length > 5}>{#each l.asse.ore as o, k (o)}<span class:alt={k % 2 === 1} style="left: {l.asse.pos(o)}%">{o}</span>{/each}</span></div>
       {#each l.righe as riga, i (i)}
         <div class="r"><span class="nome-t">{riga.nome}</span>
           <span class="barra-t">{#each riga.seg as s, j (j)}<span class="seg-t {s.cls}" style="left: {l.asse.pos(s.da)}%; width: {l.asse.pos(s.a) - l.asse.pos(s.da)}%" title={`${s.da}–${s.a} · ${s.testo}`}>{s.testo}</span>{/each}</span></div>
@@ -315,7 +318,10 @@
   {#if messaggioIn(msg, 'dettaglio')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
   {#if az.length}
     <div class="azioni">
-      {#each az as a, i (i)}<button class="btn {i === 0 ? 'btn-primary' : 'btn-secondary'}" type="button" disabled={lavoro || (!!a.collega && !collega)} onclick={a.f}>{a.t}</button>{/each}
+      {#each az as a, i (i)}
+        {#if a.lascia}<button class="btn btn-sm btn-secondary" type="button" disabled={lavoro} onclick={a.f}><Icona nome="persona-meno" />{a.t}</button>
+        {:else}<button class="btn {i === 0 ? (foglio ? 'btn-accent' : 'btn-primary') : 'btn-secondary'}" type="button" disabled={lavoro || (!!a.collega && !collega)} onclick={a.f}>{a.t}</button>{/if}
+      {/each}
     </div>
   {:else}
     <span class="muted small">Aspetta la risposta di {r.collega?.nome ?? 'un collega'}: non c’è niente da fare per ora.</span>
@@ -336,7 +342,7 @@
           {#each gruppi as g (g.nome)}
             <div class="gruppo-t lbl">{g.nome}</div>
             {#each g.voci as r (r.id)}
-              <button type="button" aria-pressed={sceltaId === r.id} onclick={() => scegliTu(r.id)}>
+              <button type="button" aria-pressed={sceltaId === r.id} class:scelto={sceltaId === r.id} onclick={() => scegliTu(r.id)}>
                 <span class="t"><b>{breve(r)}</b><span>{sotto(r)}</span></span>{@render tipo(r)}
               </button>
             {/each}
@@ -365,8 +371,12 @@
         {#if messaggioIn(msg, `richiesta:${r.id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
         <div class="due-b">
           {#each az as a, i (i)}
-            <button class="btn btn-secondary" type="button" disabled={lavoro}
-              onclick={() => { if (sceltaId !== r.id) scegli(r.id); if (a.collega) foglio = true; else a.f(); }}>{a.collega ? (i === 0 ? 'Proponi a…' : 'Proponi a un altro') : a.t}</button>
+            {#if a.lascia}
+              <button class="btn btn-sm btn-secondary" type="button" disabled={lavoro} onclick={() => { if (sceltaId !== r.id) scegli(r.id); a.f(); }}><Icona nome="persona-meno" />{a.t}</button>
+            {:else}
+              <button class="btn btn-secondary" type="button" disabled={lavoro}
+                onclick={() => { if (sceltaId !== r.id) scegli(r.id); if (a.collega) foglio = true; else a.f(); }}>{a.collega ? (i === 0 ? 'Proponi a…' : 'Proponi a un altro') : a.t}</button>
+            {/if}
           {/each}
         </div>
       </article>
@@ -391,19 +401,21 @@
 </section>
 
 {#if foglio && scelta && !schermo.larga}
-  <Foglio titolo={`${TIPI_RICHIESTA[scelta.tipo]} · ${dataAgenda(scelta.turno.data)}`} chiudi={() => (foglio = false)}>
+  <Foglio titolo={titoloDecisione(scelta)} chiudi={() => (foglio = false)} bloccato={lavoro} troncaTitolo>
     <div class="nel-foglio">{@render dettaglio(scelta)}</div>
   </Foglio>
 {/if}
 
 <style>
   .elenco { flex: 1 1 320px; max-width: 400px; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-  .elenco > button { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-14); border: none; border-top: 1px solid var(--line-soft);
+  /* a destra il posto del segno `.scelto` (✓), sempre: scegliere una riga non sposta niente */
+  .elenco > button { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) calc(var(--space-16) + var(--space-16) + var(--space-8)) var(--space-12) var(--space-14); border: none; border-top: 1px solid var(--line-soft);
     background: var(--surface); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
-  .elenco > button[aria-pressed='true'] { background: var(--cloro-soft); box-shadow: inset 3px 0 0 var(--cloro); }
+  .elenco > button.scelto { background: var(--cloro-soft); box-shadow: inset 0 0 0 1px var(--cloro); color: var(--cloro-ink); }
   .elenco .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .elenco .t b { font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .elenco .t span { font-size: var(--text-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* l'orario sta intero (non si spezza), il resto va a capo */
+  .elenco .t span { font-size: var(--text-xs); color: var(--muted); }
   /* titoli dei gruppi, su una fascia appena più scura */
   .gruppo-t { padding: var(--space-8) var(--space-14); background: var(--surface-sunken); color: var(--seg-fg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .gruppo-t:first-child { border-top: none; }
@@ -422,7 +434,13 @@
   .tl-box { display: flex; flex-direction: column; gap: var(--space-8); }
   .tl { display: flex; flex-direction: column; gap: var(--space-6); }
   .asse-t, .tl .r { display: grid; grid-template-columns: 110px 1fr; align-items: center; }
-  .ore-t { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  /* le ore stanno ognuna al suo punto dell'asse; sotto i 1024 px (foglio) con molte ore se ne vede una ogni due, e mai a capo */
+  .ore-t { position: relative; height: 16px; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+  .ore-t span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+  .ore-t span:first-child { transform: none; }
+  .ore-t span:last-child { transform: translateX(-100%); }
+  /* sul telefono un'ora ogni due; l'ultima resta sempre e quella accanto cede il posto, così non si toccano */
+  @media (max-width: 1023px) { .ore-t.molte .alt:not(:last-child), .ore-t.molte span:nth-last-child(2) { display: none; } }
   .nome-t { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: var(--space-8); }
   .barra-t { position: relative; height: 30px; border-radius: 8px; background: var(--surface-sunken); }
   .seg-t { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: var(--a-bg); color: var(--a-fg); font-size: var(--text-xs); font-weight: 700; display: flex; align-items: center;
@@ -432,10 +450,10 @@
   .effetto { display: flex; gap: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn); font-size: var(--text-sm); font-weight: 600; }
   .effetto :global(.ic) { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; }
   .cand { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; max-height: 340px; overflow-y: auto; }
-  .cand button { display: flex; align-items: center; gap: var(--space-10); min-height: 44px; padding: var(--space-8) var(--space-12); border: none; border-top: 1px solid var(--line-soft);
+  .cand button { display: flex; align-items: center; gap: var(--space-10); min-height: 44px; padding: var(--space-8) calc(var(--space-16) + var(--space-16) + var(--space-8)) var(--space-8) var(--space-12); border: none; border-top: 1px solid var(--line-soft);
     background: var(--surface); font: inherit; font-size: var(--text-md); color: var(--ink); text-align: left; cursor: pointer; }
   .cand button:first-child { border-top: none; }
-  .cand button[aria-checked='true'] { background: var(--cloro-soft); box-shadow: inset 3px 0 0 var(--cloro); }
+  .cand button.scelto { background: var(--cloro-soft); box-shadow: inset 0 0 0 1px var(--cloro); color: var(--cloro-ink); }
   .cand button.occ { color: var(--muted); }
   .cand .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cand .s { font-size: var(--text-xs); white-space: nowrap; }
@@ -444,10 +462,9 @@
   .cand .stato.libero { color: var(--ok); }
   .ore-b { width: 44px; height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; flex-shrink: 0; }
   .ore-b i { display: block; height: 100%; background: var(--cloro); }
-  .mini-btn { height: 34px; } /* un po' più alto del .mini-btn globale (32px) */
-  .mini-btn.tratteggio { align-self: flex-start; border-style: dashed; }
   .azioni { display: flex; gap: var(--space-10); flex-wrap: wrap; }
-  .azioni .btn { height: 44px; padding: 0 var(--space-20); }
+  .azioni { align-items: center; }
+  .azioni .btn:not(.btn-sm) { height: 44px; padding: 0 var(--space-20); }
   /* telefono */
   .ri { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-14); }
   .testa { display: flex; align-items: center; gap: var(--space-8); }
@@ -461,7 +478,8 @@
   .mini-t .prima { color: var(--muted); text-decoration-thickness: 1.5px; }
   .dove-t { overflow: hidden; text-overflow: ellipsis; }
   .due-b { display: flex; flex-wrap: wrap; gap: var(--space-8); }
-  .due-b .btn { flex: 1 1 auto; height: 44px; }
+  .due-b { align-items: center; }
+  .due-b .btn:not(.btn-sm) { flex: 1 1 auto; height: 44px; }
   .aspettano { display: flex; flex-direction: column; gap: var(--space-6); }
   .lista-a { padding: 0; overflow: hidden; }
   .voce-a { display: flex; align-items: center; gap: var(--space-10); width: 100%; padding: var(--space-10) var(--space-14); border: none; border-top: 1px solid var(--line-soft); background: var(--surface);

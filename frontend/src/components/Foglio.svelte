@@ -44,7 +44,7 @@
 
   const chiudiSeLibero = () => { if (!fermo) chiudi(); };
   function tasto(e: KeyboardEvent) {
-    if (e.key === 'Escape') chiudiSeLibero();
+    if (e.key === 'Escape' && !e.defaultPrevented) chiudiSeLibero();
   }
 </script>
 

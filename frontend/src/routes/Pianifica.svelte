@@ -4,6 +4,7 @@
   import Foglio from '../components/Foglio.svelte';
   import MenuAltro from '../components/MenuAltro.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import PannelloLaterale from '../components/PannelloLaterale.svelte';
   import Periodo from '../components/Periodo.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
@@ -11,9 +12,10 @@
   import PannelloTurno from '../components/pianifica/PannelloTurno.svelte';
   import PerPersona from '../components/pianifica/PerPersona.svelte';
   import Pianta from '../components/pianifica/Pianta.svelte';
+  import SceltaGiorno from '../components/pianifica/SceltaGiorno.svelte';
   import { api, eAvviso, messaggioErrore, type PersonaStaff, type Postazione, type Richiesta, type Turno } from '../lib/api';
-  import { aggiungiGiorni, dataAgenda, giornoEsteso, giornoTitolo, iso, lunedi, ora } from '../lib/date';
-  import { type EsitoAssegna, formatH, gruppi, gruppoDi, nomeNuovaPostazione, orePerPersona, scoperto, senzaPostazione, sottoSettimana, tonoScoperti, type Gruppo } from '../lib/gestione';
+  import { aggiungiGiorni, dataAgenda, giornoTitolo, iso, lunedi, ora } from '../lib/date';
+  import { type EsitoAssegna, formatH, gruppi, gruppoDi, nomeNuovaPostazione, orePerPersona, scoperto, senzaPostazione, sottoSettimana, titoloTurno, tonoScoperti, type Gruppo } from '../lib/gestione';
   import { impila } from '../lib/impila';
   import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
   import { quanti } from '../lib/plurali';
@@ -47,6 +49,16 @@
   let evidenzia = $state('');
   // il turno aperto nel pannello (o un turno nuovo su una casella libera)
   let aperto = $state<{ id: string } | { nuovo: { postazioneId: string; data: string } } | null>(null);
+  /** Il pannello sta salvando: non si apre un altro turno (distruggerebbe il pannello e l'errore) */
+  let salvando = $state(false);
+  /** L'ultimo turno aperto (non reattivo): alla chiusura il fuoco va al suo blocco nella griglia, se il pulsante di partenza non c'è più */
+  let ultimoId = '';
+  function apriTurno(a: { id: string } | { nuovo: { postazioneId: string; data: string } }) {
+    if (salvando) return;
+    ultimoId = 'id' in a ? a.id : '';
+    aperto = a;
+    msg = null;
+  }
   // telefono: il giorno e il filtro
   let giornoTel = $state(oggi);
   let soloScoperti = $state(false);
@@ -74,11 +86,13 @@
 
   /** Cambiare vista, settimana o giorno toglie il messaggio e chiude il pannello */
   function cambiaVista(v: Vista) {
+    if (salvando) return;
     vista = v;
     aperto = null;
     msg = null;
   }
   function cambiaSettimana(v: string) {
+    if (salvando) return;
     settimana = v;
     aperto = null;
     msg = null;
@@ -197,7 +211,7 @@
       <div class="tile"><span class="lbl">Ore</span><span class="v">{caricamento ? CARICO : formatH(oreTot).replace(' h', '')}</span><span class="n">di lavoro questa settimana</span></div>
       <div class="tile"><span class="lbl">Persone</span><span class="v">{caricamento ? CARICO : perPersona.size}</span><span class="n">{anagrafica ? `in turno su ${personale.length} dello staff` : 'in turno'}</span></div>
       <button type="button" class="tile {tonoScoperti(scoperti.length, caricamento)}" disabled={caricamento || !scoperti.length}
-        onclick={() => scoperti[0] && (cambiaVista('postazione'), (aperto = { id: scoperti[0].id }))}>
+        onclick={() => scoperti[0] && !salvando && (cambiaVista('postazione'), apriTurno({ id: scoperti[0].id }))}>
         <span class="lbl">Scoperti</span><span class="v">{caricamento ? CARICO : scoperti.length}</span><span class="n">{caricamento ? '' : scoperti.length ? 'da assegnare' : 'tutti i turni hanno qualcuno'}</span></button>
       {#if sessione.puo('APPROVAZIONI')}
         <a class="tile" class:t-warn={richieste.length} href="#/approva"><span class="lbl">Richieste in attesa</span><span class="v">{richiesteCaricate ? richieste.length : CARICO}</span>
@@ -212,17 +226,17 @@
         <div class="princ">
           {#if messaggioIn(msg, 'griglia')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
           <GrigliaPostazioni {colonne} postazioni={postazioniGriglia} {blocchi} scelto={turnoAperto?.id ?? ''} {evidenzia} oreRiga caricamento={!anagrafica} etichetta="Turni della settimana per postazione"
-            apri={(id) => ((aperto = { id }), (msg = null))} nuovo={(postazioneId, data) => ((aperto = { nuovo: { postazioneId, data } }), (msg = null))}
+            apri={(id) => apriTurno({ id })} nuovo={(postazioneId, data) => apriTurno({ nuovo: { postazioneId, data } })}
             nuovaPostazione={sessione.puo('ANAGRAFICHE_STAFF') ? aggiungiPostazione : undefined} />
         </div>
         <aside class="lato-p">
           {#if aperto && (turnoAperto || 'nuovo' in aperto)}
-            <section class="card pann">
-              {#key chiaveAperto}
-                <PannelloTurno turno={turnoAperto} nuovo={'nuovo' in aperto ? aperto.nuovo : undefined} {postazioni} {personale} turni={attivi}
+            {#key chiaveAperto}
+              <PannelloLaterale titolo={titoloTurno(turnoAperto)} chiudi={() => (aperto = null)} ritorno={() => document.querySelector<HTMLElement>(`[data-blocco="${ultimoId}"]`)}>
+                <PannelloTurno bind:lavorando={salvando} turno={turnoAperto} nuovo={'nuovo' in aperto ? aperto.nuovo : undefined} {postazioni} {personale} turni={attivi}
                   richiesta={turnoAperto ? richiestaDi(turnoAperto.id) : undefined} {fatto} messaggio={msg} {segnala} chiudi={() => (aperto = null)} />
-              {/key}
-            </section>
+              </PannelloLaterale>
+            {/key}
           {:else}
             <section class="card pann">
               <h2>Da sistemare</h2>
@@ -230,12 +244,12 @@
               {#each scoperti as t (t.id)}
                 <div class="voce-s ar-{areaDi(t.postazione)}"><i class="quadro"></i>
                   <span class="t"><b class="m nowrap">{dataAgenda(t.data)} · {ora(t.inizio)}–{ora(t.fine)}</b><span>{dove(t)}</span></span>
-                  <button type="button" class="btn btn-secondary btn-sm" aria-label={`Assegna il turno di ${dataAgenda(t.data)}, ${dove(t)}`} onclick={() => ((aperto = { id: t.id }), (msg = null))}>Assegna</button></div>
+                  <button type="button" class="btn btn-secondary btn-sm" aria-label={`Assegna il turno di ${dataAgenda(t.data)}, ${dove(t)}`} onclick={() => apriTurno({ id: t.id })}>Assegna</button></div>
               {/each}
               {#each richieste as r (r.id)}
                 <div class="voce-s"><i class="pallino-w"></i>
                   <span class="t"><b>{cosaDaFare(r)}</b><span>{dataAgenda(r.turno.data)} · {r.richiedente.nome}{#if r.tipo === 'CAMBIO_ORARIO'}, <span class="nowrap">{ora(r.turno.inizio)}–{ora(r.turno.fine)} → {ora(r.nuovoInizio!)}–{ora(r.nuovoFine!)}</span>{/if}</span></span>
-                  <a class="btn btn-secondary btn-sm" href={`#/approva/${r.id}`} aria-label={`Apri la richiesta: ${cosaDaFare(r)}, ${dataAgenda(r.turno.data)}`}>Apri</a></div>
+                  <a class="btn btn-secondary btn-sm" href={`#/approva/${r.id}`} aria-label={`Apri la richiesta: ${cosaDaFare(r)}, ${dataAgenda(r.turno.data)}`}><Icona nome="freccia" />Apri</a></div>
               {/each}
               {#each sottoOre as x (x.p.id)}
                 <div class="voce-s ar-{areaDi(x.p.nome)}"><i class="quadro"></i>
@@ -264,17 +278,7 @@
     {/if}
   {:else}
     {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
-    <div class="card giorni-tel" role="group" aria-label="Giorno">
-      {#each giorni as g (g)}
-        {@const s = attivi.filter((t) => t.data === g && !t.persona).length}
-        {@const r = attivi.some((t) => t.data === g && richiestaDi(t.id))}
-        <button type="button" class="gg" aria-pressed={giornoTel === g} onclick={() => cambiaGiorno(g)}
-          aria-label={`${giornoEsteso(g)}${s ? `, ${scoperto(s)}` : ''}${r ? ', richieste aperte' : ''}`}>
-          <span class="l">{giornoBreve(g).l}</span><span class="n">{giornoBreve(g).n}</span>
-          {#if s || r}<span class="w" class:rosso={!!s}></span>{/if}
-        </button>
-      {/each}
-    </div>
+    <SceltaGiorno {giorni} valore={giornoTel} scegli={cambiaGiorno} scoperti={(g) => attivi.filter((t) => t.data === g && !t.persona).length} conRichieste={(g) => attivi.some((t) => t.data === g && richiestaDi(t.id))} />
     <div class="testa-giorno">
       <span class="tg"><b>{schermo.stretta ? titoloBreve(giornoTel) : giornoTitolo(giornoTel)}</b>
         <span class="muted small">{caricamento ? CARICO : quanti(attivi.filter((t) => t.data === giornoTel).length, 'turno', 'turni')}{!caricamento && attivi.some((t) => t.data === giornoTel && !t.persona) ? ` · ${scoperto(attivi.filter((t) => t.data === giornoTel && !t.persona).length)}` : ''}</span></span>
@@ -289,7 +293,7 @@
         <span class="nome-g"><i></i>{g.nome}</span>
         <div class="card elenco-tel">
           {#each tt as t (t.id)}
-            <button type="button" class="rt" class:vuoto={!t.persona} onclick={() => ((aperto = { id: t.id }), (msg = null))}>
+            <button type="button" class="rt" class:vuoto={!t.persona} onclick={() => apriTurno({ id: t.id })}>
               <span class="o m">{ora(t.inizio)}–{ora(t.fine)}</span>
               <span class="t"><b>{t.persona?.nome ?? 'Scoperto'}</b><span>{dove(t)}{richiestaDi(t.id) ? ` · ${cosaDaFare(richiestaDi(t.id)!).toLowerCase()}` : ''}</span></span>
               <Icona nome="dx" class="chev" />
@@ -303,7 +307,7 @@
         <span class="nome-g"><i></i>Postazioni eliminate</span>
         <div class="card elenco-tel">
           {#each eliminateTel as t (t.id)}
-            <button type="button" class="rt" class:vuoto={!t.persona} onclick={() => ((aperto = { id: t.id }), (msg = null))}>
+            <button type="button" class="rt" class:vuoto={!t.persona} onclick={() => apriTurno({ id: t.id })}>
               <span class="o m">{ora(t.inizio)}–{ora(t.fine)}</span>
               <span class="t"><b>{t.persona?.nome ?? 'Scoperto'}</b><span class="sub-e"><span class="nm">{t.postazione}</span><span class="tag t-soft">eliminata</span></span></span>
               <Icona nome="dx" class="chev" />
@@ -315,7 +319,7 @@
     {#if !gruppiTel.length && !eliminateTel.length}
       <div class="card"><StatoVuoto testo={soloScoperti ? 'Nessun turno scoperto.' : 'Nessun turno in questo giorno.'} caricamento={caricamento} /></div>
     {/if}
-    <button type="button" class="btn btn-secondary" disabled={!postazioni.length} onclick={() => (aperto = { nuovo: { postazioneId: postazioni[0].id, data: giornoTel } })}><Icona nome="piu" />Nuovo turno…</button>
+    <button type="button" class="btn btn-secondary" disabled={!postazioni.length} onclick={() => apriTurno({ nuovo: { postazioneId: postazioni[0].id, data: giornoTel } })}><Icona nome="piu" />Nuovo turno…</button>
     <div class="card voci altre">
       <a class="voce" href="#/modelli"><span class="voce-txt"><span class="voce-nome">Settimana tipo e genera un mese</span></span><Icona nome="dx" class="chev" /></a>
       <a class="voce" href="#/postazioni"><span class="voce-txt"><span class="voce-nome">Mansioni e postazioni</span></span><Icona nome="dx" class="chev" /></a>
@@ -324,9 +328,9 @@
 </section>
 
 {#if !schermo.larga && aperto && (turnoAperto || 'nuovo' in aperto)}
-  <Foglio titolo={turnoAperto ? `${ora(turnoAperto.inizio)}–${ora(turnoAperto.fine)} · ${turnoAperto.persona?.nome ?? 'scoperto'}` : 'Nuovo turno'} chiudi={() => (aperto = null)}>
+  <Foglio titolo={titoloTurno(turnoAperto)} chiudi={() => (aperto = null)} troncaTitolo>
     {#key chiaveAperto}
-      <PannelloTurno compatto turno={turnoAperto} nuovo={'nuovo' in aperto ? aperto.nuovo : undefined} {postazioni} {personale} turni={attivi}
+      <PannelloTurno bind:lavorando={salvando} sceltaPostazione={'nuovo' in aperto} turno={turnoAperto} nuovo={'nuovo' in aperto ? aperto.nuovo : undefined} {postazioni} {personale} turni={attivi}
         richiesta={turnoAperto ? richiestaDi(turnoAperto.id) : undefined} fatto={(m) => { fatto(m); aperto = null; }} messaggio={msg} {segnala} chiudi={() => (aperto = null)} />
     {/key}
   </Foglio>
@@ -352,16 +356,6 @@
   .persone-o .barra-o i { display: block; height: 100%; background: var(--cloro); }
   .persone-o .m { text-align: right; white-space: nowrap; }
   /* telefono */
-  .giorni-tel { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; padding: 4px; }
-  .gg { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 6px; border-radius: 12px; border: none; background: none; font: inherit;
-    color: var(--ink); cursor: pointer; }
-  .gg::after { content: ''; position: absolute; inset: -2px; } /* area di tocco da 44 px */
-  .gg .n { font-family: var(--font-display); font-size: var(--text-lg); font-weight: 800; line-height: 1; }
-  .gg .l { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
-  .gg .w { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--surface); }
-  .gg .w.rosso { background: var(--ferma); }
-  .gg[aria-pressed='true'] { background: var(--fill); color: var(--on-fill); }
-  .gg[aria-pressed='true'] .l { color: color-mix(in srgb, var(--on-fill) 70%, transparent); }
   .testa-giorno { display: flex; align-items: center; gap: var(--space-8); }
   .testa-giorno :global(.seg button) { min-height: 44px; }
   .tg { display: flex; flex-direction: column; flex: 1; line-height: 1.25; }

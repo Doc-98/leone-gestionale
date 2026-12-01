@@ -155,3 +155,9 @@ export function conteggioRichieste(daDecidere: number, daCoprire: number): strin
 export function conteggioRichiesteAperte(daDecidere: number, daCoprire: number): string {
   return [daDecidere ? `${daDecidere} da decidere` : '', daCoprire ? `${daCoprire} da coprire` : ''].filter(Boolean).join(' · ');
 }
+
+/** Il titolo del foglio di una richiesta, con verbo e oggetto: «Decidi la sostituzione di mar 17/11». */
+export function titoloDecisione(r: Pick<Richiesta, 'tipo' | 'turno'>): string {
+  const cosa = { SOSTITUZIONE: 'la sostituzione', CAMBIO_ORARIO: "il cambio d'orario", SCAMBIO: 'lo scambio' }[r.tipo];
+  return `Decidi ${cosa} di ${dataAgenda(r.turno.data)}`;
+}

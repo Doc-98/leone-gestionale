@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PersonaStaff, Postazione } from './api';
-import { ammessa, anteprima, candidati, gruppi, nomeCorto, nomeNuovaPostazione, nomiBrevi, orePerPersona, postazioneBreve, senzaPostazione, sottoSettimana, tonoScoperti, testoPostazioneEliminata, type TurnoBreve } from './gestione';
+import { ammessa, anteprima, candidati, gruppi, nomeCorto, nomeNuovaPostazione, nomiBrevi, orePerPersona, postazioneBreve, senzaPostazione, sottoSettimana, titoloTurno, tonoScoperti, testoPostazioneEliminata, type TurnoBreve } from './gestione';
 
 const post = (id: string, nome: string, mansione = 'Assistente spogliatoio', soloSesso: 'M' | 'F' | null = null): Postazione =>
   ({ id, nome, mansione, impiantoId: 'i', soloSesso });
@@ -139,5 +139,14 @@ describe('la riga della settimana e il riquadro «Scoperti»', () => {
     expect(tonoScoperti(0, false)).toBe('');
     expect(tonoScoperti(3, true)).toBe('');
     expect(tonoScoperti(3, false)).toBe('t-ferma');
+  });
+});
+
+describe('titoloTurno', () => {
+  it('ha verbo e oggetto: assegna se è scoperto, modifica se ha qualcuno, vedi se la postazione non c\'è più', () => {
+    expect(titoloTurno(null)).toBe('Nuovo turno');
+    expect(titoloTurno({ data: '2026-11-17', persona: null, postazioneId: 'm1' })).toBe('Assegna il turno di mar 17/11');
+    expect(titoloTurno({ data: '2026-11-17', persona: { id: 'l', nome: 'Luca Bianchi' }, postazioneId: 'm1' })).toBe('Modifica il turno di mar 17/11');
+    expect(titoloTurno({ data: '2026-11-17', persona: null, postazioneId: null })).toBe('Vedi il turno di mar 17/11');
   });
 });

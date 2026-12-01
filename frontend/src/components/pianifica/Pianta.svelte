@@ -4,12 +4,13 @@
   import GuidaScelta from './GuidaScelta.svelte';
   import Icona from '../Icona.svelte';
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
+  import MostraOccupati from './MostraOccupati.svelte';
+  import SceltaGiorno from './SceltaGiorno.svelte';
   import { impila } from '../../lib/impila';
   import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
   import type { EsitoAssegna } from '../../lib/gestione';
   import type { PersonaStaff, Postazione, Turno } from '../../lib/api';
   import { iso, ora } from '../../lib/date';
-  import { giornoBreve } from '../../lib/turni';
   import { quanti } from '../../lib/plurali';
   import { ammessa, formatH, gruppi, orePerPersona, scoperto, siAccavallano, testoRiservata } from '../../lib/gestione';
 
@@ -128,14 +129,7 @@
 </script>
 
 <div class="barra">
-  <div class="giorni" role="group" aria-label="Giorno">
-    {#each giorni as g (g)}
-      <button type="button" aria-pressed={giorno === g} onclick={() => ((giorno = g), (avviso = null), togliMessaggio())}
-        aria-label={`${giornoBreve(g).l} ${giornoBreve(g).n}${scopertiDel(g) ? `, ${scoperto(scopertiDel(g))}` : ''}`}>
-        <span>{giornoBreve(g).l}</span><b>{giornoBreve(g).n}</b>{#if scopertiDel(g)}<i class="punto"></i>{/if}
-      </button>
-    {/each}
-  </div>
+  <SceltaGiorno corto {giorni} valore={giorno} scegli={(g) => ((giorno = g), (avviso = null), togliMessaggio())} scoperti={scopertiDel} />
   <span class="grow"></span>
   <span class="muted small">{riass}</span>
 </div>
@@ -193,7 +187,7 @@
     <span class="lbl">Liberi · dal meno carico</span>
     <div class="staff">
       {#each liberi as p (p.id)}
-        <button type="button" class="riga-s" draggable="true" ondragstart={(e) => prendi(e, p)} ondragend={() => (sopra = '')} aria-pressed={inMano?.persona.id === p.id && !inMano.da}
+        <button type="button" class="riga-s" class:scelto={inMano?.persona.id === p.id && !inMano.da} draggable="true" ondragstart={(e) => prendi(e, p)} ondragend={() => (sopra = '')} aria-pressed={inMano?.persona.id === p.id && !inMano.da}
           onclick={() => ((inMano = inMano?.persona.id === p.id ? null : { persona: p }), (avviso = null))}>
           <span class="av" class:u={p.sesso === 'M'} class:d={p.sesso === 'F'}>{iniziali(p.nome)}</span>
           <span class="t"><b>{p.nome}</b><span>{formatH(ore.get(p.id)?.ore ?? 0)} questa settimana</span></span><span class="maniglia" aria-hidden="true"><Icona nome="trascina" /></span>
@@ -203,12 +197,11 @@
       {/each}
     </div>
     {#if occupati.length}
-      <button type="button" class="mostra" aria-expanded={mostraOccupati} onclick={() => (mostraOccupati = !mostraOccupati)}>
-        <span class="lbl grow">Già in turno oggi · {occupati.length}</span><Icona nome={mostraOccupati ? 'su' : 'giu'} /></button>
+      <MostraOccupati bind:aperto={mostraOccupati} conto={occupati.length} />
       {#if mostraOccupati}
         <div class="staff">
           {#each occupati as p (p.id)}
-            <button type="button" class="riga-s in-turno" draggable="true" ondragstart={(e) => prendi(e, p)} ondragend={() => (sopra = '')} aria-pressed={inMano?.persona.id === p.id && !inMano.da}
+            <button type="button" class="riga-s in-turno" class:scelto={inMano?.persona.id === p.id && !inMano.da} draggable="true" ondragstart={(e) => prendi(e, p)} ondragend={() => (sopra = '')} aria-pressed={inMano?.persona.id === p.id && !inMano.da}
               onclick={() => ((inMano = inMano?.persona.id === p.id ? null : { persona: p }), (avviso = null))}>
               <span class="av" class:u={p.sesso === 'M'} class:d={p.sesso === 'F'}>{iniziali(p.nome)}</span>
               <span class="t"><b>{p.nome}</b><span>{inTurno(p).map((t) => `${ora(t.inizio)}–${ora(t.fine)}`).join(', ')}</span></span>
@@ -223,14 +216,7 @@
 
 <style>
   .barra { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
-  .giorni { display: flex; gap: var(--space-6); flex-wrap: wrap; }
-  .giorni button { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 60px; padding: var(--space-6) var(--space-10); border-radius: 12px;
-    border: 1px solid var(--line); background: var(--surface); font: inherit; color: var(--ink); cursor: pointer; }
-  .giorni button b { font-family: var(--font-display); font-size: var(--text-lg); font-weight: 800; line-height: 1.1; }
-  .giorni button span { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
-  .giorni button[aria-pressed='true'] { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
-  .giorni button[aria-pressed='true'] span { color: color-mix(in srgb, var(--on-fill) 70%, transparent); }
-  .punto { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--ferma); box-shadow: 0 0 0 2px var(--carta); }
+  .barra :global(.giorni) { flex: 1 1 320px; }
   /* la pianta: un riquadro per area, che si dispongono da soli per stare nello schermo */
   .pianta { padding: var(--space-14); display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-14); align-content: start; }
   .area { position: relative; padding: var(--space-12); border-radius: var(--radius-md); background: var(--a-bg); border: 2px solid var(--a); display: flex; flex-direction: column; gap: var(--space-10); }
@@ -253,6 +239,7 @@
   .chip-p .av { width: 24px; height: 24px; font-size: 10px; background: var(--surface); color: var(--a-fg); }
   .chip-p .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip-p .x { position: relative; width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; border: none; background: none; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .chip-p .x::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); } /* area di tocco da 44 px */
   .chip-p .x:hover { background: var(--surface); color: var(--danger); }
   .vuoto-t { position: relative; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--ferma-fg); pointer-events: none; }
   .staff-p { padding: var(--space-14); gap: var(--space-10); }
@@ -262,10 +249,11 @@
   .cerca :global(.ic) { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); }
   .cerca .inp { padding-left: 38px; }
   .staff { display: flex; flex-direction: column; }
-  .riga-s { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--space-10); border-radius: 10px; border: none; background: none; font: inherit; color: var(--ink);
+  /* a destra la maniglia, e il posto del segno `.scelto` (✓) che sta nell'angolo */
+  .riga-s { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) calc(var(--space-16) + var(--space-16) + var(--space-8)) var(--space-8) var(--space-10); border-radius: var(--radius-md); border: 1px solid transparent; background: none; font: inherit; color: var(--ink);
     text-align: left; cursor: grab; width: 100%; }
   .riga-s:hover { background: var(--carta); }
-  .riga-s[aria-pressed='true'] { background: var(--cloro-soft); box-shadow: inset 0 0 0 2px var(--cloro); }
+  .riga-s.scelto, .riga-s.scelto:hover { background: var(--cloro-soft); border-color: var(--cloro); color: var(--cloro-ink); }
   .riga-s.in-turno { opacity: 0.65; }
   .av { width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--surface-sunken); color: var(--ink); }
   .av.u { background: var(--area-m-bg); color: var(--area-m-fg); }
@@ -274,6 +262,4 @@
   .riga-s .t b { font-size: var(--text-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .riga-s .t span { font-size: var(--text-xs); color: var(--muted); }
   .maniglia { color: var(--line-strong); display: inline-flex; }
-  .mostra { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-4); border: none; background: none; cursor: pointer; color: var(--muted); }
-  .mostra :global(.ic) { width: 18px; height: 18px; }
 </style>

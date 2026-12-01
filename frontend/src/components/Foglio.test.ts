@@ -75,3 +75,16 @@ describe('Foglio – bloccato', () => {
     document.body.innerHTML = '';
   });
 });
+
+describe('Foglio – Esc già gestito', () => {
+  it('un Esc con defaultPrevented (un pulsante armato lo ha già usato) non chiude il foglio', async () => {
+    const chiudi = vi.fn();
+    render(Foglio, { props: { titolo: 'Prova', chiudi, children: figli } });
+    const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    e.preventDefault();
+    window.dispatchEvent(e);
+    expect(chiudi).not.toHaveBeenCalled();
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(chiudi).toHaveBeenCalledTimes(1);
+  });
+});

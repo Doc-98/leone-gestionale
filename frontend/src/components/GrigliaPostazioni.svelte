@@ -4,6 +4,7 @@
   import type { PersonaBreve, Postazione } from '../lib/api';
   import { formatH, gruppi, nomeCorto, type Gruppo } from '../lib/gestione';
   import { oreTra } from '../lib/date';
+  import { segnaScorrimento } from '../lib/scorrimento';
 
   /**
    * La settimana per postazione: una riga per postazione, raggruppate per area (con la fascia colorata), una colonna
@@ -80,7 +81,8 @@
     `${nome}, ${c.giorno} ${c.numero ?? ''}, ${hhmm(b.inizio)}–${hhmm(b.fine)}, ${b.persona?.nome ?? 'scoperto'}${b.notifica ? `, ${b.notifica}` : ''}`;
 </script>
 
-<div class="card scorre">
+<div class="card cornice-s">
+<div class="scorre" use:segnaScorrimento>
   <div class="gr" role="grid" aria-label={etichetta} style="--n: {colonne.length}">
     <div class="riga-gr" role="row">
       <span class="th primo" role="columnheader"><span class="lbl">Postazione</span></span>
@@ -109,7 +111,7 @@
             {@const qui = perCella.get(`${r.postazione.id}|${c.chiave}`) ?? []}
             <div class="cella" class:oggi={c.oggi} role="gridcell">
               {#each qui as b (b.id)}
-                <button type="button" class="blk ar-{g.area}" class:vuoto={!b.persona} class:scelto={scelto === b.id}
+                <button type="button" class="blk ar-{g.area}" data-blocco={b.id} class:vuoto={!b.persona} class:scelto={scelto === b.id}
                   class:spento={!!evidenzia && b.persona?.id !== evidenzia} onclick={() => apri(b.id)}
                   aria-label={ariaBlocco(r.postazione.nome, c, b)}>
                   <span class="o">{hhmm(b.inizio)}–{hhmm(b.fine)}</span>
@@ -143,7 +145,7 @@
           {#each colonne as c (c.chiave)}
             <div class="cella" class:oggi={c.oggi} role="gridcell">
               {#each e.perCella.get(c.chiave) ?? [] as b (b.id)}
-                <button type="button" class="blk elim" class:vuoto={!b.persona} class:scelto={scelto === b.id}
+                <button type="button" class="blk elim" data-blocco={b.id} class:vuoto={!b.persona} class:scelto={scelto === b.id}
                   class:spento={!!evidenzia && b.persona?.id !== evidenzia} onclick={() => apri(b.id)} aria-label={ariaBlocco(`${e.nome} (eliminata)`, c, b)}>
                   <span class="o">{hhmm(b.inizio)}–{hhmm(b.fine)}</span>
                   <span class="p">{b.persona ? nomeCorto(b.persona.nome) : 'Scoperto'}</span>
@@ -156,11 +158,18 @@
     {/if}
   </div>
 </div>
+</div>
 
 <style>
+  /* la griglia sta nello spazio che c'è (colonne da 88 px); se non basta scorre dentro la card e un'ombra al bordo lo dice (`data-sx` / `data-dx`) */
+  .cornice-s { position: relative; overflow: hidden; }
+  .cornice-s::before, .cornice-s::after { content: ''; position: absolute; top: 0; bottom: 0; width: var(--space-16); pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 2; }
+  .cornice-s::before { left: 0; background: linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent); }
+  .cornice-s::after { right: 0; background: linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent); }
+  .cornice-s:global([data-sx])::before, .cornice-s:global([data-dx])::after { opacity: 1; }
   .scorre { padding: 0; overflow-x: auto; }
-  .gr { min-width: calc(124px + var(--n) * 96px); }
-  .riga-gr { display: grid; grid-template-columns: 124px repeat(var(--n), minmax(0, 1fr)); }
+  .gr { min-width: calc(112px + var(--n) * 88px); }
+  .riga-gr { display: grid; grid-template-columns: 112px repeat(var(--n), minmax(0, 1fr)); }
   .th { padding: var(--space-10) var(--space-8); display: flex; flex-direction: column; align-items: center; line-height: 1.15; border-bottom: 1px solid var(--line); }
   .th.primo { align-items: flex-start; justify-content: flex-end; padding-left: var(--space-12); }
   .th b { font-family: var(--font-display); font-size: 20px; font-weight: 800; }
@@ -187,6 +196,7 @@
   .blk.vuoto { background: repeating-linear-gradient(135deg, var(--surface) 0 7px, var(--ferma-bg) 7px 10px); color: var(--ferma-fg); box-shadow: inset 0 0 0 2px var(--ferma); }
   .blk.vuoto .p { color: var(--ferma-fg); }
   .blk.scelto { box-shadow: inset 0 0 0 2px var(--a-fg); }
+  .blk.scelto::after { content: none; } /* il ✓ di `.scelto` coprirebbe l'orario: nel blocco basta il bordo */
   .blk.vuoto.scelto { box-shadow: inset 0 0 0 3px var(--ferma); }
   .blk.spento { opacity: 0.28; }
   .notifica { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--surface); }
@@ -207,6 +217,8 @@
     border: 1px dashed color-mix(in srgb, var(--cloro) 55%, transparent); border-radius: var(--radius-pill); background: var(--surface); font: inherit; font-size: var(--text-sm);
     font-weight: 600; color: var(--cloro); cursor: pointer; white-space: nowrap; max-width: calc(100% - 2 * var(--space-12)); min-width: 0; box-sizing: border-box; }
   .t-np { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .nuova-post { position: relative; }
+  .nuova-post::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); } /* area di tocco da 44 px */
   .nuova-post:hover { background: var(--cloro-soft); border-style: solid; }
   .nuova-post b { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--cloro-soft); }
   .nuova-post b :global(.ic) { width: 14px; height: 14px; }
