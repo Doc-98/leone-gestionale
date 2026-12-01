@@ -2,7 +2,7 @@
   import MessaggioBlocco from './MessaggioBlocco.svelte';
   import { messaggioErrore } from '../lib/api';
   import { getContext, onDestroy, type Snippet } from 'svelte';
-  import { CHIAVE_FOGLIO, type StatoFoglio } from '../lib/foglio';
+  import { CHIAVE_FOGLIO, lavoroFoglio, type StatoFoglio } from '../lib/foglio';
 
   /**
    * Il modulo dentro un `Foglio` (design system, «Foglio» e «Uscita dai moduli»): i campi, un solo pulsante principale in
@@ -20,7 +20,7 @@
    * - `inCorso`: dal di fuori, per i fogli che lavorano anche prima del salvataggio (leggere un braccialetto): il principale dice che lavora.
    */
   let { onsalva, chiudi, primario = '', importo = '', lavoroTesto = 'Salvo…', disabilitato = false, pericolo = false, uscita = 'Annulla', senzaPrimario = false,
-    errore = '', inCorso = false, children, sotto }: {
+    errore = '', inCorso = false, escAnnulla = false, children, sotto }: {
     onsalva?: () => Promise<unknown>;
     chiudi: () => void;
     primario?: string;
@@ -33,6 +33,8 @@
     /** Un errore che arriva da fuori (non dal salvataggio): si mostra nello stesso posto. */
     errore?: string;
     inCorso?: boolean;
+    /** Esc fa quello che fa «Annulla» (e non chiude il foglio da sé): per il modulo che sta al posto dell'elenco dentro lo stesso foglio. */
+    escAnnulla?: boolean;
     children: Snippet;
     /** Un pezzo sotto i pulsanti (un'azione secondaria del foglio). */
     sotto?: Snippet;
@@ -44,8 +46,16 @@
   const occupato = $derived(lavoro || inCorso);
   // finché lavora il foglio non si chiude (Esc, velo, «Chiudi»): un errore dopo la chiusura andrebbe perso
   const foglio = getContext<StatoFoglio | undefined>(CHIAVE_FOGLIO);
-  $effect(() => { if (foglio) foglio.occupato = occupato; });
-  onDestroy(() => { if (foglio) foglio.occupato = false; });
+  const segnale = lavoroFoglio(foglio);
+  $effect(() => segnale.imposta(occupato));
+  onDestroy(() => segnale.imposta(false));
+
+  /** Esc con `escAnnulla`: torna indietro come «Annulla» (se sta lavorando non fa niente) e il foglio resta aperto. */
+  function escape(e: KeyboardEvent) {
+    if (!escAnnulla || e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    if (!occupato) chiudi();
+  }
 
   async function invia(e: SubmitEvent) {
     e.preventDefault();
@@ -63,6 +73,8 @@
     chiudi();
   }
 </script>
+
+<svelte:window onkeydowncapture={escape} />
 
 <form class="modulo" onsubmit={invia}>
   {@render children()}

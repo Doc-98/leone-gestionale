@@ -83,10 +83,10 @@
     { id: 'richieste', nome: 'Le mie richieste', breve: 'Richieste', titolo: 'Le mie richieste', gruppo: 'Il mio lavoro', icona: 'richieste' },
     { id: 'ore', nome: 'Ore e compensi', breve: 'Ore', titolo: 'Ore e compensi', gruppo: 'Il mio lavoro', larga: true, barra: true, icona: 'ore' },
     { id: 'livelli', nome: 'I miei corsi', breve: 'Corsi', titolo: 'I miei corsi', gruppo: 'Il mio lavoro', permessi: ['LIVELLI'],
-      anche: () => insegnaConLivelli === true, larga: true, icona: 'corsi' },
-    { id: 'piano', nome: 'Piano vasca', breve: 'Piano', titolo: 'Piano vasca', gruppo: 'Piscina', larga: true, icona: 'piano' },
+      anche: () => insegnaConLivelli === true, larga: true, barra: true, icona: 'corsi' },
+    { id: 'piano', nome: 'Piano vasca', breve: 'Piano', titolo: 'Piano vasca', gruppo: 'Piscina', larga: true, barra: true, icona: 'piano' },
     { id: 'attesa', nome: 'Liste d\'attesa', breve: 'Attesa', titolo: 'Liste d\'attesa', gruppo: 'Piscina', permessi: ['ISCRIZIONI'], larga: true, barra: true, icona: 'attesa' },
-    { id: 'corsi', nome: 'Corsi', titolo: 'Corsi', gruppo: 'Piscina', permessi: ['PIANO_MODIFICA'], larga: true, icona: 'corsi' },
+    { id: 'corsi', nome: 'Corsi', titolo: 'Corsi', gruppo: 'Piscina', permessi: ['PIANO_MODIFICA'], larga: true, barra: true, icona: 'corsi' },
     { id: 'tornello', nome: 'Tornello', breve: 'Tornello', titolo: 'Tornello', gruppo: 'Accessi', larga: true, barra: true, icona: 'tornello' },
     { id: 'clienti', nome: 'Clienti', breve: 'Clienti', titolo: 'Clienti', gruppo: 'Accessi', permessi: ['CLIENTI', 'BRACCIALETTI'], larga: true, barra: true, icona: 'clienti' },
     { id: 'scadenze', nome: 'Scadenze', breve: 'Scadenze', titolo: 'Scadenze', gruppo: 'Accessi', permessi: ['CLIENTI'], larga: true, barra: true, icona: 'scadenze' },
@@ -304,7 +304,7 @@
     {#if corrente.id === 'turni'}<Turni />
     {:else if corrente.id === 'richieste'}<Richieste />
     {:else if corrente.id === 'ore'}<Ore />
-    {:else if corrente.id === 'livelli'}<Livelli />
+    {:else if corrente.id === 'livelli'}<Livelli titolo={nomeLivelli} />
     {:else if corrente.id === 'pianifica'}<Pianifica />
     {:else if corrente.id === 'approva'}<Approva cambiate={(n) => (daApprovare = n)} />
     {:else if corrente.id === 'modelli'}<Modelli />

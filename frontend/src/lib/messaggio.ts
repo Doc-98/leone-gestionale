@@ -14,3 +14,14 @@ export interface MessaggioPagina {
 export function messaggioIn(m: MessaggioPagina | null | undefined, dove: string): MessaggioPagina | null {
   return m && m.testo && m.dove === dove ? m : null;
 }
+
+/**
+ * Un «fatto» con gli avvisi del server accanto (una lezione aggiunta che si sovrappone a un'altra): un solo messaggio.
+ * Senza avvisi è un «fatto»; con gli avvisi è un `avviso` (l'azione è riuscita, resta qualcosa da sapere) e la prima riga,
+ * il «fatto», resta senza grassetto (`righeNormali` = 1 nel `MessaggioBlocco`).
+ */
+export function conAvvisi(dove: string, fatto: string, avvisi: readonly string[] = []): MessaggioPagina {
+  return avvisi.length
+    ? { dove, tipo: 'avviso', testo: [fatto, ...avvisi].join('\n') }
+    : { dove, tipo: 'ok', testo: fatto };
+}

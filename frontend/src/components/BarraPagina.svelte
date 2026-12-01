@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Avatar from './Avatar.svelte';
+  import Azione from './Azione.svelte';
   import { ambiente } from '../lib/ambiente.svelte';
   import { schermo } from '../lib/schermo.svelte';
   import { sessione } from '../lib/sessione.svelte';
@@ -12,9 +13,12 @@
    * Sotto i 1024 px: in alto la società a sinistra e l'account (avatar e nome, apre il menu «Altro») a destra; poi il titolo
    * con a destra le azioni della pagina o, se non ne ha, la vista; sotto il periodo (e la vista, se ci sono le azioni).
    * `sopra` è la riga piccola sopra il titolo; senza, sul telefono c'è il nome della società.
+   * `indietro`: dalla pagina di una cosa (la scheda di un corso) si torna all'elenco con un pulsante-icona `indietro` a
+   * sinistra del titolo («Torna ai corsi»); è un link (`href`) o un'azione (`onclick`). Il titolo è uno solo, quello della cosa.
    */
-  let { titolo, sopra, periodo, vista, azioni }: {
+  let { titolo, sopra, periodo, vista, azioni, indietro }: {
     titolo: string; sopra?: string; periodo?: Snippet; vista?: Snippet; azioni?: Snippet;
+    indietro?: { etichetta: string; href?: string; onclick?: () => void };
   } = $props();
 
   const riga = $derived(sopra ?? ambiente.societa);
@@ -26,8 +30,11 @@
 <header class="barra" class:larga={schermo.larga}>
   {#if schermo.larga}
     <div class="tit">
-      {#if sopra}<div class="lbl nowrap">{sopra}</div>{/if}
-      <h1 class="page-title">{titolo}</h1>
+      {#if indietro}{@render tornaIndietro()}{/if}
+      <div class="tit-testo">
+        {#if sopra}<div class="lbl nowrap">{sopra}</div>{/if}
+        <h1 class="page-title" title={titolo}>{titolo}</h1>
+      </div>
     </div>
     <div class="comandi">
       {#if periodo}{@render periodo()}{/if}
@@ -45,7 +52,10 @@
       {/if}
     </div>
     <div class="riga-titolo">
-      <h1 class="page-title">{titolo}</h1>
+      <div class="tit tit-tel">
+        {#if indietro}{@render tornaIndietro()}{/if}
+        <h1 class="page-title" title={titolo}>{titolo}</h1>
+      </div>
       {#if azioni}<span class="gruppo-azioni">{@render azioni()}</span>
       {:else if vista}<span class="v">{@render vista()}</span>{/if}
     </div>
@@ -58,9 +68,17 @@
   {/if}
 </header>
 
+{#snippet tornaIndietro()}
+  <Azione cornice icona="indietro" etichetta={indietro!.etichetta} href={indietro!.href} onclick={indietro!.onclick} />
+{/snippet}
+
 <style>
   .barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-12); }
-  .tit { flex: 1 1 auto; min-width: 0; }
+  .tit { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-8); }
+  .tit-testo { min-width: 0; }
+  .tit-tel { flex: 1 1 0; }
+  /* un titolo lungo (il nome di un corso) finisce nei puntini: il nome intero resta nel suggerimento */
+  .tit :global(.page-title) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .barra :global(.page-title) { white-space: nowrap; }
   .comandi { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8) var(--space-16); min-width: 0; }
   /* sotto i 1024 px la barra è a righe, una sotto l'altra */

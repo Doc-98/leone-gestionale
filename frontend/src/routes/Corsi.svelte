@@ -1,5 +1,9 @@
 <script lang="ts">
   import Icona from '../components/Icona.svelte';
+  import Azione from '../components/Azione.svelte';
+  import BarraPagina from '../components/BarraPagina.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import SceltaVista from '../components/SceltaVista.svelte';
   import Foglio from '../components/Foglio.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import { onMount } from 'svelte';
@@ -8,7 +12,7 @@
   import { quanti } from '../lib/plurali';
   import { colore, eta, TIPI_CORSO } from '../lib/piano';
   import { doveBreve, riempimento, turniAttivi, turniPerGiorno } from '../lib/corsi';
-  import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
+  import { leggiPreferenza } from '../lib/preferenze';
   import { schermo } from '../lib/schermo.svelte';
   import CorsoForm from './CorsoForm.svelte';
   import SchedaCorso from './SchedaCorso.svelte';
@@ -24,14 +28,14 @@
   let personale = $state<PersonaBreve[]>([]);
   let gestiti = $state<string[]>([]);
   let caricamento = $state(true);
-  let errore = $state('');
-  let messaggio = $state('');
+  /** Non riesco a caricare i corsi: sta al posto dell'elenco, non è l'esito di un'azione */
+  let erroreCarico = $state('');
   /** Dopo «Nuovo corso» si apre la scheda: il messaggio si vede lì. */
   let messaggioScheda = $state('');
   let nuovo = $state(false);
 
+  const VISTE = [{ id: 'categorie', nome: 'Categorie' }, { id: 'elenco', nome: 'Elenco' }];
   let vista = $state<Vista>(leggiPreferenza<Vista>('corsi.vista', 'categorie', ['categorie', 'elenco']));
-  $effect(() => salvaPreferenza('corsi.vista', vista));
   let soloAttivi = $state(true);
   let cerca = $state('');
   let categoria = $state<TipoCorso | ''>('');
@@ -69,7 +73,7 @@
         gestiti = p.impiantiGestiti;
         personale = s;
       })
-      .catch((e) => (errore = messaggioErrore(e)))
+      .catch((e) => (erroreCarico = messaggioErrore(e)))
       .finally(() => (caricamento = false));
   });
 
@@ -141,6 +145,7 @@
   const impiantoNuovo = $derived(gestiti[0] ?? '');
   const vistaEffettiva = $derived<Vista>(schermo.larga ? vista : 'categorie');
 
+  const nuovoCorso = () => (nuovo = true);
   const quantiCorsi = (n: number) => quanti(n, 'corso', 'corsi');
   const settimanaTesto = (g: number[]) => g.map((n, i) => (n ? `${GIORNI_ESTESI[i + 1]} ${n}` : null)).filter(Boolean).join(', ') || 'nessun turno';
 </script>
@@ -150,21 +155,28 @@
     <SchedaCorso corso={aperto} {corsi} {spazi} {fasce} {personale} gestore={gestiti.includes(aperto.impiantoId)} ricarica={carica} messaggioIniziale={messaggioScheda} />
   {:else}
     <section class="page">
+      <BarraPagina titolo="Corso" indietro={{ etichetta: 'Torna ai corsi', href: '#/corsi' }} />
       <div class="card"><StatoVuoto caricamento={caricamento} testo="Corso non trovato." /></div>
-      {#if !caricamento}<a class="btn btn-secondary btn-sm sx" href="#/corsi"><Icona nome="indietro" />Torna ai corsi</a>{/if}</section>
+    </section>
   {/if}
 {:else}
+{#snippet vistaBarra()}
+  <SceltaVista opzioni={VISTE} bind:valore={vista} etichetta="Come mostrare i corsi" preferenza="corsi.vista" />
+{/snippet}
+{#snippet azioniBarra()}
+  {#if schermo.larga}
+    <button class="btn btn-primary" onclick={nuovoCorso}><Icona nome="piu" />Nuovo corso…</button>
+  {:else}
+    <Azione cornice icona="piu" etichetta="Nuovo corso…" onclick={nuovoCorso} />
+  {/if}
+{/snippet}
+
 <section class="page larga-c">
-  <div class="testa">
-    {#if caricamento}<span class="grow"></span>{:else}
-      <p class="muted nomargin grow">{quanti(totale.corsi, 'corso attivo', 'corsi attivi')} · {quanti(totale.turni, 'turno', 'turni')} · {quanti(totale.iscritti, 'iscrizione', 'iscrizioni')}</p>
-    {/if}
-    {#if impiantoNuovo}
-      <button class="btn btn-primary" onclick={() => ((nuovo = true), (messaggio = ''))}><Icona nome="piu" />Nuovo corso…</button>
-    {/if}
-  </div>
-  {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+  <BarraPagina titolo="Corsi" vista={schermo.larga ? vistaBarra : undefined} azioni={impiantoNuovo ? azioniBarra : undefined} />
+  {#if !caricamento && !erroreCarico}
+    <p class="muted nomargin">{quanti(totale.corsi, 'corso attivo', 'corsi attivi')} · {quanti(totale.turni, 'turno', 'turni')} · {quanti(totale.iscritti, 'iscrizione', 'iscrizioni')}</p>
+  {/if}
+  {#if erroreCarico}<MessaggioBlocco testo={erroreCarico} />{/if}
 
   <div class="strumenti">
     <label class="cerca">
@@ -172,33 +184,25 @@
       <Icona nome="cerca" />
       <input class="inp" type="search" placeholder="Corso, livello o istruttore" bind:value={cerca} />
     </label>
-    <div class="seg filtro" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Quali corsi">
-      <button aria-pressed={soloAttivi} onclick={() => (soloAttivi = true)}>Attivi</button>
-      <button aria-pressed={!soloAttivi} onclick={() => (soloAttivi = false)}>Tutti</button>
-    </div>
     <select class="sel" aria-label="Istruttore" bind:value={istruttore}>
       <option value="">Tutti gli istruttori</option>
       {#each istruttoriTutti as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}
     </select>
     <span class="grow"></span>
-    {#if schermo.larga}
-      {#if vista === 'elenco'}
-        <label class="ordina muted">Ordina per
-          <select class="sel" bind:value={ordine}><option value="nome">nome</option><option value="pieni">i più pieni</option><option value="liberi">i più liberi</option></select>
-        </label>
-      {/if}
-      <div class="seg modo" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Come mostrare i corsi">
-        <button aria-pressed={vista === 'categorie'} onclick={() => (vista = 'categorie')}>Categorie</button>
-        <button aria-pressed={vista === 'elenco'} onclick={() => (vista = 'elenco')}>Elenco</button>
-      </div>
+    {#if schermo.larga && vista === 'elenco'}
+      <label class="ordina muted">Ordina per
+        <select class="sel" bind:value={ordine}><option value="nome">nome</option><option value="pieni">i più pieni</option><option value="liberi">i più liberi</option></select>
+      </label>
     {/if}
   </div>
 
-  <div class="filtri" role="group" aria-label="Categoria">
-    <button class="chip" aria-pressed={!categoria} onclick={() => (categoria = '')}>Tutte{#if !caricamento} <span class="quanti">{filtrate.length}</span>{/if}</button>
+  <div class="filtri" role="group" aria-label="Filtri">
+    <button class="chip" aria-pressed={soloAttivi} onclick={() => (soloAttivi = !soloAttivi)}>{#if soloAttivi}<Icona nome="check" />{/if}Solo attivi</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button class="chip" aria-pressed={!categoria} onclick={() => (categoria = '')}>{#if !categoria}<Icona nome="check" />{/if}Tutte{#if !caricamento} <span class="quanti">{filtrate.length}</span>{/if}</button>
     {#each ORDINE_CATEGORIE.filter((t) => conteggi.get(t)) as t (t)}
       <button class="chip {colore(t)}" aria-pressed={categoria === t} onclick={() => (categoria = categoria === t ? '' : t)}>
-        <span class="pallino"></span>{TIPI_CORSO[t]} <span class="quanti">{conteggi.get(t)}</span>
+        {#if categoria === t}<Icona nome="check" />{:else}<span class="pallino"></span>{/if}{TIPI_CORSO[t]} <span class="quanti">{conteggi.get(t)}</span>
       </button>
     {/each}
     {#if conAttesa}
@@ -280,24 +284,24 @@
 
 {#if nuovo}
   <Foglio titolo="Nuovo corso" chiudi={() => (nuovo = false)}>
-    <CorsoForm corso={null} impiantoId={impiantoNuovo} {personale} {corsi} fatto={async (c, testo) => { await carica(); nuovo = false; messaggioScheda = testo; apri(c); }} />
+    <CorsoForm corso={null} impiantoId={impiantoNuovo} {personale} {corsi} chiudi={() => (nuovo = false)}
+      fatto={async (c, testo) => { await carica(); nuovo = false; messaggioScheda = testo; apri(c); }} />
   </Foglio>
 {/if}
 
 <style>
   .larga-c { gap: var(--space-14); }
-  .testa { display: flex; align-items: center; gap: var(--space-16); flex-wrap: wrap; }
 
   .strumenti { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
   .cerca { position: relative; flex: 0 1 340px; min-width: 220px; }
   .cerca :global(.ic) { position: absolute; left: var(--space-14); top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
   .cerca .inp { padding-left: 42px; height: 44px; }
-  .filtro { width: 180px; }
-  .modo { width: 220px; }
   .sel { appearance: auto; height: 44px; padding: 0 var(--space-10); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); font: inherit; font-size: var(--text-sm); color: var(--ink); }
   .ordina { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--text-sm); }
   .filtri { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; }
   .filtri .chip { display: inline-flex; align-items: center; gap: var(--space-6); }
+  /* le scelte accese sono chiare, con la ✓ (il pieno scuro è dei pulsanti d'azione): «Solo attivi» e «Tutte» non sembrano due pulsanti */
+  .filtri .chip[aria-pressed='true'] { background: var(--cloro-soft); border-color: var(--cloro); color: var(--cloro-ink); }
   .quanti { font-family: var(--font-mono); font-size: var(--text-2xs); opacity: 0.8; }
   .filtri .pallino { width: 9px; height: 9px; }
   .sep { width: 1px; height: 24px; background: var(--line); margin: 0 var(--space-4); }
@@ -351,7 +355,5 @@
 
   @media (max-width: 1023px) {
     .cerca { flex: 1 1 100%; }
-    .filtro { width: 100%; }
-    .testa .btn { width: 100%; }
   }
 </style>

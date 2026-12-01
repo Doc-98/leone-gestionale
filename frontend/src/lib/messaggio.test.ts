@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { messaggioIn, type MessaggioPagina } from './messaggio';
+import { conAvvisi, messaggioIn, type MessaggioPagina } from './messaggio';
 
 describe('messaggioIn (un solo messaggio per pagina)', () => {
   const m: MessaggioPagina = { dove: 'gruppo:scaduti', tipo: 'ok', testo: 'Promemoria inviato a sara@esempio.test.' };
@@ -14,5 +14,17 @@ describe('messaggioIn (un solo messaggio per pagina)', () => {
     expect(messaggioIn(null, 'pagina')).toBeNull();
     expect(messaggioIn(undefined, 'pagina')).toBeNull();
     expect(messaggioIn({ ...m, testo: '' }, 'gruppo:scaduti')).toBeNull();
+  });
+});
+
+describe('conAvvisi (un «fatto» con gli avvisi del server)', () => {
+  it('senza avvisi è un «fatto»', () => {
+    expect(conAvvisi('piano', 'Evento aggiunto al piano.')).toEqual({ dove: 'piano', tipo: 'ok', testo: 'Evento aggiunto al piano.' });
+  });
+
+  it('con gli avvisi è un solo avviso: il «fatto» in testa, poi una riga per avviso', () => {
+    const m = conAvvisi('piano', 'Evento aggiunto al piano.', ['Si sovrappone: Delfini.\nControlla: le corsie.']);
+    expect(m.tipo).toBe('avviso');
+    expect(m.testo.split('\n')).toEqual(['Evento aggiunto al piano.', 'Si sovrappone: Delfini.', 'Controlla: le corsie.']);
   });
 });

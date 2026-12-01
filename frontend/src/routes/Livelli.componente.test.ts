@@ -128,3 +128,40 @@ describe('Livelli – azioni e orari', () => {
     expect(document.body.textContent).not.toContain('→');
   });
 });
+
+describe('Livelli – la barra di pagina (blocco 7, lotto 2)', () => {
+  it('il titolo è nella barra (quello che dà la barra laterale) e «Fine stagione / Durante l\'anno» è un segmentato, ricordato', async () => {
+    vi.spyOn(api, 'livelli').mockResolvedValue(pagina([turno(1, 1)]));
+    const { unmount } = render(Livelli, { props: { titolo: 'Livelli dei corsi' } });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Livelli dei corsi' })).toBeInTheDocument();
+    const gruppo = await screen.findByRole('group', { name: 'Quando' });
+    expect(gruppo).toHaveClass('seg');
+    expect(within(gruppo).getAllByRole('button').map((b) => b.textContent)).toEqual(['Fine stagione', "Durante l'anno"]);
+    expect(document.querySelector('.chips')).toBeNull();
+    await fireEvent.click(within(gruppo).getByRole('button', { name: "Durante l'anno" }));
+    expect(Object.values({ ...localStorage })).toContain('anno');
+    unmount();
+    render(Livelli);
+    expect(await screen.findByRole('button', { name: "Durante l'anno" })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('un esito è un solo messaggio nella card e sparisce cambiando vista', async () => {
+    vi.spyOn(api, 'livelli').mockResolvedValue(pagina([turno(1, 1)]));
+    vi.spyOn(api, 'passaDiLivello').mockResolvedValue(dettaglio(turno(1, 1)));
+    localStorage.setItem('leone:anonimo:livelli.vista', 'anno');
+    render(Livelli);
+    await fireEvent.click(await screen.findAllByRole('button', { name: /^Passa adesso a/ }).then((b) => b[0]));
+    expect(await screen.findByText(/è in lista d'attesa in Tartarughe/)).toBeInTheDocument();
+    expect(document.querySelectorAll('.msg')).toHaveLength(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Fine stagione' }));
+    await waitFor(() => expect(screen.queryByText(/è in lista d'attesa in Tartarughe/)).toBeNull());
+  });
+
+  it('un errore di caricamento ha due righe e sta al posto della pagina', async () => {
+    const { ErroreApi } = await import('../lib/api');
+    vi.spyOn(api, 'livelli').mockRejectedValue(new ErroreApi(500, 'Non riesco a caricare i corsi: il server non risponde.\nRiprova: tra un momento.'));
+    render(Livelli);
+    const errore = await screen.findByRole('alert');
+    expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
+  });
+});

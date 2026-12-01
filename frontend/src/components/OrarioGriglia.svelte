@@ -3,14 +3,18 @@
   import { colore, minuti, STATI, tratti as dividi, type Banda, type Intestazione, type Riquadro, type Tratto } from '../lib/piano';
   import { ora } from '../lib/date';
   import Icona from './Icona.svelte';
+  import MenuNuovo from './MenuNuovo.svelte';
+  import { hhmm as oreMinuti, type CosaNuovo } from '../lib/pianoVasca';
 
   /**
    * Griglia oraria: colonne (spazi o giorni) e righe da 5 minuti. I riquadri occupano le loro colonne e si dividono
    * la larghezza quando si sovrappongono; le chiusure sono bande tratteggiate sotto i riquadri.
    * Con «comprimi» le ore senza attività (almeno un'ora e mezza) diventano una striscia stretta, così la giornata
    * intera sta in uno schermo.
+   * Con `nuovo` ogni colonna libera è un pulsante vero (raggiungibile da tastiera) che apre il menu «Nuovo turno…» / «Nuovo
+   * evento…» (`MenuNuovo`) nel punto toccato: col mouse il minuto è quello del tocco, da tastiera l'inizio del tratto.
    */
-  let { colonne, riquadri, bande = [], finestra, adesso = null, etichetta, sotto, apri, vuoto, comprimi = false }: {
+  let { colonne, riquadri, bande = [], finestra, adesso = null, etichetta, sotto, apri, nuovo, comprimi = false }: {
     colonne: Intestazione[];
     riquadri: Riquadro[];
     bande?: Banda[];
@@ -21,8 +25,8 @@
     /** testo secondario del riquadro (es. spazi o istruttore) */
     sotto: (o: Occorrenza) => string;
     apri: (o: Occorrenza) => void;
-    /** clic in uno spazio vuoto: colonna e minuto (arrotondato al quarto d'ora) */
-    vuoto?: (colonna: number, minuto: number) => void;
+    /** scelta nel menu di uno spazio vuoto: colonna, minuto (arrotondato al quarto d'ora) e cosa aggiungere */
+    nuovo?: (colonna: number, minuto: number, cosa: CosaNuovo) => void;
     comprimi?: boolean;
   } = $props();
 
@@ -59,6 +63,8 @@
     }
     return out;
   }));
+  /** il primo tratto con attività: ha il pulsante nel giro del Tab */
+  const primoTratto = $derived(pezzi.findIndex((t) => !t.vuoto));
   const conSopra = $derived(colonne.some((c) => c.sopra));
   const testa = $derived(conSopra ? 2 : 1);
 
@@ -75,7 +81,7 @@
 
   const riga = (m: number) => testa + 1 + posizione(m);
   const rigaFine = (m: number) => testa + 1 + posizione(m);
-  const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const hhmm = oreMinuti;
 
   // All'apertura (e quando cambiano i dati) la vista scorre fino alla prima attività
   let contenitore = $state<HTMLDivElement>();
@@ -86,15 +92,35 @@
     contenitore.scrollTo({ top: y });
   });
 
-  function cliccaVuoto(e: MouseEvent, colonna: number, t: Tratto) {
-    if (!vuoto) return;
-    const m = t.da + Math.floor(e.offsetY / ALTEZZA / 3) * 15;
-    vuoto(colonna, Math.min(m, finestra[1] - 60));
+  /** Il menu aperto: dove (colonna e tratto) e in che punto della griglia. */
+  let aperta = $state<{ colonna: number; tratto: number; minuto: number; x: number; y: number } | null>(null);
+  let griglia = $state<HTMLDivElement>();
+
+  function cliccaVuoto(e: MouseEvent, colonna: number, k: number, t: Tratto) {
+    if (!nuovo || !griglia) return;
+    if (aperta?.colonna === colonna && aperta.tratto === k) return (aperta = null);
+    const g = griglia.getBoundingClientRect();
+    const cella = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const tastiera = e.detail === 0; // Invio o spazio: niente punto del tocco
+    const minuto = tastiera ? t.da : Math.min(t.da + Math.floor(e.offsetY / ALTEZZA / 3) * 15, finestra[1] - 60);
+    const x = (tastiera ? cella.left + 8 : e.clientX) - g.left;
+    const y = (tastiera ? cella.top + 8 : e.clientY) - g.top;
+    aperta = { colonna, tratto: k, minuto, x: Math.max(0, Math.min(x, g.width - 220)), y, };
+  }
+  function scegli(cosa: CosaNuovo) {
+    const a = aperta;
+    aperta = null;
+    if (a) nuovo?.(a.colonna, a.minuto, cosa);
+  }
+  function chiudiMenu(e: MouseEvent) {
+    if (aperta && !(e.target as HTMLElement).closest('.menu-nuovo, .fondo')) aperta = null;
   }
 </script>
 
+<svelte:window onclick={chiudiMenu} />
+
 <div class="scorre card" bind:this={contenitore}>
-  <div class="griglia" role="grid" aria-label={etichetta}
+  <div class="griglia" role="grid" aria-label={etichetta} bind:this={griglia}
        style="--colonne: {colonne.length}; --righe: {righe}; --testa: {testa}; --alt: {ALTEZZA}px">
     {#if conSopra}
       <div class="angolo" style="grid-row: 1 / span 2"></div>
@@ -119,10 +145,16 @@
         </div>
       {:else}
         {#each colonne as c, i (c.chiave)}
-          <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div class="fondo" class:oggi={c.oggi} class:cliccabile={!!vuoto} role="presentation"
-               style="grid-column: {i + 2}; grid-row: {testa + 1 + basi[k]} / span {righeDi(t)}; background-position-y: {(((60 - (t.da % 60)) % 60) / PASSO) * ALTEZZA}px"
-               onclick={(e) => cliccaVuoto(e, i, t)}></div>
+          {#if nuovo}
+            <!-- un pulsante per colonna e tratto; da tastiera solo quello del primo tratto è nel giro del Tab (gli altri servono al mouse) -->
+            <button type="button" class="fondo cliccabile" class:oggi={c.oggi} aria-haspopup="menu" aria-expanded={aperta?.colonna === i && aperta.tratto === k}
+                    aria-label="{c.sopra ? `${c.sopra}, ` : ''}{c.titolo}: aggiungi un turno o un evento" tabindex={k === primoTratto ? 0 : -1} aria-hidden={k === primoTratto ? undefined : 'true'}
+                    style="grid-column: {i + 2}; grid-row: {testa + 1 + basi[k]} / span {righeDi(t)}; background-position-y: {(((60 - (t.da % 60)) % 60) / PASSO) * ALTEZZA}px"
+                    onclick={(e) => cliccaVuoto(e, i, k, t)}></button>
+          {:else}
+            <div class="fondo" class:oggi={c.oggi} role="presentation"
+                 style="grid-column: {i + 2}; grid-row: {testa + 1 + basi[k]} / span {righeDi(t)}; background-position-y: {(((60 - (t.da % 60)) % 60) / PASSO) * ALTEZZA}px"></div>
+          {/if}
         {/each}
       {/if}
     {/each}
@@ -153,6 +185,13 @@
       </button>
     {/each}
 
+    {#if aperta}
+      {@const c = colonne[aperta.colonna]}
+      <div class="punto-menu" style="left: {aperta.x}px; top: {aperta.y}px">
+        <MenuNuovo etichetta="Aggiungi in {c.titolo}" titolo="{c.titolo} · {hhmm(aperta.minuto)}" scegli={scegli} chiudi={() => (aperta = null)} />
+      </div>
+    {/if}
+
     {#if adesso != null && adesso > finestra[0] && adesso < finestra[1]}
       <div class="adesso" style="grid-column: 2 / -1; grid-row: {riga(adesso)}" aria-hidden="true"></div>
     {/if}
@@ -169,7 +208,7 @@
   }
   .angolo, .sopra, .intesta { position: sticky; top: 0; z-index: 3; background: var(--surface); }
   .angolo { grid-column: 1; left: 0; z-index: 4; border-bottom: 1px solid var(--line); }
-  .sopra { grid-row: 1; padding: var(--space-6) var(--space-8) 0; font-size: var(--text-2xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-left: 1px solid var(--line-soft); }
+  .sopra { grid-row: 1; padding: var(--space-6) var(--space-8) 0; font-size: var(--text-2xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-left: 1px solid var(--line-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .intesta { padding: var(--space-6) var(--space-8) var(--space-8); font-size: var(--text-sm); font-weight: 600; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sopra + .intesta, .intesta { top: 0; }
   .griglia:has(.sopra) .intesta { top: 22px; }
@@ -181,7 +220,12 @@
     background-image: repeating-linear-gradient(to bottom, var(--line-soft) 0 1px, transparent 1px calc(var(--alt) * 12));
   }
   .fondo.oggi { background-color: color-mix(in srgb, var(--cloro-soft) 30%, transparent); }
+  button.fondo { padding: 0; border-top: none; border-right: none; border-bottom: none; background-color: transparent; font: inherit; }
+  button.fondo.oggi { background-color: color-mix(in srgb, var(--cloro-soft) 30%, transparent); }
   .fondo.cliccabile { cursor: cell; }
+  button.fondo:hover { background-color: color-mix(in srgb, var(--cloro-soft) 40%, transparent); }
+  button.fondo:focus-visible { outline: 2px solid var(--cloro); outline-offset: -2px; }
+  .punto-menu { position: absolute; z-index: 6; width: 0; height: 0; }
   .banda {
     z-index: 1; margin: 0 1px; border-radius: var(--radius-xs); pointer-events: none; overflow: hidden;
     background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 8px, transparent 8px 16px); border: 1px dashed var(--line-dashed);
@@ -195,7 +239,11 @@
     font: inherit; text-align: left; cursor: pointer; line-height: 1.2;
   }
   .riquadro:hover { filter: brightness(0.97); border-color: var(--c-line); }
-  .riquadro.breve { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-6); gap: var(--space-6); align-items: center; padding-top: 0; padding-bottom: 0; }
+  /* un riquadro basso (45 minuti o meno): orario e titolo in una riga sola, il titolo con «…» (niente mezza riga tagliata) */
+  .riquadro.breve { flex-direction: row; flex-wrap: nowrap; column-gap: var(--space-6); gap: var(--space-6); align-items: center; padding-top: 0; padding-bottom: 0; }
+  .riquadro.breve .orario { flex: 0 0 auto; }
+  .riquadro.breve .titolo { flex: 0 1 auto; min-width: 0; }
+  .riquadro.breve .titolo :global(.nome-2r) { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; -webkit-line-clamp: unset; line-clamp: unset; }
   .orario { font-size: var(--text-2xs); opacity: 0.85; display: inline-flex; align-items: center; gap: var(--space-4); white-space: nowrap; }
   .titolo { font-size: var(--text-xs); font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .sotto { font-size: var(--text-2xs); opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

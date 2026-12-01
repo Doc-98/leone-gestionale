@@ -1,7 +1,7 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
   import { onMount, setContext, type Snippet } from 'svelte';
-  import { CHIAVE_FOGLIO, type StatoFoglio } from '../lib/foglio';
+  import { CHIAVE_FOGLIO, statoFoglioIniziale, type StatoFoglio } from '../lib/foglio';
 
   /**
    * Il foglio dei moduli: dal basso sul telefono, pannello a destra sul computer.
@@ -18,7 +18,7 @@
   } = $props();
 
   // un `ModuloFoglio` dentro il foglio dice qui che sta salvando
-  const stato = $state<StatoFoglio>({ occupato: false });
+  const stato = $state<StatoFoglio>(statoFoglioIniziale());
   setContext(CHIAVE_FOGLIO, stato);
   const fermo = $derived(bloccato || stato.occupato);
 

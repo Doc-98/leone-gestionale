@@ -3,11 +3,16 @@
   import { ora } from '../lib/date';
   import { colore, minuti, nomeCategoria, pianta, STATI, type Fascia } from '../lib/piano';
   import Icona from './Icona.svelte';
+  import MenuNuovo from './MenuNuovo.svelte';
+  import { orarioFascia } from '../lib/piano';
+  import type { CosaNuovo } from '../lib/pianoVasca';
 
   /**
    * Le vasche viste dall'alto in una fascia: una striscia per corsia con il corso che la occupa, nella tinta della sua
    * categoria (con il pallino del colore del livello, istruttore, età, iscritti), le corsie libere, la vasca piccola come
    * riquadro a parte. Chi si sovrappone lo dice a parole.
+   * Una corsia libera è un tratteggio con «+» (il testo compare al passaggio e sotto i 480 px, su due righe): tocca per un menu
+   * con «Nuovo turno…» e «Nuovo evento…» (`MenuNuovo`), che apre il modulo già compilato (`libera`).
    */
   let { spazi, occorrenze, fascia, definite = new Map(), compatta = false, apri, libera, iscritti, vedeIscritti = () => true, cambiaAssetto }: {
     spazi: SpazioPiano[];
@@ -18,8 +23,8 @@
     /** nel pannello laterale o sul telefono: niente intestazioni grandi */
     compatta?: boolean;
     apri: (o: Occorrenza) => void;
-    /** clic su una corsia libera (per i coordinatori: nuovo turno o evento lì) */
-    libera?: (spazioId: string) => void;
+    /** scelta nel menu di una corsia libera (per i coordinatori): un nuovo turno o un nuovo evento lì */
+    libera?: (spazioId: string, cosa: CosaNuovo) => void;
     /** apre la lista degli iscritti (solo per chi la può vedere) */
     iscritti?: (o: Occorrenza) => void;
     /** per quali turni mostrare il pulsante della lista */
@@ -33,7 +38,30 @@
   const chiusure = $derived(occorrenze.filter((o) => o.categoria === 'CHIUSURA' && o.stato !== 'ANNULLATO'));
   const fuoriOrario = (o: Occorrenza) => minuti(o.inizio) !== fascia.inizio || minuti(o.fine) !== fascia.fine;
   const spento = (o: Occorrenza) => o.stato !== 'REGOLARE' && o.stato !== 'SPOSTATA_QUI';
+
+  /** La corsia libera con il menu aperto. */
+  let aperta = $state<string | null>(null);
+  const scegli = (spazioId: string, cosa: CosaNuovo) => {
+    aperta = null;
+    libera?.(spazioId, cosa);
+  };
+  function chiudiMenu(e: MouseEvent) {
+    if (aperta && !(e.target as HTMLElement).closest('.menu-nuovo, .libera')) aperta = null;
+  }
 </script>
+
+<svelte:window onclick={chiudiMenu} />
+
+{#snippet liberaCasella(id: string, nome: string)}
+  <div class="ancora">
+    <button type="button" class="libera" aria-expanded={aperta === id} aria-haspopup="menu" aria-label="{nome} libera, {orarioFascia(fascia)}: aggiungi un turno o un evento"
+            onclick={() => (aperta = aperta === id ? null : id)}>
+      <Icona nome="piu" />
+      <span class="testo-libera"><span class="t1">{nome} libera</span><span class="t2">Aggiungi turno o evento</span></span>
+    </button>
+    {#if aperta === id}<MenuNuovo etichetta="Aggiungi in {nome}" titolo="{nome} · {orarioFascia(fascia)}" scegli={(cosa) => scegli(id, cosa)} chiudi={() => (aperta = null)} />{/if}
+  </div>
+{/snippet}
 
 {#snippet scheda(o: Occorrenza)}
   {@const pieno = o.posti != null && o.iscritti != null && o.iscritti >= o.posti}
@@ -78,11 +106,11 @@
       {#if v.corsie.length}
         <div class="acqua" style="--corsie: {v.corsie.length}; --colonne: {Math.max(1, ...v.pezzi.map((p) => p.colonne))}">
           {#each v.corsie as c, i (c.id)}
-            <div class="numero" style="grid-row: {i + 1}">{c.numero}</div>
+            <div class="numero" class:primo={i === 0} class:ultimo={i === v.corsie.length - 1} style="grid-row: {i + 1}">{c.numero}</div>
             <div class="corsia" style="grid-row: {i + 1}" class:ultima={i === v.corsie.length - 1}>
               {#if !v.pezzi.some((p) => i >= p.da && i < p.da + p.quante)}
                 {#if libera}
-                  <button class="libera" onclick={() => libera(c.id)}><Icona nome="piu" />Corsia libera: aggiungi un turno o un evento</button>
+                  {@render liberaCasella(c.id, `Corsia ${c.numero}`)}
                 {:else}
                   <span class="libera">Corsia libera</span>
                 {/if}
@@ -98,7 +126,7 @@
       {:else}
         <div class="acqua piccola">
           {#each v.pezzi as p (p.occorrenza.chiave)}<div class="pezzo">{@render scheda(p.occorrenza)}</div>{:else}
-            {#if libera}<button class="libera" onclick={() => libera(v.id)}><Icona nome="piu" />Libera: aggiungi un turno o un evento</button>{:else}<span class="libera">Libera</span>{/if}
+            {#if libera}{@render liberaCasella(v.id, v.nome)}{:else}<span class="libera">Libera</span>{/if}
           {/each}
         </div>
       {/if}
@@ -126,19 +154,36 @@
   .acqua {
     --acqua: color-mix(in srgb, var(--cloro-soft) 70%, var(--surface));
     display: grid; grid-template-columns: 34px repeat(var(--colonne), minmax(0, 1fr)); grid-template-rows: repeat(var(--corsie), minmax(64px, auto));
-    background: var(--acqua); border: 2px solid color-mix(in srgb, var(--cloro) 45%, var(--line)); border-radius: var(--radius-md); overflow: hidden;
+    background: var(--acqua); border: 2px solid color-mix(in srgb, var(--cloro) 45%, var(--line)); border-radius: var(--radius-md);
   }
   .compatta .acqua { grid-template-rows: repeat(var(--corsie), minmax(54px, auto)); }
   .numero {
     grid-column: 1; display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-weight: 600;
     color: var(--cloro-ink); background: color-mix(in srgb, var(--cloro) 18%, var(--acqua)); border-bottom: 2px dashed color-mix(in srgb, var(--cloro) 35%, transparent);
   }
+  /* senza `overflow: hidden` (il menu di una corsia libera esce dalla vasca) gli angoli della colonna dei numeri si arrotondano da soli */
+  .numero.primo { border-top-left-radius: var(--radius-sm); }
+  .numero.ultimo { border-bottom-left-radius: var(--radius-sm); }
   .corsia { grid-column: 2 / -1; border-bottom: 2px dashed color-mix(in srgb, var(--cloro) 35%, transparent); display: flex; align-items: center; padding: var(--space-6); }
   .corsia.ultima, .acqua > .numero:nth-last-child(n) { border-bottom-style: dashed; }
   .libera { font-size: var(--text-sm); color: var(--muted); background: none; border: none; font: inherit; font-size: var(--text-sm); padding: var(--space-6) 0; }
-  button.libera { cursor: pointer; display: flex; align-items: center; gap: var(--space-6); width: 100%; min-height: 44px; padding: 0 var(--space-12);
+  .ancora { position: relative; flex: 1 1 auto; min-width: 0; }
+  .ancora :global(.menu-nuovo) { top: calc(100% + var(--space-4)); left: 0; }
+  button.libera { cursor: pointer; display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: 44px; padding: 0 var(--space-12); min-width: 0;
     border: 1.5px dashed color-mix(in srgb, var(--cloro) 40%, transparent); border-radius: var(--radius-md); color: var(--cloro-ink); }
-  button.libera:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+  button.libera :global(.ic) { flex-shrink: 0; }
+  button.libera:hover, button.libera[aria-expanded='true'] { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+  /* dal computer in su il testo compare al passaggio o a fuoco; sotto i 480 px è sempre lì, su due righe che non vanno a capo */
+  .testo-libera { display: flex; flex-direction: column; min-width: 0; text-align: left; line-height: 1.25; }
+  .testo-libera > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t1 { font-size: var(--text-sm); font-weight: 600; }
+  .t2 { font-size: var(--text-xs); }
+  @media (min-width: 480px) {
+    .testo-libera { flex-direction: row; gap: var(--space-6); opacity: 0; }
+    .t1::after { content: ':'; }
+    .t2 { font-size: var(--text-sm); }
+    button.libera:hover .testo-libera, button.libera:focus-visible .testo-libera, button.libera[aria-expanded='true'] .testo-libera { opacity: 1; }
+  }
   .pezzo { padding: var(--space-6); display: flex; gap: 2px; z-index: 1; min-width: 0; }
   .assetto { padding: 2px; }
   .assetto button { padding: 0 var(--space-10); font-size: var(--text-xs); }

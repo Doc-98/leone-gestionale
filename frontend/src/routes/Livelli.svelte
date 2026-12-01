@@ -5,9 +5,13 @@
   import { conteggi, corsiDi, prossimoDaCompletare, quandoBreve, statoTurno, tuttiPassano } from '../lib/livelli';
   import { turnoSettimanale } from '../lib/date';
   import { schedaDopoTasto } from '../lib/schede';
-  import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
+  import { leggiPreferenza } from '../lib/preferenze';
+  import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
   import { tick } from 'svelte';
   import Icona from '../components/Icona.svelte';
+  import BarraPagina from '../components/BarraPagina.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import SceltaVista from '../components/SceltaVista.svelte';
   import Conferma from '../components/Conferma.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
 
@@ -15,14 +19,24 @@
    * Esiti di fine stagione e passaggi di livello (ADR 0026, mockup A3). L'istruttore vede i suoi turni; chi ha il permesso
    * «Livelli» sceglie anche un corso qualsiasi. Ogni scelta si salva subito.
    */
+  /** `titolo`: «I miei corsi» per chi insegna, «Livelli dei corsi» per chi ha solo il permesso (lo decide la barra laterale). */
+  let { titolo = 'I miei corsi' }: { titolo?: string } = $props();
+
   let pagina = $state<PaginaLivelli | null>(null);
   let dettaglio = $state<DettaglioLivelli | null>(null);
   let aperto = $state<string | null>(null);
-  let errore = $state('');
-  let messaggio = $state('');
+  /** Non riesco a caricare i corsi: sta al posto della pagina, non è l'esito di un'azione */
+  let erroreCarico = $state('');
+  /** Un solo messaggio per pagina (errore, «fatto»), nella card dove si è agito («pagina»); cambiando turno o vista sparisce. */
+  let msg = $state<MessaggioPagina | null>(null);
   let lavoro = $state(false);
-  let vista = $state<'fine' | 'anno'>(leggiPreferenza<'fine' | 'anno'>('livelli.vista', 'fine', ['fine', 'anno']));
-  $effect(() => salvaPreferenza('livelli.vista', vista));
+  type Vista = 'fine' | 'anno';
+  const VISTE = [{ id: 'fine', nome: 'Fine stagione' }, { id: 'anno', nome: "Durante l'anno" }];
+  let vista = $state<Vista>(leggiPreferenza<Vista>('livelli.vista', 'fine', ['fine', 'anno']));
+  function cambiaVista(v: string) {
+    vista = v as Vista;
+    msg = null;
+  }
   /** «miei» o l'id di un corso (solo per chi vede tutti) */
   let filtro = $state('miei');
 
@@ -41,19 +55,18 @@
       const primo = elenco.find((t) => !statoTurno(t).completo && t.iscritti > 0) ?? elenco[0];
       if (primo) await apri(primo.lezioneId);
     } catch (e) {
-      errore = messaggioErrore(e, 'Non riesco a caricare i corsi.');
+      erroreCarico = messaggioErrore(e, 'Non riesco a caricare i corsi.');
     }
   }
   carica();
 
   async function apri(id: string) {
     aperto = id;
-    errore = '';
-    messaggio = '';
+    msg = null;
     try {
       dettaglio = await api.turnoLivelli(id);
     } catch (e) {
-      errore = messaggioErrore(e);
+      msg = { dove: 'pagina', tipo: 'err', testo: messaggioErrore(e) };
     }
   }
 
@@ -89,14 +102,13 @@
   }
 
   async function esegui(azione: () => Promise<DettaglioLivelli>, fatto = '') {
-    errore = '';
-    messaggio = '';
+    msg = null;
     lavoro = true;
     try {
       aggiorna(await azione());
-      messaggio = fatto;
+      if (fatto) msg = { dove: 'pagina', tipo: 'ok', testo: fatto };
     } catch (e) {
-      errore = messaggioErrore(e);
+      msg = { dove: 'pagina', tipo: 'err', testo: messaggioErrore(e) };
     } finally {
       lavoro = false;
     }
@@ -114,6 +126,12 @@
   const colore = (c: string | null) => c ?? 'var(--line-strong)';
 </script>
 
+{#snippet vistaBarra()}
+  <SceltaVista opzioni={VISTE} bind:valore={() => vista, cambiaVista} etichetta="Quando" preferenza="livelli.vista" />
+{/snippet}
+
+<section class="page">
+<BarraPagina {titolo} vista={pagina && elenco.length ? vistaBarra : undefined} />
 {#if pagina}
   <div class="testa">
     <p class="muted small">Stagione {pagina.stagione}</p>
@@ -143,13 +161,7 @@
       {/each}
     </div>
 
-    <div class="chips" role="group" aria-label="Quando">
-      <button type="button" class="chip" aria-pressed={vista === 'fine'} onclick={() => (vista = 'fine')}>Fine stagione</button>
-      <button type="button" class="chip" aria-pressed={vista === 'anno'} onclick={() => (vista = 'anno')}>Durante l'anno</button>
-    </div>
-
-    {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-    {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+    {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
 
     <div id="liv-pannello" role="tabpanel" aria-labelledby={attivo ? `liv-tab-${attivo}` : undefined}>
     {#if turno && dettaglio}
@@ -227,11 +239,12 @@
     {/if}
     </div>
   {/if}
-{:else if errore}
-  <p class="msg err" role="alert">{errore}</p>
+{:else if erroreCarico}
+  <MessaggioBlocco testo={erroreCarico} />
 {:else}
   <div class="card"><StatoVuoto caricamento /></div>
 {/if}
+</section>
 
 <style>
   .testa { display: flex; flex-wrap: wrap; gap: var(--space-12); align-items: flex-end; justify-content: space-between; }

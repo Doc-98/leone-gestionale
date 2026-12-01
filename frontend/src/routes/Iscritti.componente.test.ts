@@ -77,19 +77,101 @@ describe('Iscritti – un solo pulsante principale', () => {
     expect(screen.getByRole('button', { name: 'Salva le presenze' })).toHaveClass('btn-accent');
   });
 
-  it('aprendo l\'iscrizione il principale passa a «Iscrivi al turno»: ancora uno solo', async () => {
+  it('«Iscrivi qualcuno…» apre il modulo al posto dell\'elenco: un solo principale «Iscrivi al turno», «Annulla» torna indietro', async () => {
     vi.spyOn(api, 'iscritti').mockResolvedValue(elenco());
     const { container } = render(Iscritti, { props: { lezioneId: 'l1', data: '2026-11-30' } });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi a questo turno…' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi qualcuno…' }));
     expect(screen.getByRole('button', { name: 'Iscrivi al turno' })).toHaveClass('btn-accent');
-    expect(screen.getByRole('button', { name: 'Salva le presenze' })).toHaveClass('btn-secondary');
+    expect(screen.queryByRole('button', { name: 'Salva le presenze' })).toBeNull();
     expect(primari(container)).toHaveLength(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
+    expect(screen.getByRole('button', { name: 'Salva le presenze' })).toHaveClass('btn-accent');
+    expect(screen.getByRole('button', { name: 'Iscrivi qualcuno…' })).toBeInTheDocument();
   });
 
-  it('la riga «Iscrivi a questo turno…» è in fondo all\'elenco, come ogni «Aggiungi…»', async () => {
+  it('iscrivere una persona nuova: il modulo si chiude e il «fatto» è il messaggio di pagina (`segnala`)', async () => {
+    vi.spyOn(api, 'iscritti').mockResolvedValue(elenco());
+    vi.spyOn(api, 'iscrivi').mockResolvedValue(persona(3, 'Carla', 'Inventata') as never);
+    const segnala = vi.fn();
+    render(Iscritti, { props: { lezioneId: 'l1', data: '2026-11-30', segnala } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi qualcuno…' }));
+    await fireEvent.input(screen.getByLabelText('Nome'), { target: { value: 'Carla' } });
+    await fireEvent.input(screen.getByLabelText('Cognome'), { target: { value: 'Inventata' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Iscrivi al turno' }));
+    await waitFor(() => expect(segnala).toHaveBeenCalledWith({ dove: 'iscritti', tipo: 'ok', testo: 'Carla Inventata iscritto.' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Iscrivi al turno' })).toBeNull());
+  });
+
+  it('se il turno è pieno il messaggio dice le due strade e il modulo si chiude: restano «Metti in lista d\'attesa» e il soprannumero', async () => {
+    vi.spyOn(api, 'iscritti').mockResolvedValue(elenco());
+    const { ErroreApi } = await import('../lib/api');
+    vi.spyOn(api, 'iscrivi').mockRejectedValue(new ErroreApi(409, 'Il turno è al completo: 8 iscritti su 8.\nPuoi aggiungerlo lo stesso: in soprannumero o in lista d\'attesa.', false, 'TURNO_PIENO'));
+    render(Iscritti, { props: { lezioneId: 'l1', data: '2026-11-30' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi qualcuno…' }));
+    await fireEvent.input(screen.getByLabelText('Nome'), { target: { value: 'Carla' } });
+    await fireEvent.input(screen.getByLabelText('Cognome'), { target: { value: 'Inventata' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Iscrivi al turno' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Il turno è al completo:');
+    expect(screen.getByRole('button', { name: 'Iscrivi in soprannumero' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Metti in lista d'attesa" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Iscrivi al turno' })).toBeNull();
+  });
+
+  it('«Iscrivi in soprannumero» richiama l\'iscrizione con `forza: true`, per la stessa persona', async () => {
+    vi.spyOn(api, 'iscritti').mockResolvedValue(elenco());
+    const { ErroreApi } = await import('../lib/api');
+    const iscrivi = vi.spyOn(api, 'iscrivi')
+      .mockRejectedValueOnce(new ErroreApi(409, 'Il turno è al completo: 8 iscritti su 8.\nPuoi aggiungerlo lo stesso: in soprannumero o in lista d\'attesa.', false, 'TURNO_PIENO'))
+      .mockResolvedValue(persona(3, 'Carla', 'Inventata') as never);
+    render(Iscritti, { props: { lezioneId: 'l1', data: '2099-01-01' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi qualcuno…' }));
+    await fireEvent.input(screen.getByLabelText('Nome'), { target: { value: 'Carla' } });
+    await fireEvent.input(screen.getByLabelText('Cognome'), { target: { value: 'Inventata' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Iscrivi al turno' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi in soprannumero' }));
+    await waitFor(() => expect(iscrivi).toHaveBeenCalledTimes(2));
+    expect(iscrivi.mock.calls[0][1]).toMatchObject({ nuovaPersona: { nome: 'Carla', cognome: 'Inventata', dataNascita: null }, forza: false });
+    expect(iscrivi.mock.calls[1]).toEqual(['l1', expect.objectContaining({ nuovaPersona: { nome: 'Carla', cognome: 'Inventata', dataNascita: null }, forza: true })]);
+  });
+
+  it('con il modulo «Iscrivi» aperto Esc torna all\'elenco come «Annulla» (non chiude il foglio)', async () => {
+    vi.spyOn(api, 'iscritti').mockResolvedValue(elenco());
+    // Esc è prevenuto (così il foglio attorno non lo vede e non si chiude) e il modulo torna all'elenco
+    render(Iscritti, { props: { lezioneId: 'l1', data: '2026-11-30' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi qualcuno…' }));
+    expect(screen.getByRole('button', { name: 'Iscrivi al turno' })).toBeInTheDocument();
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    window.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Iscrivi al turno' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Iscrivi qualcuno…' })).toBeInTheDocument();
+  });
+
+  it('una persona trovata: un solo invio (il secondo tocco non fa niente) e mentre lavora il modulo non si chiude', async () => {
+    vi.spyOn(api, 'iscritti').mockResolvedValue(elenco());
+    vi.spyOn(api, 'cercaPersone').mockResolvedValue([{ id: 'p9', nome: 'Dino', cognome: 'Inventato', dataNascita: null } as never]);
+    let finisci: (v: unknown) => void = () => {};
+    const iscrivi = vi.spyOn(api, 'iscrivi').mockReturnValue(new Promise((r) => (finisci = r)) as never);
+    render(Iscritti, { props: { lezioneId: 'l1', data: '2026-11-30' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi qualcuno…' }));
+    await fireEvent.input(screen.getByPlaceholderText('Nome e cognome'), { target: { value: 'Din' } });
+    const trovata = await screen.findByRole('button', { name: /Inventato Dino/ });
+    await fireEvent.click(trovata);
+    await fireEvent.click(trovata);
+    expect(iscrivi).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Annulla' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Iscrivi al turno' })).toBeDisabled();
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    window.dispatchEvent(esc);
+    expect(screen.getByRole('button', { name: 'Iscrivi al turno' })).toBeInTheDocument();
+    finisci(persona(9, 'Dino', 'Inventato'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Iscrivi al turno' })).toBeNull());
+  });
+
+  it('la riga «Iscrivi qualcuno…» è in fondo all\'elenco, come ogni «Aggiungi…»', async () => {
     vi.spyOn(api, 'iscritti').mockResolvedValue(elenco());
     render(Iscritti, { props: { lezioneId: 'l1', data: '2026-11-30' } });
-    const riga = await screen.findByRole('button', { name: 'Iscrivi a questo turno…' });
+    const riga = await screen.findByRole('button', { name: 'Iscrivi qualcuno…' });
     expect(riga).toHaveClass('aggiungi-riga');
     const elencoUl = document.querySelector('ul.elenco')!;
     expect(elencoUl.compareDocumentPosition(riga) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -117,6 +199,6 @@ describe('Iscritti – stati vuoti', () => {
     vi.spyOn(api, 'iscritti').mockResolvedValue(elenco({ iscritti: [], puoSegnarePresenze: false }));
     render(Iscritti, { props: { lezioneId: 'l1', data: '2026-11-30' } });
     expect(await screen.findByText('Nessun iscritto.')).toHaveClass('testo');
-    expect(screen.getByRole('button', { name: 'Iscrivi a questo turno…' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Iscrivi qualcuno…' })).toBeInTheDocument();
   });
 });

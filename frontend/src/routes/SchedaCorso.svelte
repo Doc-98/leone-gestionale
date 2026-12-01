@@ -1,6 +1,8 @@
 <script lang="ts">
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
+  import BarraPagina from '../components/BarraPagina.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import Foglio from '../components/Foglio.svelte';
   import Fumetto from '../components/Fumetto.svelte';
   import Schede from '../components/Schede.svelte';
@@ -19,6 +21,7 @@
     settimanaDelMese, slotStandard, spaziOccupati, turniAttivi, type Ripeti, type Slot,
   } from '../lib/corsi';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
+  import { conAvvisi, messaggioIn, type MessaggioPagina } from '../lib/messaggio';
   import { schermo } from '../lib/schermo.svelte';
   import { adattaCifra } from '../lib/adattaCifra';
 
@@ -41,6 +44,7 @@
 
   type Scheda = 'turni' | 'attesa' | 'dettagli';
   type ModoTurni = 'orario' | 'giorno';
+  type FoglioCorso = { tipo: 'turno'; id: string } | { tipo: 'nuovo' } | { tipo: 'corso' };
 
   const oggi = iso(new Date());
   const leggiScheda = (): Scheda => {
@@ -55,11 +59,22 @@
   $effect(() => salvaPreferenza('corso.turni', modo));
   const modoEffettivo = $derived<ModoTurni>(schermo.larga ? modo : 'giorno');
 
+  /**
+   * Un solo messaggio per pagina (errore, «fatto» o avviso), nella card dove si è agito: il più recente toglie il precedente e
+   * cambiando scheda o modo di vedere i turni sparisce. `dove`: «pagina» (sopra le schede, quando il foglio si è chiuso),
+   * «pannello» (dentro il foglio del turno), «rapido» (il menu del nuovo turno) e «iscritti» (gli iscritti del turno).
+   */
   // svelte-ignore state_referenced_locally
-  let messaggio = $state(messaggioIniziale);
-  let errore = $state('');
-  let avvisi = $state<string[]>([]);
-  let foglio = $state<{ tipo: 'turno'; id: string } | { tipo: 'nuovo' } | null>(null);
+  let msg = $state<MessaggioPagina | null>(messaggioIniziale ? { dove: 'pagina', tipo: 'ok', testo: messaggioIniziale } : null);
+  const segnala = (m: MessaggioPagina | null) => (msg = m);
+  let primaVolta = true;
+  $effect(() => {
+    void scheda;
+    void modo;
+    if (primaVolta) return void (primaVolta = false); // il messaggio di chi ci ha portato qui resta
+    msg = null;
+  });
+  let foglio = $state<FoglioCorso | null>(null);
 
   // ── Numeri del corso ──
   const attivi = $derived(turniAttivi(corso.lezioni, oggi));
@@ -88,6 +103,7 @@
     if (foglio?.tipo !== 'turno') impostazioniAperte = false;
   });
 
+  const modificaCorso = () => ((foglio = { tipo: 'corso' }), (msg = null));
   const turnoAperto = $derived(foglio?.tipo === 'turno' ? corso.lezioni.find((l) => l.id === (foglio as { id: string }).id) ?? null : null);
 
   // ── Un turno ──
@@ -118,9 +134,9 @@
       await api.togliLezione(l.id);
       await ricarica();
       foglio = null;
-      messaggio = l.validaDal > oggi ? 'Turno eliminato.' : 'Turno rimosso dal piano da domani; le date passate restano nello storico.';
+      msg = { dove: 'pagina', tipo: 'ok', testo: l.validaDal > oggi ? 'Turno eliminato.' : 'Turno rimosso dal piano da domani; le date passate restano nello storico.' };
     } catch (e) {
-      errore = messaggioErrore(e);
+      msg = { dove: 'pannello', tipo: 'err', testo: messaggioErrore(e) };
     }
   }
 
@@ -154,6 +170,7 @@
 
   function apriRapido(chiave: string, giorno: number, fisso: Slot | null) {
     if (rapido?.chiave === chiave) return (rapido = null);
+    msg = null;
     let s: Slot | undefined = fisso ?? undefined;
     if (!s) {
       const usati = perGiorno[giorno - 1];
@@ -226,11 +243,12 @@
 
   async function creaRapido() {
     if (!rapido) return;
-    errore = '';
-    if (!corsia) return (errore = 'Non ci sono corsie libere a quell\'ora: scegli un altro orario.');
-    if (alle <= dalle) return (errore = 'La fine del turno deve essere dopo l\'inizio.');
-    if (ripeti === 'giorni' && !giorni.length) return (errore = 'Scegli almeno un giorno.');
-    if (ripeti !== 'una' && finoAl && finoAl < primaData) return (errore = 'La data di fine è prima della prima lezione.');
+    const errore = (testo: string) => (msg = { dove: 'rapido', tipo: 'err', testo });
+    if (!corsia) return errore('Non ci sono corsie libere: a quell\'ora sono tutte occupate.\nCambia orario: scegline un altro o un altro giorno.');
+    if (alle <= dalle) return errore('La fine del turno non è dopo l\'inizio: prima o uguale, il turno non avrebbe durata.\nCorreggi gli orari: poi riprova.');
+    if (ripeti === 'giorni' && !giorni.length) return errore('Non hai scelto nessun giorno: serve almeno un giorno della settimana.\nTocca un giorno: poi riprova.');
+    if (ripeti !== 'una' && finoAl && finoAl < primaData) return errore('La data di fine è prima della prima lezione: il turno non cadrebbe mai.\nScegli una data dopo: poi riprova.');
+    msg = null;
     creando = true;
     const base = { inizio: dalle, fine: alle, spazi: [corsia], istruttori, posti };
     const richieste = ripeti === 'giorni'
@@ -242,11 +260,10 @@
       const creati: Lezione[] = esito.valore;
       await ricarica();
       rapido = null;
-      avvisi = esito.avvisi;
-      messaggio = creati.length === 1 ? 'Turno aggiunto.' : `${creati.length} turni aggiunti.`;
       foglio = { tipo: 'turno', id: creati[0].id };
+      msg = conAvvisi('pannello', creati.length === 1 ? 'Turno aggiunto.' : `${creati.length} turni aggiunti.`, esito.avvisi);
     } catch (e) {
-      errore = messaggioErrore(e);
+      msg = { dove: 'rapido', tipo: 'err', testo: messaggioErrore(e) };
     } finally {
       creando = false;
     }
@@ -255,26 +272,25 @@
 
 <svelte:window onclick={chiudiRapido} onkeydown={(e) => e.key === 'Escape' && (rapido = null)} />
 
+{#snippet azioniBarra()}
+  {#if schermo.larga}
+    <button class="btn btn-secondary" onclick={modificaCorso}><Icona nome="matita" />Modifica il corso…</button>
+  {:else}
+    <Azione cornice icona="matita" etichetta="Modifica il corso…" onclick={modificaCorso} />
+  {/if}
+{/snippet}
+
 <section class="page scheda-corso {colore(corso.tipo)}">
-  <a class="btn btn-secondary btn-sm sx" href="#/corsi"><Icona nome="indietro" />Corsi</a>
+  <BarraPagina titolo={corso.nome} indietro={{ etichetta: 'Torna ai corsi', href: '#/corsi' }} azioni={gestore ? azioniBarra : undefined} />
 
   <section class="card riassunto">
-    <div class="chi">
-      <div class="grow">
-        <h1 class="d">{#if corso.colore}<span class="livello" style="background: {corso.colore}"></span>{/if}{corso.nome}</h1>
-        <div class="dati">
-          <span class="tag cat-tag">{TIPI_CORSO[corso.tipo]}</span>
-          {#if corso.livello || corso.etaDa != null || corso.etaA != null}<span>{[corso.livello, eta(corso.etaDa, corso.etaA)].filter(Boolean).join(' · ')}</span>{/if}
-          {#if parco.length}<span>{parco.length === 1 ? 'Istruttore' : 'Istruttori'} {#each parco as p, i (p.id)}<b>{p.nome}</b>{i < parco.length - 1 ? ', ' : ''}{/each}</span>{/if}
-          {#if doveAbituale}<span>{doveAbituale}</span>{/if}
-          {#if !corso.attivo}<span class="pill">non attivo</span>{/if}
-        </div>
-      </div>
-      {#if gestore}
-        <div class="azioni-r">
-          <button class="btn btn-secondary" onclick={() => (scheda = 'dettagli')}><Icona nome="matita" />Modifica il corso…</button>
-        </div>
-      {/if}
+    <div class="dati">
+      {#if corso.colore}<span class="livello" style="background: {corso.colore}" aria-hidden="true"></span>{/if}
+      <span class="tag cat-tag">{TIPI_CORSO[corso.tipo]}</span>
+      {#if corso.livello || corso.etaDa != null || corso.etaA != null}<span>{[corso.livello, eta(corso.etaDa, corso.etaA)].filter(Boolean).join(' · ')}</span>{/if}
+      {#if parco.length}<span>{parco.length === 1 ? 'Istruttore' : 'Istruttori'} {#each parco as p, i (p.id)}<b>{p.nome}</b>{i < parco.length - 1 ? ', ' : ''}{/each}</span>{/if}
+      {#if doveAbituale}<span>{doveAbituale}</span>{/if}
+      {#if !corso.attivo}<span class="pill">non attivo</span>{/if}
     </div>
     <div class="kpis">
       <div class="kpi"><span class="lbl">Turni</span><span class="val" use:adattaCifra>{attivi.length}</span><span class="kpi-nota" use:adattaCifra>{giorniTesto}</span></div>
@@ -288,9 +304,7 @@
     </div>
   </section>
 
-  {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-  {#each avvisi as av (av)}<p class="msg err nomargin">Attenzione: {av}</p>{/each}
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
 
   <Schede schede={SCHEDE} bind:attiva={scheda} etichetta="Sezioni del corso" id="corso">
     {#snippet children(s)}
@@ -363,7 +377,7 @@
         {/if}
 
         {#if gestore}
-          <button type="button" class="aggiungi-riga" onclick={() => ((foglio = { tipo: 'nuovo' }), (messaggio = ''))}><Icona nome="piu" /><span>Aggiungi un turno…</span></button>
+          <button type="button" class="aggiungi-riga" onclick={() => ((foglio = { tipo: 'nuovo' }), (msg = null))}><Icona nome="piu" /><span>Aggiungi un turno…</span></button>
         {/if}
       </section>
     {:else if s === 'attesa'}
@@ -385,16 +399,12 @@
     {:else}
       <section class="card blocco dettagli">
         <h2>Dettagli del corso</h2>
-        {#if gestore}
-          <CorsoForm {corso} impiantoId={corso.impiantoId} {personale} {corsi} fatto={async (_c, testo) => { await ricarica(); messaggio = testo; }} />
-        {:else}
-          <dl>
-            <dt>Tipo</dt><dd>{TIPI_CORSO[corso.tipo]}</dd>
-            <dt>Livello ed età</dt><dd>{[corso.livello, eta(corso.etaDa, corso.etaA)].filter(Boolean).join(' · ') || '—'}</dd>
-            <dt>Istruttori</dt><dd>{parco.map((p) => p.nome).join(', ') || '—'}</dd>
-            {#if corso.note}<dt>Note</dt><dd>{corso.note}</dd>{/if}
-          </dl>
-        {/if}
+        <dl>
+          <dt>Tipo</dt><dd>{TIPI_CORSO[corso.tipo]}</dd>
+          <dt>Livello ed età</dt><dd>{[corso.livello, eta(corso.etaDa, corso.etaA)].filter(Boolean).join(' · ') || '—'}</dd>
+          <dt>Istruttori</dt><dd>{parco.map((p) => p.nome).join(', ') || '—'}</dd>
+          {#if corso.note}<dt>Note</dt><dd>{corso.note}</dd>{/if}
+        </dl>
       </section>
     {/if}
     {/snippet}
@@ -405,7 +415,7 @@
   {@const p = pieno(l)}
   {@const nota = notaTurno(l)}
   <button class="turno" class:pieno={p} aria-label="{nomeTurno(l)}: {quanti(l.iscritti, 'iscritto', 'iscritti')}{l.posti != null ? ` su ${l.posti}` : ''}{l.inAttesa ? `, ${l.inAttesa} in attesa` : ''}"
-          onclick={() => ((foglio = { tipo: 'turno', id: l.id }), (messaggio = ''), (avvisi = []))}>
+          onclick={() => ((foglio = { tipo: 'turno', id: l.id }), (msg = null))}>
     {#if conOrario}<span class="ora m">{orario(l)}</span>{/if}
     <span class="r1">
       <span class="posti-g"><span class="posti m" class:pieno={p}>{l.iscritti}{l.posti != null ? `/${l.posti}` : ''}</span>{#if l.inAttesa}<span class="att"><Icona nome="attesa" />{l.inAttesa}</span>{/if}</span>
@@ -493,6 +503,7 @@
       </div>
     </div>
     <div class="rapido-piede">
+      {#if messaggioIn(msg, 'rapido')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
       <span class="muted small">{riepilogoRapido}</span>
       <button class="btn btn-accent" disabled={creando || !corsia || (ripeti !== 'una' && !date.length)} onclick={creaRapido}>
         <Icona nome="piu" />{creando ? 'Aggiungo…' : ripeti === 'una' || date.length === 1 ? 'Aggiungi il turno' : ripeti === 'giorni' && giorni.length > 1 ? `Aggiungi ${giorni.length} turni` : 'Aggiungi il turno'}
@@ -503,7 +514,13 @@
 
 {#if foglio?.tipo === 'nuovo'}
   <Foglio titolo="Nuovo turno · {corso.nome}" chiudi={() => (foglio = null)}>
-    <LezioneForm {corso} lezione={null} {spazi} {personale} fatto={async (testo, nuovi) => { await ricarica(); foglio = null; messaggio = testo; avvisi = nuovi; }} />
+    <LezioneForm {corso} lezione={null} {spazi} {personale} chiudi={() => (foglio = null)}
+      fatto={async (testo, nuovi) => { await ricarica(); foglio = null; msg = conAvvisi('pagina', testo, nuovi); }} />
+  </Foglio>
+{:else if foglio?.tipo === 'corso'}
+  <Foglio titolo="Modifica il corso · {corso.nome}" troncaTitolo chiudi={() => (foglio = null)}>
+    <CorsoForm {corso} impiantoId={corso.impiantoId} {personale} {corsi} chiudi={() => (foglio = null)}
+      fatto={async (_c, testo) => { await ricarica(); foglio = null; msg = { dove: 'pagina', tipo: 'ok', testo }; }} />
   </Foglio>
 {:else if turnoAperto}
   {@const l = turnoAperto}
@@ -515,14 +532,16 @@
         <div class="kpi" class:warn={l.inAttesa > 0}><span class="lbl">In attesa</span><span class="val" use:adattaCifra>{l.inAttesa}</span></div>
         <div class="kpi"><span class="lbl">Prossima</span><span class="val small-v">{dataBreve(prossimaOccorrenza(l))}</span></div>
       </div>
+      {#if messaggioIn(msg, 'pannello')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
       {#key l.id}
-        <Iscritti lezioneId={l.id} data={prossimaOccorrenza(l)} principale={!impostazioniAperte} cambiato={() => ricarica()} />
+        <Iscritti lezioneId={l.id} data={prossimaOccorrenza(l)} principale={!impostazioniAperte} cambiato={() => ricarica()} messaggio={msg} {segnala} />
       {/key}
       {#if gestore}
-        <details class="impostazioni" ontoggle={(e) => (impostazioniAperte = e.currentTarget.open)}>
+        <details class="impostazioni" open={impostazioniAperte} ontoggle={(e) => (impostazioniAperte = e.currentTarget.open)}>
           <summary>Impostazioni del turno</summary>
           {#key l.id}
-            <LezioneForm {corso} lezione={l} {spazi} {personale} fatto={async (testo, nuovi) => { await ricarica(); messaggio = testo; avvisi = nuovi; }} />
+            <LezioneForm {corso} lezione={l} {spazi} {personale} chiudi={() => (impostazioniAperte = false)}
+              fatto={async (testo, nuovi) => { await ricarica(); msg = conAvvisi('pannello', testo, nuovi); }} />
           {/key}
           <div class="togli">
             <span class="muted small grow">{l.validaDal > oggi ? 'Il turno non è ancora iniziato: si elimina.' : 'Il turno smette da domani; le date passate restano nello storico.'}</span>
@@ -538,13 +557,10 @@
   .scheda-corso { gap: var(--space-14); }
 
   .riassunto { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16) var(--space-20) var(--space-20); }
-  .chi { display: flex; align-items: flex-start; gap: var(--space-16); flex-wrap: wrap; }
-  h1 { margin: 0; font-size: var(--text-4xl); font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; display: flex; align-items: center; gap: var(--space-12); }
   .livello { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--line-strong); box-sizing: border-box; }
-  .dati { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-14); margin-top: var(--space-6); font-size: var(--text-md); color: var(--muted); }
+  .dati { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-14); font-size: var(--text-md); color: var(--muted); }
   .dati b { color: var(--ink); font-weight: 600; }
   .cat-tag { background: var(--c-bg); color: var(--c-fg); }
-  .azioni-r { display: flex; flex-wrap: wrap; gap: var(--space-8); }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-10); }
   .kpi { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); background: var(--carta); min-width: 0; }
   .kpi .val { font-family: var(--font-display); font-size: var(--text-3xl); font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; }
@@ -660,9 +676,6 @@
 
   @media (max-width: 1023px) {
     .riassunto, .turni { padding: var(--space-14); }
-    h1 { font-size: var(--text-3xl); }
-    .azioni-r { width: 100%; }
-    .azioni-r .btn { flex: 1; }
     .colonne-g { grid-template-columns: 1fr; }
     .col-g { display: grid; grid-template-columns: 1fr 1fr; }
     .col-g h3 { grid-column: 1 / -1; }

@@ -516,7 +516,8 @@ a.tile { color: var(--ink); text-decoration: none; }
   .solo-stretto { display: block; }
 }
 
+/* `.impila`: lo stesso per due campi con un'etichetta lunga o un menu (Tipo e Livello del corso). */
 /* Due campi affiancati dove uno è una data: sotto i 480px «gg/mm/aaaa» non ci sta in mezza riga, e si tagliava. Ognuno a tutta riga. */
 @media (max-width: 479px) {
-  .due.date { grid-template-columns: minmax(0, 1fr); }
+  .due.date, .due.impila { grid-template-columns: minmax(0, 1fr); }
 }
