@@ -5,6 +5,7 @@
 import type { PersonaBreve, PersonaStaff, Postazione } from './api';
 import { oreTra } from './date';
 import { areaDi, NOMI_AREA, type Area } from './turni';
+import { quanti } from './plurali';
 
 export interface RigaPostazione {
   postazione: Postazione;
@@ -240,3 +241,16 @@ export function anteprima(
 
 /** «1 scoperto», «3 scoperti» */
 export const scoperto = (n: number) => `${n} ${n === 1 ? 'scoperto' : 'scoperti'}`;
+
+/** La riga sotto la scritta della settimana (telefono e tablet): «12 turni · 38 h · 2 scoperti»; sul telefono senza le ore. */
+export function sottoSettimana(turni: number, ore: number, scoperti: number, telefono: boolean): string {
+  return `${quanti(turni, 'turno', 'turni')}${telefono ? '' : ` · ${formatH(ore)}`}${scoperti ? ` · ${scoperto(scoperti)}` : ''}`;
+}
+
+/** Il riquadro «Scoperti»: neutro a zero (e mentre carica), `t-ferma` solo sopra zero (design system, «Layout»). */
+export function tonoScoperti(scoperti: number, caricamento: boolean): 't-ferma' | '' {
+  return !caricamento && scoperti > 0 ? 't-ferma' : '';
+}
+
+/** L'esito di un'assegnazione dalla vista per persona o dalla pianta: andata, non andata (l'errore è il messaggio della pagina), o il server chiede conferma. */
+export type EsitoAssegna = boolean | { avviso: string };

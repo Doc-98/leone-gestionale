@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PersonaStaff, Postazione } from './api';
-import { ammessa, anteprima, candidati, gruppi, nomeCorto, nomeNuovaPostazione, nomiBrevi, orePerPersona, postazioneBreve, senzaPostazione, testoPostazioneEliminata, type TurnoBreve } from './gestione';
+import { ammessa, anteprima, candidati, gruppi, nomeCorto, nomeNuovaPostazione, nomiBrevi, orePerPersona, postazioneBreve, senzaPostazione, sottoSettimana, tonoScoperti, testoPostazioneEliminata, type TurnoBreve } from './gestione';
 
 const post = (id: string, nome: string, mansione = 'Assistente spogliatoio', soloSesso: 'M' | 'F' | null = null): Postazione =>
   ({ id, nome, mansione, impiantoId: 'i', soloSesso });
@@ -126,5 +126,18 @@ describe('turni di una postazione eliminata (ADR 0030)', () => {
     const righe = [{ postazioneId: 'm1', giornoSettimana: 1, inizio: '16:00', fine: '19:00', persona: null }];
     const a = anteprima(righe, ['2026-11-02'], [], [{ postazioneId: null, data: '2026-11-02', inizio: '16:00', fine: '19:00' }]);
     expect(a.nuovi).toBe(1);
+  });
+});
+
+describe('la riga della settimana e il riquadro «Scoperti»', () => {
+  it('sottoSettimana: sul telefono senza le ore, gli scoperti solo se ce ne sono', () => {
+    expect(sottoSettimana(12, 38, 2, false)).toBe('12 turni · 38 h · 2 scoperti');
+    expect(sottoSettimana(1, 3, 0, false)).toBe('1 turno · 3 h');
+    expect(sottoSettimana(12, 38, 1, true)).toBe('12 turni · 1 scoperto');
+  });
+  it('tonoScoperti: neutro a zero e mentre carica, t-ferma sopra zero', () => {
+    expect(tonoScoperti(0, false)).toBe('');
+    expect(tonoScoperti(3, true)).toBe('');
+    expect(tonoScoperti(3, false)).toBe('t-ferma');
   });
 });

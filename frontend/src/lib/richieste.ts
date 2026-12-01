@@ -145,3 +145,13 @@ export function asse(orari: [string, string][]): { da: number; a: number; ore: s
   const ore = Array.from({ length: (a - da) / 60 + 1 }, (_, i) => `${String(da / 60 + i).padStart(2, '0')}:00`);
   return { da, a, ore, pos: (h: string) => ((min(h) - da) / (a - da)) * 100 };
 }
+
+/** «2 da decidere · 1 da coprire»: la riga sotto la barra delle Richieste e la nota del riquadro in Pianificazione. */
+export function conteggioRichieste(daDecidere: number, daCoprire: number): string {
+  return `${daDecidere} da decidere · ${daCoprire} da coprire`;
+}
+
+/** Come conteggioRichieste ma senza le voci a zero, per il riquadro («1 da coprire»); vuoto se non c'è niente. */
+export function conteggioRichiesteAperte(daDecidere: number, daCoprire: number): string {
+  return [daDecidere ? `${daDecidere} da decidere` : '', daCoprire ? `${daCoprire} da coprire` : ''].filter(Boolean).join(' · ');
+}

@@ -1,8 +1,15 @@
 <script lang="ts">
+  import AvvisoConferma from '../AvvisoConferma.svelte';
+  import Fumetto from '../Fumetto.svelte';
+  import GuidaScelta from './GuidaScelta.svelte';
   import Icona from '../Icona.svelte';
+  import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import type { PersonaStaff, Postazione, Turno } from '../../lib/api';
   import { ora } from '../../lib/date';
   import { ammessa, formatH, gruppoDi, orePerPersona, nomiBrevi, senzaPostazione, siAccavallano, testoRiservata } from '../../lib/gestione';
+  import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
+  import type { EsitoAssegna } from '../../lib/gestione';
+  import { quanti } from '../../lib/plurali';
   import { areaDi, giornoBreve } from '../../lib/turni';
 
   /**
@@ -10,16 +17,21 @@
    * un turno scoperto e poi «Assegna qui» sulla persona; chi ha già un turno alla stessa ora ha un «+» tratteggiato
    * accanto a quel turno, per assegnare comunque.
    */
-  let { giorni, turni, personale, postazioni, assegna }: {
+  let { giorni, turni, personale, postazioni, assegna, messaggio = null }: {
     giorni: string[];
     turni: Turno[];
     personale: PersonaStaff[];
     postazioni: Postazione[];
-    assegna: (t: Turno, p: PersonaStaff, forza: boolean) => Promise<boolean>;
+    /** `true` se è andata, `false` se no (l'errore è il messaggio della pagina), `{ avviso }` se il server chiede conferma (accavallamento) */
+    assegna: (t: Turno, p: PersonaStaff, forza: boolean) => Promise<EsitoAssegna>;
+    /** Il messaggio della pagina (uno solo): qui si vede quello della card «persona» */
+    messaggio?: MessaggioPagina | null;
   } = $props();
 
   let sceltoId = $state('');
-  let chiuso = $state('');
+  /** L'accavallamento da confermare, nella card dove si è agito */
+  let avviso = $state<{ testo: string; conferma: () => void } | null>(null);
+  let lavoro = $state(false);
 
   const scoperti = $derived(turni.filter((t) => !t.persona));
   const scelto = $derived(scoperti.find((t) => t.id === sceltoId));
@@ -34,10 +46,10 @@
   const breve_ = $derived(nomiBrevi(postazioni.map((p) => p.nome)));
   const iniziali = (n: string) => n.split(' ').map((x) => x[0]).slice(0, 2).join('');
 
-  const avviso = $derived(scelto
+  /** Cosa fare ora, in una riga: il turno scelto e chi può farlo (design system: una riga corta, il resto nel fumetto) */
+  const guida = $derived(scelto
     ? `${giornoBreve(scelto.data).l} ${giornoBreve(scelto.data).n}, ${ora(scelto.inizio)}–${ora(scelto.fine)} · ${dove(scelto)}: scegli chi lo fa${testoRiservata(postDi(scelto)) ? ` (${testoRiservata(postDi(scelto)).trim().replace('.', '').toLowerCase()})` : ''}.`
-    : scoperti.length ? `${scoperti.length === 1 ? 'Un turno scoperto' : `${scoperti.length} turni scoperti`}: tocca un turno nella riga rossa, poi «Assegna qui» sulla persona.` : 'Tutti i turni della settimana hanno qualcuno.');
-  const tono = $derived(scelto ? 'cloro' : scoperti.length ? 'ferma' : 'passa');
+    : '');
 
   function stato(p: PersonaStaff): { spenta: boolean; perche: string } {
     if (!scelto) return { spenta: false, perche: '' };
@@ -48,18 +60,27 @@
   }
 
   async function qui(p: PersonaStaff, forza: boolean) {
-    if (scelto && (await assegna(scelto, p, forza))) sceltoId = '';
+    if (!scelto) return;
+    const t = scelto;
+    avviso = null;
+    lavoro = true;
+    try {
+      const r = await assegna(t, p, forza);
+      if (typeof r === 'object') avviso = { testo: r.avviso, conferma: () => qui(p, true) };
+      else if (r) sceltoId = '';
+    } finally {
+      lavoro = false;
+    }
   }
 </script>
 
-{#if chiuso !== avviso}
-  <div class="avviso t-{tono}" role="status">
-    <Icona nome={scelto ? 'info' : scoperti.length ? 'avviso' : 'check'} />
-    <span>{avviso}</span>
-    {#if scelto}<button class="mini-btn" type="button" onclick={() => (sceltoId = '')}>Lascia stare</button>{/if}
-    <button type="button" class="x-btn" aria-label="Chiudi il messaggio" onclick={() => (chiuso = avviso)}><Icona nome="chiudi" /></button>
-  </div>
+{#if scelto}
+  <GuidaScelta testo={guida} onannulla={() => ((sceltoId = ''), (avviso = null))} />
+{:else}
+  <p class="muted small nomargin riga-corta">{scoperti.length ? `${quanti(scoperti.length, 'turno scoperto', 'turni scoperti')}` : 'Nessun turno scoperto.'}<Fumetto tema="la vista per persona">{scoperti.length ? 'Tocca un turno nella riga rossa, poi «Assegna qui» sulla persona.' : 'Tutti i turni della settimana hanno qualcuno.'} Le righe vanno dal più carico al meno carico; la barretta diventa arancione oltre le 18 ore.</Fumetto></p>
 {/if}
+{#if avviso}<AvvisoConferma testo={avviso.testo} conferma="Assegna comunque" {lavoro} onconferma={avviso.conferma} onlascia={() => (avviso = null)} />{/if}
+{#if messaggioIn(messaggio, 'persona')}<MessaggioBlocco testo={messaggio!.testo} tipo={messaggio!.tipo} />{/if}
 
 <div class="card scorre">
   <div class="gp" role="grid" aria-label="Turni della settimana per persona">
@@ -114,16 +135,9 @@
     {/each}
   </div>
 </div>
-<span class="muted small">Le righe vanno dal più carico al meno carico. La barretta diventa arancione oltre le 18 ore.</span>
 
 <style>
-  .avviso { align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: var(--space-12); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-14);
-    border-radius: var(--radius-md); font-size: var(--text-md); }
-  .avviso :global(.ic) { width: 18px; height: 18px; flex-shrink: 0; }
-  .avviso.t-cloro { background: var(--cloro-soft); color: var(--cloro-ink); }
-  .avviso.t-ferma { background: var(--ferma-bg); color: var(--ferma-fg); }
-  .avviso.t-passa { background: var(--passa-bg); color: var(--passa-fg); }
-  .avviso .x-btn { color: inherit; }
+  .riga-corta { display: flex; align-items: center; gap: var(--space-4); }
   .scorre { padding: 0; overflow-x: auto; }
   .gp { min-width: 940px; }
   .riga { display: grid; grid-template-columns: 190px repeat(7, minmax(0, 1fr)) 92px; }
@@ -144,7 +158,7 @@
   .vuoti > * { background: var(--ferma-bg); }
   .vuoti .chi, .vuoti .tot { color: var(--ferma-fg); }
   /* chi non può coprire il turno scelto: grigio, senza cambiare l'altezza */
-  .spenta { opacity: 0.3; filter: grayscale(1); }
+  .spenta { opacity: 0.7; filter: grayscale(1); } /* testo ancora leggibile (oltre 4,5:1): a dire «non adatto» bastano il grigio e la tinta */
   .blk { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 5px 6px; border-radius: 8px; border: none; background: var(--a-bg); color: var(--a-fg); font: inherit;
     text-align: left; min-width: 0; }
   button.blk { cursor: pointer; }
@@ -153,7 +167,7 @@
   .blk.vuoto { background: repeating-linear-gradient(135deg, var(--surface) 0 7px, var(--ferma-bg) 7px 10px); color: var(--ferma-fg); box-shadow: inset 0 0 0 2px var(--ferma); }
   .blk.vuoto .p { color: var(--ferma-fg); }
   .blk.vuoto.scelto { box-shadow: inset 0 0 0 3px var(--ink); }
-  .blk.spento { opacity: 0.3; filter: grayscale(1); }
+  .blk.spento { opacity: 0.7; filter: grayscale(1); }
   .riga-blk { display: flex; gap: 4px; align-items: stretch; min-width: 0; }
   .riga-blk .blk { flex: 1; }
   /* si accavalla: un piccolo + tratteggiato accanto al turno con cui si sovrappone, per assegnare comunque */
