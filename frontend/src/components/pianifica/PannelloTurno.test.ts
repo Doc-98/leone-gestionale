@@ -169,3 +169,24 @@ describe('PannelloTurno – errore dentro', () => {
     expect(errore.querySelectorAll('b')).toHaveLength(2);
   });
 });
+
+describe('PannelloTurno – testo corto con il fumetto (blocco 7, lotto 3)', () => {
+  it('«Prima chi è libero, dal meno carico» è una riga corta; la barretta è spiegata nel fumetto', () => {
+    monta(turno('m1'));
+    const riga = screen.getByText(/Prima chi è libero, dal meno carico$/).closest('.riga-corta') as HTMLElement;
+    expect(riga).not.toBeNull();
+    expect(riga.textContent).not.toContain('La barretta');
+    expect(within(riga).getByRole('button', { name: 'Spiega chi può fare il turno' })).toBeInTheDocument();
+  });
+
+  it('con una postazione riservata «Solo donne» sta nella riga corta, in pagina; il fumetto spiega solo la barretta', async () => {
+    const riservata: Postazione[] = [{ ...postazioni[0], soloSesso: 'F' }];
+    const t = turno('m1');
+    render(PannelloTurno, { props: { turno: t, postazioni: riservata, personale, turni: [t], fatto: vi.fn(), chiudi: vi.fn() } as never });
+    const riga = screen.getByText(/^Solo donne · prima chi è libero, dal meno carico$/).closest('.riga-corta') as HTMLElement;
+    expect(riga).not.toBeNull();
+    await fireEvent.click(within(riga).getByRole('button', { name: 'Spiega chi può fare il turno' }));
+    await waitFor(() => expect(within(riga).getByRole('status')).toHaveTextContent(/^La barretta/));
+    expect(within(riga).getByRole('status').textContent).not.toMatch(/Solo/);
+  });
+});

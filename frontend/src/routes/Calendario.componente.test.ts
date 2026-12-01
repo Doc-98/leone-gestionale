@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Evento, Stagione } from '../lib/api';
 import Calendario from './Calendario.svelte';
+import fonteCalendario from './Calendario.svelte?raw';
 
 /** La pagina con un `fetch` finto: stagioni, chiusure per intervallo di date, creazione e annullo di eventi. */
 type Chiamata = { metodo: string; url: string; corpo: any };
@@ -164,5 +165,19 @@ describe('Calendario – classi vecchie', () => {
     const { container } = render(Calendario);
     await attese();
     expect(container.querySelector('.mini-btn, .x-btn')).toBeNull();
+  });
+});
+
+describe('Calendario – giorno chiuso grigio tratteggiato (blocco 7, lotto 3)', () => {
+  it('nella griglia, nella legenda e nel segno dell\'elenco il chiuso non usa `ferma`: grigio e tratteggiato', async () => {
+    render(Calendario);
+    await attese();
+    expect(document.querySelector('.mg button.chiuso')).not.toBeNull();
+    const regole = fonteCalendario.match(/\.(mg button\.chiuso|leg\.chiuso|voce i)\s*\{[^}]*\}/g) ?? [];
+    expect(regole).toHaveLength(3);
+    for (const r of regole) {
+      expect(r).not.toMatch(/ferma/);
+      expect(r).toMatch(/dashed/);
+    }
   });
 });

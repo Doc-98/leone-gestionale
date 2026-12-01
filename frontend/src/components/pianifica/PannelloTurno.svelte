@@ -2,13 +2,14 @@
   import AvvisoConferma from '../AvvisoConferma.svelte';
   import Icona from '../Icona.svelte';
   import Conferma from '../Conferma.svelte';
+  import Fumetto from '../Fumetto.svelte';
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import MostraOccupati from './MostraOccupati.svelte';
   import { getContext, onDestroy } from 'svelte';
   import { CHIAVE_FOGLIO, type StatoFoglio } from '../../lib/foglio';
   import { api, eAvviso, messaggioErrore, type PersonaStaff, type Postazione, type Richiesta, type Turno } from '../../lib/api';
   import { ora } from '../../lib/date';
-  import { accavallato, candidati, formatH, gruppoDi, testoPostazioneEliminata, testoRiservata, type TurnoBreve } from '../../lib/gestione';
+  import { accavallato, candidati, formatH, gruppoDi, riservataBreve, testoPostazioneEliminata, testoRiservata, type TurnoBreve } from '../../lib/gestione';
   import { areaDi } from '../../lib/turni';
   import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
   import { descriviRichiestaSulTurno } from '../../lib/richieste';
@@ -182,7 +183,7 @@
   {#if avviso}
     <AvvisoConferma testo={avviso.testo} conferma="Assegna comunque" {lavoro} onconferma={avviso.riprova} onlascia={() => (avviso = null)} />
   {/if}
-  <span class="muted small">{testoRiservata(postazione)}Prima chi è libero, dal meno carico. La barretta sono le ore della settimana.</span>
+  <span class="muted small riga-corta">{riservataBreve(postazione) ? `${riservataBreve(postazione)} · prima` : 'Prima'} chi è libero, dal meno carico<Fumetto tema="chi può fare il turno">La barretta sono le ore della settimana: più è piena, più la persona è carica.</Fumetto></span>
   {#if msg && !avviso}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
 
   {/if}
@@ -228,6 +229,7 @@
   /* «Assegna comunque» sta su una riga sua, sotto il nome */
   button.azione-c.comunque { flex: 1 1 100%; }
   .azione-c.ora { color: var(--cloro-ink); font-size: var(--text-xs); }
+  .riga-corta { display: flex; align-items: center; gap: var(--space-4); }
   .nessuno { padding: var(--space-12); margin: 0; }
   /* «Mostra anche…» e «Lascia scoperto»: due pulsanti piccoli, in riga se ci stanno */
   .piccoli { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }

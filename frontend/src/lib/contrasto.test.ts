@@ -53,6 +53,8 @@ const TESTO: [string, string][] = [
   ['passa-fg', 'passa-bg'], ['ferma-fg', 'ferma-bg'], ['oro-fg', 'oro-bg'],
   // pillola «futura» della scelta della stagione
   ['futura-fg', 'futura-bg'],
+  // `.tag.t-neutro` (il tipo di una richiesta) e il giorno chiuso grigio tratteggiato (muted su surface-sunken, già sopra)
+  ['seg-fg', 'surface-sunken'],
 ];
 
 /** Bordi dei controlli, segni e anello di focus: 3:1 (WCAG 1.4.11) */
@@ -86,5 +88,13 @@ describe('filo della barra di salvataggio (tema scuro)', () => {
   it.each(['surface', 'carta'])('barra-bordo su %s ≥ 3:1', (bg) => {
     expect(temi.scuro['barra-bordo'], '--barra-bordo manca').toBeDefined();
     expect(contrasto(temi.scuro['barra-bordo'], temi.scuro[bg])).toBeGreaterThanOrEqual(3);
+  });
+});
+
+/** `.t-neutro` usa proprio la coppia provata sopra (seg-fg su surface-sunken), in tutti e due i temi. */
+describe('.tag.t-neutro', () => {
+  it('è seg-fg su surface-sunken, ≥ 4,5:1 nel chiaro e nello scuro', () => {
+    expect(css).toMatch(/\.t-neutro\s*\{\s*background:\s*var\(--surface-sunken\);\s*color:\s*var\(--seg-fg\);\s*\}/);
+    for (const t of Object.values(temi)) expect(contrasto(t['seg-fg'], t['surface-sunken'])).toBeGreaterThanOrEqual(4.5);
   });
 });

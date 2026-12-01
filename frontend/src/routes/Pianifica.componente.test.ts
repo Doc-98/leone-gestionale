@@ -366,3 +366,18 @@ describe('Pianificazione – pannello e salvataggio', () => {
     expect(document.querySelector('[data-blocco="t1"]')).toHaveFocus();
   });
 });
+
+describe('Pianificazione – titoli delle card e testi corti (blocco 7, lotto 3)', () => {
+  it('«Da sistemare» e «Ore della settimana» hanno il titolo in grassetto semplice; «tocca per evidenziare» è nel fumetto', async () => {
+    vi.spyOn(api, 'turniTutti').mockResolvedValue([turno('t1', null), turno('t2', { id: 'l', nome: 'Luca Bianchi' })]);
+    render(Pianifica);
+    const ore = await screen.findByRole('heading', { level: 2, name: 'Ore della settimana' });
+    expect(ore).toHaveClass('titolo-card');
+    expect(screen.getByRole('heading', { level: 2, name: 'Da sistemare' })).toHaveClass('titolo-card');
+    expect(screen.queryByText('tocca per evidenziare')).toBeNull();
+    const intesta = ore.closest('.intesta') as HTMLElement;
+    expect(within(intesta).getByRole('button', { name: 'Spiega le ore della settimana' })).toBeInTheDocument();
+    // il titolo sta su una riga, accanto alla «i»: niente a capo
+    expect(ore).toHaveClass('nowrap');
+  });
+});

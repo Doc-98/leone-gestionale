@@ -4,6 +4,7 @@ import { api, ErroreApi, type Me, type Modello, type PersonaStaff, type Postazio
 import { schermo } from '../lib/schermo.svelte';
 import { sessione } from '../lib/sessione.svelte';
 import Modelli from './Modelli.svelte';
+import fonteModelli from './Modelli.svelte?raw';
 
 /** Settimana tipo: tendina nella barra, «Nuova settimana tipo…», periodo del mese, un solo messaggio. Dati inventati. */
 const utente: Me = { accountId: 'a1', personaId: 'p1', email: 'prova@esempio.test', nome: 'Sara', cognome: 'Prova', ruoli: [], permessi: ['PIANIFICAZIONE'], admin: false, deveCambiarePassword: false };
@@ -109,12 +110,12 @@ describe('Settimana tipo – «Nuova settimana tipo…» si apre in un foglio', 
     }
   });
 
-  it('«Parti da» è un segmentato a due con --n; «Una copia» è la scelta di partenza', async () => {
+  it('«Parti da» è un segmentato a due con --n; «Copia di «Inverno»» è la scelta di partenza', async () => {
     const f = await apri();
     const g = within(f).getByRole('group', { name: 'Parti da' });
     expect(g).toHaveClass('seg');
     expect(g.style.getPropertyValue('--n')).toBe('2');
-    expect(within(g).getByRole('button', { name: 'Una copia' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(g).getByRole('button', { name: 'Copia di «Inverno»' })).toHaveAttribute('aria-pressed', 'true');
     await fireEvent.click(within(g).getByRole('button', { name: 'Vuota' }));
     expect(within(g).getByRole('button', { name: 'Vuota' })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -305,5 +306,79 @@ describe('Settimana tipo – rinomina, pannello della riga, pulsanti', () => {
     await screen.findByRole('button', { name: /^Genera \d+ turni/ });
     expect(document.querySelector('.mini-btn')).toBeNull();
     expect(document.querySelector('.x-btn')).toBeNull();
+  });
+});
+
+describe('Settimana tipo – testi, lingua e colori (blocco 7, lotto 3)', () => {
+  it('sotto la griglia una riga corta con i numeri e il fumetto «i»; il paragrafo non c\'è più', async () => {
+    render(Modelli);
+    const riga = (await screen.findByText(/3 turni · 9 h a settimana · 3 senza nessuno/)).closest('.riga-corta') as HTMLElement;
+    expect(riga).not.toBeNull();
+    expect(riga.textContent).not.toContain('Una postazione è una persona alla volta');
+    expect(within(riga).getByRole('button', { name: 'Spiega la settimana tipo' })).toBeInTheDocument();
+    expect(screen.queryByText(/Una postazione è una persona alla volta/)).toBeNull();
+  });
+
+  it('la riga dei numeri si accorcia con i puntini e lascia fuori la «i»: il testo è in uno span a parte', async () => {
+    render(Modelli);
+    const testo = (await screen.findByText(/3 senza nessuno/)) as HTMLElement;
+    expect(testo).toHaveClass('testo-st');
+    expect(testo.parentElement).toHaveClass('riga-corta');
+    expect(fonteModelli).toMatch(/\.testo-st\s*\{[^}]*min-width:\s*0[^}]*text-overflow:\s*ellipsis/);
+    expect(testo.contains(within(testo.parentElement as HTMLElement).getByRole('button', { name: 'Spiega la settimana tipo' }))).toBe(false);
+  });
+
+  it('il fumetto della riga porta il resto del testo, in meno di cinque righe (circa 200 caratteri) e senza l\'ovvio della griglia', async () => {
+    render(Modelli);
+    const riga = (await screen.findByText(/3 senza nessuno/)).closest('.riga-corta') as HTMLElement;
+    await fireEvent.click(within(riga).getByRole('button', { name: 'Spiega la settimana tipo' }));
+    await waitFor(() => expect(within(riga).getByRole('status')).toHaveTextContent(/Una postazione è una persona alla volta/));
+    const testoFumetto = within(riga).getByRole('status').textContent ?? '';
+    expect(testoFumetto.length).toBeLessThan(200);
+    expect(testoFumetto).not.toMatch(/Tocca un turno/);
+  });
+
+  it('«Genera un mese»: plurali con quanti() e riga corta con il fumetto', async () => {
+    render(Modelli);
+    expect(await screen.findByText(/^\d+ turni nuovi$/, { selector: 'b' })).toBeInTheDocument();
+    expect(screen.getByText(/^\d+ resteranno scoperti$/, { selector: 'b' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Spiega come si genera un mese' })).toBeInTheDocument();
+    expect(screen.queryByText(/Si può rilanciare/)).toBeNull();
+  });
+
+  describe('il giorno chiuso nel calendario di «Genera un mese»', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-23T12:00:00'));
+      vi.spyOn(api, 'chiusure').mockResolvedValue({ impiantiGestiti: [], chiusure: [
+        { id: 'e1', impiantoId: 'i', tipo: 'CHIUSURA', titolo: 'Immacolata', data: '2026-12-08', dataFine: null, inizio: '00:00:00', fine: '23:59:00', spazi: [], istruttore: null, note: null, annullato: false },
+      ] } as never);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('è una cella `chiuso` (non `ferma`) e ha il titolo della chiusura', async () => {
+      render(Modelli);
+      await waitFor(() => expect(document.querySelectorAll('.cal .g.chiuso')).toHaveLength(1));
+      const g = document.querySelector('.cal .g.chiuso') as HTMLElement;
+      expect(g).toHaveAttribute('title', 'Immacolata');
+      expect(g.className).not.toMatch(/ferma/);
+      // la cella è corta: «–» a vista, «chiuso: Immacolata» per lo screen reader (e il nome sta nella riga «Saltati dal calendario»)
+      expect(g.querySelector('.sr')).toHaveTextContent('chiuso: Immacolata');
+      expect(g.querySelector('[aria-hidden="true"]')).toHaveTextContent('–');
+      expect(await screen.findByText(/Saltati dal calendario: Immacolata/)).toBeInTheDocument();
+    });
+  });
+
+  it('il giorno chiuso è grigio tratteggiato: niente `ferma` nello stile del calendario e della legenda', () => {
+    const regole = fonteModelli.match(/\.(cal \.g\.chiuso|legenda-g i\.chiuso)\s*\{[^}]*\}/g) ?? [];
+    expect(regole).toHaveLength(2);
+    for (const r of regole) {
+      expect(r).not.toMatch(/ferma/);
+      expect(r).toMatch(/dashed/);
+    }
+  });
+
+  it('niente taglie da 10, 10,5 o 11 px scritte a mano: si usa la scala', () => {
+    expect(fonteModelli).not.toMatch(/font-size:\s*1[01](\.5)?px/);
   });
 });

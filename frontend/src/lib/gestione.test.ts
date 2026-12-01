@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PersonaStaff, Postazione } from './api';
-import { ammessa, anteprima, candidati, gruppi, nomeCorto, nomeNuovaPostazione, nomiBrevi, orePerPersona, postazioneBreve, senzaPostazione, sottoSettimana, titoloTurno, tonoScoperti, testoPostazioneEliminata, type TurnoBreve } from './gestione';
+import { ammessa, anteprima, candidati, gruppi, nomeCorto, nomeNuovaPostazione, nomiBrevi, orePerPersona, postazioneBreve, resterannoScoperti, riepilogoSettimanaTipo, senzaPostazione, turniNuovi, sottoSettimana, titoloTurno, tonoScoperti, testoPostazioneEliminata, type TurnoBreve } from './gestione';
 
 const post = (id: string, nome: string, mansione = 'Assistente spogliatoio', soloSesso: 'M' | 'F' | null = null): Postazione =>
   ({ id, nome, mansione, impiantoId: 'i', soloSesso });
@@ -148,5 +148,19 @@ describe('titoloTurno', () => {
     expect(titoloTurno({ data: '2026-11-17', persona: null, postazioneId: 'm1' })).toBe('Assegna il turno di mar 17/11');
     expect(titoloTurno({ data: '2026-11-17', persona: { id: 'l', nome: 'Luca Bianchi' }, postazioneId: 'm1' })).toBe('Modifica il turno di mar 17/11');
     expect(titoloTurno({ data: '2026-11-17', persona: null, postazioneId: null })).toBe('Vedi il turno di mar 17/11');
+  });
+});
+
+describe('Settimana tipo: riga corta e plurali', () => {
+  it('«65 turni · 258,83 h a settimana · 2 senza nessuno»; stretta senza «a settimana»', () => {
+    expect(riepilogoSettimanaTipo(65, 258.83, 2)).toBe('65 turni · 258,83 h a settimana · 2 senza nessuno');
+    expect(riepilogoSettimanaTipo(65, 258.83, 2, true)).toBe('65 turni · 258,83 h · 2 senza nessuno');
+    expect(riepilogoSettimanaTipo(1, 3, 0)).toBe('1 turno · 3 h a settimana · 0 senza nessuno');
+  });
+  it('turni nuovi e «resteranno scoperti» al singolare e al plurale', () => {
+    expect(turniNuovi(1)).toBe('1 turno nuovo');
+    expect(turniNuovi(9)).toBe('9 turni nuovi');
+    expect(resterannoScoperti(1)).toBe('1 resterà scoperto');
+    expect(resterannoScoperti(3)).toBe('3 resteranno scoperti');
   });
 });

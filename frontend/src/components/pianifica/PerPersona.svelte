@@ -147,7 +147,7 @@
   .th.ultimo { align-items: flex-end; justify-content: flex-end; padding-right: var(--space-12); }
   .chi { padding: var(--space-8) var(--space-12); display: flex; align-items: center; gap: var(--space-10); border-top: 1px solid var(--line-soft); min-width: 0; font-size: var(--text-md); }
   .chi .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .av { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--surface-sunken); color: var(--ink); }
+  .av { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: var(--text-2xs); font-weight: 700; background: var(--surface-sunken); color: var(--ink); }
   .c { padding: 4px; border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: 50px; min-width: 0; }
   .tot { padding: var(--space-8) var(--space-12); border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; justify-content: center;
     align-items: flex-end; gap: 4px; font-size: var(--text-sm); }
@@ -162,7 +162,7 @@
   .blk { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 5px 6px; border-radius: 8px; border: none; background: var(--a-bg); color: var(--a-fg); font: inherit;
     text-align: left; min-width: 0; }
   button.blk { cursor: pointer; }
-  .blk .o { font-family: var(--font-mono); font-size: 10.5px; white-space: nowrap; overflow: hidden; }
+  .blk .o { font-family: var(--font-mono); font-size: var(--text-2xs); white-space: nowrap; overflow: hidden; }
   /* il nome breve della postazione («Femminile · 3») può andare su due righe: accanto al «+» ambra lo spazio è poco, e il numero deve leggersi */
   .blk .p { font-size: var(--text-xs); font-weight: 700; color: var(--ink); overflow: hidden; overflow-wrap: anywhere; }
   .blk.vuoto { background: repeating-linear-gradient(135deg, var(--surface) 0 7px, var(--ferma-bg) 7px 10px); color: var(--ferma-fg); box-shadow: inset 0 0 0 2px var(--ferma); }

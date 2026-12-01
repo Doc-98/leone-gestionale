@@ -98,6 +98,9 @@ export function ammessa(p: Pick<Postazione, 'soloSesso'> | undefined, persona: P
   return !p?.soloSesso || persona?.sesso === p.soloSesso;
 }
 
+/** «Solo donne» / «Solo uomini» (senza punto) per la riga corta del pannello; vuoto se la postazione è per tutti. */
+export const riservataBreve = (p: Pick<Postazione, 'soloSesso'> | undefined): string => (p?.soloSesso === 'F' ? 'Solo donne' : p?.soloSesso === 'M' ? 'Solo uomini' : '');
+
 export function testoRiservata(p: Pick<Postazione, 'soloSesso'> | undefined): string {
   return p?.soloSesso === 'F' ? 'Solo donne. ' : p?.soloSesso === 'M' ? 'Solo uomini. ' : '';
 }
@@ -246,6 +249,20 @@ export const scoperto = (n: number) => `${n} ${n === 1 ? 'scoperto' : 'scoperti'
 export function sottoSettimana(turni: number, ore: number, scoperti: number, telefono: boolean): string {
   return `${quanti(turni, 'turno', 'turni')}${telefono ? '' : ` · ${formatH(ore)}`}${scoperti ? ` · ${scoperto(scoperti)}` : ''}`;
 }
+
+/**
+ * La riga corta sotto la griglia della Settimana tipo: «65 turni · 258,83 h a settimana · 2 senza nessuno». Il resto
+ * (come si cambia un turno, perché una postazione è una persona alla volta) sta nel fumetto. Sul telefono senza «a settimana».
+ */
+export function riepilogoSettimanaTipo(turni: number, ore: number, senzaNessuno: number, stretto = false): string {
+  return `${quanti(turni, 'turno', 'turni')} · ${formatH(ore)}${stretto ? '' : ' a settimana'} · ${senzaNessuno} senza nessuno`;
+}
+
+/** «1 turno nuovo», «9 turni nuovi»: l'anteprima di «Genera un mese». */
+export const turniNuovi = (n: number) => quanti(n, 'turno nuovo', 'turni nuovi');
+
+/** «1 resterà scoperto», «3 resteranno scoperti». */
+export const resterannoScoperti = (n: number) => quanti(n, 'resterà scoperto', 'resteranno scoperti');
 
 /** Il riquadro «Scoperti»: neutro a zero (e mentre carica), `t-ferma` solo sopra zero (design system, «Layout»). */
 export function tonoScoperti(scoperti: number, caricamento: boolean): 't-ferma' | '' {

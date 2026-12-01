@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { conteggioRichieste, conteggioRichiesteAperte, cosaCambia, cosaDaFare, descrivi, descriviRichiestaSulTurno, esito, gruppoRichiesta, ordinaDaCoprire, passi, titoloDecisione } from './richieste';
+import { prendeScambio, classeGruppo, conteggioRichieste, effettoCambioOrario, effettoScambio, sceltaCollega, tagRichiesta, conteggioRichiesteAperte, cosaCambia, cosaDaFare, descrivi, descriviRichiestaSulTurno, esito, gruppoRichiesta, ordinaDaCoprire, passi, titoloDecisione } from './richieste';
 import type { Richiesta, Turno } from './api';
 
 const turno = (data: string): Turno => ({
@@ -126,5 +126,77 @@ describe('titoloDecisione', () => {
     expect(titoloDecisione({ tipo: 'SOSTITUZIONE', turno: turnoR })).toBe('Decidi la sostituzione di mar 17/11');
     expect(titoloDecisione({ tipo: 'CAMBIO_ORARIO', turno: turnoR })).toBe("Decidi il cambio d'orario di mar 17/11");
     expect(titoloDecisione({ tipo: 'SCAMBIO', turno: turnoR })).toBe('Decidi lo scambio di mar 17/11');
+  });
+});
+
+describe('tipo della richiesta: tag neutro, ambra solo «Da coprire»', () => {
+  const r = (o: Partial<Richiesta>): Richiesta => ({ ...base({}), ...o } as Richiesta);
+  const luca = { id: 'l', nome: 'Luca Bianchi' };
+  const sara = { id: 's', nome: 'Sara Neri' };
+
+  it('il tipo è sempre un tag neutro, mai ambra', () => {
+    for (const tipo of ['SOSTITUZIONE', 'CAMBIO_ORARIO', 'SCAMBIO'] as const) {
+      const [tipoTag] = tagRichiesta(r({ tipo, stato: 'IN_ATTESA_APPROVAZIONE', collega: sara }));
+      expect(tipoTag.classe).toBe('t-neutro');
+    }
+    expect(tagRichiesta(r({ tipo: 'CAMBIO_ORARIO', stato: 'IN_ATTESA_APPROVAZIONE' })).map((t) => t.testo)).toEqual(['Cambio orario']);
+    expect(tagRichiesta(r({ tipo: 'SCAMBIO', stato: 'IN_ATTESA_APPROVAZIONE', collega: sara })).map((t) => t.testo)).toEqual(['Scambio']);
+  });
+
+  it('l\'ambra c\'è solo per una sostituzione che nessuno ha ancora preso («Da coprire»)', () => {
+    const daCoprire = tagRichiesta(r({ tipo: 'SOSTITUZIONE', stato: 'IN_ATTESA_COLLEGA', collega: null, richiedente: luca }));
+    expect(daCoprire).toEqual([{ testo: 'Sostituzione', classe: 't-neutro' }, { testo: 'Da coprire', classe: 't-warn' }]);
+    // già presa dal collega (da decidere) o in attesa del collega: nessun ambra
+    expect(tagRichiesta(r({ tipo: 'SOSTITUZIONE', stato: 'IN_ATTESA_APPROVAZIONE', collega: sara })).some((t) => t.classe === 't-warn')).toBe(false);
+    expect(tagRichiesta(r({ tipo: 'SOSTITUZIONE', stato: 'IN_ATTESA_COLLEGA', collega: sara })).some((t) => t.classe === 't-warn')).toBe(false);
+  });
+
+  it('nell\'elenco solo il titolo «Da coprire» è ambra', () => {
+    expect(classeGruppo('Da coprire')).toBe('t-warn');
+    expect(classeGruppo('Da decidere')).toBe('');
+    expect(classeGruppo('Aspettano il collega')).toBe('');
+  });
+});
+
+describe('scelta del collega: titolo breve e riga di stato', () => {
+  const sara = { id: 's', nome: 'Sara Neri' };
+  it('nessuno l\'ha presa: «A chi la proponi?» senza riga', () => {
+    expect(sceltaCollega({ collega: null, stato: 'IN_ATTESA_COLLEGA', propostaDa: null })).toEqual({ titolo: 'A chi la proponi?', riga: '' });
+  });
+  it('un collega l\'ha presa: si conferma o si propone a un altro', () => {
+    expect(sceltaCollega({ collega: sara, stato: 'IN_ATTESA_APPROVAZIONE', propostaDa: null })).toEqual({ titolo: 'Confermala o proponila a un altro', riga: 'Sara l\'ha presa' });
+  });
+  it('proposta o chiesta a un collega che non ha risposto: la riga dice a che punto è', () => {
+    expect(sceltaCollega({ collega: sara, stato: 'IN_ATTESA_COLLEGA', propostaDa: { id: 'x', nome: 'Gianni' } }).riga).toBe('Proposta a Sara Neri: aspetta la risposta');
+    expect(sceltaCollega({ collega: sara, stato: 'IN_ATTESA_COLLEGA', propostaDa: null }).riga).toBe('Chiesta a Sara Neri: aspetta la risposta');
+    expect(sceltaCollega({ collega: sara, stato: 'IN_ATTESA_COLLEGA', propostaDa: null }).titolo.length).toBeLessThan(40);
+  });
+});
+
+describe('effetto della richiesta: una riga corta e il resto nel fumetto', () => {
+  it('cambio orario: «Dalle 15:00 alle 16:00 la postazione 3 resta scoperta»; cosa fanno i pulsanti sta nella spiegazione', () => {
+    const e = effettoCambioOrario([['15:00', '16:00']], 'postazione 3');
+    expect(e.riga).toBe('Dalle 15:00 alle 16:00 la postazione 3 resta scoperta');
+    expect(e.spiega).toContain('«Approva e crea il turno»');
+    expect(e.spiega).toContain('«Approva senza turno»');
+    expect(e.riga).not.toContain('Approva');
+  });
+  it('due buchi stanno nella stessa riga; nessun buco: la riga basta', () => {
+    expect(effettoCambioOrario([['15:00', '16:00'], ['19:00', '20:00']], 'postazione').riga).toBe('Dalle 15:00 alle 16:00 e dalle 19:00 alle 20:00 la postazione resta scoperta');
+    expect(effettoCambioOrario([], 'postazione')).toEqual({ riga: 'Il turno si allunga: non resta nessun buco.', spiega: '' });
+  });
+  it('scambio: la riga dice chi si scambia, il fumetto chi fa cosa', () => {
+    const e = effettoScambio({ richiedente: { id: 'l', nome: 'Luca Bianchi' }, collega: { id: 's', nome: 'Sara Neri' }, turno: turno('2026-11-17') }, 'giovedì 19 novembre', 'Femminile 3, 16:00–19:00');
+    expect(e.riga).toBe('Luca e Sara si scambiano i turni');
+    expect(e.spiega).toContain('Sara fa il turno di Luca');
+    expect(e.spiega).toContain('(Femminile 3, 16:00–19:00)');
+  });
+});
+
+describe('scambio: il turno del collega in pagina', () => {
+  it('«Luca prende gio 19/11 · 16:00–19:00 · Femminile 3»', () => {
+    const r = { richiedente: { id: 'l', nome: 'Luca Bianchi' }, turnoCollega: { ...turno('2026-11-19'), inizio: '16:00:00', fine: '19:00:00' } };
+    expect(prendeScambio(r, 'Femminile 3')).toBe('Luca prende gio 19/11 · 16:00–19:00 · Femminile 3');
+    expect(prendeScambio({ ...r, turnoCollega: null }, 'x')).toBe('');
   });
 });

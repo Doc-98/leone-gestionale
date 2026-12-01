@@ -161,3 +161,64 @@ export function titoloDecisione(r: Pick<Richiesta, 'tipo' | 'turno'>): string {
   const cosa = { SOSTITUZIONE: 'la sostituzione', CAMBIO_ORARIO: "il cambio d'orario", SCAMBIO: 'lo scambio' }[r.tipo];
   return `Decidi ${cosa} di ${dataAgenda(r.turno.data)}`;
 }
+
+// ── Colori e testi dell'elenco del coordinatore (blocco 7, Gestione, lotto 3) ─────────────────────────────
+
+export interface TagRichiesta {
+  testo: string;
+  classe: 't-neutro' | 't-warn';
+}
+
+/**
+ * I tag di una richiesta: il tipo («Sostituzione», «Cambio orario», «Scambio») è sempre un `.tag` neutro; l'ambra è solo di
+ * «Da coprire» (una sostituzione che nessuno ha ancora preso), perché è l'unica cosa che qui chiede attenzione per sé.
+ */
+export function tagRichiesta(r: Pick<Richiesta, 'tipo' | 'stato' | 'collega'>): TagRichiesta[] {
+  const tag: TagRichiesta[] = [{ testo: NOMI_TIPO[r.tipo], classe: 't-neutro' }];
+  if (gruppoRichiesta(r as Richiesta) === 'Da coprire') tag.push({ testo: 'Da coprire', classe: 't-warn' });
+  return tag;
+}
+
+/** Il titolo del gruppo nell'elenco: «Da coprire» è l'unico in ambra, gli altri restano titoli semplici. */
+export const classeGruppo = (g: GruppoRichieste): 't-warn' | '' => (g === 'Da coprire' ? 't-warn' : '');
+
+/**
+ * Titolo breve e riga di stato per la scelta del collega nel dettaglio di una sostituzione. Il titolo è una domanda o
+ * un'azione («A chi la proponi?»); la riga dice solo a che punto è.
+ */
+export function sceltaCollega(r: Pick<Richiesta, 'collega' | 'stato' | 'propostaDa'>): { titolo: string; riga: string } {
+  if (r.collega && r.stato === 'IN_ATTESA_COLLEGA') return { titolo: 'Vuoi proporla a un altro?', riga: `${r.propostaDa ? 'Proposta' : 'Chiesta'} a ${r.collega.nome}: aspetta la risposta` };
+  if (r.collega) return { titolo: 'Confermala o proponila a un altro', riga: `${nome1(r.collega.nome)} l'ha presa` };
+  return { titolo: 'A chi la proponi?', riga: '' };
+}
+
+const maiuscola = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}`;
+
+/**
+ * L'effetto di un cambio orario in una riga («Dalle 15:00 alle 16:00 la postazione 3 resta scoperta») e, per il fumetto, cosa
+ * fanno i due pulsanti. Se non resta nessun buco la riga basta.
+ */
+export function effettoCambioOrario(vuoti: [string, string][], postazione: string): { riga: string; spiega: string } {
+  if (!vuoti.length) return { riga: 'Il turno si allunga: non resta nessun buco.', spiega: '' };
+  const quando = vuoti.map(([a, c]) => `dalle ${a} alle ${c}`).join(' e ');
+  return {
+    riga: `${maiuscola(quando)} la ${postazione} resta scoperta`,
+    spiega: '«Approva e crea il turno» crea un turno da assegnare per quell\'orario; «Approva senza turno» accetta il buco.',
+  };
+}
+
+/** L'effetto di uno scambio: la riga dice chi si scambia, il fumetto chi fa cosa e dove. `doveCollega`: «Femminile 3, 16:00–19:00». */
+export function effettoScambio(r: Pick<Richiesta, 'richiedente' | 'collega' | 'turno'>, giornoCollega: string, doveCollega: string): { riga: string; spiega: string } {
+  const chi = nome1(r.richiedente.nome), altro = nome1(r.collega?.nome ?? '?');
+  return {
+    riga: `${chi} e ${altro} si scambiano i turni`,
+    spiega: `${altro} fa il turno di ${chi} ${giornoEsteso(r.turno.data)}; ${chi} fa quello di ${altro} ${giornoCollega} (${doveCollega}).`,
+  };
+}
+
+/** Il turno del collega in uno scambio, in pagina: «Luca prende gio 19/11 · 16:00–19:00 · Femminile 3». */
+export function prendeScambio(r: Pick<Richiesta, 'richiedente' | 'turnoCollega'>, dove: string): string {
+  const c = r.turnoCollega;
+  if (!c) return '';
+  return `${nome1(r.richiedente.nome)} prende ${dataAgenda(c.data)} · ${ora(c.inizio)}–${ora(c.fine)} · ${dove}`;
+}

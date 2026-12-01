@@ -176,7 +176,7 @@
   .th b.solo { font-size: var(--text-lg); }
   .th.oggi { background: var(--cloro-soft); color: var(--cloro-ink); }
   .th.oggi .lbl { color: var(--cloro-ink); }
-  .ore-g { font-size: 11px; }
+  .ore-g { font-size: var(--text-2xs); }
   /* fascia dell'area: tinta del suo colore, con il filo a sinistra */
   .area-t { display: flex; align-items: center; padding: var(--space-10) var(--space-12) var(--space-6); font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.06em;
     text-transform: uppercase; color: var(--a-fg); background: var(--a-bg); border-top: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--a); }
@@ -190,7 +190,7 @@
   .cella.oggi { background: color-mix(in srgb, var(--cloro) 5%, transparent); }
   .blk { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 5px 6px; border-radius: 8px; border: none; background: var(--a-bg); color: var(--a-fg);
     font: inherit; text-align: left; cursor: pointer; min-width: 0; }
-  .blk .o { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; }
+  .blk .o { font-family: var(--font-mono); font-size: var(--text-2xs); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; }
   .blk .p { font-size: var(--text-xs); font-weight: 700; color: var(--ink); overflow: hidden; white-space: nowrap; }
   /* scoperto: bianco a righe rosse con il bordo rosso, per non confondersi con nessun colore di area */
   .blk.vuoto { background: repeating-linear-gradient(135deg, var(--surface) 0 7px, var(--ferma-bg) 7px 10px); color: var(--ferma-fg); box-shadow: inset 0 0 0 2px var(--ferma); }

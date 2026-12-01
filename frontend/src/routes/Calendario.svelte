@@ -376,17 +376,18 @@
   .mg button:disabled { cursor: default; }
   .mg button.dom { color: var(--muted); }
   .mg button.oggi { text-decoration: underline; text-underline-offset: 3px; font-weight: 700; }
-  .mg button.chiuso { background: var(--ferma-bg); color: var(--ferma-fg); font-weight: 700; }
+  /* il giorno chiuso è grigio e tratteggiato (come in «Genera un mese»): il rosso è di chi è fermato */
+  .mg button.chiuso { background: var(--surface-sunken); color: var(--muted); font-weight: 700; border: 1px dashed var(--line-dashed); }
   .mg button.ridotto { background: var(--warn-bg); color: var(--warn); font-weight: 700; }
   .mg button.scelto { box-shadow: inset 0 0 0 2px var(--ink); }
   .legenda { display: flex; align-items: center; gap: var(--space-14); flex-wrap: wrap; }
   .leg { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--space-10); border-radius: var(--radius-pill); border: 1px solid; font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }
-  .leg.chiuso { background: var(--ferma-bg); color: var(--ferma-fg); border-color: var(--ferma); }
+  .leg.chiuso { background: var(--surface-sunken); color: var(--muted); border: 1px dashed var(--line-dashed); }
   .leg.ridotto { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-line); }
   /* la riga di una chiusura: il segno del tipo, il nome e sotto quando; una riga sola, con i puntini se non ci sta */
   .elenco { padding: var(--space-6) var(--space-16) var(--space-10); }
   .voce { display: flex; align-items: center; gap: var(--space-10); min-width: 0; max-width: 100%; }
-  .voce i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; background: var(--ferma); }
+  .voce i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; background: var(--surface-sunken); border: 1px dashed var(--line-dashed); box-sizing: border-box; }
   .voce i.ridotto { background: var(--warn); }
   .col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   .nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

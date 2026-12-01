@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ErroreApi, type Me, type Postazione, type Richiesta, type Turno } from '../lib/api';
 import { schermo } from '../lib/schermo.svelte';
 import { sessione } from '../lib/sessione.svelte';
 import Approva from './Approva.svelte';
+import fonteApprova from './Approva.svelte?raw';
 
 /** Richieste: barra di pagina, riga «da decidere · da coprire», un solo messaggio nel dettaglio, stati vuoti. Dati inventati. */
 const utente: Me = { accountId: 'a1', personaId: 'p1', email: 'prova@esempio.test', nome: 'Sara', cognome: 'Prova', ruoli: [], permessi: ['APPROVAZIONI'], admin: false, deveCambiarePassword: false };
@@ -182,5 +183,116 @@ describe('Richieste – pulsanti e scelte del design system', () => {
     render(Approva);
     await screen.findByRole('radio', { name: /Giulia Conti/ });
     expect(document.querySelector('.mini-btn')).toBeNull();
+  });
+});
+
+describe('Richieste – colori e testi (blocco 7, lotto 3)', () => {
+  const cambio: Richiesta = { ...richiesta, id: 'r3', tipo: 'CAMBIO_ORARIO', stato: 'IN_ATTESA_APPROVAZIONE', collega: null, nuovoInizio: '17:00:00', nuovoFine: '19:00:00' };
+  const sostituzionePresa: Richiesta = { ...richiesta, id: 'r4', stato: 'IN_ATTESA_APPROVAZIONE', collega: { id: 's', nome: 'Sara Neri' } };
+
+  it('il tipo è un tag neutro e l\'ambra c\'è solo per «Da coprire» (titolo del gruppo e tag nel dettaglio)', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta, cambio, sostituzionePresa]);
+    render(Approva);
+    await screen.findAllByText('Cambio orario');
+    const tipi = [...document.querySelectorAll('.elenco button .tag')];
+    expect(tipi.map((t) => t.textContent).sort()).toEqual(['Cambio orario', 'Sostituzione', 'Sostituzione']);
+    for (const t of tipi) expect(t).toHaveClass('tag', 't-neutro');
+    expect(document.querySelector('.tipo')).toBeNull();
+    // l'ambra: il titolo del gruppo «Da coprire»; nessun altro gruppo e nessun tipo
+    const ambra = [...document.querySelectorAll('.elenco .t-warn')];
+    expect(ambra.map((t) => t.textContent)).toEqual(['Da coprire']);
+    expect(ambra[0].closest('.gruppo-t')).not.toBeNull();
+  });
+
+  it('il dettaglio di una sostituzione da coprire ha il tipo neutro e «Da coprire» ambra; una già presa solo il tipo', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta]);
+    render(Approva);
+    const testa = (await screen.findByRole('heading', { level: 2, name: /sarà assente/ })).closest('header') as HTMLElement;
+    expect(within(testa).getByText('Sostituzione')).toHaveClass('t-neutro');
+    expect(within(testa).getByText('Da coprire')).toHaveClass('t-warn');
+    cleanup();
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([sostituzionePresa]);
+    render(Approva);
+    const testa2 = (await screen.findByRole('heading', { level: 2, name: /copre Luca Bianchi/ })).closest('header') as HTMLElement;
+    expect(within(testa2).getByText('Sostituzione')).toHaveClass('t-neutro');
+    expect(testa2.querySelector('.t-warn')).toBeNull();
+  });
+
+  it('sul telefono la card ha gli stessi tag: tipo neutro, «Da coprire» ambra', async () => {
+    schermo.larga = false;
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta, cambio]);
+    render(Approva);
+    const card = (await screen.findByText('Cambio orario')).closest('article') as HTMLElement;
+    expect(within(card).getByText('Cambio orario')).toHaveClass('t-neutro');
+    expect(card.querySelector('.t-warn')).toBeNull();
+    const card2 = screen.getAllByText('Sostituzione')[0].closest('article') as HTMLElement;
+    expect(within(card2).getByText('Da coprire')).toHaveClass('t-warn');
+  });
+
+  it('l\'effetto del cambio orario è una riga corta con il fumetto; cosa fanno i pulsanti sta nel fumetto', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([cambio]);
+    render(Approva);
+    const riga = (await screen.findByText(/^Dalle 16:00 alle 17:00 la postazione 1 resta scoperta$/)).closest('.effetto') as HTMLElement;
+    expect(riga.textContent).not.toMatch(/Approva e crea il turno/);
+    const i = within(riga).getByRole('button', { name: 'Spiega cosa cambia' });
+    await fireEvent.click(i);
+    await waitFor(() => expect(within(riga).getByRole('status')).toHaveTextContent(/«Approva e crea il turno» crea un turno da assegnare/));
+    // la riga è una sola e il testo lungo non è più in pagina
+    expect(screen.queryByText(/resta senza nessuno/)).toBeNull();
+  });
+
+  it('sul telefono l\'effetto ha l\'icona e lo stesso fumetto', async () => {
+    schermo.larga = false;
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([cambio]);
+    render(Approva);
+    const riga = (await screen.findByText(/^Dalle 16:00 alle 17:00 la postazione 1 resta scoperta$/)).closest('.effetto') as HTMLElement;
+    expect(riga.querySelector('svg')).not.toBeNull();
+    expect(within(riga).getByRole('button', { name: 'Spiega cosa cambia' })).toBeInTheDocument();
+  });
+
+  it('la scelta del collega ha un titolo breve in grassetto semplice («A chi la proponi?»), non un\'etichetta in maiuscolo', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta]);
+    render(Approva);
+    const t = await screen.findByRole('heading', { level: 3, name: 'A chi la proponi?' });
+    expect(t).toHaveClass('titolo-card');
+    expect(t).not.toHaveClass('lbl');
+    expect(screen.queryByText(/Nessuno l’ha ancora presa/)).toBeNull();
+  });
+
+  it('«Se accetta…»: riga corta con il fumetto per il resto', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta]);
+    render(Approva);
+    const riga = (await screen.findByText(/^Se accetta, è approvata da sola$/)).closest('.riga-corta') as HTMLElement;
+    expect(within(riga).getByRole('button', { name: 'Spiega la proposta' })).toBeInTheDocument();
+    expect(screen.queryByText(/altrimenti torna aperta a tutti/, { selector: '.small' })).toBeNull();
+  });
+
+  it('la scelta del collega mette prima lo stato («Sara l\'ha presa») e poi il titolo breve', async () => {
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([sostituzionePresa]);
+    render(Approva);
+    const titolo = await screen.findByRole('heading', { level: 3, name: 'Confermala o proponila a un altro' });
+    const stato = screen.getByText("Sara l'ha presa");
+    expect(stato.compareDocumentPosition(titolo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('scambio sul computer: il turno del collega (giorno, orario, postazione) è in pagina, senza aprire il fumetto', async () => {
+    const turnoSara: Turno = { ...turno, id: 't9', data: '2026-11-19', inizio: '16:00', fine: '19:00', persona: { id: 's', nome: 'Sara Neri' } };
+    const scambio: Richiesta = { ...richiesta, id: 'r9', tipo: 'SCAMBIO', stato: 'IN_ATTESA_APPROVAZIONE', collega: { id: 's', nome: 'Sara Neri' }, turnoCollega: turnoSara };
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([scambio]);
+    render(Approva);
+    const riga = await screen.findByText(/^Luca prende gio 19\/11 · 16:00–19:00 · /);
+    expect(riga).toBeVisible();
+    expect(riga.closest('.dettaglio')).not.toBeNull();
+    expect(riga.textContent).toMatch(/ · Spogliatoio M \S+$/);
+    expect(screen.getByText('Luca e Sara si scambiano i turni')).toBeInTheDocument();
+  });
+
+  it('il tag «Da coprire» del titolo di gruppo non è in maiuscolo né spaziato', () => {
+    expect(fonteApprova).toMatch(/\.gruppo-t \.tag\s*\{[^}]*text-transform:\s*none[^}]*letter-spacing:\s*normal/);
+  });
+
+  it('niente taglie da 10, 10,5 o 11 px né il vecchio `.tipo` ambra nello stile', () => {
+    expect(fonteApprova).not.toMatch(/font-size:\s*1[01](\.5)?px/);
+    expect(fonteApprova).not.toMatch(/^\s*\.tipo\b/m);
   });
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import AvvisoConferma from '../AvvisoConferma.svelte';
+  import Fumetto from '../Fumetto.svelte';
   import GuidaScelta from './GuidaScelta.svelte';
   import Icona from '../Icona.svelte';
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
@@ -177,19 +178,19 @@
   </div>
 
   <aside class="lato-p card staff-p">
-    <span class="intesta"><h2 class="grow">Staff</h2><span class="muted small">{personale.length}</span></span>
+    <span class="intesta"><h2 class="titolo-card grow">Staff</h2><span class="muted small">{personale.length}</span></span>
     <div class="seg" style:--n="3" use:impila role="group" aria-label="Filtra">
       <button type="button" aria-pressed={filtro === ''} onclick={() => (filtro = '')}>Tutti</button>
       <button type="button" aria-pressed={filtro === 'M'} onclick={() => (filtro = 'M')}>Uomini</button>
       <button type="button" aria-pressed={filtro === 'F'} onclick={() => (filtro = 'F')}>Donne</button>
     </div>
     <label class="cerca"><Icona nome="cerca" /><span class="sr">Cerca nello staff</span><input class="inp" placeholder="Cerca" bind:value={cerca} /></label>
-    <span class="lbl">Liberi · dal meno carico</span>
+    <h3 class="titolo-card">Liberi</h3>
     <div class="staff">
       {#each liberi as p (p.id)}
         <button type="button" class="riga-s" class:scelto={inMano?.persona.id === p.id && !inMano.da} draggable="true" ondragstart={(e) => prendi(e, p)} ondragend={() => (sopra = '')} aria-pressed={inMano?.persona.id === p.id && !inMano.da}
           onclick={() => ((inMano = inMano?.persona.id === p.id ? null : { persona: p }), (avviso = null))}>
-          <span class="av" class:u={p.sesso === 'M'} class:d={p.sesso === 'F'}>{iniziali(p.nome)}</span>
+          <span class="av">{iniziali(p.nome)}</span>
           <span class="t"><b>{p.nome}</b><span>{formatH(ore.get(p.id)?.ore ?? 0)} questa settimana</span></span><span class="maniglia" aria-hidden="true"><Icona nome="trascina" /></span>
         </button>
       {:else}
@@ -203,14 +204,14 @@
           {#each occupati as p (p.id)}
             <button type="button" class="riga-s in-turno" class:scelto={inMano?.persona.id === p.id && !inMano.da} draggable="true" ondragstart={(e) => prendi(e, p)} ondragend={() => (sopra = '')} aria-pressed={inMano?.persona.id === p.id && !inMano.da}
               onclick={() => ((inMano = inMano?.persona.id === p.id ? null : { persona: p }), (avviso = null))}>
-              <span class="av" class:u={p.sesso === 'M'} class:d={p.sesso === 'F'}>{iniziali(p.nome)}</span>
+              <span class="av">{iniziali(p.nome)}</span>
               <span class="t"><b>{p.nome}</b><span>{inTurno(p).map((t) => `${ora(t.inizio)}–${ora(t.fine)}`).join(', ')}</span></span>
             </button>
           {/each}
         </div>
       {/if}
     {/if}
-    <span class="muted small">Trascina un nome su una postazione, oppure tocca il nome e poi la postazione. Per spostare qualcuno trascinalo da una postazione all'altra.</span>
+    <span class="muted small riga-corta">Trascina un nome su una postazione<Fumetto tema="la pianta">Oppure tocca il nome e poi la postazione. Chi è libero sta in ordine, dal meno carico. Per spostare qualcuno trascinalo da una postazione all'altra.</Fumetto></span>
   </aside>
 </div>
 
@@ -224,7 +225,7 @@
   .etichetta i { width: 10px; height: 10px; border-radius: 3px; background: var(--a); }
   .posti { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-8); }
   .post { position: relative; min-height: 82px; padding: var(--space-8) var(--space-10); border-radius: 12px; background: var(--surface); border: 1.5px solid var(--a);
-    display: flex; flex-direction: column; gap: var(--space-6); font-size: var(--text-sm); box-shadow: 0 1px 2px rgba(16, 33, 43, 0.08); transition: box-shadow 0.12s, opacity 0.12s; }
+    display: flex; flex-direction: column; gap: var(--space-6); font-size: var(--text-sm); box-shadow: var(--shadow-seg); transition: box-shadow 0.12s, opacity 0.12s; }
   .testa-p { position: relative; display: flex; flex-direction: column; pointer-events: none; min-width: 0; }
   .testa-p b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .testa-p .m { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
@@ -236,15 +237,15 @@
   .area-tap { position: absolute; inset: 0; border: none; background: none; cursor: pointer; border-radius: 12px; }
   .chip-p { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--space-6); padding: 3px; border-radius: 999px; background: var(--a-bg); color: var(--ink);
     font-weight: 600; cursor: grab; min-width: 0; }
-  .chip-p .av { width: 24px; height: 24px; font-size: 10px; background: var(--surface); color: var(--a-fg); }
+  .chip-p .av { width: 24px; height: 24px; font-size: var(--text-2xs); background: var(--surface); color: var(--ink); }
   .chip-p .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip-p .x { position: relative; width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; border: none; background: none; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
   .chip-p .x::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); } /* area di tocco da 44 px */
   .chip-p .x:hover { background: var(--surface); color: var(--danger); }
   .vuoto-t { position: relative; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--ferma-fg); pointer-events: none; }
   .staff-p { padding: var(--space-14); gap: var(--space-10); }
+  .riga-corta { display: flex; align-items: center; gap: var(--space-4); }
   .intesta { display: flex; align-items: baseline; gap: var(--space-8); }
-  .intesta h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 800; }
   .cerca { position: relative; display: block; }
   .cerca :global(.ic) { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); }
   .cerca .inp { padding-left: 38px; }
@@ -255,9 +256,7 @@
   .riga-s:hover { background: var(--carta); }
   .riga-s.scelto, .riga-s.scelto:hover { background: var(--cloro-soft); border-color: var(--cloro); color: var(--cloro-ink); }
   .riga-s.in-turno { opacity: 0.65; }
-  .av { width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--surface-sunken); color: var(--ink); }
-  .av.u { background: var(--area-m-bg); color: var(--area-m-fg); }
-  .av.d { background: var(--area-f-bg); color: var(--area-f-fg); }
+  .av { width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: var(--text-2xs); font-weight: 700; background: var(--surface-sunken); color: var(--ink); }
   .riga-s .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .riga-s .t b { font-size: var(--text-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .riga-s .t span { font-size: var(--text-xs); color: var(--muted); }

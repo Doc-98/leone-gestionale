@@ -10,10 +10,11 @@
   import Conferma from '../components/Conferma.svelte';
   import Azione from '../components/Azione.svelte';
   import Foglio from '../components/Foglio.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import GrigliaPostazioni, { type Blocco, type Colonna } from '../components/GrigliaPostazioni.svelte';
   import { api, messaggioErrore, type Evento, type Modello, type PersonaStaff, type Postazione, type RigaModello, type Turno } from '../lib/api';
   import { GIORNI_BREVI, GIORNI_ESTESI, iso, meseIso, nomeMese, ora, oreTra, spostaMese } from '../lib/date';
-  import { ammessa, anteprima, formatH, gruppoDi, nomeNuovaPostazione, testoRiservata, type Gruppo } from '../lib/gestione';
+  import { ammessa, anteprima, formatH, gruppoDi, nomeNuovaPostazione, resterannoScoperti, riepilogoSettimanaTipo, testoRiservata, turniNuovi, type Gruppo } from '../lib/gestione';
   import { impila } from '../lib/impila';
   import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
   import { quanti } from '../lib/plurali';
@@ -273,7 +274,7 @@
     <div class="colonne-p">
       <div class="princ">
         {#if messaggioIn(msg, 'griglia')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
-        <span class="muted small">{quanti(scelto.righe.length, 'turno', 'turni')} · {formatH(oreSett)} a settimana · {senzaNessuno} senza nessuno · tocca un turno per cambiarlo, o il «+» in una casella vuota per aggiungerne uno. Una postazione è una persona alla volta: se serve qualcuno in più, aggiungi una postazione. Chi è indicato qui viene messo nei turni generati; «scoperto» resta da assegnare.</span>
+        <span class="muted small riga-corta"><span class="testo-st">{riepilogoSettimanaTipo(scelto.righe.length, oreSett, senzaNessuno, schermo.stretta)}</span><Fumetto tema="la settimana tipo">Una postazione è una persona alla volta: per averne di più, aggiungi una postazione. Chi è indicato viene messo nei turni generati; gli altri restano scoperti.</Fumetto></span>
         {#if schermo.larga}
           <GrigliaPostazioni colonne={COLONNE} {postazioni} {blocchi} scelto={riga?.id ?? ''} etichetta="Settimana tipo per postazione"
             apri={(id) => { const r = scelto.righe.find((x) => x.id === id); if (r) apriRiga(r, r.postazioneId, r.giornoSettimana); }}
@@ -284,7 +285,7 @@
           {#each [1, 2, 3, 4, 5, 6, 7] as g (g)}
             {@const delGiorno = scelto.righe.filter((r) => r.giornoSettimana === g).sort((a, b) => a.inizio.localeCompare(b.inizio))}
             <div class="giorno">
-              <h2 class="lbl">{GIORNI_ESTESI[g]}</h2>
+              <h2 class="titolo-card">{GIORNI_ESTESI[g]}</h2>
               {#each delGiorno as r (r.id)}
                 {@const p = postazioni.find((x) => x.id === r.postazioneId)}
                 <button class="card riga-tel" class:scoperta={!r.persona} onclick={() => apriRiga(r, r.postazioneId, g)}>
@@ -347,7 +348,7 @@
         {#each adatti as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}
       </select>
     </label>
-    <span class="muted small">{testoRiservata(postazioneRiga)}Cambia la settimana tipo, non i turni già creati: vale dai prossimi mesi che generi.</span>
+    <span class="muted small riga-corta">{testoRiservata(postazioneRiga)}Vale dai prossimi mesi che generi<Fumetto tema="questo turno">Cambia la settimana tipo, non i turni già creati.</Fumetto></span>
     {#snippet sotto()}
       {#if riga?.id}<Conferma class="btn btn-danger" disabled={lavoro} domanda="Elimina?" onclick={togliRiga}>Elimina il turno</Conferma>{/if}
     {/snippet}
@@ -355,14 +356,14 @@
 {/snippet}
 
 {#snippet pannelloGenera()}
-  {#if schermo.larga}<h2>Genera un mese</h2>{/if}
-  <span class="muted small">Crea i turni del mese da «{scelto?.nome}». Si può rilanciare: i turni che ci sono già non si duplicano.</span>
+  {#if schermo.larga}<h2 class="titolo-card">Genera un mese</h2>{/if}
+  <span class="muted small riga-corta"><span class="nome-st">Dalla settimana tipo «{scelto?.nome}»</span><Fumetto tema="come si genera un mese">Crea i turni del mese. Si può rilanciare: i turni che ci sono già non si duplicano.</Fumetto></span>
   <Periodo bind:inizio={() => `${mese}-01`, (v) => (mese = v.slice(0, 7))} passo="mese" />
   <div class="cal">
     {#each ['L', 'M', 'M', 'G', 'V', 'S', 'D'] as l, i (i)}<span class="l" aria-hidden="true">{l}</span>{/each}
     {#each { length: vuoteMese } as _, i (i)}<span></span>{/each}
     {#each prev.giorni as d (d.giorno)}
-      <span class="g {d.stato}" title={d.titolo || undefined}><b>{Number(d.giorno.slice(8))}</b><span>{d.stato === 'chiuso' ? 'chiuso' : d.stato === 'gia' ? 'fatto' : d.nuovi}</span></span>
+      <span class="g {d.stato}" title={d.titolo || undefined}><b>{Number(d.giorno.slice(8))}</b>{#if d.stato === 'chiuso'}<span aria-hidden="true">–</span><span class="sr">chiuso{d.titolo ? `: ${d.titolo}` : ''}</span>{:else}<span>{d.stato === 'gia' ? 'fatto' : d.nuovi}</span>{/if}</span>
     {/each}
   </div>
   <span class="legenda-g">
@@ -371,8 +372,8 @@
   <span class="small">Le chiusure vengono dal calendario della stagione.</span>
   {#if sessione.puo('IMPOSTAZIONI', 'PIANO_MODIFICA')}<a class="btn btn-secondary btn-sm sx" href="#/calendario"><Icona nome="freccia" />Modifica il calendario</a>{/if}
   <div class="conto">
-    <span><b>{prev.nuovi}</b> {prev.nuovi === 1 ? 'turno nuovo' : 'turni nuovi'} · {formatH(prev.ore)}</span>
-    {#if prev.scoperti}<span class="warn"><b>{prev.scoperti}</b> resteranno scoperti</span>{/if}
+    <span><b>{turniNuovi(prev.nuovi)}</b> · {formatH(prev.ore)}</span>
+    {#if prev.scoperti}<span class="warn"><b>{resterannoScoperti(prev.scoperti)}</b></span>{/if}
     <span class="muted">{prev.chiusure.length ? `Saltati dal calendario: ${prev.chiusure.join(', ')}.` : 'Nessuna chiusura in questo mese.'}</span>
   </div>
   {#if messaggioIn(msg, 'genera')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
@@ -384,17 +385,15 @@
 {#if nuovo}
   <Foglio titolo="Nuova settimana tipo" chiudi={() => (nuovo = false)}>
     <ModuloFoglio primario="Crea la settimana tipo" lavoroTesto="Creo…" disabilitato={!impianto()} chiudi={() => (nuovo = false)} onsalva={crea}>
-      <label class="field"><span class="lbl">Nome</span><input class="inp" placeholder="Es. Estate, Vacanze di Natale" bind:value={bozzaNuova} /></label>
+      <div class="field"><span class="lbl titolo-lbl"><label for="nome-nuova-st">Nome</label><Fumetto tema="le settimane tipo">Puoi averne quante ne servono, cambiarle e rinominarle quando vuoi.</Fumetto></span><input class="inp" id="nome-nuova-st" placeholder="Es. Estate, Vacanze di Natale" bind:value={bozzaNuova} /></div>
       {#if scelto}
-        <div class="field"><span class="lbl" id="lbl-parti-da">Parti da</span>
-          <div class="seg" style:--n="2" use:impila role="group" aria-labelledby="lbl-parti-da">
-            <button type="button" aria-pressed={partenza === 'copia'} onclick={() => (partenza = 'copia')}>Una copia</button>
+        <div class="field"><span class="lbl titolo-lbl">Parti da<Fumetto tema="il punto di partenza">{partenza === 'copia' ? `Parte da «${scelto.nome}»: poi cambi solo quello che serve.` : 'Parte senza turni: li aggiungi da zero.'}</Fumetto></span>
+          <div class="seg" style:--n="2" use:impila role="group" aria-label="Parti da">
+            <button type="button" aria-pressed={partenza === 'copia'} onclick={() => (partenza = 'copia')}>Copia di «{scelto.nome}»</button>
             <button type="button" aria-pressed={partenza === 'vuota'} onclick={() => (partenza = 'vuota')}>Vuota</button>
           </div>
-          <span class="muted small">{partenza === 'copia' ? `Parte da «${scelto.nome}»: poi cambi solo quello che serve.` : 'Parte senza turni: li aggiungi da zero.'}</span>
         </div>
       {/if}
-      <span class="muted small">Puoi averne quante ne servono, cambiarle e rinominarle quando vuoi.</span>
     </ModuloFoglio>
   </Foglio>
 {:else if !schermo.larga}
@@ -412,19 +411,24 @@
   .rinomina-p { display: contents; }
   .scelta-m :global(.gruppo-azioni) { flex: 0 0 auto; }
   .nome-in { flex: 1 1 12rem; width: auto; min-width: 0; max-width: 280px; height: 44px; }
+  .riga-corta { display: flex; align-items: center; gap: var(--space-4); }
+  .testo-st { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nome-st { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .titolo-lbl { display: inline-flex; align-items: center; gap: var(--space-4); }
   .dove-r { font-size: var(--text-md); }
   .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
-  .cal .l { font-size: 11px; font-weight: 700; color: var(--muted); text-align: center; padding-bottom: 2px; }
-  .cal .g { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0; border-radius: 8px; background: var(--cloro-soft); color: var(--cloro-ink); }
+  .cal .l { font-size: var(--text-2xs); font-weight: 700; color: var(--muted); text-align: center; padding-bottom: 2px; }
+  .cal .g { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0; border: 1px solid transparent; border-radius: 8px; background: var(--cloro-soft); color: var(--cloro-ink); }
   .cal .g b { font-size: var(--text-sm); }
-  .cal .g span { font-size: 10px; font-family: var(--font-mono); }
-  .cal .g.chiuso { background: var(--ferma-bg); color: var(--ferma-fg); }
+  .cal .g span { font-size: var(--text-2xs); font-family: var(--font-mono); }
+  /* il giorno chiuso è grigio e tratteggiato, come le fasce «eliminate» e le chiusure: il rosso è di chi è fermato */
+  .cal .g.chiuso { background: var(--surface-sunken); color: var(--muted); border-style: dashed; border-color: var(--line-dashed); }
   .cal .g.ridotto { background: var(--warn-bg); color: var(--warn); }
   .cal .g.gia { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
   .legenda-g { display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-14); font-size: var(--text-xs); color: var(--muted); }
   .legenda-g span { display: inline-flex; align-items: center; gap: 5px; }
   .legenda-g i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-  .legenda-g i.crea { background: var(--cloro-soft); } .legenda-g i.chiuso { background: var(--ferma-bg); } .legenda-g i.ridotto { background: var(--warn-bg); }
+  .legenda-g i.crea { background: var(--cloro-soft); } .legenda-g i.chiuso { background: var(--surface-sunken); border: 1px dashed var(--line-dashed); box-sizing: border-box; } .legenda-g i.ridotto { background: var(--warn-bg); }
   .legenda-g i.gia { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
   .conto { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-12) var(--space-14); border-radius: var(--radius-md); background: var(--carta); font-size: var(--text-md); }
   .conto .warn { color: var(--warn); }
