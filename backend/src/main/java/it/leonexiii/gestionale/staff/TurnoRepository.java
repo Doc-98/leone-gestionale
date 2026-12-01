@@ -51,8 +51,6 @@ interface TurnoRepository extends JpaRepository<Turno, UUID> {
     @Query("select count(t) from Turno t where t.postazione.id = :postazioneId and t.data >= :da and t.stato = 'PIANIFICATO'")
     long futuriSuPostazione(UUID postazioneId, LocalDate da);
 
-    boolean existsByModelloRigaIdIn(Collection<UUID> righe);
-
     /** Turni pianificati di una postazione da adesso in poi (oggi dopo l'ora indicata): sono quelli «in corso» (ADR 0030). */
     @Query("""
         select t from Turno t

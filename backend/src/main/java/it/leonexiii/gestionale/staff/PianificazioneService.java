@@ -118,7 +118,7 @@ class PianificazioneService {
         Turno t = turno(id);
         permessi.richiedi(u, Permesso.PIANIFICAZIONE, t.impiantoId());
         controllaPostazioneViva(t, "modificare");
-        if (!t.pianificato()) throw new Conflitto("Il turno è annullato: non si può modificare.");
+        if (!t.pianificato()) throw new Conflitto("Non si può modificare: il turno è annullato.\nPuoi crearne uno nuovo: il turno annullato resta nello storico com'era.");
         Postazione p = in.postazioneId() == null ? t.getPostazione() : postazione(in.postazioneId());
         permessi.richiedi(u, Permesso.PIANIFICAZIONE, p.getMansione().getImpiantoId());
         controlla(p, in, t.getId());
@@ -171,7 +171,7 @@ class PianificazioneService {
     ModelloDto aggiungiRiga(Utente u, UUID modelloId, RigaInput in) {
         ModelloSettimanale m = modello(u, modelloId);
         Postazione p = postazione(in.postazioneId());
-        if (!p.getMansione().getImpiantoId().equals(m.getImpiantoId())) throw new IllegalArgumentException("La postazione è di un altro impianto.");
+        if (!p.getMansione().getImpiantoId().equals(m.getImpiantoId())) throw new IllegalArgumentException("Non si può usare: la postazione è di un altro impianto.\nScegli una postazione dell'impianto di questa settimana tipo: le altre non valgono qui.");
         controllaRiga(m, p, in, null);
         m.aggiungiRiga(p, in.giornoSettimana(), in.inizio(), in.fine(), in.personaId());
         modelli.flush();
@@ -180,12 +180,12 @@ class PianificazioneService {
 
     @Transactional
     ModelloDto creaModello(Utente u, ModelloInput in) {
-        if (in.impiantoId() == null) throw new IllegalArgumentException("Scegli l'impianto.");
+        if (in.impiantoId() == null) throw new IllegalArgumentException("Non si può creare: manca l'impianto.\nScegli l'impianto: una settimana tipo vale per un impianto solo.");
         permessi.richiedi(u, Permesso.PIANIFICAZIONE, in.impiantoId());
         ModelloSettimanale m = new ModelloSettimanale(in.impiantoId(), in.nome(), in.validoDal(), in.validoAl());
         if (in.copiaDa() != null) {
             ModelloSettimanale origine = modello(u, in.copiaDa());
-            if (!origine.getImpiantoId().equals(in.impiantoId())) throw new IllegalArgumentException("Il modello da copiare è di un altro impianto.");
+            if (!origine.getImpiantoId().equals(in.impiantoId())) throw new IllegalArgumentException("Non si può copiare: la settimana tipo è di un altro impianto.\nScegli una settimana tipo di questo impianto: oppure creane una vuota.");
             for (ModelloRiga r : origine.getRighe())
                 m.aggiungiRiga(r.getPostazione(), r.getGiornoSettimana(), r.getInizio(), r.getFine(), r.getPersonaId());
         }
@@ -201,14 +201,13 @@ class PianificazioneService {
         return modelloDto(m, nomiRighe(m));
     }
 
-    /** Si elimina solo un modello mai usato per generare turni; altrimenti lo si chiude con una data di fine. */
+    /**
+     * Una settimana tipo si elimina sempre (ADR 0030). I turni già generati restano com'erano: il loro riferimento alla
+     * riga del modello si svuota da solo (chiave esterna {@code on delete set null}, V2).
+     */
     @Transactional
     void eliminaModello(Utente u, UUID id) {
-        ModelloSettimanale m = modello(u, id);
-        var righe = m.getRighe().stream().map(ModelloRiga::getId).toList();
-        if (!righe.isEmpty() && turni.existsByModelloRigaIdIn(righe))
-            throw new Conflitto("Il modello è già stato usato per generare turni: invece di eliminarlo, indica fino a quando vale.");
-        modelli.delete(m);
+        modelli.delete(modello(u, id));
     }
 
     @Transactional
@@ -217,7 +216,7 @@ class PianificazioneService {
         ModelloRiga r = m.getRighe().stream().filter(x -> x.getId().equals(rigaId)).findFirst()
             .orElseThrow(() -> new NonTrovato("Riga del modello non trovata."));
         Postazione p = postazione(in.postazioneId());
-        if (!p.getMansione().getImpiantoId().equals(m.getImpiantoId())) throw new IllegalArgumentException("La postazione è di un altro impianto.");
+        if (!p.getMansione().getImpiantoId().equals(m.getImpiantoId())) throw new IllegalArgumentException("Non si può usare: la postazione è di un altro impianto.\nScegli una postazione dell'impianto di questa settimana tipo: le altre non valgono qui.");
         controllaRiga(m, p, in, rigaId);
         r.modifica(p, in.giornoSettimana(), in.inizio(), in.fine(), in.personaId());
         modelli.flush();
@@ -302,14 +301,14 @@ class PianificazioneService {
     }
 
     static void controllaIntervallo(LocalDate da, LocalDate a) {
-        if (a.isBefore(da)) throw new IllegalArgumentException("La data finale è prima di quella iniziale.");
+        if (a.isBefore(da)) throw new IllegalArgumentException("Periodo non valido: la data finale è prima di quella iniziale.\nCorreggi le date: la fine non può venire prima dell'inizio.");
         if (ChronoUnit.DAYS.between(da, a) > GIORNI_MASSIMI)
-            throw new IllegalArgumentException("Intervallo troppo lungo: al massimo " + GIORNI_MASSIMI + " giorni.");
+            throw new IllegalArgumentException("Intervallo troppo lungo: al massimo " + GIORNI_MASSIMI + " giorni.\nRestringi il periodo: scegli meno giorni e poi cambia pagina per vedere gli altri.");
     }
 
     private void controllaPersona(UUID personaId, UUID impiantoId) {
         if (personaId != null && !persone.haPermesso(personaId, Permesso.TURNI, impiantoId))
-            throw new IllegalArgumentException("Questa persona non fa parte dello staff dell'impianto.");
+            throw new IllegalArgumentException("Non si può assegnare: questa persona non fa parte dello staff dell'impianto.\nScegli una persona dello staff: oppure lascia il turno scoperto.");
     }
 
     /**
@@ -317,16 +316,16 @@ class PianificazioneService {
      * persona alla volta sulla postazione. Due turni accavallati della stessa persona sono solo un avviso.
      */
     private void controlla(Postazione p, TurnoInput in, UUID escluso) {
-        if (in.data() == null) throw new IllegalArgumentException("Indica il giorno del turno.");
-        if (in.inizio() == null || in.fine() == null || !in.fine().isAfter(in.inizio())) throw new IllegalArgumentException("La fine del turno deve essere dopo l'inizio.");
+        if (in.data() == null) throw new IllegalArgumentException("Manca il giorno: il turno non ha una data.\nIndica il giorno del turno: poi salva di nuovo.");
+        controllaOrario(in.inizio(), in.fine());
         controllaPersona(in.personaId(), p.getMansione().getImpiantoId());
         controllaSesso(p, in.personaId());
         var occupata = turni.sullaPostazione(p.getId(), in.data(), in.inizio(), in.fine(), escluso);
         if (!occupata.isEmpty()) {
             Turno o = occupata.getFirst();
             String chi = o.getPersonaId() == null ? "un turno scoperto" : persone.nomiCompleti(List.of(o.getPersonaId())).getOrDefault(o.getPersonaId(), "un'altra persona");
-            throw new Conflitto("Su " + p.getNome() + " c'è già " + chi + " dalle " + o.getInizio() + " alle " + o.getFine()
-                + ": una postazione è per una persona alla volta. Per una persona in più aggiungi una postazione.");
+            throw new Conflitto("Non si può assegnare: su " + p.getNome() + " c'è già " + chi + " dalle " + o.getInizio() + " alle " + o.getFine()
+                + ".\nPuoi aggiungere una postazione: una postazione è per una persona alla volta.");
         }
         if (in.personaId() != null && !Boolean.TRUE.equals(in.forza())) {
             var stesso = turni.diPersona(in.personaId(), in.data(), in.data()).stream()
@@ -335,16 +334,21 @@ class PianificazioneService {
             if (stesso.isPresent()) {
                 Turno o = stesso.get();
                 String nome = persone.nomiCompleti(List.of(in.personaId())).getOrDefault(in.personaId(), "La persona");
-                throw new Avviso(nome + " ha già un turno dalle " + o.getInizio() + " alle " + o.getFine() + " (" + o.nomePostazione()
-                    + "): i due turni si accavallano.");
+                throw new Avviso("Attenzione: " + nome + " ha già un turno dalle " + o.getInizio() + " alle " + o.getFine() + " (" + o.nomePostazione()
+                    + ").\nPuoi confermare lo stesso: i due turni si accavallano e restano entrambi.");
             }
         }
+    }
+
+    private static void controllaOrario(LocalTime inizio, LocalTime fine) {
+        if (inizio == null || fine == null) throw new IllegalArgumentException("Orario mancante: servono l'inizio e la fine del turno.\nIndica gli orari: poi salva di nuovo.");
+        if (!fine.isAfter(inizio)) throw new IllegalArgumentException("Orario non valido: la fine viene prima dell'inizio.\nCorreggi gli orari: la fine deve essere dopo l'inizio.");
     }
 
     private void controllaSesso(Postazione p, UUID personaId) {
         if (personaId == null || p.getSoloSesso() == null) return;
         if (!p.ammette(persone.sessi(List.of(personaId)).get(personaId)))
-            throw new IllegalArgumentException(p.getNome() + " è " + riservata(p) + ".");
+            throw new IllegalArgumentException("Non si può assegnare: " + p.getNome() + " è " + riservata(p) + ".\nScegli un'altra persona o un'altra postazione: nelle postazioni non riservate può lavorare chiunque.");
     }
 
     static String riservata(Postazione p) {
@@ -353,12 +357,12 @@ class PianificazioneService {
 
     /** Nella settimana tipo valgono le stesse regole: sesso, e una riga alla volta per postazione e orario. */
     private void controllaRiga(ModelloSettimanale m, Postazione p, RigaInput in, UUID esclusa) {
-        if (in.inizio() == null || in.fine() == null || !in.fine().isAfter(in.inizio())) throw new IllegalArgumentException("La fine del turno deve essere dopo l'inizio.");
+        controllaOrario(in.inizio(), in.fine());
         controllaPersona(in.personaId(), m.getImpiantoId());
         controllaSesso(p, in.personaId());
         boolean occupata = m.getRighe().stream().anyMatch(r -> !r.getId().equals(esclusa) && r.getPostazione().getId().equals(p.getId())
             && r.getGiornoSettimana() == in.giornoSettimana() && r.getInizio().isBefore(in.fine()) && r.getFine().isAfter(in.inizio()));
-        if (occupata) throw new Conflitto("In quel giorno " + p.getNome() + " ha già un turno che si accavalla: per una persona in più aggiungi una postazione.");
+        if (occupata) throw new Conflitto("Non si può aggiungere: in quel giorno " + p.getNome() + " ha già un turno che si accavalla.\nPuoi aggiungere una postazione: una postazione è per una persona alla volta.");
     }
 
     private Turno turno(UUID id) {
@@ -366,7 +370,7 @@ class PianificazioneService {
     }
 
     private Postazione postazione(UUID id) {
-        if (id == null) throw new IllegalArgumentException("Scegli la postazione.");
+        if (id == null) throw new IllegalArgumentException("Manca la postazione: il turno ne ha bisogno.\nScegli la postazione: poi salva di nuovo.");
         return postazioni.findById(id).orElseThrow(() -> new NonTrovato("Postazione non trovata."));
     }
 

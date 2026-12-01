@@ -111,11 +111,15 @@ class ImpostazioniEFoglioOreTest extends ProvaApi {
         assertThat(json(rin)).containsEntry("nome", "Febbraio 2028");
         assertThat(coord.put("/api/modelli/" + copia, "{\"nome\":\"x\",\"validoDal\":\"2028-02-10\",\"validoAl\":\"2028-02-01\"}").statusCode()).isEqualTo(400);
 
-        // usato per generare: non si elimina
+        // usata per generare: si elimina lo stesso (ADR 0030) e i turni generati restano come sono
         assertThat(coord.post("/api/modelli/" + copia + "/genera", "{\"mese\":\"2028-02\"}").statusCode()).isEqualTo(200);
-        assertThat(coord.delete("/api/modelli/" + copia).statusCode()).isEqualTo(409);
+        var turniPrima = lista(coord.get("/api/turni?da=2028-02-01&a=2028-02-29"));
+        assertThat(turniPrima).isNotEmpty();
+        assertThat(coord.delete("/api/modelli/" + copia).statusCode()).isEqualTo(204);
+        assertThat(coord.get("/api/modelli").body()).doesNotContain(copia);
+        assertThat(lista(coord.get("/api/turni?da=2028-02-01&a=2028-02-29"))).hasSameSizeAs(turniPrima);
 
-        // vuoto e mai usato: sì
+        // vuota e mai usata: si elimina allo stesso modo
         String vuoto = creaId(coord, "/api/modelli", "{\"impiantoId\":\"" + IMPIANTO + "\",\"nome\":\"Prova\",\"validoDal\":\"2029-01-01\"}");
         assertThat(coord.delete("/api/modelli/" + vuoto).statusCode()).isEqualTo(204);
         assertThat(coord.get("/api/modelli").body()).doesNotContain(vuoto);
