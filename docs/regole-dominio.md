@@ -55,7 +55,7 @@ rompere senza accorgersene. Se una regola cambia, si aggiorna qui e nell'ADR che
   nell'impianto; chi pianifica vede solo le tariffe della mansione.
 - **Promemoria email.** Leggere i promemoria basta con «Clienti» o «Promemoria email»; cambiarli e mandarli richiede «Promemoria email» (di partenza ce l'ha chi ha «Clienti»). Senza, la pagina è in sola lettura. Le ultime email inviate si vedono solo con «Clienti».
 - **Settimane tipo.** Il programma parte con una sola settimana tipo; chi pianifica ne crea, modifica, rinomina ed
-  elimina quante vuole.
+  elimina quante vuole, anche se hanno già generato turni: i turni restano com'erano (ADR 0030).
 
 ## Soldi
 

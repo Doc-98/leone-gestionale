@@ -102,6 +102,13 @@ può eliminare senza perdere nulla.
 - **Finestra con blocco.** `EliminazionePesante` ha la prop `blocco`: se c'è, il motivo compare sotto le conseguenze e il
   pulsante rosso resta spento, senza conto alla rovescia (design system, «Eliminazione pesante»).
 
+### Applicazione: settimane tipo
+
+- **Una settimana tipo si elimina sempre**, anche se ha già generato turni (decisione del 01/12/2026). Prima la `DELETE
+  /api/modelli/{id}` rispondeva 409 («indica fino a quando vale»). I turni generati restano com'erano: il loro
+  `modello_riga_id` ha già `on delete set null` (V2), quindi non serve una migrazione né una copia del nome: il turno non
+  dipende dal modello dopo la generazione. Nessun blocco: la `DELETE` risponde 204 (404 se non esiste).
+
 ### Da fare
 
 - Nessuna area di configurazione resta con la regola dell'ADR 0029, tranne le eccezioni sopra (serie di ricevute emesse,

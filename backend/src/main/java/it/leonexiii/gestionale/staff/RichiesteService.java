@@ -47,9 +47,9 @@ class RichiesteService {
 
     @Transactional
     RichiestaDto crea(Utente u, NuovaRichiesta in) {
-        if (in.tipo() == null) throw new IllegalArgumentException("Indica il tipo di richiesta.");
+        if (in.tipo() == null) throw new IllegalArgumentException("Non si può inviare: manca il tipo di richiesta.\nScegli cambio orario, sostituzione o scambio: poi invia di nuovo.");
         Turno t = turno(in.turnoId());
-        if (!u.personaId().equals(t.getPersonaId())) throw new AccessDeniedException("Puoi fare richieste solo sui tuoi turni.");
+        if (!u.personaId().equals(t.getPersonaId())) throw new AccessDeniedException("Non puoi chiedere: questo turno non è tuo.\nScegli uno dei tuoi turni: le richieste si fanno solo sui propri.");
         PianificazioneService.controllaPostazioneViva(t, "chiedere");
         controllaFuturo(t);
         RichiestaTurno r = switch (in.tipo()) {
@@ -59,15 +59,15 @@ class RichiesteService {
                 yield RichiestaTurno.sostituzione(t, u.personaId(), in.collegaId(), in.messaggio());
             }
             case SCAMBIO -> {
-                if (in.turnoCollegaId() == null) throw new IllegalArgumentException("Scegli il turno del collega con cui scambiare.");
+                if (in.turnoCollegaId() == null) throw new IllegalArgumentException("Non si può chiedere lo scambio: manca il turno del collega.\nScegli il turno del collega: è quello con cui vuoi scambiare.");
                 Turno tc = turno(in.turnoCollegaId());
-                if (tc.getPersonaId() == null || tc.getPersonaId().equals(u.personaId())) throw new IllegalArgumentException("Scegli un turno di un collega.");
-                if (!tc.impiantoId().equals(t.impiantoId())) throw new IllegalArgumentException("Si scambiano turni dello stesso impianto.");
+                if (tc.getPersonaId() == null || tc.getPersonaId().equals(u.personaId())) throw new IllegalArgumentException("Non si può chiedere lo scambio: serve il turno di un collega.\nScegli il turno di un altro collega: non il tuo e non uno scoperto.");
+                if (!tc.impiantoId().equals(t.impiantoId())) throw new IllegalArgumentException("Non si può scambiare: i due turni sono di impianti diversi.\nScegli un turno dello stesso impianto: gli scambi valgono dentro un impianto.");
                 PianificazioneService.controllaPostazioneViva(tc, "chiedere");
                 controllaFuturo(tc);
                 var sessi = persone.sessi(List.of(u.personaId(), tc.getPersonaId()));
                 if (!tc.ammette(sessi.get(u.personaId())) || !t.ammette(sessi.get(tc.getPersonaId())))
-                    throw new IllegalArgumentException("Non si può: una delle due postazioni è riservata all'altro sesso.");
+                    throw new IllegalArgumentException("Non si può scambiare: una delle due postazioni è riservata all'altro sesso.\nScegli il turno di un'altra persona: lo scambio vale solo se entrambi possono lavorare sulla postazione dell'altro.");
                 yield RichiestaTurno.scambio(t, u.personaId(), tc, in.messaggio());
             }
         };
@@ -103,16 +103,16 @@ class RichiesteService {
         switch (r.getTipo()) {
             case SOSTITUZIONE -> {
                 if (r.getCollegaId() == null) controllaCollega(io, r.getRichiedenteId(), r.getTurno());
-                else if (!r.getCollegaId().equals(io)) throw new AccessDeniedException("La richiesta è rivolta a un altro collega.");
+                else if (!r.getCollegaId().equals(io)) throw new AccessDeniedException("Non puoi accettare: la richiesta è rivolta a un altro collega.\nLascia che risponda lui: nessuno può accettare al posto di un altro.");
                 Turno t = r.getTurno();
                 // se l'ha proposta il coordinatore, un eventuale accavallamento l'ha già visto e confermato
                 if (r.getPropostaDa() == null && turni.sovrapposto(io, t.getData(), t.getInizio(), t.getFine(), TurnoRepository.NESSUNO))
-                    throw new Conflitto("Hai già un turno in quell'orario.");
+                    throw new Conflitto("Non puoi accettare: hai già un turno in quell'orario.\nPuoi rifiutare la richiesta: il turno resta a chi l'ha chiesta.");
             }
             case SCAMBIO -> {
-                if (!io.equals(r.getCollegaId())) throw new AccessDeniedException("La richiesta è rivolta a un altro collega.");
+                if (!io.equals(r.getCollegaId())) throw new AccessDeniedException("Non puoi accettare: la richiesta è rivolta a un altro collega.\nLascia che risponda lui: nessuno può accettare al posto di un altro.");
             }
-            case CAMBIO_ORARIO -> throw new Conflitto("Un cambio orario non va accettato da un collega.");
+            case CAMBIO_ORARIO -> throw new Conflitto("Non puoi accettare: un cambio orario non lo accetta un collega.\nAspetta l'approvazione: la decide il coordinatore.");
         }
         r.accettaDa(io);
         // proposta dal coordinatore: accettandola è già approvata
@@ -145,12 +145,12 @@ class RichiesteService {
     RichiestaDto proponi(Utente u, UUID id, UUID collegaId, boolean forza) {
         RichiestaTurno r = richiesta(id);
         permessi.richiedi(u, Permesso.APPROVAZIONI, r.getTurno().impiantoId());
-        if (collegaId == null) throw new IllegalArgumentException("Scegli a chi proporla.");
+        if (collegaId == null) throw new IllegalArgumentException("Non si può proporre: manca il collega.\nScegli a chi proporla: l'elenco mostra chi è libero in quell'orario.");
         Turno t = r.getTurno();
         controllaCollega(collegaId, r.getRichiedenteId(), t);
         if (!forza && turni.sovrapposto(collegaId, t.getData(), t.getInizio(), t.getFine(), TurnoRepository.NESSUNO))
-            throw new Avviso(persone.nomiCompleti(List.of(collegaId)).getOrDefault(collegaId, "Il collega")
-                + " ha già un turno in quell'orario: i due turni si accavallano.");
+            throw new Avviso("Attenzione: " + persone.nomiCompleti(List.of(collegaId)).getOrDefault(collegaId, "Il collega")
+                + " ha già un turno in quell'orario.\nPuoi proporglielo lo stesso: se accetta, avrà due turni che si accavallano.");
         r.proponiA(collegaId, u.personaId());
         return dto(r);
     }
@@ -170,7 +170,7 @@ class RichiesteService {
     @Transactional
     RichiestaDto rifiuta(Utente u, UUID id) {
         RichiestaTurno r = richiesta(id);
-        if (r.getCollegaId() == null || !r.getCollegaId().equals(u.personaId())) throw new AccessDeniedException("La richiesta non è rivolta a te.");
+        if (r.getCollegaId() == null || !r.getCollegaId().equals(u.personaId())) throw new AccessDeniedException("Non puoi rifiutare: la richiesta non è rivolta a te.\nLascia che risponda il collega indicato: tu non c'entri con questa richiesta.");
         r.rifiutaDalCollega(u.personaId());
         return dto(r);
     }
@@ -178,7 +178,7 @@ class RichiesteService {
     @Transactional
     RichiestaDto annulla(Utente u, UUID id) {
         RichiestaTurno r = richiesta(id);
-        if (!r.getRichiedenteId().equals(u.personaId())) throw new AccessDeniedException("Solo chi ha fatto la richiesta può annullarla.");
+        if (!r.getRichiedenteId().equals(u.personaId())) throw new AccessDeniedException("Non puoi annullare: la richiesta l'ha fatta un'altra persona.\nChiedi a chi l'ha fatta di annullarla: solo lei può farlo.");
         r.annulla();
         return dto(r);
     }
@@ -188,7 +188,7 @@ class RichiesteService {
     RichiestaDto approva(Utente u, UUID id, String nota, boolean copriBuco) {
         RichiestaTurno r = richiesta(id);
         permessi.richiedi(u, Permesso.APPROVAZIONI, r.getTurno().impiantoId());
-        if (r.getStato() != StatoRichiesta.IN_ATTESA_APPROVAZIONE) throw new Conflitto("La richiesta non è in attesa di approvazione.");
+        if (r.getStato() != StatoRichiesta.IN_ATTESA_APPROVAZIONE) throw new Conflitto("Non si può approvare: la richiesta non è in attesa di approvazione.\nAggiorna l'elenco: potrebbe averla già gestita un altro coordinatore o averla annullata chi l'ha fatta.");
         Turno t = r.getTurno();
         LocalTime vecchioInizio = t.getInizio(), vecchiaFine = t.getFine();
         applica(r, u.personaId(), nota);
@@ -214,27 +214,27 @@ class RichiesteService {
     private void applica(RichiestaTurno r, UUID decisore, String nota) {
         Turno t = r.getTurno();
         if (!t.pianificato() || !r.getRichiedenteId().equals(t.getPersonaId()))
-            throw new Conflitto("Il turno è cambiato dopo la richiesta: non si può più applicare.");
+            throw new Conflitto("Non si può applicare: il turno è cambiato dopo la richiesta.\nChi l'ha fatta può annullarla: potrà rifarla sul turno com'è adesso.");
         switch (r.getTipo()) {
             case CAMBIO_ORARIO -> {
                 if (turni.sovrapposto(t.getPersonaId(), t.getData(), r.getNuovoInizio(), r.getNuovoFine(), t.getId()))
-                    throw new Conflitto("Con il nuovo orario si accavalla con un altro turno della stessa persona.");
+                    throw new Conflitto("Non si può approvare: con il nuovo orario si accavalla con un altro turno della stessa persona.\nChiedi a chi l'ha fatta di annullarla: potrà chiedere un orario diverso.");
                 if (!turni.sullaPostazione(t.getPostazione().getId(), t.getData(), r.getNuovoInizio(), r.getNuovoFine(), t.getId()).isEmpty())
-                    throw new Conflitto("Con il nuovo orario si accavalla con un altro turno sulla stessa postazione.");
+                    throw new Conflitto("Non si può approvare: con il nuovo orario si accavalla con un altro turno sulla stessa postazione.\nChiedi a chi l'ha fatta di annullarla: potrà chiedere un orario diverso.");
                 t.cambiaOrario(r.getNuovoInizio(), r.getNuovoFine());
             }
             case SOSTITUZIONE -> {
                 if (r.getPropostaDa() == null && turni.sovrapposto(r.getCollegaId(), t.getData(), t.getInizio(), t.getFine(), TurnoRepository.NESSUNO))
-                    throw new Conflitto("Il collega ha già un turno in quell'orario.");
+                    throw new Conflitto("Non si può approvare: il collega ha già un turno in quell'orario.\nChiedi a chi l'ha fatta di annullarla: potrà rivolgersi a un altro collega.");
                 t.assegna(r.getCollegaId());
             }
             case SCAMBIO -> {
                 Turno tc = r.getTurnoCollega();
                 if (!tc.pianificato() || !r.getCollegaId().equals(tc.getPersonaId()))
-                    throw new Conflitto("Il turno del collega è cambiato dopo la richiesta: non si può più applicare.");
+                    throw new Conflitto("Non si può applicare: il turno del collega è cambiato dopo la richiesta.\nChiedi a chi l'ha fatta di annullarla: potrà proporre un nuovo scambio.");
                 if (turni.sovrapposto(r.getRichiedenteId(), tc.getData(), tc.getInizio(), tc.getFine(), t.getId())
                     || turni.sovrapposto(r.getCollegaId(), t.getData(), t.getInizio(), t.getFine(), tc.getId()))
-                    throw new Conflitto("Dopo lo scambio qualcuno avrebbe due turni sovrapposti.");
+                    throw new Conflitto("Non si può approvare: dopo lo scambio qualcuno avrebbe due turni sovrapposti.\nChiedi a chi l'ha fatta di annullarla: potrà proporre un altro scambio.");
                 tc.assegna(r.getRichiedenteId());
                 t.assegna(r.getCollegaId());
             }
@@ -254,19 +254,19 @@ class RichiesteService {
     // ── Supporto ────────────────────────────────────────────────────────────
 
     private void controllaCollega(UUID collega, UUID richiedente, Turno t) {
-        if (collega.equals(richiedente)) throw new IllegalArgumentException("Scegli un collega diverso da te.");
-        if (!persone.haPermesso(collega, Permesso.TURNI, t.impiantoId())) throw new IllegalArgumentException("Il collega non fa parte dello staff dell'impianto.");
+        if (collega.equals(richiedente)) throw new IllegalArgumentException("Non si può scegliere: il collega sei tu.\nScegli un collega diverso da te: oppure lascia la richiesta aperta a tutti.");
+        if (!persone.haPermesso(collega, Permesso.TURNI, t.impiantoId())) throw new IllegalArgumentException("Non si può scegliere: il collega non fa parte dello staff dell'impianto.\nScegli una persona dello staff: l'elenco dei colleghi mostra chi può.");
         if (!t.getPostazione().ammette(persone.sessi(List.of(collega)).get(collega)))
-            throw new IllegalArgumentException(t.getPostazione().getNome() + " è " + PianificazioneService.riservata(t.getPostazione()) + ".");
+            throw new IllegalArgumentException("Non si può assegnare: " + t.getPostazione().getNome() + " è " + PianificazioneService.riservata(t.getPostazione()) + ".\nScegli un altro collega: per quella postazione serve una persona che possa lavorarci.");
     }
 
     private static void controllaFuturo(Turno t) {
-        if (!t.pianificato()) throw new Conflitto("Il turno è annullato.");
-        if (t.getData().isBefore(LocalDate.now(FUSO))) throw new Conflitto("Il turno è già passato.");
+        if (!t.pianificato()) throw new Conflitto("Non si può chiedere: il turno è annullato.\nScegli un altro turno: le richieste valgono solo per i turni in programma.");
+        if (t.getData().isBefore(LocalDate.now(FUSO))) throw new Conflitto("Non si può chiedere: il turno è già passato.\nScegli un turno futuro: le richieste valgono solo da oggi in poi.");
     }
 
     private Turno turno(UUID id) {
-        if (id == null) throw new IllegalArgumentException("Indica il turno.");
+        if (id == null) throw new IllegalArgumentException("Non si può chiedere: manca il turno.\nScegli il turno: la richiesta riguarda un turno preciso.");
         return turni.findById(id).orElseThrow(() -> new NonTrovato("Turno non trovato."));
     }
 
