@@ -246,16 +246,16 @@
       <table class="tab-c">
         <thead>
           <tr>
-            <th>Corso</th><th>Istruttori</th>
-            <th><span class="testa-g">{#each [0, 1, 2, 3, 4, 5, 6] as i (i)}<span>{iniziale(i)}</span>{/each}</span></th>
-            <th class="num">Turni</th><th>Iscritti</th><th>In attesa</th><th><span class="sr">Apri</span></th>
+            <th class="lbl" scope="col">Corso</th><th class="lbl" scope="col">Istruttori</th>
+            <th class="lbl" scope="col"><span class="testa-g">{#each [0, 1, 2, 3, 4, 5, 6] as i (i)}<span>{iniziale(i)}</span>{/each}</span></th>
+            <th class="lbl num" scope="col">Turni</th><th class="lbl" scope="col">Iscritti</th><th class="lbl" scope="col">In attesa</th><th scope="col"><span class="sr">Apri</span></th>
           </tr>
         </thead>
         <tbody>
           {#each gruppi as g (g.tipo)}
             <tr class="cat {colore(g.tipo)}"><td colspan="7"><span class="etichetta-c">{TIPI_CORSO[g.tipo]} · {quantiCorsi(g.righe.length)}</span></td></tr>
-            {#each g.righe as r (r.corso.id)}
-              <tr class="riga {colore(r.corso.tipo)}" class:spento={!r.corso.attivo} onclick={() => apri(r.corso)}>
+            {#each g.righe as r, i (r.corso.id)}
+              <tr class="riga {colore(r.corso.tipo)}" class:alt={i % 2 === 1} class:spento={!r.corso.attivo} onclick={() => apri(r.corso)}>
                 <td>
                   <a class="nome-r" href="#/corsi/{r.corso.id}">{#if r.corso.colore}<span class="livello" style="background: {r.corso.colore}"></span>{/if}{r.corso.nome}</a>
                   <div class="sub-r">{[r.dettaglio, r.dove].filter(Boolean).join(' · ')}</div>
@@ -334,10 +334,12 @@
 
   .tabella { padding: var(--space-4) var(--space-8) var(--space-8); overflow-x: auto; }
   .tab-c { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-md); }
-  .tab-c th { text-align: left; font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: var(--space-10) var(--space-12); border-bottom: 1px solid var(--line); }
+  .tab-c th { text-align: left; padding: var(--space-10) var(--space-12); border-bottom: 1px solid var(--line); white-space: nowrap; }
   .tab-c td { padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
   .tab-c .num { text-align: right; }
   tr.riga { cursor: pointer; }
+  /* righe alternate (bianco e cloro al 7%) dentro ogni gruppo; il passaggio del mouse le scurisce */
+  tr.riga.alt td { background: color-mix(in srgb, var(--cloro) 7%, var(--surface)); }
   tr.riga:hover td { background: var(--carta); }
   tr.cat td { padding: var(--space-14) var(--space-12) var(--space-6); border-bottom: none; }
   .etichetta-c { display: inline-flex; padding: var(--space-4) var(--space-10); border-radius: var(--radius-pill); background: var(--c-bg); color: var(--c-fg); font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }

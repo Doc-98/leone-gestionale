@@ -208,7 +208,7 @@ class GestionePianoService {
         if (l.getValidaDal().isAfter(oggi)) {
             if (conIscritti) {
                 int n = iscrizioni.findByLezioneIdOrderByDal(id).size();
-                throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può eliminare: il turno ha " + n + (n == 1 ? " iscritto" : " iscritti") + ".\nTogli prima gli iscritti: poi potrai eliminarlo.");
+                throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può eliminare: il turno ha " + n + (n == 1 ? " iscritto" : " iscritti") + ".\nRitira prima gli iscritti: poi potrai eliminarlo.");
             }
             lezioni.delete(l);
         } else l.terminaIl(oggi);

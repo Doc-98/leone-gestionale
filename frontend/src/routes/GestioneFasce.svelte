@@ -1,11 +1,10 @@
 <script lang="ts">
-  import Azione from '../components/Azione.svelte';
+  import ElencoModificabile from '../components/ElencoModificabile.svelte';
   import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
-  import StatoVuoto from '../components/StatoVuoto.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import ModuloFoglio from '../components/ModuloFoglio.svelte';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { api, messaggioErrore, type FasciaOraria, type SpazioPiano } from '../lib/api';
   import { GIORNI_BREVI, GIORNI_ESTESI, iso, ora } from '../lib/date';
   import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
@@ -14,9 +13,10 @@
   /**
    * Le fasce di un giorno della settimana, vasca per vasca: orari liberi, assetto delle corsie, nuove fasce anche in
    * più giorni insieme. Cambiare l'orario di una fascia sposta con lei i turni che avevano lo stesso orario.
-   * Le modifiche di una fascia (orario, corsie, elimina) restano nel foglio, con il loro messaggio (uno solo per pagina:
-   * `messaggio` e `segnala` della pagina). La nuova fascia è un modulo (`ModuloFoglio`) al posto dell'elenco: se salva, il
-   * foglio si chiude (`creata`) e il «fatto» va nella pagina; «Annulla» torna all'elenco.
+   * Ogni vasca è un `ElencoModificabile` (senza maniglia né interruttore): il tocco su una fascia apre il suo modulo
+   * (orario e corsie) al posto dell'elenco, il cestino toglie la fascia (due tocchi, «Elimina?»). In fondo la riga
+   * «Aggiungi una fascia…». I moduli (`ModuloFoglio`, Esc e «Annulla» tornano all'elenco) salvano con il «fatto» nel foglio
+   * (uno solo per pagina: `messaggio` e `segnala` della pagina); la fascia nuova chiude il foglio (`creata`).
    */
   let { giornoSettimana, fasce, spazi, cambiato, creata, messaggio = null, segnala }: {
     giornoSettimana: number;
@@ -48,7 +48,9 @@
     fasce.filter((f) => f.giornoSettimana === giornoSettimana && (!f.validaAl || f.validaAl >= oggi)).sort((a, b) => a.inizio.localeCompare(b.inizio)),
   );
 
-  let inModifica = $state<{ id: string; inizio: string; fine: string } | null>(null);
+  /** La fascia aperta nel suo modulo: orario e (se la vasca ha più assetti) corsie. */
+  let inModifica = $state<{ id: string; inizio: string; fine: string; assetto: number | null } | null>(null);
+  const fasciaAperta = $derived(inModifica ? fasce.find((x) => x.id === inModifica!.id) ?? null : null);
 
   // nuova fascia
   let nuova = $state(untrack(() => ({ vascaId: '', giorni: [giornoSettimana], inizio: '17:00', fine: '17:45', assetto: 0 })));
@@ -67,25 +69,61 @@
     }
   }
 
-  const salvaOrario = () =>
-    esegui(async () => {
-      const f = fasce.find((x) => x.id === inModifica!.id)!;
-      const r = await api.modificaFascia(f.id, { inizio: inModifica!.inizio, fine: inModifica!.fine, validaDal: f.validaDal, validaAl: f.validaAl });
-      inModifica = null;
-      return `Fascia spostata alle ${ora(r.fascia.inizio)}${r.turniAggiornati ? `: ${quanti(r.turniAggiornati, "turno l'ha", "turni l'hanno")} seguita` : ''}.`;
-    });
+  const cambiata = $derived(!!inModifica && !!fasciaAperta && (inModifica.inizio !== ora(fasciaAperta.inizio) || inModifica.fine !== ora(fasciaAperta.fine)
+    || (inModifica.assetto != null && inModifica.assetto !== fasciaAperta.assetto)));
 
-  const assetto = (f: FasciaOraria, a: number) =>
-    esegui(async () => {
-      const r = await api.cambiaAssetto(f.id, a);
-      return `${ora(f.inizio)}–${ora(f.fine)} ora a ${a} corsie${r.turniAggiornati ? ` (${quanti(r.turniAggiornati, 'corso riportato', 'corsi riportati')} sulle corsie con lo stesso numero)` : ''}.`;
-    });
+  /**
+   * Il modulo della fascia: orario e corsie con le stesse API di prima. Un errore resta nel modulo; se l'orario è già
+   * salvato e le corsie no, il modulo si chiude con un avviso su due righe (l'orario non si rifà).
+   */
+  async function salvaModifica() {
+    const m = inModifica!;
+    const f = fasce.find((x) => x.id === m.id)!;
+    const orarioNuovo = m.inizio !== ora(f.inizio) || m.fine !== ora(f.fine);
+    const assettoNuovo = m.assetto != null && m.assetto !== f.assetto;
+    let testo = `Fascia ${ora(f.inizio)}–${ora(f.fine)} salvata.`;
+    if (orarioNuovo) {
+      const r = await api.modificaFascia(f.id, { inizio: m.inizio, fine: m.fine, validaDal: f.validaDal, validaAl: f.validaAl });
+      testo = `Fascia spostata alle ${ora(r.fascia.inizio)}${r.turniAggiornati ? `: ${quanti(r.turniAggiornati, "turno l'ha", "turni l'hanno")} seguita` : ''}.`;
+    }
+    if (assettoNuovo) {
+      try {
+        const r = await api.cambiaAssetto(f.id, m.assetto!);
+        const corsie = `${ora(m.inizio)}–${ora(m.fine)} ora a ${m.assetto} corsie${r.turniAggiornati ? ` (${quanti(r.turniAggiornati, 'corso riportato', 'corsi riportati')} sulle corsie con lo stesso numero)` : ''}.`;
+        testo = orarioNuovo ? `${testo} ${corsie}` : corsie;
+      } catch (e) {
+        if (!orarioNuovo) throw e;
+        imposta('avviso', `Orario salvato, corsie non cambiate: ${messaggioErrore(e).split('\n')[0]}\nRiprova dalla fascia: scegli di nuovo le corsie.`);
+        cambiato();
+        return;
+      }
+    }
+    imposta('ok', testo);
+    cambiato();
+  }
 
-  function elimina(f: FasciaOraria) {
-    esegui(async () => {
+  /** Dopo un modulo il fuoco torna alla riga da cui era partito (o al «Aggiungi…» della vasca). */
+  async function torna(id: string | null, vascaId?: string) {
+    await tick();
+    const el = id
+      ? document.querySelector<HTMLElement>(`li[data-id="${id}"] button.apri`)
+      : document.querySelector<HTMLElement>(`section[data-vasca="${vascaId}"] .aggiungi`);
+    el?.focus({ preventScroll: true });
+  }
+  const chiudiModifica = () => { const id = inModifica?.id ?? null; inModifica = null; void torna(id); };
+  const chiudiNuova = () => { const v = nuova.vascaId; aggiungi = false; void torna(null, v); };
+  /** Il primo campo del modulo prende il fuoco all'apertura */
+  const primoCampo = (nodo: HTMLElement) => { nodo.focus({ preventScroll: true }); };
+
+  /** Il secondo tocco sul cestino: se non si può, il motivo torna all'elenco e compare sotto la riga. */
+  async function elimina(f: FasciaOraria): Promise<string | void> {
+    try {
       await api.eliminaFascia(f.id);
-      return `Fascia ${ora(f.inizio)}–${ora(f.fine)} eliminata.`;
-    });
+    } catch (e) {
+      return messaggioErrore(e);
+    }
+    imposta('ok', `Fascia ${ora(f.inizio)}–${ora(f.fine)} eliminata.`);
+    cambiato();
   }
 
   /** La nuova fascia: se salva, il foglio si chiude e il «fatto» va nella pagina. */
@@ -97,6 +135,12 @@
     creata(`Fascia ${nuova.inizio}–${nuova.fine} aggiunta in ${quanti(r.length, 'giorno', 'giorni')}.`);
   }
   let aggiungi = $state(false);
+  function apriNuova(vascaId: string) {
+    nuova.vascaId = vascaId;
+    aggiungi = true;
+    if (segnala) segnala(null);
+    else locale = null;
+  }
 
   function alternaGiorno(g: number) {
     nuova.giorni = nuova.giorni.includes(g) ? nuova.giorni.filter((x) => x !== g) : [...nuova.giorni, g].sort();
@@ -105,9 +149,9 @@
 
 {#if aggiungi}
 <h3 class="nuova-t">Nuova fascia</h3>
-<ModuloFoglio primario="Aggiungi la fascia" lavoroTesto="Aggiungo…" disabilitato={!nuova.giorni.length} chiudi={() => (aggiungi = false)} escAnnulla onsalva={crea}>
+<ModuloFoglio primario="Aggiungi la fascia" lavoroTesto="Aggiungo…" disabilitato={!nuova.giorni.length} chiudi={chiudiNuova} escAnnulla onsalva={crea}>
   <label class="field"><span class="lbl">Vasca</span>
-    <select class="inp" bind:value={nuova.vascaId}>{#each vasche as v (v.id)}<option value={v.id}>{v.nome}</option>{/each}</select>
+    <select class="inp" bind:value={nuova.vascaId} use:primoCampo>{#each vasche as v (v.id)}<option value={v.id}>{v.nome}</option>{/each}</select>
   </label>
   <div class="field">
     <span class="lbl">Giorni</span>
@@ -130,57 +174,71 @@
     </div>
   {/if}
 </ModuloFoglio>
+{:else if inModifica && fasciaAperta}
+{@const assetti = assettiDi(fasciaAperta.vascaId)}
+<h3 class="nuova-t">Modifica la fascia</h3>
+<ModuloFoglio primario="Salva la fascia" disabilitato={!inModifica.inizio || !inModifica.fine || !cambiata} chiudi={chiudiModifica} escAnnulla onsalva={salvaModifica}>
+  <p class="muted nomargin">{vasche.find((v) => v.id === fasciaAperta.vascaId)?.nome ?? ''} · ogni {GIORNI_ESTESI[fasciaAperta.giornoSettimana]}</p>
+  <div class="due">
+    <label class="field"><span class="lbl">Inizio</span><input class="inp m" type="time" bind:value={inModifica.inizio} required use:primoCampo /></label>
+    <label class="field"><span class="lbl">Fine</span><input class="inp m" type="time" bind:value={inModifica.fine} required /></label>
+  </div>
+  {#if assetti.length > 1}
+    <div class="field">
+      <span class="lbl">Corsie</span>
+      <div class="seg" style="grid-template-columns: repeat({assetti.length}, 1fr)" role="group" aria-label="Corsie">
+        {#each assetti as a (a)}<button type="button" aria-pressed={inModifica.assetto === a} onclick={() => (inModifica!.assetto = a)}>{a} corsie</button>{/each}
+      </div>
+    </div>
+  {/if}
+</ModuloFoglio>
 {:else}
 <div class="intro">
   <span class="muted small">Le fasce di ogni {GIORNI_ESTESI[giornoSettimana]}, vasca per vasca.</span>
-  <Fumetto tema="le fasce">Gli orari sono liberi; l'assetto dice in quante corsie è divisa la vasca.</Fumetto>
+  <Fumetto tema="le fasce">Gli orari sono liberi; l'assetto dice in quante corsie è divisa la vasca. Il piano raggruppa da solo le lezioni per orario.</Fumetto>
 </div>
 {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
 
 {#each vasche as v (v.id)}
   {@const sue = delGiorno.filter((f) => f.vascaId === v.id)}
-  <section class="vasca">
+  {@const assetti = assettiDi(v.id)}
+  <section class="vasca" data-vasca={v.id}>
     <h3>{v.nome}</h3>
-    {#each sue as f (f.id)}
-      <div class="fascia card">
-        {#if inModifica?.id === f.id}
-          <input class="inp m piccolo" type="time" bind:value={inModifica.inizio} aria-label="Inizio" />
-          <span>–</span>
-          <input class="inp m piccolo" type="time" bind:value={inModifica.fine} aria-label="Fine" />
-          <span class="gruppo-azioni">
-            <Azione icona="check" tono="cloro" etichetta="Salva l'orario" onclick={salvaOrario} />
-            <Azione icona="chiudi" etichetta="Annulla" onclick={() => (inModifica = null)} />
-          </span>
-        {:else}
-          <button class="orario m" title="Cambia orario" onclick={() => (inModifica = { id: f.id, inizio: ora(f.inizio), fine: ora(f.fine) })}>{ora(f.inizio)}–{ora(f.fine)}</button>
-          {#if assettiDi(v.id).length > 1}
-            <span class="seg assetto" style="grid-template-columns: repeat({assettiDi(v.id).length}, auto)" role="group" aria-label="Corsie">
-              {#each assettiDi(v.id) as a (a)}<button aria-pressed={f.assetto === a} onclick={() => f.assetto !== a && assetto(f, a)}>{a}</button>{/each}
-            </span>
-          {/if}
-          <span class="grow"></span>
-          <Azione icona="cestino" tono="danger" etichetta={`Elimina la fascia ${ora(f.inizio)}–${ora(f.fine)}`} conferma="Elimina?" onclick={() => elimina(f)} />
-        {/if}
-      </div>
-    {:else}
-      <div class="card"><StatoVuoto testo="Nessuna fascia." spiega={{ tema: 'le fasce', testo: 'Il piano raggruppa da solo le lezioni per orario.' }} /></div>
-    {/each}
+    <div class="card lista-f">
+      <ElencoModificabile
+        elementi={sue}
+        nome={(f) => `${ora(f.inizio)}–${ora(f.fine)}`}
+        nomeElemento="fascia"
+        articolo="una"
+        apreFoglio={false}
+        riordinabile={false}
+        haInterruttore={() => false}
+        soloCestino
+        testoVuoto="Nessuna fascia."
+        onapri={(f) => (inModifica = { id: f.id, inizio: ora(f.inizio), fine: ora(f.fine), assetto: f.assetto })}
+        etichettaElimina={(f) => `Elimina la fascia ${ora(f.inizio)}–${ora(f.fine)}`}
+        onelimina={(f) => elimina(f)}
+        onaggiungi={() => apriNuova(v.id)}
+        testoAggiungi="Aggiungi una fascia…"
+      >
+        {#snippet riga(f)}
+          <span class="orario m">{ora(f.inizio)}–{ora(f.fine)}</span>
+          {#if assetti.length > 1 && f.assetto != null}<span class="muted small corsie">{f.assetto} corsie</span>{/if}
+        {/snippet}
+      </ElencoModificabile>
+    </div>
   </section>
 {/each}
 
-<button type="button" class="aggiungi-riga" onclick={() => ((aggiungi = true), segnala ? segnala(null) : (locale = null))}><Icona nome="piu" /><span>Aggiungi una fascia…</span></button>
 {/if}
 
 <style>
   .intro { display: flex; align-items: center; gap: var(--space-4); }
   .vasca { display: flex; flex-direction: column; gap: var(--space-6); }
   h3 { margin: var(--space-6) 0 0; font-size: var(--text-lg); }
-  .fascia { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-10); min-height: 48px; }
-  .orario { border: none; background: none; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; min-height: 44px; padding: 0 var(--space-8); border-radius: var(--radius-xs); }
-  .orario:hover { background: var(--carta); }
-  .piccolo { width: 110px; height: 44px; font-size: var(--text-md); }
-  .assetto { padding: 2px; }
-  .assetto button { min-width: 44px; padding: 0 var(--space-10); font-size: var(--text-xs); }
+  .lista-f { padding: var(--space-2) var(--space-14); }
+  .orario { font-weight: 600; white-space: nowrap; }
+  .corsie { white-space: nowrap; }
   .nuova-t { margin: 0 0 var(--space-6); }
   select.inp { appearance: auto; }
 </style>

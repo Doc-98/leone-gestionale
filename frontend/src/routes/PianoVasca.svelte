@@ -320,7 +320,7 @@
 {/snippet}
 {#snippet azioniBarra()}
   {#if gestore && schermo.larga}
-    <Azione cornice icona="regole" etichetta={`Fasce del ${GIORNI_ESTESI[dow(giorno)].toLowerCase()}`} onclick={() => ((pannello = { tipo: 'fasce' }), (msg = null))} />
+    <Azione cornice icona="fasce" etichetta={`Fasce del ${GIORNI_ESTESI[dow(giorno)].toLowerCase()}`} onclick={() => ((pannello = { tipo: 'fasce' }), (msg = null))} />
   {/if}
   {#if gestore}
     {@const apriNuovoEvento = () => ((pannello = { tipo: 'evento', evento: null, data: giorno }), (msg = null))}

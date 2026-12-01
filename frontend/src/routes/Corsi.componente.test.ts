@@ -170,3 +170,21 @@ describe('Corsi – la barra di pagina (blocco 7, lotto 2)', () => {
     finisci({ ...corso('k9', 'Pinguini', 0) });
   });
 });
+
+describe('Corsi – la tabella (blocco 7, lotto 3)', () => {
+  it('l\'elenco è una tabella con intestazioni .lbl e righe alternate dentro ogni gruppo; l\'ordine resta il menu «Ordina per»', async () => {
+    schermo.larga = true;
+    localStorage.setItem('corsi.vista', 'elenco');
+    vi.spyOn(api, 'corsi').mockResolvedValue([corso('k1', 'Delfini', 0), corso('k2', 'Aquile', 0), corso('k3', 'Balene', 0)]);
+    render(Corsi);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Elenco' }));
+    await screen.findByRole('link', { name: /Delfini/ });
+    const teste = [...document.querySelectorAll('.tab-c thead th')].filter((th) => th.textContent?.trim() && !th.querySelector('.sr'));
+    expect(teste.length).toBeGreaterThanOrEqual(6);
+    for (const th of teste) expect(th).toHaveClass('lbl');
+    const righe = [...document.querySelectorAll('tr.riga')];
+    expect(righe).toHaveLength(3);
+    expect(righe.map((r) => r.classList.contains('alt'))).toEqual([false, true, false]);
+    expect(screen.getByLabelText(/Ordina per/)).toBeInTheDocument();
+  });
+});
