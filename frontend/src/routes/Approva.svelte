@@ -3,15 +3,16 @@
   import BarraPagina from '../components/BarraPagina.svelte';
   import Icona from '../components/Icona.svelte';
   import Foglio from '../components/Foglio.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import MostraOccupati from '../components/pianifica/MostraOccupati.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
-  import { api, eAvviso, messaggioErrore, TIPI_RICHIESTA, type Candidato, type Postazione, type Richiesta, type Turno } from '../lib/api';
+  import { api, eAvviso, messaggioErrore, type Candidato, type Postazione, type Richiesta, type Turno } from '../lib/api';
   import { aggiungiGiorni, dataAgenda, giornoEsteso, giornoTitolo, iso, lunedi, ora } from '../lib/date';
   import { formatH, gruppoDi, orePerPersona } from '../lib/gestione';
   import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
   import { CARICO } from '../lib/testi';
-  import { asse, buchi, conteggioRichieste, gruppoRichiesta, quandoInviata, titoloDecisione, type GruppoRichieste } from '../lib/richieste';
+  import { asse, buchi, classeGruppo, conteggioRichieste, effettoCambioOrario, effettoScambio, gruppoRichiesta, prendeScambio, quandoInviata, sceltaCollega as testiSceltaCollega, tagRichiesta, titoloDecisione, type GruppoRichieste } from '../lib/richieste';
   import { areaDi, giornoBreve, traQuanto } from '../lib/turni';
   import { sessione } from '../lib/sessione.svelte';
   import { schermo } from '../lib/schermo.svelte';
@@ -164,23 +165,21 @@
       return { nome: p ? gruppoDi(x).etichetta : x.nome, seg };
     }).filter((x) => x.seg.length || righe.length <= 4);
     const tutti = segmenti.flatMap((x) => x.seg.map((s) => [s.da, s.a] as [string, string]));
-    return { titolo: `${g}, ${giornoEsteso(t.data)}${r.tipo !== 'SOSTITUZIONE' ? ' · se approvi' : ''}`, righe: segmenti, asse: asse(tutti.length ? tutti : [[ora(t.inizio), ora(t.fine)]]), area: areaDi(t.postazione) };
+    return { titolo: `${g}, ${dataAgenda(t.data)}${r.tipo !== 'SOSTITUZIONE' ? ' · se approvi' : ''}`, righe: segmenti, asse: asse(tutti.length ? tutti : [[ora(t.inizio), ora(t.fine)]]), area: areaDi(t.postazione) };
   }
 
-  function effetto(r: Richiesta): string {
+  /** L'effetto della richiesta in una riga corta e, se serve, la spiegazione per il fumetto. */
+  function effetto(r: Richiesta): { riga: string; spiega: string } | null {
     if (r.tipo === 'CAMBIO_ORARIO') {
-      const b = buchi(r.turno.inizio, r.turno.fine, r.nuovoInizio!, r.nuovoFine!);
-      if (!b.length) return 'Il turno si allunga: non resta nessun buco.';
-      const testo = b.map(([a, c]) => `dalle ${a} alle ${c}`).join(' e ');
       const p = postDi(r.turno);
       const post = p && /^postazione/i.test(gruppoDi(p).etichetta) ? gruppoDi(p).etichetta.toLowerCase() : 'postazione';
-      return `${testo[0].toUpperCase()}${testo.slice(1)} la ${post} resta senza nessuno. «Approva e crea il turno» crea un turno da assegnare per quell'orario; «Approva senza turno» accetta il buco.`;
+      return effettoCambioOrario(buchi(r.turno.inizio, r.turno.fine, r.nuovoInizio!, r.nuovoFine!), post);
     }
     if (r.tipo === 'SCAMBIO' && r.turnoCollega) {
       const c = r.turnoCollega;
-      return `${nome1(r.collega?.nome ?? '?')} fa il turno di ${nome1(r.richiedente.nome)} ${giornoEsteso(r.turno.data)}; ${nome1(r.richiedente.nome)} fa quello di ${nome1(r.collega?.nome ?? '?')} ${giornoEsteso(c.data)} (${doveBreve(c)}, ${ora(c.inizio)}–${ora(c.fine)}).`;
+      return effettoScambio(r, giornoEsteso(c.data), `${doveBreve(c)}, ${ora(c.inizio)}–${ora(c.fine)}`);
     }
-    return '';
+    return null;
   }
 
   /** Dove si scrive un errore: nel dettaglio (computer e foglio), sul telefono nella card della richiesta */
@@ -265,13 +264,18 @@
   const nOccupati = $derived(candidati?.filter((c) => c.occupato).length ?? 0);
 </script>
 
-{#snippet tipo(r: Richiesta)}
-  <span class="tipo" class:sost={r.tipo === 'SOSTITUZIONE'}>{TIPI_RICHIESTA[r.tipo]}</span>
+{#snippet tipo(r: Richiesta, conDaCoprire = true)}
+  {#each tagRichiesta(r) as t (t.testo)}{#if conDaCoprire || t.classe === 't-neutro'}<span class="tag {t.classe}">{t.testo}</span>{/if}{/each}
+{/snippet}
+
+{#snippet effettoRiga(e: { riga: string; spiega: string }, conIcona = false)}
+  <span class="effetto">{#if conIcona}<Icona nome="avviso" />{/if}<span class="riga-e">{e.riga}</span>{#if e.spiega}<Fumetto tema="cosa cambia">{e.spiega}</Fumetto>{/if}</span>
 {/snippet}
 
 {#snippet sceltaCollega(r: Richiesta)}
-  <span class="lbl">{r.collega && r.stato === 'IN_ATTESA_COLLEGA' ? `${r.propostaDa ? 'Proposta' : 'Chiesta'} a ${r.collega.nome}: aspetta la risposta. Vuoi proporla a un altro?`
-    : r.collega ? `${nome1(r.collega.nome)} l’ha presa. Confermala, o proponila a un altro:` : `Nessuno l’ha ancora presa: a chi la proponi?`}</span>
+  {@const t = testiSceltaCollega(r)}
+  {#if t.riga}<span class="muted small nomargin">{t.riga}</span>{/if}
+  <h3 class="titolo-card">{t.titolo}</h3>
   <div class="cand" role="radiogroup" aria-label="A chi proporla">
     {#if !candidati}<StatoVuoto caricamento />{/if}
     {#each visibili as c (c.persona.id)}
@@ -287,7 +291,7 @@
   </div>
   {#if nOccupati}<MostraOccupati bind:aperto={mostraOccupati} conto={nOccupati} />{/if}
   {#if avviso}<AvvisoConferma testo={avviso.testo} conferma="Proponi comunque" {lavoro} onconferma={avviso.conferma} onlascia={() => (avviso = null)} />{/if}
-  <span class="muted small">Se la proposta viene accettata, la sostituzione è approvata da sola; altrimenti torna aperta a tutti.</span>
+  <span class="muted small riga-corta">Se accetta, è approvata da sola<Fumetto tema="la proposta">Se la proposta viene accettata, la sostituzione è approvata da sola; altrimenti torna aperta a tutti.</Fumetto></span>
 {/snippet}
 
 {#snippet dettaglio(r: Richiesta)}
@@ -301,7 +305,7 @@
   </header>
   {#if r.messaggio}<span class="muted citazione">«{r.messaggio}»</span>{/if}
   <div class="tl-box ar-{l.area}">
-    <span class="lbl">{l.titolo}</span>
+    <h3 class="titolo-card" title={l.titolo}>{l.titolo}</h3>
     <div class="tl">
       <div class="asse-t"><span></span><span class="ore-t" class:molte={l.asse.ore.length > 5}>{#each l.asse.ore as o, k (o)}<span class:alt={k % 2 === 1} style="left: {l.asse.pos(o)}%">{o}</span>{/each}</span></div>
       {#each l.righe as riga, i (i)}
@@ -310,7 +314,8 @@
       {/each}
     </div>
   </div>
-  {#if e}<span class="effetto">{e}</span>{/if}
+  {#if e}{@render effettoRiga(e)}{/if}
+  {#if r.tipo === 'SCAMBIO' && r.turnoCollega}<span class="small presa">{prendeScambio(r, doveBreve(r.turnoCollega))}</span>{/if}
   {#if r.tipo === 'SOSTITUZIONE'}{@render sceltaCollega(r)}{/if}
   {#if r.stato === 'IN_ATTESA_APPROVAZIONE' || r.tipo === 'CAMBIO_ORARIO'}
     <label class="field"><span class="lbl">Nota per lo staff (facoltativa)</span><input class="inp" placeholder={notaPredefinita} bind:value={nota} maxlength="500" /></label>
@@ -324,7 +329,7 @@
       {/each}
     </div>
   {:else}
-    <span class="muted small">Aspetta la risposta di {r.collega?.nome ?? 'un collega'}: non c’è niente da fare per ora.</span>
+    <span class="muted small riga-corta">Aspetta la risposta di {r.collega?.nome ?? 'un collega'}<Fumetto tema="la risposta del collega">Non c’è niente da fare per ora.</Fumetto></span>
   {/if}
 {/snippet}
 
@@ -340,10 +345,10 @@
       <div class="colonne-p">
         <div class="card elenco">
           {#each gruppi as g (g.nome)}
-            <div class="gruppo-t lbl">{g.nome}</div>
+            <div class="gruppo-t lbl">{#if classeGruppo(g.nome)}<span class="tag {classeGruppo(g.nome)}">{g.nome}</span>{:else}{g.nome}{/if}</div>
             {#each g.voci as r (r.id)}
               <button type="button" aria-pressed={sceltaId === r.id} class:scelto={sceltaId === r.id} onclick={() => scegliTu(r.id)}>
-                <span class="t"><b>{breve(r)}</b><span>{sotto(r)}</span></span>{@render tipo(r)}
+                <span class="t"><b>{breve(r)}</b><span>{sotto(r)}</span></span>{@render tipo(r, false)}
               </button>
             {/each}
           {/each}
@@ -367,7 +372,7 @@
           <span class="mini-t ar-{areaDi(r.turnoCollega.postazione)}"><span class="di">{giornoBreve(r.turnoCollega.data).l} {giornoBreve(r.turnoCollega.data).n}</span><b>{ora(r.turnoCollega.inizio)}–{ora(r.turnoCollega.fine)}</b><span class="dove-t">{doveBreve(r.turnoCollega)}</span></span>
         {/if}
         {#if r.messaggio}<span class="muted citazione">«{r.messaggio}»</span>{/if}
-        {#if effetto(r)}<span class="effetto"><Icona nome="avviso" />{effetto(r)}</span>{/if}
+        {#if effetto(r)}{@render effettoRiga(effetto(r)!, true)}{/if}
         {#if messaggioIn(msg, `richiesta:${r.id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
         <div class="due-b">
           {#each az as a, i (i)}
@@ -385,7 +390,7 @@
     {/each}
     {#if richieste.some((r) => gruppoRichiesta(r) === 'Aspettano il collega')}
       <section class="aspettano">
-        <span class="lbl">Aspettano il collega</span>
+        <h2 class="titolo-card">Aspettano il collega</h2>
         <div class="card lista-a">
           {#each richieste.filter((r) => gruppoRichiesta(r) === 'Aspettano il collega') as r (r.id)}
             <button type="button" class="voce-a" onclick={() => (scegliTu(r.id), (foglio = true))}>
@@ -419,8 +424,7 @@
   /* titoli dei gruppi, su una fascia appena più scura */
   .gruppo-t { padding: var(--space-8) var(--space-14); background: var(--surface-sunken); color: var(--seg-fg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .gruppo-t:first-child { border-top: none; }
-  .tipo { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--surface-sunken); color: var(--seg-fg); white-space: nowrap; }
-  .tipo.sost { background: var(--warn-bg); color: var(--warn); }
+  .gruppo-t .tag { text-transform: none; letter-spacing: normal; }
   .dettaglio { flex: 999 1 520px; max-width: none; padding: var(--space-20) var(--space-20); gap: var(--space-16); }
   /* intestazione del dettaglio: tipo, titolo, giorno e orario su una fascia appena più scura */
   .testa-d { display: flex; flex-direction: column; gap: var(--space-8); margin: calc(-1 * var(--space-20)) calc(-1 * var(--space-20)) var(--space-4); padding: var(--space-16) var(--space-20);
@@ -431,6 +435,8 @@
   .testa-d h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 800; line-height: 1.15; }
   .sotto-d { font-size: var(--text-md); color: var(--seg-fg); }
   .citazione { font-style: italic; }
+  /* il titolo sta su una riga; sul telefono stretto al massimo su due, poi «…» */
+  .tl-box h3 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
   .tl-box { display: flex; flex-direction: column; gap: var(--space-8); }
   .tl { display: flex; flex-direction: column; gap: var(--space-6); }
   .asse-t, .tl .r { display: grid; grid-template-columns: 110px 1fr; align-items: center; }
@@ -447,7 +453,9 @@
     padding: 0 var(--space-8); overflow: hidden; white-space: nowrap; box-sizing: border-box; }
   .seg-t.buco { background: repeating-linear-gradient(135deg, var(--warn-bg) 0 6px, var(--surface) 6px 10px); color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn-line); }
   .seg-t.questo { box-shadow: inset 0 0 0 2px var(--a-fg); }
-  .effetto { display: flex; gap: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn); font-size: var(--text-sm); font-weight: 600; }
+  .effetto { display: flex; align-items: flex-start; gap: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn); font-size: var(--text-sm); font-weight: 600; }
+  .effetto .riga-e { flex: 1; min-width: 0; }
+  .riga-corta { display: flex; align-items: center; gap: var(--space-4); }
   .effetto :global(.ic) { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; }
   .cand { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; max-height: 340px; overflow-y: auto; }
   .cand button { display: flex; align-items: center; gap: var(--space-10); min-height: 44px; padding: var(--space-8) calc(var(--space-16) + var(--space-16) + var(--space-8)) var(--space-8) var(--space-12); border: none; border-top: 1px solid var(--line-soft);
@@ -474,7 +482,7 @@
   .mini-t { display: flex; align-items: baseline; gap: var(--space-8); padding: var(--space-8) var(--space-10); white-space: nowrap; line-height: 18px; border-radius: var(--radius-sm);
     background: var(--a-bg); color: var(--a-fg); font-size: var(--text-sm); min-width: 0; }
   .mini-t b { font-family: var(--font-mono); font-weight: 500; color: var(--ink); flex-shrink: 0; }
-  .mini-t .di { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; width: 52px; flex-shrink: 0; }
+  .mini-t .di { font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; width: 52px; flex-shrink: 0; }
   .mini-t .prima { color: var(--muted); text-decoration-thickness: 1.5px; }
   .dove-t { overflow: hidden; text-overflow: ellipsis; }
   .due-b { display: flex; flex-wrap: wrap; gap: var(--space-8); }

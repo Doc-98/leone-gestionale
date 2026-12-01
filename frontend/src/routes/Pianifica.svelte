@@ -2,6 +2,7 @@
   import BarraPagina from '../components/BarraPagina.svelte';
   import Icona from '../components/Icona.svelte';
   import Foglio from '../components/Foglio.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import MenuAltro from '../components/MenuAltro.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import PannelloLaterale from '../components/PannelloLaterale.svelte';
@@ -239,7 +240,7 @@
             {/key}
           {:else}
             <section class="card pann">
-              <h2>Da sistemare</h2>
+              <h2 class="titolo-card">Da sistemare</h2>
               {#if messaggioIn(msg, 'sistemare')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
               {#each scoperti as t (t.id)}
                 <div class="voce-s ar-{areaDi(t.postazione)}"><i class="quadro"></i>
@@ -259,7 +260,7 @@
             </section>
             {#if perPersona.size}
               <section class="card pann">
-                <span class="intesta"><h2 class="grow nowrap">Ore della settimana</h2><span class="muted small">tocca per evidenziare</span></span>
+                <span class="intesta"><h2 class="titolo-card nowrap">Ore della settimana</h2><Fumetto tema="le ore della settimana">Tocca una persona per evidenziare i suoi turni nella griglia.</Fumetto></span>
                 <div class="persone-o">
                   {#each [...perPersona.entries()].sort((a, b) => b[1].ore - a[1].ore) as [id, r] (id)}
                     <button type="button" aria-pressed={evidenzia === id} onclick={() => (evidenzia = evidenzia === id ? '' : id)}>
@@ -339,7 +340,7 @@
 <style>
   button.tile:disabled { cursor: default; }
   .voce-s a.btn { text-decoration: none; }
-  .intesta { display: flex; align-items: baseline; gap: var(--space-8); }
+  .intesta { display: flex; align-items: center; gap: var(--space-4); }
   .voce-s { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-10) 0; border-top: 1px solid var(--line-soft); font-size: var(--text-md); }
   .pann > .voce-s:nth-child(2) { border-top: none; }
   .voce-s .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }

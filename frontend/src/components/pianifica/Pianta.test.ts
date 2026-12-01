@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Pianta from './Pianta.svelte';
+import fontePianta from './Pianta.svelte?raw';
 import type { PersonaStaff, Postazione, Turno } from '../../lib/api';
 
 afterEach(cleanup);
@@ -83,5 +84,33 @@ describe('Pianta', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Lascia scoperto il turno di Giulia Conti' }));
     expect(assegna).toHaveBeenCalledWith(occupato, null, false);
     expect(document.querySelector('.mini-btn')).toBeNull();
+  });
+});
+
+describe('Pianta – testi, avatar e ombra (blocco 7, lotto 3)', () => {
+  it('l\'istruzione sotto l\'elenco è una riga corta con il fumetto; «Liberi» è un titolo in grassetto semplice', async () => {
+    render(Pianta, { props: { giorni, turni: [turno], personale, postazioni, assegna: vi.fn() } as never });
+    const riga = screen.getByText(/Trascina un nome su una postazione$/).closest('.riga-corta') as HTMLElement;
+    expect(riga).not.toBeNull();
+    expect(riga.textContent).not.toContain('Per spostare qualcuno');
+    expect(screen.getByRole('button', { name: 'Spiega la pianta' })).toBeInTheDocument();
+    const liberi = screen.getByRole('heading', { level: 3, name: 'Liberi' });
+    expect(liberi).toHaveClass('titolo-card');
+    expect(screen.queryByText(/dal meno carico/i, { selector: '.lbl' })).toBeNull();
+  });
+
+  it('gli avatar dello staff sono neutri: nessuna tinta per il sesso', () => {
+    render(Pianta, { props: { giorni, turni: [turno], personale, postazioni, assegna: vi.fn() } as never });
+    const av = [...document.querySelectorAll('.riga-s .av')];
+    expect(av).toHaveLength(2);
+    for (const a of av) expect(a.classList.contains('u') || a.classList.contains('d')).toBe(false);
+    expect(fontePianta).not.toMatch(/area-[mf]-(bg|fg)/);
+    expect(fontePianta).not.toMatch(/\.av\.[ud]\b/);
+  });
+
+  it('niente ombra scritta a mano e niente taglie da 10 o 11 px: ombra e taglie sono del design system', () => {
+    expect(fontePianta).not.toMatch(/rgba\(/);
+    expect(fontePianta).toMatch(/var\(--shadow-seg\)/);
+    expect(fontePianta).not.toMatch(/font-size:\s*1[01](\.5)?px/);
   });
 });
