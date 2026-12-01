@@ -3,10 +3,13 @@
   import { eta } from '../lib/attesa';
   import { quanti } from '../lib/plurali';
   import { conteggi, corsiDi, prossimoDaCompletare, quandoBreve, statoTurno, tuttiPassano } from '../lib/livelli';
-  import { GIORNI_ESTESI } from '../lib/date';
+  import { turnoSettimanale } from '../lib/date';
+  import { schedaDopoTasto } from '../lib/schede';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
+  import { tick } from 'svelte';
   import Icona from '../components/Icona.svelte';
   import Conferma from '../components/Conferma.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
 
   /**
    * Esiti di fine stagione e passaggi di livello (ADR 0026, mockup A3). L'istruttore vede i suoi turni; chi ha il permesso
@@ -52,6 +55,21 @@
     } catch (e) {
       errore = messaggioErrore(e);
     }
+  }
+
+  /** La scheda che si può raggiungere con Tab (una sola, come in ogni tablist): quella aperta, o la prima. */
+  const attivo = $derived(elenco.some((t) => t.lezioneId === aperto) ? aperto : (elenco[0]?.lezioneId ?? null));
+  /** Frecce, Inizio e Fine spostano da un turno all'altro (design system, «Schede lunghe»). */
+  async function tastoTurni(e: KeyboardEvent) {
+    const i = elenco.findIndex((t) => t.lezioneId === attivo);
+    const j = schedaDopoTasto(e.key, Math.max(i, 0), elenco.length);
+    if (j < 0) return;
+    e.preventDefault();
+    const id = elenco[j].lezioneId;
+    const fatto = apri(id);
+    await tick();
+    document.getElementById(`liv-tab-${id}`)?.focus();
+    await fatto;
   }
 
   function scegliFiltro(f: string) {
@@ -111,15 +129,16 @@
   </div>
 
   {#if !elenco.length}
-    <p class="muted">{pagina.tutti ? 'Nessun turno: scegli un corso.' : 'Non tieni turni di corsi con un livello successivo.'}</p>
+    <div class="card"><StatoVuoto testo={pagina.tutti ? 'Nessun turno: scegli un corso.' : 'Nessun turno con un livello successivo.'} /></div>
   {:else}
-    <div class="miei" role="tablist" aria-label="Turni">
+    <div class="miei" role="tablist" aria-label="Turni" tabindex="-1" onkeydown={tastoTurni}>
       {#each elenco as t (t.lezioneId)}
         {@const s = statoTurno(t)}
-        <button type="button" role="tab" class="mio" aria-selected={t.lezioneId === aperto} style="--c: {colore(t.colore)}" onclick={() => apri(t.lezioneId)}>
-          <span class="r1"><i></i><b>{t.corso}</b></span>
+        <button type="button" role="tab" id="liv-tab-{t.lezioneId}" class="mio" class:scelto={t.lezioneId === aperto} aria-selected={t.lezioneId === aperto}
+                aria-controls="liv-pannello" tabindex={t.lezioneId === attivo ? 0 : -1} style="--c: {colore(t.colore)}" onclick={() => apri(t.lezioneId)}>
+          <span class="r1"><i></i><b class="nome-2r">{t.corso}</b></span>
           <span class="r2">{quandoBreve(t)} · {quanti(t.iscritti, 'iscritto', 'iscritti')}</span>
-          <span class="r3"><span class="mini-barra"><em style="width: {s.perc}%"></em></span><span class={s.completo ? 'st-ok' : 'st-da'}>{#if s.completo}<Icona nome="check" />{/if}{s.testo}</span></span>
+          <span class="r3"><span class="mini-barra"><em style="width: {s.perc}%"></em></span><span class="pill" class:warn={!s.completo}>{#if s.completo}<Icona nome="check" />{/if}{s.testo}</span></span>
         </button>
       {/each}
     </div>
@@ -132,35 +151,36 @@
     {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
     {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
 
+    <div id="liv-pannello" role="tabpanel" aria-labelledby={attivo ? `liv-tab-${attivo}` : undefined}>
     {#if turno && dettaglio}
       <div class="cols">
         <div class="sx">
           <div class="card livello">
             <i style="background: {colore(turno.colore)}"></i><b>{turno.corso}</b>
-            <span class="muted quando">{GIORNI_ESTESI[turno.giornoSettimana]} alle {turno.inizio.slice(0, 5)}</span>
-            <span class="freccia" aria-hidden="true">→</span>
+            <span class="muted quando">{turnoSettimanale(turno.giornoSettimana, turno.inizio, null, true)}</span>
+            <Icona nome="dx" />
             <i style="background: {colore(turno.coloreSuccessivo)}"></i><b>{turno.successivo}</b>
             <span class="grow"></span>
             {#if vista === 'fine' && conti.mancano > 0}
-              <button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} onclick={tutti}>Fai passare tutti</button>
+              <button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} onclick={tutti}><Icona nome="check" />Fai passare tutti</button>
             {/if}
           </div>
           {#if !dettaglio.bambini.length}
-            <p class="card vuoto muted">Nessun iscritto in questo turno.</p>
+            <div class="card"><StatoVuoto testo="Nessun iscritto in questo turno." /></div>
           {:else}
             <ul class="card bimbi">
               {#each dettaglio.bambini as b (b.iscrizioneId)}
                 <li class:manca={vista === 'fine' && !b.esito}>
                   <span class="av" aria-hidden="true">{iniziali(b)}</span>
-                  <span class="chi"><b>{b.nome} {b.cognome}</b><small>{eta(b.eta)}</small></span>
+                  <span class="chi"><b class="nome-2r">{b.nome} {b.cognome}</b><small>{eta(b.eta)}{vista === 'fine' && !b.esito ? ' · senza esito' : ''}</small></span>
                   {#if vista === 'fine'}
                     <span class="seg esito" role="group" aria-label="Esito di {b.nome} {b.cognome}">
                       <button type="button" class="passa" aria-pressed={b.esito === 'PASSA'} disabled={lavoro} onclick={() => esito(b, 'PASSA')}><span class="lungo">Passa a {turno.successivo}</span><span class="breve">Passa</span></button>
                       <button type="button" aria-pressed={b.esito === 'CONTINUA'} disabled={lavoro} onclick={() => esito(b, 'CONTINUA')}><span class="lungo">Continua in {turno.corso}</span><span class="breve">Continua</span></button>
                     </span>
                   {:else if b.passaggio}
-                    <span class="fatto">In attesa di un posto in {turno.successivo}{b.passaggio.posizione ? ` · ${b.passaggio.posizione}°` : ''}</span>
-                    <Conferma class="btn btn-quieto btn-sm" disabled={lavoro} domanda="Annulla?" onclick={() => annulla(b)}>Annulla l'esito</Conferma>
+                    <span class="pill">In attesa di un posto in {turno.successivo}{b.passaggio.posizione ? ` · ${b.passaggio.posizione}°` : ''}</span>
+                    <Conferma class="btn btn-quieto btn-sm" disabled={lavoro} domanda="Annulla?" onclick={() => annulla(b)}><Icona nome="annulla" />Annulla l'esito</Conferma>
                   {:else}
                     <button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} onclick={() => passa(b)}><Icona nome="su" />Passa adesso a {turno.successivo}</button>
                   {/if}
@@ -196,18 +216,21 @@
               <p class="completi"><b>{completi} su {elenco.length}</b> completi</p>
               {#if prossimo}
                 {@const p = prossimo}
-                <button type="button" class="btn btn-secondary btn-sm prossimo" onclick={() => apri(p.lezioneId)}>Vai al prossimo: {p.corsoId === turno.corsoId ? '' : `${p.corso} · `}{quandoBreve(p)}</button>
+                {@const dove = `${p.corsoId === turno.corsoId ? '' : `${p.corso} · `}${quandoBreve(p)}`}
+                <span class="muted small nome-2r">Il prossimo da completare: {dove}</span>
+                <button type="button" class="btn btn-secondary btn-sm prossimo" aria-label="Vai al prossimo: {dove}" onclick={() => apri(p.lezioneId)}><Icona nome="freccia" />Vai al prossimo</button>
               {/if}
             </section>
           {/if}
         </div>
       </div>
     {/if}
+    </div>
   {/if}
 {:else if errore}
   <p class="msg err" role="alert">{errore}</p>
 {:else}
-  <p class="muted">Caricamento…</p>
+  <div class="card"><StatoVuoto caricamento /></div>
 {/if}
 
 <style>
@@ -217,52 +240,47 @@
   select.inp { appearance: auto; }
 
   .miei { display: flex; flex-wrap: wrap; gap: var(--space-10); }
-  .mio { flex: 1 1 210px; max-width: 300px; display: flex; flex-direction: column; gap: var(--space-6); padding: 12px 14px; border: 1px solid var(--line);
+  .mio { flex: 1 1 210px; max-width: 300px; display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-12) var(--space-14); border: 1px solid var(--line);
     border-radius: var(--radius-md); background: var(--surface); text-align: left; cursor: pointer; color: var(--ink); font: inherit; }
   .mio:hover { border-color: var(--c); }
-  .mio[aria-selected='true'] { border: 2px solid var(--c); padding: 11px 13px; background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
-  .r1 { display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-md); }
-  .r1 i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); flex-shrink: 0; }
+  .mio.scelto { background: var(--cloro-soft); border-color: var(--cloro); color: var(--cloro-ink); }
+  .r1 { display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-md); padding-right: var(--space-20); }
+  .r1 i { width: 12px; height: 12px; border-radius: var(--radius-xs); background: var(--c); flex-shrink: 0; }
   .r2 { font-size: var(--text-sm); color: var(--muted); }
   .r3 { display: flex; align-items: center; gap: var(--space-8); }
-  .mini-barra { flex: 1; height: 6px; border-radius: 999px; background: var(--surface-sunken); overflow: hidden; }
-  .mini-barra em { display: block; height: 100%; background: var(--ink); border-radius: 999px; }
-  .st-ok, .st-da { font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }
-  .st-ok { color: var(--passa); display: inline-flex; align-items: center; gap: var(--space-4); }
-  .st-da { color: var(--warn); }
+  .mini-barra { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--surface-sunken); overflow: hidden; }
+  .mini-barra em { display: block; height: 100%; background: var(--ink); border-radius: var(--radius-pill); }
+  .r3 .pill :global(.ic) { width: 14px; height: 14px; }
 
-  .cols { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  .cols { display: flex; flex-wrap: wrap; gap: var(--space-20); align-items: flex-start; }
   .sx { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-12); }
   .dx { flex: 1 1 300px; max-width: 380px; display: flex; flex-direction: column; gap: var(--space-14); }
-  .livello { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-10); padding: 12px 16px; font-size: var(--text-md); }
-  .livello i { width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; }
-  .freccia { color: var(--muted); }
-  .vuoto { margin: 0; padding: var(--space-16); }
+  .livello { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-10); padding: var(--space-12) var(--space-16); font-size: var(--text-md); }
+  .livello i { width: 14px; height: 14px; border-radius: var(--radius-xs); flex-shrink: 0; }
+  .livello > :global(.ic) { color: var(--muted); }
 
   .bimbi { list-style: none; margin: 0; padding: 0; }
-  .bimbi li { display: flex; align-items: center; gap: var(--space-14); flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .bimbi li { display: flex; align-items: center; gap: var(--space-14); flex-wrap: wrap; padding: var(--space-12) var(--space-16); border-top: 1px solid var(--line); }
   .bimbi li:first-child { border-top: none; }
-  .bimbi li.manca { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--warn); }
+  .bimbi li.manca { background: var(--warn-bg); }
   .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--cloro-soft); color: var(--cloro-ink);
     font-size: var(--text-xs); font-weight: 700; flex-shrink: 0; }
   .chi { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
   .chi small { font-size: var(--text-xs); color: var(--muted); }
   .esito { grid-template-columns: repeat(2, auto); }
   .esito button { padding: 0 var(--space-12); white-space: nowrap; }
-  .esito button.passa[aria-pressed='true'] { background: var(--passa-bg); color: var(--passa-fg); }
-  .fatto { display: inline-flex; align-items: center; height: 30px; padding: 0 var(--space-10); border-radius: 999px; background: var(--passa-bg); color: var(--passa-fg);
-    font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }
+  .esito button.passa[aria-pressed='true'] { background: var(--cloro-soft); color: var(--cloro-ink); }
 
-  .barra-e { height: 12px; border-radius: 999px; background: var(--surface-sunken); overflow: hidden; }
-  .barra-e i { display: block; height: 100%; border-radius: 999px; background: var(--passa); transition: width 0.2s; }
+  .barra-e { height: 12px; border-radius: var(--radius-pill); background: var(--surface-sunken); overflow: hidden; }
+  .barra-e i { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--cloro); transition: width 0.2s; }
   .leg { display: flex; flex-direction: column; gap: var(--space-6); font-size: var(--text-md); }
   .leg span { display: flex; align-items: center; gap: var(--space-8); }
-  .leg b { font-family: var(--font-display); font-size: 20px; font-weight: 800; min-width: 18px; font-variant-numeric: tabular-nums; }
-  .leg i { width: 12px; height: 12px; border-radius: 3px; background: var(--surface-sunken); border: 1px solid var(--line); box-sizing: border-box; }
-  .leg i.p { background: var(--passa); border-color: transparent; }
+  .leg b { font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 800; min-width: 18px; font-variant-numeric: tabular-nums; }
+  .leg i { width: 12px; height: 12px; border-radius: var(--radius-xs); background: var(--surface-sunken); border: 1px solid var(--line); box-sizing: border-box; }
+  .leg i.p { background: var(--cloro); border-color: transparent; }
   .leg i.m { background: transparent; border: 2px dashed var(--warn); }
   .completi { margin: 0; font-size: var(--text-md); }
-  .prossimo { align-self: flex-start; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prossimo { align-self: flex-start; max-width: 100%; }
   .breve { display: none; }
   @media (max-width: 700px) {
     /* sul telefono i turni scorrono in orizzontale, così la lista dei bambini resta vicina */

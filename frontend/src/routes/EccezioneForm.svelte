@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { api, messaggioErrore, type Occorrenza } from '../lib/api';
   import { giornoEsteso, ora } from '../lib/date';
+  import Fumetto from '../components/Fumetto.svelte';
 
   /** Salta o sposta una sola data di una lezione ricorrente. */
   let { occorrenza, fatto }: { occorrenza: Occorrenza; fatto: (messaggio: string, avvisi: string[]) => void } = $props();
@@ -35,7 +36,7 @@
 </script>
 
 <form class="form" onsubmit={salva}>
-  <p class="muted small nomargin">Solo per {giornoEsteso(o.data)}: le altre settimane restano come sono.</p>
+  <div class="solo"><span class="muted small">Solo per {giornoEsteso(o.data)}.</span><Fumetto tema="la modifica">Le altre settimane restano come sono.</Fumetto></div>
   <div class="seg" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Cosa succede">
     <button type="button" aria-pressed={tipo === 'SALTATA'} onclick={() => (tipo = 'SALTATA')}>Non si tiene</button>
     <button type="button" aria-pressed={tipo === 'SPOSTATA'} onclick={() => (tipo = 'SPOSTATA')}>Si sposta</button>
@@ -49,9 +50,10 @@
   {/if}
   <label class="field"><span class="lbl">Motivo (facoltativo)</span><input class="inp" bind:value={motivo} maxlength="300" placeholder="Es. gara, assenza dell'istruttore" /></label>
   {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-  <button class="btn btn-primary" disabled={lavoro}>{tipo === 'SALTATA' ? 'Segna come non tenuta' : 'Sposta la lezione'}</button>
+  <button class="btn btn-accent" disabled={lavoro}>{tipo === 'SALTATA' ? 'Segna come non tenuta' : 'Sposta la lezione'}</button>
 </form>
 
 <style>
   .form { display: flex; flex-direction: column; gap: var(--space-14); }
+  .solo { display: flex; align-items: center; gap: var(--space-4); }
 </style>

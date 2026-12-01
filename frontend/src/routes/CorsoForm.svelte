@@ -3,6 +3,8 @@
   import { api, messaggioErrore, type Corso, type PersonaBreve, type TipoCorso } from '../lib/api';
   import { TIPI_CORSO } from '../lib/piano';
   import SceltaIstruttori from '../components/SceltaIstruttori.svelte';
+  import RigaSwitch from '../components/RigaSwitch.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
 
   let { corso, impiantoId, personale, corsi = [], fatto }: {
     corso: Corso | null;
@@ -72,36 +74,37 @@
     <label class="field"><span class="lbl">Età da</span><input class="inp m" type="number" min="0" max="120" bind:value={etaDa} /></label>
     <label class="field"><span class="lbl">Età fino a</span><input class="inp m" type="number" min="0" max="120" bind:value={etaA} /></label>
   </div>
-  <div class="field"><span class="lbl">Istruttori del corso</span>
+  <div class="field"><span class="etichetta"><span class="lbl">Istruttori del corso</span>
+    <Fumetto tema="gli istruttori del corso">Il parco istruttori: ogni turno ne ha assegnati uno o più, scelti tra questi. Il primo acceso è quello di riferimento.</Fumetto></span>
     <SceltaIstruttori bind:scelti={istruttori} proposte={c?.istruttori ?? []} altri={personale} etichetta="Istruttori del corso" />
-    <span class="muted small">Il parco istruttori: ogni turno ne ha assegnati uno o più, scelti tra questi. Il primo acceso è quello di riferimento.</span>
   </div>
   <div class="field">
     <span class="lbl">Colore del livello (facoltativo)</span>
     <div class="colori" role="radiogroup" aria-label="Colore">
-      <button type="button" class="col nessuno" role="radio" aria-checked={!colore} aria-label="Nessun colore" onclick={() => (colore = '')}>—</button>
+      <button type="button" class="col tap44 nessuno" role="radio" aria-checked={!colore} aria-label="Nessun colore" onclick={() => (colore = '')}>—</button>
       {#each COLORI as c (c)}
-        <button type="button" class="col" role="radio" aria-checked={colore.toUpperCase() === c} aria-label={c} style="background: {c}" onclick={() => (colore = c)}></button>
+        <button type="button" class="col tap44" role="radio" aria-checked={colore.toUpperCase() === c} aria-label={c} style="background: {c}" onclick={() => (colore = c)}></button>
       {/each}
       <input class="inp m hex" bind:value={colore} maxlength="7" placeholder="#RRGGBB" aria-label="Colore in esadecimale" />
     </div>
   </div>
   <label class="field"><span class="lbl">Note (facoltative)</span><input class="inp" bind:value={note} maxlength="500" /></label>
   {#if corso}
-    <label class="riga-switch">
-      <span>Attivo<br /><span class="muted small">Un corso non attivo sparisce dal piano; lezioni e storico restano.</span></span>
-      <button type="button" class="switch" role="switch" aria-checked={attivo} aria-label="Attivo" onclick={() => (attivo = !attivo)}><span></span></button>
-    </label>
+    <RigaSwitch etichetta="Attivo" bind:acceso={attivo}>
+      {#snippet spiega()}Un corso non attivo sparisce dal piano; lezioni e storico restano.{/snippet}
+    </RigaSwitch>
   {/if}
   {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-  <button class="btn btn-primary" disabled={lavoro}>{corso ? 'Salva il corso' : 'Crea il corso'}</button>
+  <button class="btn btn-accent" disabled={lavoro}>{corso ? 'Salva il corso' : 'Aggiungi il corso'}</button>
 </form>
 
 <style>
   .form { display: flex; flex-direction: column; gap: var(--space-14); }
   select.inp { appearance: auto; }
-  .colori { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; }
-  .col { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); cursor: pointer; padding: 0; color: var(--muted); background: var(--surface); }
-  .col[aria-checked='true'] { box-shadow: 0 0 0 3px var(--cloro); }
-  .hex { width: 110px; height: 36px; font-size: var(--text-sm); }
+  .etichetta { display: flex; align-items: center; gap: var(--space-4); }
+  /* 40 px a vista con l'area di tocco da 44 (`tap44`) e 4 px tra l'uno e l'altro: le aree si toccano senza sovrapporsi */
+  .colori { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line-strong); cursor: pointer; padding: 0; color: var(--muted); background: var(--surface); }
+  .col[aria-checked='true'] { outline: 3px solid var(--cloro); outline-offset: 2px; }
+  .hex { width: 120px; height: 44px; font-size: var(--text-md); margin-left: var(--space-8); }
 </style>

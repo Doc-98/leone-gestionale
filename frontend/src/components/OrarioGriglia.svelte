@@ -2,6 +2,7 @@
   import type { Occorrenza } from '../lib/api';
   import { colore, minuti, STATI, tratti as dividi, type Banda, type Intestazione, type Riquadro, type Tratto } from '../lib/piano';
   import { ora } from '../lib/date';
+  import Icona from './Icona.svelte';
 
   /**
    * Griglia oraria: colonne (spazi o giorni) e righe da 5 minuti. I riquadri occupano le loro colonne e si dividono
@@ -146,8 +147,8 @@
         onclick={() => apri(o)}
         title="{o.titolo} · {ora(o.inizio)}–{ora(o.fine)}{o.conflitti.length ? ' · si sovrappone' : ''}{spento ? ' · ' + STATI[o.stato] : ''}"
       >
-        <span class="m orario">{ora(o.inizio)}–{ora(o.fine)}{#if o.conflitti.length}<span class="avviso" aria-label="si sovrappone"></span>{/if}</span>
-        <span class="titolo">{o.titolo}</span>
+        <span class="m orario">{ora(o.inizio)}–{ora(o.fine)}{#if o.conflitti.length}<Icona nome="avviso" /><span class="sr">si sovrappone</span>{/if}</span>
+        <span class="titolo"><span class="nome-2r">{o.titolo}</span></span>
         {#if !breve}<span class="sotto">{spento ? STATI[o.stato] : sotto(o)}</span>{/if}
       </button>
     {/each}
@@ -190,10 +191,10 @@
   .riquadro {
     z-index: 2; justify-self: start; min-width: 0; margin-top: 1px; margin-bottom: 1px; overflow: hidden;
     display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: var(--space-4) var(--space-6);
-    border: 1px solid rgba(16, 33, 43, 0.06); border-radius: var(--radius-xs); background: var(--c-bg); color: var(--c-fg);
+    border: 1px solid var(--line-soft); border-radius: var(--radius-xs); background: var(--c-bg); color: var(--c-fg);
     font: inherit; text-align: left; cursor: pointer; line-height: 1.2;
   }
-  .riquadro:hover { filter: brightness(0.97); box-shadow: 0 1px 4px rgba(16, 33, 43, 0.18); }
+  .riquadro:hover { filter: brightness(0.97); border-color: var(--c-line); }
   .riquadro.breve { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-6); gap: var(--space-6); align-items: center; padding-top: 0; padding-bottom: 0; }
   .orario { font-size: var(--text-2xs); opacity: 0.85; display: inline-flex; align-items: center; gap: var(--space-4); white-space: nowrap; }
   .titolo { font-size: var(--text-xs); font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
@@ -201,9 +202,9 @@
   .spento { opacity: 0.55; background: repeating-linear-gradient(135deg, var(--c-bg) 0 6px, var(--surface) 6px 12px); }
   .spento .titolo { text-decoration: line-through; }
   .conflitto { box-shadow: inset 0 0 0 2px var(--warn); }
-  .avviso { width: 11px; height: 11px; background: var(--warn); -webkit-mask: var(--icona-avviso) center / contain no-repeat; mask: var(--icona-avviso) center / contain no-repeat; }
+  .orario :global(.ic) { width: 12px; height: 12px; color: var(--warn); flex-shrink: 0; }
   .pausa { z-index: 1; display: flex; align-items: center; padding-left: 60px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
     background: repeating-linear-gradient(135deg, var(--carta) 0 6px, var(--surface) 6px 12px); }
   .pausa span { font-size: var(--text-xs); color: var(--muted); background: var(--surface); padding: 1px var(--space-8); border-radius: var(--radius-pill); }
-  .adesso { z-index: 3; height: 2px; background: var(--danger); pointer-events: none; align-self: start; }
+  .adesso { z-index: 3; height: 2px; background: var(--cloro); pointer-events: none; align-self: start; }
 </style>

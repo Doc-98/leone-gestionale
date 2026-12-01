@@ -1,5 +1,8 @@
 <script lang="ts">
   import Azione from '../components/Azione.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
+  import Icona from '../components/Icona.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import { untrack } from 'svelte';
   import { api, messaggioErrore, type FasciaOraria, type SpazioPiano } from '../lib/api';
   import { GIORNI_BREVI, GIORNI_ESTESI, iso, ora } from '../lib/date';
@@ -47,7 +50,7 @@
       const f = fasce.find((x) => x.id === inModifica!.id)!;
       const r = await api.modificaFascia(f.id, { inizio: inModifica!.inizio, fine: inModifica!.fine, validaDal: f.validaDal, validaAl: f.validaAl });
       inModifica = null;
-      return `Fascia spostata alle ${ora(r.fascia.inizio)}${r.turniAggiornati ? `: ${r.turniAggiornati === 1 ? '1 turno l\'ha seguita' : `${r.turniAggiornati} turni l'hanno seguita`}` : ''}.`;
+      return `Fascia spostata alle ${ora(r.fascia.inizio)}${r.turniAggiornati ? `: ${quanti(r.turniAggiornati, "turno l'ha", "turni l'hanno")} seguita` : ''}.`;
     });
 
   const assetto = (f: FasciaOraria, a: number) =>
@@ -77,7 +80,10 @@
   }
 </script>
 
-<p class="muted small nomargin">Le fasce di ogni {GIORNI_ESTESI[giornoSettimana]}, vasca per vasca. Gli orari sono liberi; l'assetto dice in quante corsie è divisa la vasca.</p>
+<div class="intro">
+  <span class="muted small">Le fasce di ogni {GIORNI_ESTESI[giornoSettimana]}, vasca per vasca.</span>
+  <Fumetto tema="le fasce">Gli orari sono liberi; l'assetto dice in quante corsie è divisa la vasca.</Fumetto>
+</div>
 {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
 
 {#each vasche as v (v.id)}
@@ -106,7 +112,7 @@
         {/if}
       </div>
     {:else}
-      <p class="muted small nomargin">Nessuna fascia: il piano raggruppa da solo le lezioni per orario.</p>
+      <div class="card"><StatoVuoto testo="Nessuna fascia." spiega={{ tema: 'le fasce', testo: 'Il piano raggruppa da solo le lezioni per orario.' }} /></div>
     {/each}
   </section>
 {/each}
@@ -120,7 +126,7 @@
     <span class="lbl">Giorni</span>
     <div class="chips">
       {#each [1, 2, 3, 4, 5, 6, 7] as g (g)}
-        <button type="button" class="chip" aria-pressed={nuova.giorni.includes(g)} onclick={() => alternaGiorno(g)}>{GIORNI_BREVI[g]}</button>
+        <button type="button" class="chip" aria-pressed={nuova.giorni.includes(g)} onclick={() => alternaGiorno(g)}>{#if nuova.giorni.includes(g)}<Icona nome="check" />{/if}{GIORNI_BREVI[g]}</button>
       {/each}
     </div>
   </div>
@@ -136,18 +142,19 @@
       </div>
     </div>
   {/if}
-  <button class="btn btn-primary" disabled={!nuova.giorni.length} onclick={crea}>Aggiungi la fascia</button>
+  <button class="btn btn-accent" disabled={!nuova.giorni.length} onclick={crea}><Icona nome="piu" />Aggiungi la fascia</button>
 </section>
 
 <style>
+  .intro { display: flex; align-items: center; gap: var(--space-4); }
   .vasca { display: flex; flex-direction: column; gap: var(--space-6); }
   h3 { margin: var(--space-6) 0 0; font-size: var(--text-lg); }
   .fascia { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-10); min-height: 48px; }
-  .orario { border: none; background: none; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; padding: var(--space-4); border-radius: var(--radius-xs); }
+  .orario { border: none; background: none; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; min-height: 44px; padding: 0 var(--space-8); border-radius: var(--radius-xs); }
   .orario:hover { background: var(--carta); }
-  .piccolo { width: 110px; height: 36px; font-size: var(--text-md); }
+  .piccolo { width: 110px; height: 44px; font-size: var(--text-md); }
   .assetto { padding: 2px; }
-  .assetto button { min-height: 28px; padding: 0 var(--space-10); font-size: var(--text-xs); }
+  .assetto button { padding: 0 var(--space-10); font-size: var(--text-xs); }
   .nuova { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-14); }
   .nuova h3 { margin: 0; }
   select.inp { appearance: auto; }
