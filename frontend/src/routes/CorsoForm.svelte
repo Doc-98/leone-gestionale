@@ -1,18 +1,21 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { api, messaggioErrore, type Corso, type PersonaBreve, type TipoCorso } from '../lib/api';
+  import { api, type Corso, type PersonaBreve, type TipoCorso } from '../lib/api';
   import { TIPI_CORSO } from '../lib/piano';
   import SceltaIstruttori from '../components/SceltaIstruttori.svelte';
   import RigaSwitch from '../components/RigaSwitch.svelte';
   import Fumetto from '../components/Fumetto.svelte';
+  import ModuloFoglio from '../components/ModuloFoglio.svelte';
 
-  let { corso, impiantoId, personale, corsi = [], fatto }: {
+  /** Il modulo del corso, dentro un `Foglio` (`ModuloFoglio`): se salva, il foglio si chiude e il «fatto» va dove si era partiti. */
+  let { corso, impiantoId, personale, corsi = [], fatto, chiudi }: {
     corso: Corso | null;
     impiantoId: string;
     personale: PersonaBreve[];
     /** per scegliere il livello successivo (si usano quelli dello stesso impianto) */
     corsi?: Corso[];
-    fatto: (c: Corso, messaggio: string) => void;
+    fatto: (c: Corso, messaggio: string) => void | Promise<unknown>;
+    chiudi: () => void;
   } = $props();
 
   const c = untrack(() => $state.snapshot(corso));
@@ -31,32 +34,20 @@
   );
   // Colori dei livelli più comuni (Delfino Giallo, Verde, Azzurro, Rosso, Nero…) e qualche altro
   const COLORI = ['#E07A5F', '#E6B400', '#2E9E5B', '#2F8FD8', '#D23B3B', '#2B2B2B', '#5B6C7D', '#8E5BB5', '#E57BB0', '#1FA3A3'];
-  let errore = $state('');
-  let lavoro = $state(false);
-
   // i campi numerici danno un numero (o null/vuoto se cancellati)
   const numero = (v: number | string | null) => (v === '' || v == null ? null : Number(v));
 
-  async function salva(e: SubmitEvent) {
-    e.preventDefault();
-    errore = '';
-    lavoro = true;
+  async function salva() {
     const dati = { impiantoId: c?.impiantoId ?? impiantoId, nome, tipo, livello: livello || null, etaDa: numero(etaDa), etaA: numero(etaA),
       istruttori, note: note || null, attivo, colore: colore || null, livelloSuccessivoId: successivo || null };
-    try {
-      const salvato = corso ? await api.modificaCorso(corso.id, dati) : await api.creaCorso(dati);
-      fatto(salvato, corso ? 'Corso aggiornato.' : 'Corso creato: ora aggiungi i turni.');
-    } catch (err) {
-      errore = messaggioErrore(err);
-    } finally {
-      lavoro = false;
-    }
+    const salvato = corso ? await api.modificaCorso(corso.id, dati) : await api.creaCorso(dati);
+    await fatto(salvato, corso ? 'Corso aggiornato.' : 'Corso creato: ora aggiungi i turni.');
   }
 </script>
 
-<form class="form" onsubmit={salva}>
+<ModuloFoglio primario={corso ? 'Salva il corso' : 'Aggiungi il corso'} lavoroTesto={corso ? 'Salvo…' : 'Aggiungo…'} {chiudi} onsalva={salva}>
   <label class="field"><span class="lbl">Nome</span><input class="inp" bind:value={nome} maxlength="120" required placeholder="Es. Scuola nuoto ragazzi · delfini" /></label>
-  <div class="due">
+  <div class="due impila">
     <label class="field"><span class="lbl">Tipo</span>
       <select class="inp" bind:value={tipo}>{#each Object.entries(TIPI_CORSO) as [k, v] (k)}<option value={k}>{v}</option>{/each}</select>
     </label>
@@ -94,17 +85,16 @@
       {#snippet spiega()}Un corso non attivo sparisce dal piano; lezioni e storico restano.{/snippet}
     </RigaSwitch>
   {/if}
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-  <button class="btn btn-accent" disabled={lavoro}>{corso ? 'Salva il corso' : 'Aggiungi il corso'}</button>
-</form>
+</ModuloFoglio>
 
 <style>
-  .form { display: flex; flex-direction: column; gap: var(--space-14); }
   select.inp { appearance: auto; }
   .etichetta { display: flex; align-items: center; gap: var(--space-4); }
   /* 40 px a vista con l'area di tocco da 44 (`tap44`) e 4 px tra l'uno e l'altro: le aree si toccano senza sovrapporsi */
   .colori { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
   .col { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line-strong); cursor: pointer; padding: 0; color: var(--muted); background: var(--surface); }
   .col[aria-checked='true'] { outline: 3px solid var(--cloro); outline-offset: 2px; }
+  /* area di tocco quadrata da 44 px (la riga `.tap44` è larga quanto il pallino: 40) */
+  .col::after { left: 50%; right: auto; width: 44px; transform: translate(-50%, -50%); }
   .hex { width: 120px; height: 44px; font-size: var(--text-md); margin-left: var(--space-8); }
 </style>

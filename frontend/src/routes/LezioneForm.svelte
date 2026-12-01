@@ -1,23 +1,25 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { api, messaggioErrore, type Corso, type Lezione, type PersonaBreve, type SpazioPiano } from '../lib/api';
+  import { api, ErroreApi, type Corso, type Lezione, type PersonaBreve, type SpazioPiano } from '../lib/api';
   import { GIORNI_ESTESI, iso, ora } from '../lib/date';
   import SceltaSpazi from '../components/SceltaSpazi.svelte';
   import SceltaIstruttori from '../components/SceltaIstruttori.svelte';
   import RigaSwitch from '../components/RigaSwitch.svelte';
+  import ModuloFoglio from '../components/ModuloFoglio.svelte';
 
   /**
    * Un turno del corso: giorno, orario, dove, posti. Dalla scheda del corso il corso è dato; dalla pianta della vasca
-   * (corsia libera) si sceglie il corso e giorno, orario e corsia arrivano già compilati.
+   * (casella libera) si sceglie il corso e giorno, orario e corsia arrivano già compilati. Sta in un `Foglio` (`ModuloFoglio`).
    */
-  let { corso, corsi = [], lezione, spazi, personale, proposta, fatto }: {
+  let { corso, corsi = [], lezione, spazi, personale, proposta, fatto, chiudi }: {
     corso: Corso | null;
     corsi?: Corso[];
     lezione: Lezione | null;
     spazi: SpazioPiano[];
     personale: PersonaBreve[];
     proposta?: { giornoSettimana: number; inizio: string; fine: string; spazio: string; dal: string };
-    fatto: (messaggio: string, avvisi: string[]) => void;
+    fatto: (messaggio: string, avvisi: string[]) => void | Promise<unknown>;
+    chiudi: () => void;
   } = $props();
 
   const l = untrack(() => $state.snapshot(lezione));
@@ -32,33 +34,21 @@
   let istruttori = $state<string[]>(l?.istruttori?.map((x) => x.id) ?? []);
   let mensile = $state(l?.cadenza === 'MENSILE');
   let posti = $state<number | string | null>(l?.posti ?? null);
-  let errore = $state('');
-  let lavoro = $state(false);
-
   const corsoScelto = $derived(corso ?? corsi.find((c) => c.id === corsoId) ?? null);
 
-  async function salva(e: SubmitEvent) {
-    e.preventDefault();
-    errore = '';
-    if (!corsoScelto) return (errore = 'Scegli il corso.');
-    if (!scelti.length) return (errore = 'Scegli almeno una vasca o una corsia.');
-    lavoro = true;
+  async function salva() {
+    if (!corsoScelto) throw new ErroreApi(400, 'Manca il corso: scegli a quale corso appartiene il turno.\nPoi riprova: giorno e orario restano com\'erano.');
+    if (!scelti.length) throw new ErroreApi(400, 'Manca il posto: scegli almeno una vasca o una corsia.\nPoi riprova: il resto resta com\'era.');
     const dati = {
       giornoSettimana: Number(giornoSettimana), inizio, fine, validaDal, validaAl: validaAl || null, spazi: scelti,
       istruttori, cadenza: mensile ? ('MENSILE' as const) : ('SETTIMANALE' as const), posti: posti === '' || posti == null ? null : Number(posti),
     };
-    try {
-      const esito = lezione ? await api.modificaLezione(lezione.id, dati) : await api.aggiungiLezione(corsoScelto.id, dati);
-      fatto(lezione ? 'Turno del corso aggiornato.' : `${corsoScelto.nome}: turno aggiunto.`, esito.avvisi);
-    } catch (err) {
-      errore = messaggioErrore(err);
-    } finally {
-      lavoro = false;
-    }
+    const esito = lezione ? await api.modificaLezione(lezione.id, dati) : await api.aggiungiLezione(corsoScelto.id, dati);
+    await fatto(lezione ? 'Turno del corso aggiornato.' : `${corsoScelto.nome}: turno aggiunto.`, esito.avvisi);
   }
 </script>
 
-<form class="form" onsubmit={salva}>
+<ModuloFoglio primario={lezione ? 'Salva il turno' : 'Aggiungi il turno'} lavoroTesto={lezione ? 'Salvo…' : 'Aggiungo…'} {chiudi} onsalva={salva}>
   {#if !corso}
     <label class="field"><span class="lbl">Corso</span>
       <select class="inp" bind:value={corsoId} required>
@@ -85,15 +75,12 @@
   <RigaSwitch etichetta="Una volta al mese" bind:acceso={mensile}>
     {#snippet spiega()}Lo stesso giorno della settimana nella stessa posizione del mese della prima data (per esempio il quarto mercoledì).{/snippet}
   </RigaSwitch>
-  <div class="due">
+  <div class="due date">
     <label class="field"><span class="lbl">Dal</span><input class="inp" type="date" bind:value={validaDal} required /></label>
     <label class="field"><span class="lbl">Fino al (facoltativo)</span><input class="inp" type="date" bind:value={validaAl} min={validaDal} /></label>
   </div>
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-  <button class="btn btn-accent" disabled={lavoro}>{lezione ? 'Salva il turno' : 'Aggiungi il turno'}</button>
-</form>
+</ModuloFoglio>
 
 <style>
-  .form { display: flex; flex-direction: column; gap: var(--space-14); }
   select.inp { appearance: auto; }
 </style>

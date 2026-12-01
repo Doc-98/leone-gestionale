@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icona from './Icona.svelte';
   import Conferma from './Conferma.svelte';
+  import MessaggioBlocco from './MessaggioBlocco.svelte';
   import type { Occorrenza, SpazioPiano } from '../lib/api';
   import { giornoEsteso, ora } from '../lib/date';
   import { colore, etichettaSpazi, nomeCategoria, STATI } from '../lib/piano';
@@ -42,10 +43,8 @@
   </dl>
 
   {#if o.conflitti.length}
-    <div class="msg err">
-      Si sovrappone a:
-      <ul>{#each o.conflitti as c (c)}<li>{c}</li>{/each}</ul>
-    </div>
+    <!-- la sovrapposizione non è un errore: l'attività c'è, ma divide gli spazi con un'altra -->
+    <MessaggioBlocco tipo="avviso" testo={`Si sovrappone: ${o.conflitti.join(', ')}.\nCosa fare: sposta o salta una delle ${o.conflitti.length > 1 ? 'attività' : 'due'}, se non è voluto.`} />
   {/if}
 
   {#if vediIscritti}
@@ -80,6 +79,5 @@
   dt { font-size: var(--text-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 2px; }
   dd { margin: 0; }
   .cap::first-letter { text-transform: uppercase; }
-  ul { margin: var(--space-4) 0 0; padding-left: var(--space-16); }
   .azioni { display: flex; flex-direction: column; gap: var(--space-8); margin-top: var(--space-8); }
 </style>

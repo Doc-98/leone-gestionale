@@ -1,25 +1,34 @@
 <script lang="ts">
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
+  import BarraPagina from '../components/BarraPagina.svelte';
+  import MenuNuovo from '../components/MenuNuovo.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import Periodo from '../components/Periodo.svelte';
+  import SceltaVista from '../components/SceltaVista.svelte';
   import { api, messaggioErrore, type Corso, type Evento, type FasciaOraria, type Occorrenza, type PersonaBreve, type Piano } from '../lib/api';
   import { sessione } from '../lib/sessione.svelte';
   import Iscritti from './Iscritti.svelte';
   import GestioneFasce from './GestioneFasce.svelte';
   import LezioneForm from './LezioneForm.svelte';
-  import { aggiungiGiorni, GIORNI_ESTESI, giornoEsteso, giornoTitolo, iso, lunedi, ora, titoloSettimana } from '../lib/date';
+  import { aggiungiGiorni, GIORNI_ESTESI, giornoEsteso, giornoTitolo, iso, lunedi, ora } from '../lib/date';
   import { quanti } from '../lib/plurali';
   import {
     colonneDelGiorno, colore, disponi, etichettaSpazi, finestraOraria, inAttivita, inFascia, intervalliColonne, minuti, nomeCategoria,
     orarioFascia, pianta, raggruppaFasce, STATI, fasceDefiniteIl, definitePerVasca, type Banda, type Fascia, type Intestazione,
   } from '../lib/piano';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
+  import { conAvvisi, messaggioIn, type MessaggioPagina } from '../lib/messaggio';
+  import {
+    daLettura, finePredefinita, giornoDopoPasso, hhmm, LETTURE, lettura, MODI_GIORNO, MODI_SETTIMANA, modoGiornoEffettivo, modoSettimanaEffettivo, modoSettimanaIniziale,
+    PASSI, PASSI_PIANO, vascaEffettiva, type CosaNuovo, type LetturaPiano, type ModoGiorno, type ModoSettimana, type PassoPiano,
+  } from '../lib/pianoVasca';
   import PiantaVasche from '../components/PiantaVasche.svelte';
   import { colonneGiorni } from '../lib/griglia';
   import { schermo } from '../lib/schermo.svelte';
   import OrarioGriglia from '../components/OrarioGriglia.svelte';
   import Foglio from '../components/Foglio.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
-  import { menuTastiera } from '../lib/fuoco';
   import DettaglioOccorrenza from '../components/DettaglioOccorrenza.svelte';
   import EccezioneForm from './EccezioneForm.svelte';
   import EventoForm from './EventoForm.svelte';
@@ -27,36 +36,61 @@
   type Pannello =
     | { tipo: 'dettaglio'; o: Occorrenza }
     | { tipo: 'eccezione'; o: Occorrenza }
-    | { tipo: 'evento'; evento: Evento | null; data?: string; inizio?: string; spazio?: string }
+    | { tipo: 'evento'; evento: Evento | null; data?: string; inizio?: string; fine?: string; spazio?: string }
+    | { tipo: 'turno'; data: string; inizio: string; fine: string; spazio: string }
     | { tipo: 'fascia'; data: string; fascia: Fascia }
     | { tipo: 'iscritti'; o: Occorrenza }
-    | { tipo: 'fasce' }
-    | { tipo: 'inCorsia'; data: string; fascia: Fascia; spazio: string; cosa: 'turno' | 'evento' };
-
-  type ModoGiorno = 'fasce' | 'orario';
-  type ModoSettimana = 'riquadri' | 'corsie';
+    | { tipo: 'fasce' };
 
   const oggi = iso(new Date());
-  let vista = $state<'giorno' | 'settimana'>('giorno');
   /**
-   * Nel giorno, sul PC: una fascia alla volta con la pianta della vasca, oppure tutta la giornata per corsia.
-   * Nella settimana: i corsi in riquadri, oppure ogni casella come una piccola vasca con le corsie sempre allo stesso
-   * posto. La scelta resta per la volta dopo; la prima volta: le fasce, e i riquadri per la segreteria, le corsie per
-   * chi coordina.
+   * Il passo del periodo (giorno o settimana) e, per ciascuno, come lo si legge. Sul computer una tendina della vista con le
+   * quattro letture; sul telefono il solo Giorno / Settimana. Tutte le scelte restano per la volta dopo (anche Giorno /
+   * Settimana); la prima volta: il giorno a fasce, e i riquadri per la segreteria, le corsie per chi coordina.
    */
-  let modoGiorno = $state<ModoGiorno>(leggiPreferenza<ModoGiorno>('piano.giorno', 'fasce', ['fasce', 'orario']));
+  let vista = $state<PassoPiano>(leggiPreferenza<PassoPiano>('piano.passo', 'giorno', PASSI_PIANO));
+  let modoGiorno = $state<ModoGiorno>(leggiPreferenza<ModoGiorno>('piano.giorno', 'fasce', MODI_GIORNO));
   let modoSettimana = $state<ModoSettimana>(
-    leggiPreferenza<ModoSettimana>('piano.settimana', sessione.ha('COORDINATORE', 'ADMIN') ? 'corsie' : 'riquadri', ['riquadri', 'corsie']));
+    leggiPreferenza<ModoSettimana>('piano.settimana', modoSettimanaIniziale(sessione.ha('COORDINATORE', 'ADMIN')), MODI_SETTIMANA));
   let vascaSettimana = $state<string>(leggiPreferenza<string>('piano.vasca', ''));
-  $effect(() => salvaPreferenza('piano.giorno', modoGiorno));
-  $effect(() => salvaPreferenza('piano.settimana', modoSettimana));
+  /** Sul telefono il giorno è a fasce e la settimana a riquadri, qualunque sia la scelta fatta sul computer. */
+  const modoG = $derived(modoGiornoEffettivo(modoGiorno, schermo.larga));
+  const modoS = $derived(modoSettimanaEffettivo(modoSettimana, schermo.larga));
+
+  function cambiaPasso(p: PassoPiano) {
+    if (p === vista) return;
+    vista = p;
+    giorno = giornoDopoPasso(giorno, p, oggi);
+    salvaPreferenza('piano.passo', p);
+  }
+  function cambiaLettura(id: string) {
+    const n = daLettura(id, { modoGiorno, modoSettimana });
+    modoGiorno = n.modoGiorno;
+    modoSettimana = n.modoSettimana;
+    salvaPreferenza('piano.giorno', n.modoGiorno);
+    salvaPreferenza('piano.settimana', n.modoSettimana);
+    cambiaPasso(n.passo);
+  }
   let fasciaScelta = $state('');
   let giorno = $state(oggi);
   let piano = $state<Piano | null>(null);
   let caricamento = $state(true);
-  let errore = $state('');
-  let messaggio = $state('');
-  let avvisi = $state<string[]>([]);
+  /** Non riesco a caricare il piano: sta al posto del piano, non è l'esito di un'azione */
+  let erroreCarico = $state('');
+  /**
+   * Un solo messaggio per pagina (errore, «fatto» o avviso), nella card dove si è agito: il più recente toglie il precedente,
+   * e cambiando giorno o vista sparisce. `dove`: «piano» (il piano, qualunque lettura), «fasce» e «iscritti» (i fogli).
+   */
+  let msg = $state<MessaggioPagina | null>(null);
+  $effect(() => {
+    void giorno;
+    void vista;
+    void modoGiorno;
+    void modoSettimana;
+    msg = null;
+  });
+  const segnala = (m: MessaggioPagina | null) => (msg = m);
+  const errorePiano = (e: unknown) => (msg = { dove: 'piano', tipo: 'err', testo: messaggioErrore(e) });
   let pannello = $state<Pannello | null>(null);
   let personale = $state<PersonaBreve[]>([]);
   let corsi = $state<Corso[]>([]);
@@ -69,10 +103,10 @@
     return api.piano(da, a)
       .then((p) => {
         piano = p;
-        errore = '';
+        erroreCarico = '';
         if (p.impiantiGestiti.length && !personale.length) api.personale().then((s) => (personale = s)).catch(() => {});
       })
-      .catch((e) => (errore = messaggioErrore(e, 'Non riesco a caricare il piano.')))
+      .catch((e) => (erroreCarico = messaggioErrore(e, 'Non riesco a caricare il piano.')))
       .finally(() => (caricamento = false));
   }
   $effect(() => {
@@ -133,24 +167,25 @@
   const dow = (g: string) => ((new Date(`${g}T12:00:00`).getDay() + 6) % 7) + 1;
   /** La lista degli iscritti la vedono segreteria e coordinatori, e l'istruttore del turno. */
   const vediIscritti = (o: Occorrenza) => !!o.lezioneId && (!!piano?.impiantiIscrizioni.length || o.istruttore?.id === sessione.utente?.personaId);
-  const apriIscritti = (o: Occorrenza) => ((pannello = { tipo: 'iscritti', o }), (messaggio = ''));
+  const apriIscritti = (o: Occorrenza) => ((pannello = { tipo: 'iscritti', o }), (msg = null));
 
   async function cambiaAssetto(f: FasciaOraria, assetto: number) {
     try {
       const r = await api.cambiaAssetto(f.id, assetto);
       fatto(`Fascia ${ora(f.inizio)}–${ora(f.fine)} a ${assetto} corsie${r.turniAggiornati ? `: ${quanti(r.turniAggiornati, 'corso riportato', 'corsi riportati')} sulle corsie con lo stesso numero` : ''}.`);
     } catch (e) {
-      errore = messaggioErrore(e);
+      errorePiano(e); // l'errore del cambio di assetto è suo: il caricamento del piano ha il suo
     }
   }
 
-  function inCorsia(data: string, fascia: Fascia, spazio: string, cosa: 'turno' | 'evento' = 'turno') {
-    messaggio = '';
+  /** Dal menu di una casella libera: il modulo si apre già compilato con giorno, orario e corsia. */
+  function nuovoIn(cosa: CosaNuovo, data: string, inizio: string, fine: string, spazio: string) {
+    msg = null;
     rapido = null;
+    if (cosa === 'evento') return (pannello = { tipo: 'evento', evento: null, data, inizio, fine, spazio });
     if (!corsi.length) api.corsi().then((c) => (corsi = c)).catch(() => {});
-    pannello = { tipo: 'inCorsia', data, fascia, spazio, cosa };
+    pannello = { tipo: 'turno', data, inizio, fine, spazio };
   }
-  const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   /** La fascia da mostrare: quella scelta, altrimenti quella in corso (o la prossima) se è oggi, altrimenti la prima. */
   const fasciaCorrente = $derived.by(() => {
     const lista = fasceGiorno.fasce;
@@ -184,19 +219,10 @@
   });
   const sovrapposte = $derived(new Set((vista === 'giorno' ? delGiorno : occorrenze).filter((o) => o.conflitti.length).map((o) => o.chiave)).size);
 
-  const titolo = $derived.by(() => {
-    if (vista === 'giorno') return giornoTitolo(giorno);
-    return titoloSettimana(giorni[0]);
-  });
-
-  function sposta(verso: number) {
-    giorno = aggiungiGiorni(giorno, verso * (vista === 'giorno' ? 1 : 7));
-  }
-
+  /** Un'azione è riuscita: il foglio si chiude e il «fatto» (con gli avvisi del server, se ce ne sono) va nella card del piano. */
   function fatto(testo: string, nuoviAvvisi: string[] = []) {
     pannello = null;
-    messaggio = testo;
-    avvisi = nuoviAvvisi;
+    msg = conAvvisi('piano', testo, nuoviAvvisi);
     carica();
   }
 
@@ -205,7 +231,7 @@
     try {
       pannello = { tipo: 'evento', evento: await api.evento(o.eventoId) };
     } catch (e) {
-      errore = messaggioErrore(e);
+      errorePiano(e);
     }
   }
 
@@ -215,7 +241,7 @@
       await api.togliEccezione(o.eccezioneId);
       fatto(o.stato === 'SALTATA' ? `${o.titolo}: si tiene regolarmente.` : `${o.titolo}: torna al suo giorno e orario.`);
     } catch (e) {
-      errore = messaggioErrore(e);
+      errorePiano(e);
     }
   }
 
@@ -235,7 +261,6 @@
       .replace(/Vasca (\w+)[^+]*/g, 'V. $1')
       .replace(/ \+ /g, ' + ');
   }
-  const titoloCap = $derived(titolo.charAt(0).toUpperCase() + titolo.slice(1));
 
   // ── Fascia scelta: riassunto ──
   const nellaFascia = $derived(fasciaCorrente ? contaInFascia(fasciaCorrente) : []);
@@ -251,7 +276,7 @@
 
   // ── Settimana: quale vasca ──
   const vasche = $derived(spazi.filter((x) => !x.padreId && x.tipo === 'VASCA'));
-  const vascaScelta = $derived(vascaSettimana === 'tutte' || vasche.some((v) => v.id === vascaSettimana) ? vascaSettimana : (vasche[0]?.id ?? 'tutte'));
+  const vascaScelta = $derived(vascaEffettiva(vascaSettimana, vasche));
   function scegliVasca(id: string) {
     vascaSettimana = id;
     salvaPreferenza('piano.vasca', id);
@@ -276,66 +301,53 @@
     return pianta(spazi, occ, assetti).vasche.filter((v) => vascaScelta === 'tutte' ? v.pezzi.length || v.corsie.length : v.id === vascaScelta);
   }
 
-  // ── Menu rapido su una corsia libera (settimana per corsie) ──
+  // ── Menu di una corsia libera (settimana per corsie) ──
   let rapido = $state<{ chiave: string; data: string; fascia: Fascia; spazio: string; nome: string } | null>(null);
   function chiudiRapido(e: MouseEvent) {
-    if (rapido && !(e.target as HTMLElement).closest('.rapido, .slot.libero')) rapido = null;
+    if (rapido && !(e.target as HTMLElement).closest('.menu-nuovo, .slot.libero')) rapido = null;
   }
 </script>
 
-<section class="page">
-  <div class="barra">
-    <div class="seg vista" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Vista">
-      <button aria-pressed={vista === 'giorno'} onclick={() => (vista = 'giorno')}>Giorno</button>
-      <button aria-pressed={vista === 'settimana'} onclick={() => (vista = 'settimana')}>Settimana</button>
-    </div>
-    <div class="nav">
-      <Azione cornice icona="sx" etichetta={vista === 'giorno' ? 'Giorno precedente' : 'Settimana precedente'} onclick={() => sposta(-1)} />
-      <div class="d quando">{titoloCap}</div>
-      <Azione cornice icona="dx" etichetta={vista === 'giorno' ? 'Giorno successivo' : 'Settimana successiva'} onclick={() => sposta(1)} />
-      <Azione cornice icona="oggi" etichetta={vista === 'giorno' ? 'Torna a oggi' : 'Torna a questa settimana'} disabled={vista === 'giorno' ? giorno === oggi : lunedi(giorno) === lunedi(oggi)} onclick={() => (giorno = oggi)} />
-    </div>
-    {#if schermo.larga && vista === 'giorno'}
-      <div class="seg modo" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Come mostrare il giorno">
-        <button aria-pressed={modoGiorno === 'fasce'} onclick={() => (modoGiorno = 'fasce')}>Una fascia</button>
-        <button aria-pressed={modoGiorno === 'orario'} onclick={() => (modoGiorno = 'orario')}>Tutto il giorno</button>
-      </div>
-    {:else if schermo.larga}
-      <div class="seg modo" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Come mostrare la settimana">
-        <button aria-pressed={modoSettimana === 'riquadri'} onclick={() => (modoSettimana = 'riquadri')}>Riquadri</button>
-        <button aria-pressed={modoSettimana === 'corsie'} onclick={() => (modoSettimana = 'corsie')}>Per corsia</button>
-      </div>
-    {/if}
-    <span class="grow"></span>
-    {#if gestore && schermo.larga}
-      <Azione cornice icona="regole" etichetta={`Fasce del ${GIORNI_ESTESI[dow(giorno)].toLowerCase()}`} onclick={() => ((pannello = { tipo: 'fasce' }), (messaggio = ''))} />
-    {/if}
-    {#if gestore}
-      <button class="btn btn-primary" onclick={() => ((pannello = { tipo: 'evento', evento: null, data: giorno }), (messaggio = ''))}><Icona nome="piu" />Nuovo evento…</button>
-    {/if}
-  </div>
-
-  {#if schermo.larga && vista === 'settimana' && vasche.length > 1}
-    <div class="seg quale" style="grid-template-columns: repeat({vasche.length + 1}, auto)" role="group" aria-label="Quale vasca">
-      {#each vasche as v (v.id)}<button aria-pressed={vascaScelta === v.id} onclick={() => scegliVasca(v.id)}>{v.nome}</button>{/each}
-      <button aria-pressed={vascaScelta === 'tutte'} onclick={() => scegliVasca('tutte')}>Tutte</button>
-    </div>
+{#snippet periodoBarra()}
+  <Periodo bind:inizio={() => giorno, (v) => (giorno = v)} passo={vista} {oggi} />
+{/snippet}
+{#snippet vistaBarra()}
+  {#if schermo.larga}
+    <SceltaVista opzioni={LETTURE} bind:valore={() => lettura(vista, modoGiorno, modoSettimana), cambiaLettura} etichetta="Come vedere il piano" />
+  {:else}
+    <SceltaVista opzioni={PASSI} bind:valore={() => vista, (v) => cambiaPasso(v as PassoPiano)} etichetta="Giorno o settimana" />
   {/if}
+{/snippet}
+{#snippet azioniBarra()}
+  {#if gestore && schermo.larga}
+    <Azione cornice icona="regole" etichetta={`Fasce del ${GIORNI_ESTESI[dow(giorno)].toLowerCase()}`} onclick={() => ((pannello = { tipo: 'fasce' }), (msg = null))} />
+  {/if}
+  {#if gestore}
+    {@const apriNuovoEvento = () => ((pannello = { tipo: 'evento', evento: null, data: giorno }), (msg = null))}
+    {#if schermo.larga}
+      <button class="btn btn-primary" onclick={apriNuovoEvento}><Icona nome="piu" />Nuovo evento…</button>
+    {:else}
+      <Azione cornice icona="piu" etichetta="Nuovo evento…" onclick={apriNuovoEvento} />
+    {/if}
+  {/if}
+{/snippet}
 
-  {#if schermo.larga && (vista === 'settimana' || modoGiorno === 'orario') && legenda.length}
+<section class="page">
+  <BarraPagina titolo="Piano vasca" periodo={periodoBarra} vista={vistaBarra} azioni={azioniBarra} />
+
+  {#if schermo.larga && (vista === 'settimana' || modoG === 'orario') && legenda.length}
     <div class="legenda" aria-label="Legenda">
       {#each legenda as [cat, nome] (cat)}<span class="voce-leg {colore(cat)}"><span class="pallino"></span>{nome}</span>{/each}
     </div>
   {/if}
-  {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-  {#each avvisi as av (av)}<p class="msg err nomargin">Attenzione: {av}</p>{/each}
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+  {#if erroreCarico}<MessaggioBlocco testo={erroreCarico} />{/if}
+  {#if messaggioIn(msg, 'piano')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
   {#if sovrapposte && !caricamento}
     <p class="muted small nomargin sovr"><Icona nome="avviso" />{quanti(sovrapposte, 'attività si sovrappone', 'attività si sovrappongono')} ad altre sugli stessi spazi.</p>
   {/if}
 
   {#if piano}
-    {#if vista === 'giorno' && (modoGiorno === 'fasce' || !schermo.larga)}
+    {#if vista === 'giorno' && modoG === 'fasce'}
       {#each chiusureDelGiorno as c (c.chiave)}<p class="chiusura-g">{c.titolo}{c.nota ? ` · ${c.nota}` : ''}</p>{/each}
       {#if !fasceGiorno.fasce.length}
         <div class="card"><StatoVuoto caricamento={caricamento} testo="Niente in programma in questo giorno." /></div>
@@ -365,25 +377,35 @@
             </div>
             <PiantaVasche {spazi} occorrenze={inFascia(f, delGiorno, fasceGiorno.fasciaDi)} fascia={f} compatta={!schermo.larga}
               definite={definitePerVasca(definiteGiorno, f)}
-              apri={(o) => ((pannello = { tipo: 'dettaglio', o }), (messaggio = ''))}
+              apri={(o) => ((pannello = { tipo: 'dettaglio', o }), (msg = null))}
               iscritti={apriIscritti} vedeIscritti={vediIscritti}
               cambiaAssetto={gestore && schermo.larga ? cambiaAssetto : undefined}
-              libera={gestore && giorno >= oggi ? (spazio) => inCorsia(giorno, f, spazio) : undefined} />
+              libera={gestore && giorno >= oggi ? (spazio, cosa) => nuovoIn(cosa, giorno, hhmm(f.inizio), hhmm(f.fine), spazio) : undefined} />
           </section>
         {/if}
       {/if}
     {:else if vista === 'giorno'}
       <OrarioGriglia colonne={colonneGiorno} riquadri={riquadriGiorno} bande={bandeGiorno} {finestra} {adesso} comprimi
         etichetta="Piano vasca del giorno per spazio" sotto={sottoGiorno}
-        apri={(o) => ((pannello = { tipo: 'dettaglio', o }), (messaggio = ''))}
-        vuoto={gestore && giorno >= oggi ? (c, m) => {
+        apri={(o) => ((pannello = { tipo: 'dettaglio', o }), (msg = null))}
+        nuovo={gestore && giorno >= oggi ? (c, m, cosa) => {
           const spazio = colonneGiorno[c]?.chiave;
-          pannello = { tipo: 'evento', evento: null, data: giorno, inizio: hhmm(m), spazio: spazio === 'altro' ? '' : spazio };
-          messaggio = '';
+          nuovoIn(cosa, giorno, hhmm(m), finePredefinita(hhmm(m)), spazio === 'altro' ? '' : spazio);
         } : undefined} />
     {:else if schermo.larga}
       <!-- Settimana: una riga per fascia, una colonna per giorno. In ogni casella i corsi in riquadri, oppure una piccola vasca -->
-      <div class="card tabella-sett">
+      <div class="card sett-card">
+        {#if vasche.length > 1}
+          <div class="testa-sett">
+            <label class="scelta-vasca"><span class="lbl">Vasca</span>
+              <select class="inp" aria-label="Quale vasca" value={vascaScelta} onchange={(e) => scegliVasca(e.currentTarget.value)}>
+                {#each vasche as v (v.id)}<option value={v.id}>{v.nome}</option>{/each}
+                <option value="tutte">Tutte le vasche</option>
+              </select>
+            </label>
+          </div>
+        {/if}
+        <div class="tabella-sett">
         <table>
           <thead>
             <tr><th class="col-fascia">Fascia</th>
@@ -399,10 +421,10 @@
                 <th class="col-fascia m">{orarioFascia(f)}</th>
                 {#each giorni as g (g)}
                   <td class:oggi={g === oggi}>
-                    {#if modoSettimana === 'riquadri'}
+                    {#if modoS === 'riquadri'}
                       {@const qui = nellaCella(g, f)}
                       {#if qui.length}
-                        <button class="cella" onclick={() => ((pannello = { tipo: 'fascia', data: g, fascia: f }), (messaggio = ''))}
+                        <button class="cella" onclick={() => ((pannello = { tipo: 'fascia', data: g, fascia: f }), (msg = null))}
                                 aria-label="{giornoEsteso(g)}, {orarioFascia(f)}: apri la vasca">
                           {#each qui as o (o.chiave)}
                             {@const pieno = o.posti != null && o.iscritti != null && o.iscritti >= o.posti}
@@ -427,15 +449,21 @@
                                   {#if !v.pezzi.some((p) => i >= p.da && i < p.da + p.quante)}
                                     {@const chiave = `${g}|${f.chiave}|${c.id}`}
                                     {#if gestore && g >= oggi}
-                                      <button class="slot libero" style="grid-row: {i + 1}; grid-column: 1 / -1" aria-expanded={rapido?.chiave === chiave}
-                                              aria-label="Corsia {c.numero} libera, {giornoEsteso(g)} {orarioFascia(f)}: aggiungi"
+                                      <button class="slot libero" style="grid-row: {i + 1}; grid-column: 1 / -1" aria-expanded={rapido?.chiave === chiave} aria-haspopup="menu"
+                                              title="Corsia {c.numero} libera: aggiungi un turno o un evento"
+                                              aria-label="Corsia {c.numero} libera, {giornoEsteso(g)} {orarioFascia(f)}: aggiungi un turno o un evento"
                                               onclick={() => (rapido = rapido?.chiave === chiave ? null : { chiave, data: g, fascia: f, spazio: c.id, nome: `Corsia ${c.numero}` })}>
                                         <span class="n">{c.numero}</span><Icona nome="piu" />
                                       </button>
                                     {:else}
                                       <span class="slot libero" style="grid-row: {i + 1}; grid-column: 1 / -1"><span class="n">{c.numero}</span></span>
                                     {/if}
-                                    {#if rapido?.chiave === chiave}{@render menuRapido(i + 1)}{/if}
+                                    {#if rapido?.chiave === chiave}
+                                      <div class="punto-rapido" style="grid-row: {i + 1}; grid-column: 1 / -1">
+                                        <MenuNuovo etichetta="Aggiungi in {rapido.nome}" titolo="{rapido.nome} · {orarioFascia(f)}" chiudi={() => (rapido = null)}
+                                                   scegli={(cosa) => nuovoIn(cosa, g, hhmm(f.inizio), hhmm(f.fine), c.id)} />
+                                      </div>
+                                    {/if}
                                   {/if}
                                 {/each}
                               {/if}
@@ -445,7 +473,7 @@
                                 <button class="slot {colore(o.categoria)}" class:spento={!inAttivita(o)} class:conflitto={o.conflitti.length > 0}
                                         style="grid-row: {(v.corsie.length ? p.da : p.colonna) + 1} / span {v.corsie.length ? p.quante : 1}; grid-column: {v.corsie.length && p.colonne > 1 ? `${p.colonna + 1} / span 1` : '1 / -1'}"
                                         title="{o.titolo} · {doveBreve(o) || v.nome}{o.iscritti != null ? ` · ${o.posti != null ? `${o.iscritti}/${o.posti} iscritti` : quanti(o.iscritti, 'iscritto', 'iscritti')}` : ''}{o.conflitti.length ? ' · si sovrappone' : ''}"
-                                        onclick={() => ((pannello = { tipo: 'dettaglio', o }), (messaggio = ''))}>
+                                        onclick={() => ((pannello = { tipo: 'dettaglio', o }), (msg = null))}>
                                   <span class="n">{v.corsie.length ? (p.quante > 1 ? `${v.corsie[p.da].numero}–${v.corsie[p.da + p.quante - 1].numero}` : v.corsie[p.da].numero) : 'VP'}</span>
                                   <span class="nome-c"><span class="nome-2r">{o.titolo}</span></span>
                                   {#if o.iscritti != null}<span class="dove-c" class:pieno>{o.iscritti}{o.posti != null ? `/${o.posti}` : ''}</span>{/if}
@@ -464,6 +492,7 @@
             {/each}
           </tbody>
         </table>
+        </div>
       </div>
     {:else}
       {#each giorni as g (g)}
@@ -490,15 +519,6 @@
   {/if}
 </section>
 
-{#snippet menuRapido(riga: number)}
-  {@const r = rapido!}
-  <div class="rapido" role="menu" aria-label="Aggiungi in {r.nome}" style="grid-row: {riga + 1}" use:menuTastiera={{ chiudi: () => (rapido = null) }}>
-    <span class="lbl">{r.nome} · {orarioFascia(r.fascia)}</span>
-    <button role="menuitem" onclick={() => inCorsia(r.data, r.fascia, r.spazio, 'turno')}><Icona nome="corsi" />Turno di un corso…</button>
-    <button role="menuitem" onclick={() => inCorsia(r.data, r.fascia, r.spazio, 'evento')}><Icona nome="oggi" />Evento…</button>
-  </div>
-{/snippet}
-
 <svelte:window onclick={chiudiRapido} onkeydown={(e) => e.key === 'Escape' && (rapido = null)} />
 
 {#if pannello?.tipo === 'dettaglio'}
@@ -514,7 +534,7 @@
   </Foglio>
 {:else if pannello?.tipo === 'eccezione'}
   <Foglio titolo="Salta o sposta · {pannello.o.titolo}" chiudi={() => (pannello = null)}>
-    <EccezioneForm occorrenza={pannello.o} {fatto} />
+    <EccezioneForm occorrenza={pannello.o} {fatto} chiudi={() => (pannello = null)} />
   </Foglio>
 {:else if pannello?.tipo === 'fascia'}
   {@const p = pannello}
@@ -528,54 +548,33 @@
 {:else if pannello?.tipo === 'iscritti'}
   {@const o = pannello.o}
   <Foglio titolo="Gestisci gli iscritti · {o.titolo}" chiudi={() => (pannello = null)}>
-    <Iscritti lezioneId={o.lezioneId!} data={o.data} cambiato={carica} />
+    <Iscritti lezioneId={o.lezioneId!} data={o.data} cambiato={carica} messaggio={msg} {segnala} />
   </Foglio>
 {:else if pannello?.tipo === 'fasce' && piano}
   <Foglio titolo="Modifica le fasce · {GIORNI_ESTESI[dow(giorno)]}" chiudi={() => (pannello = null)}>
-    <GestioneFasce giornoSettimana={dow(giorno)} fasce={piano.fasce} {spazi} cambiato={(m) => { messaggio = m; avvisi = []; carica(); }} />
+    <GestioneFasce giornoSettimana={dow(giorno)} fasce={piano.fasce} {spazi} cambiato={carica} creata={(m) => fatto(m)} messaggio={msg} {segnala} />
   </Foglio>
-{:else if pannello?.tipo === 'inCorsia' && piano}
+{:else if pannello?.tipo === 'turno' && piano}
   {@const p = pannello}
-  <Foglio titolo="{giornoTitolo(p.data)} · {orarioFascia(p.fascia)}" chiudi={() => (pannello = null)}>
-    <div class="seg" style="grid-template-columns: 1fr 1fr" role="group" aria-label="Cosa aggiungere">
-      <button aria-pressed={p.cosa === 'turno'} onclick={() => (pannello = { ...p, cosa: 'turno' })}>Turno di un corso…</button>
-      <button aria-pressed={p.cosa === 'evento'} onclick={() => (pannello = { ...p, cosa: 'evento' })}>Evento…</button>
-    </div>
-    {#if p.cosa === 'turno'}
-      {#key corsi.length}
-        <LezioneForm corso={null} {corsi} lezione={null} {spazi} {personale} {fatto}
-          proposta={{ giornoSettimana: dow(p.data), inizio: hhmm(p.fascia.inizio), fine: hhmm(p.fascia.fine), spazio: p.spazio, dal: p.data }} />
-      {/key}
-    {:else}
-      <EventoForm evento={null} impiantoId={piano.impiantiGestiti[0]} {spazi} {personale} data={p.data} inizio={hhmm(p.fascia.inizio)} spazio={p.spazio}
-        {fatto} annullato={() => fatto('Evento annullato.')} />
-    {/if}
+  <Foglio titolo="Nuovo turno · {giornoTitolo(p.data)}" chiudi={() => (pannello = null)}>
+    {#key corsi.length}
+      <LezioneForm corso={null} {corsi} lezione={null} {spazi} {personale} {fatto} chiudi={() => (pannello = null)}
+        proposta={{ giornoSettimana: dow(p.data), inizio: p.inizio, fine: p.fine, spazio: p.spazio, dal: p.data }} />
+    {/key}
   </Foglio>
 {:else if pannello?.tipo === 'evento' && piano}
   <Foglio titolo={pannello.evento ? "Modifica l'evento" : 'Nuovo evento'} chiudi={() => (pannello = null)}>
     <EventoForm evento={pannello.evento} impiantoId={pannello.evento?.impiantoId ?? piano.impiantiGestiti[0]} {spazi} {personale}
-      data={pannello.data ?? giorno} inizio={pannello.inizio ?? '17:00'} spazio={pannello.spazio ?? ''}
-      {fatto} annullato={() => fatto('Evento annullato.')} />
+      data={pannello.data ?? giorno} inizio={pannello.inizio ?? '17:00'} fine={pannello.fine ?? ''} spazio={pannello.spazio ?? ''}
+      {fatto} annullato={() => fatto('Evento annullato.')} chiudi={() => (pannello = null)} />
   </Foglio>
 {/if}
 
 <style>
-  .barra { display: flex; align-items: center; gap: var(--space-12) var(--space-16); flex-wrap: wrap; }
-  .vista { width: 220px; }
-  .nav { display: flex; align-items: center; gap: var(--space-8); }
-  .quando { font-size: var(--text-xl); font-weight: 800; min-width: 200px; text-align: center; }
   .legenda { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-14); margin-top: calc(-1 * var(--space-6)); }
   .voce-leg { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--text-xs); color: var(--muted); }
   .sovr { display: flex; align-items: center; gap: var(--space-6); }
   .sovr :global(.ic) { width: 14px; height: 14px; flex-shrink: 0; color: var(--warn); }
-  /* telefono: agenda */
-  @media (max-width: 1023px) {
-    .vista { width: 100%; }
-    .nav { width: 100%; justify-content: space-between; }
-    .quando { min-width: 0; font-size: var(--text-lg); }
-    .barra .btn { width: 100%; }
-  }
-  .modo { width: 260px; }
   .chiusura-g { margin: 0; padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); border: 1px dashed var(--line-dashed); font-weight: 700; color: var(--muted);
     background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 8px, transparent 8px 16px); }
   /* Giorno: la striscia delle fasce e la fascia scelta */
@@ -600,14 +599,16 @@
     .fascia-scelta { padding: var(--space-12); }
     .fascia-chip { min-width: 100px; }
   }
-  .quale { align-self: flex-start; }
-  .quale button { padding: 0 var(--space-14); }
   .nomi { min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-4); }
   .fascia-sett { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); width: 100%; padding: var(--space-10) var(--space-12); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
   .nome-chip { display: inline-flex; align-items: center; gap: var(--space-4); padding: 2px var(--space-8); border-radius: var(--radius-sm); background: var(--c-bg); color: var(--ink); font-size: var(--text-sm); font-weight: 600; }
   .nome-chip.spento { opacity: 0.5; text-decoration: line-through; }
   .nome-chip.conflitto { box-shadow: inset 0 0 0 2px var(--warn); }
-  .tabella-sett { overflow: auto; max-height: calc(100vh - 200px); }
+  .sett-card { display: flex; flex-direction: column; }
+  .testa-sett { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-10) var(--space-14); border-bottom: 1px solid var(--line); }
+  .scelta-vasca { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .scelta-vasca select.inp { appearance: auto; width: auto; max-width: 100%; height: 44px; }
+  .tabella-sett { overflow: auto; max-height: calc(100vh - 260px); }
   .tabella-sett table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 1000px; }
   .tabella-sett th { position: sticky; top: 0; z-index: 2; background: var(--surface); text-align: left; font-size: var(--text-sm); padding: var(--space-8) var(--space-10); border-bottom: 1px solid var(--line); }
   .tabella-sett th.oggi { color: var(--cloro); }
@@ -638,16 +639,11 @@
   .slot:hover:not(.libero) { filter: brightness(0.97); }
   .slot.libero { background: none; border: 1px dashed var(--line-dashed); color: var(--muted); cursor: default; }
   button.slot.libero { cursor: pointer; }
-  button.slot.libero :global(.ic) { width: 14px; height: 14px; opacity: 0; }
+  button.slot.libero :global(.ic) { width: 14px; height: 14px; margin-left: auto; }
   button.slot.libero:hover, button.slot.libero[aria-expanded='true'] { border-color: var(--cloro); color: var(--cloro-ink); background: var(--cloro-soft); }
-  button.slot.libero:hover :global(.ic), button.slot.libero[aria-expanded='true'] :global(.ic), button.slot.libero:focus-visible :global(.ic) { opacity: 1; }
-  .rapido { position: absolute; left: 0; z-index: 5; grid-column: 1 / -1; display: flex; flex-direction: column; min-width: 210px; padding: var(--space-6);
-    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md); }
-  .rapido .lbl { padding: var(--space-4) var(--space-8); }
-  .rapido button { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-8); border: none; background: none; border-radius: var(--radius-sm);
-    font: inherit; font-size: var(--text-md); color: var(--ink); cursor: pointer; text-align: left; white-space: nowrap; }
-  .rapido button:hover { background: var(--carta); }
-  .rapido button :global(.ic) { width: 18px; height: 18px; color: var(--cloro); }
+  /* il menu di una corsia libera sta sulla riga della corsia e si apre sotto di lei */
+  .punto-rapido { position: relative; z-index: 6; pointer-events: none; }
+  .punto-rapido :global(.menu-nuovo) { top: calc(100% + var(--space-2)); left: 0; pointer-events: auto; }
   .giorno-ag { display: flex; flex-direction: column; gap: var(--space-6); }
   .giorno-ag h2 { margin: 0; }
   .giorno-ag h2.oggi { color: var(--cloro); }

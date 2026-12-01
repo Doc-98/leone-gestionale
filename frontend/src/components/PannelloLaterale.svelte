@@ -1,7 +1,7 @@
 <script lang="ts">
   import Azione from './Azione.svelte';
   import { onMount, setContext, tick, type Snippet } from 'svelte';
-  import { CHIAVE_FOGLIO, type StatoFoglio } from '../lib/foglio';
+  import { CHIAVE_FOGLIO, statoFoglioIniziale, type StatoFoglio } from '../lib/foglio';
 
   /**
    * Il pannello a destra accanto a una griglia (il turno nella Pianificazione e nella Settimana tipo): sta in pagina, non
@@ -19,7 +19,7 @@
   } = $props();
 
   // un `ModuloFoglio` (o il pannello stesso) dice qui che sta salvando
-  const stato = $state<StatoFoglio>({ occupato: false });
+  const stato = $state<StatoFoglio>(statoFoglioIniziale());
   setContext(CHIAVE_FOGLIO, stato);
   const fermo = $derived(bloccato || stato.occupato);
 

@@ -4,30 +4,52 @@
   import Azione from '../components/Azione.svelte';
   import Fumetto from '../components/Fumetto.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
+  import ModuloFoglio from '../components/ModuloFoglio.svelte';
   import { untrack } from 'svelte';
   import { api, eTurnoPieno, messaggioErrore, type ElencoIscritti, type PersonaScheda, type VoceAttesa } from '../lib/api';
   import { dataBreve, dataDi } from '../lib/date';
   import { eta } from '../lib/attesa';
+  import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
   import { quanti } from '../lib/plurali';
   import { giornoEsteso, iso, ora } from '../lib/date';
 
   /**
    * Gli iscritti a un turno del corso in una data: per l'istruttore il registro delle presenze, per la segreteria
    * le iscrizioni (nuove, soprannumero, lista d'attesa, ritiri). Si mostrano solo nome ed età: niente contatti.
+   * «Iscrivi qualcuno…» apre il modulo (`ModuloFoglio`) al posto dell'elenco, dentro lo stesso foglio. Il messaggio è uno solo
+   * per pagina (`messaggio` e `segnala` della pagina); da soli resta qui.
    */
-  let { lezioneId, data, cambiato, principale = true }: {
+  let { lezioneId, data, cambiato, principale = true, messaggio = null, segnala }: {
     lezioneId: string;
     data: string;
     cambiato?: () => void;
+    /** Il messaggio della pagina (uno solo): qui si vede quello della card «iscritti» */
+    messaggio?: MessaggioPagina | null;
+    segnala?: (m: MessaggioPagina | null) => void;
     /** Falso se nello stesso foglio c'è un altro principale (le impostazioni del turno aperte): «Salva le presenze» è secondario. */
     principale?: boolean;
   } = $props();
 
+  const DOVE = 'iscritti';
+  /** Senza `segnala` (gli iscritti da soli) il messaggio resta qui; con la pagina ce n'è uno solo */
+  let locale = $state<MessaggioPagina | null>(null);
+  const msg = $derived(messaggioIn(segnala ? messaggio : locale, DOVE));
+  function imposta(tipo: MessaggioPagina['tipo'] | null, testo = '') {
+    const m = tipo ? { dove: DOVE, tipo, testo } : null;
+    if (segnala) segnala(m);
+    else locale = m;
+  }
+  const errore = (e: unknown, predefinito?: string) => imposta('err', messaggioErrore(e, predefinito));
+
   let elenco = $state<ElencoIscritti | null>(null);
-  let errore = $state('');
-  let messaggio = $state('');
+  /** Non si riescono a caricare gli iscritti: sta al posto dell'elenco, non è l'esito di un'azione */
+  let erroreCarico = $state('');
+  /** Un errore del modulo «Iscrivi» che non passa dal salvataggio (la scelta di una persona trovata) */
+  let erroreModulo = $state('');
   let presenze = $state<Record<string, boolean>>({});
   let salvando = $state(false);
+  /** Il modulo «Iscrivi» sta lavorando (salvataggio, persona trovata, lista d'attesa) */
+  let lavoroModulo = $state(false);
 
   // iscrizione
   let aperta = $state(false);
@@ -46,7 +68,7 @@
       presenze = Object.fromEntries(elenco.iscritti.filter((i) => i.presente != null).map((i) => [i.personaId, i.presente!]));
       attesa = elenco.puoIscrivere ? await api.attesaDelTurno(lezioneId) : [];
     } catch (e) {
-      errore = messaggioErrore(e, 'Non riesco a caricare gli iscritti.');
+      erroreCarico = messaggioErrore(e, 'Non riesco a caricare gli iscritti.');
     }
   }
   carica();
@@ -59,13 +81,13 @@
   async function salvaPresenze() {
     if (!elenco) return;
     salvando = true;
-    errore = '';
+    imposta(null);
     try {
       const lista = elenco.iscritti.filter((i) => presenze[i.personaId] !== undefined).map((i) => ({ personaId: i.personaId, presente: presenze[i.personaId] }));
       elenco = await api.segnaPresenze(lezioneId, giorno, lista);
-      messaggio = `Presenze salvate: ${presenti} su ${elenco.iscritti.length}.`;
+      imposta('ok', `Presenze salvate: ${presenti} su ${elenco.iscritti.length}.`);
     } catch (e) {
-      errore = messaggioErrore(e);
+      errore(e);
     } finally {
       salvando = false;
     }
@@ -96,78 +118,144 @@
     cerca = '';
     trovate = [];
     nuova = { nome: '', cognome: '', dataNascita: '' };
+    erroreModulo = '';
   }
 
+  /** Esegue un'azione dell'elenco: un errore è il messaggio del foglio. */
+  async function corri(azione: () => Promise<unknown>) {
+    try {
+      await azione();
+    } catch (e) {
+      errore(e);
+    }
+  }
+
+  /**
+   * Iscrive. Se il turno è pieno il messaggio dice le due strade (soprannumero o lista d'attesa) e le propone come pulsanti
+   * (`completo`): non è un errore da ripetere, e si torna all'elenco. Ogni altro errore sale a chi ha chiamato.
+   */
   async function iscrivi(chi: Chi, forza = false) {
-    errore = '';
+    imposta(null);
     completo = null;
     try {
       const i = await api.iscrivi(lezioneId, { ...chi, dal: dal(), forza });
-      messaggio = `${i.nome} ${i.cognome} iscritto${forza ? ' in soprannumero' : ''}.`;
+      imposta('ok', `${i.nome} ${i.cognome} iscritto${forza ? ' in soprannumero' : ''}.`);
       chiudiModulo();
       await carica();
       cambiato?.();
     } catch (e) {
-      if (eTurnoPieno(e)) {
-        errore = e.message;
-        completo = { soprannumero: () => iscrivi(chi, true), attesa: () => inAttesa(chi) };
-      } else errore = messaggioErrore(e);
+      if (!eTurnoPieno(e)) throw e;
+      imposta('err', e.message);
+      completo = { soprannumero: () => corri(() => iscrivi(chi, true)), attesa: () => corri(() => inAttesa(chi)) };
+      chiudiModulo();
     }
   }
 
   async function inAttesa(chi: Chi) {
-    errore = '';
+    imposta(null);
     completo = null;
-    try {
-      const v = await api.aggiungiAttesa(lezioneId, chi);
-      messaggio = `${v.nome} ${v.cognome} in lista d'attesa (${v.posizione}° in ordine di arrivo).`;
-      chiudiModulo();
-      await carica();
-    } catch (e) {
-      errore = messaggioErrore(e);
-    }
+    const v = await api.aggiungiAttesa(lezioneId, chi);
+    imposta('ok', `${v.nome} ${v.cognome} in lista d'attesa (${v.posizione}° in ordine di arrivo).`);
+    chiudiModulo();
+    await carica();
   }
 
   async function daAttesa(v: VoceAttesa, forza = false) {
-    errore = '';
+    imposta(null);
     completo = null;
     try {
       await api.iscriviDaAttesa(v.id, { dal: dal(), forza });
-      messaggio = `${v.nome} ${v.cognome} iscritto dalla lista d'attesa${forza ? ' in soprannumero' : ''}.`;
+      imposta('ok', `${v.nome} ${v.cognome} iscritto dalla lista d'attesa${forza ? ' in soprannumero' : ''}.`);
       await carica();
       cambiato?.();
     } catch (e) {
       if (eTurnoPieno(e)) {
-        errore = e.message;
+        imposta('err', e.message);
         completo = { soprannumero: () => daAttesa(v, true) };
-      } else errore = messaggioErrore(e);
+      } else errore(e);
     }
   }
 
-  async function rinuncia(v: VoceAttesa) {
+  const rinuncia = (v: VoceAttesa) => corri(async () => {
+    await api.rinunciaAttesa(v.id);
+    imposta('ok', `${v.nome} ${v.cognome} rimosso dalla lista d'attesa.`);
+    await carica();
+  });
+
+  const ritira = (iscrizioneId: string) => corri(async () => {
+    await api.terminaIscrizione(iscrizioneId, oggi);
+    imposta('ok', 'Ritirato: da domani non risulta più iscritto.');
+    await carica();
+    cambiato?.();
+  });
+
+  const nuovaPersona = () => ({ nuovaPersona: { nome: nuova.nome, cognome: nuova.cognome, dataNascita: nuova.dataNascita || null } });
+  /** Una persona trovata nell'anagrafica: si iscrive subito; un errore resta nel modulo */
+  async function iscriviTrovata(id: string) {
+    if (lavoroModulo) return;
+    erroreModulo = '';
+    lavoroModulo = true;
     try {
-      await api.rinunciaAttesa(v.id);
-      messaggio = `${v.nome} ${v.cognome} rimosso dalla lista d'attesa.`;
-      await carica();
+      await iscrivi({ personaId: id });
     } catch (e) {
-      errore = messaggioErrore(e);
+      erroreModulo = messaggioErrore(e);
+    } finally {
+      lavoroModulo = false;
     }
   }
-
-  async function ritira(iscrizioneId: string) {
+  /** «Metti in lista d'attesa» dal modulo (turno al completo) */
+  async function attesaDalModulo() {
+    if (lavoroModulo) return;
+    erroreModulo = '';
+    lavoroModulo = true;
     try {
-      await api.terminaIscrizione(iscrizioneId, oggi);
-      messaggio = 'Ritirato: da domani non risulta più iscritto.';
-      await carica();
-      cambiato?.();
+      await inAttesa(nuovaPersona());
     } catch (e) {
-      errore = messaggioErrore(e);
+      erroreModulo = messaggioErrore(e);
+    } finally {
+      lavoroModulo = false;
     }
   }
-
+  /** Il salvataggio del modulo passa dallo stesso stato di lavoro: né un secondo invio né la chiusura mentre lavora */
+  async function iscriviDalModulo() {
+    if (lavoroModulo) return;
+    lavoroModulo = true;
+    try {
+      await iscrivi(nuovaPersona());
+    } finally {
+      lavoroModulo = false;
+    }
+  }
 </script>
 
-{#if elenco}
+{#if elenco && aperta}
+  {@const pieno = elenco.posti != null && elenco.iscritti.length >= elenco.posti}
+  <h3 class="iscrivi-t">Iscrivi a questo turno</h3>
+  {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+  <ModuloFoglio primario="Iscrivi al turno" lavoroTesto="Iscrivo…" disabilitato={!nuova.nome.trim() || !nuova.cognome.trim()} chiudi={chiudiModulo}
+                errore={erroreModulo} inCorso={lavoroModulo} escAnnulla onsalva={iscriviDalModulo}>
+    <label class="field"><span class="lbl">Cerca nell'anagrafica</span>
+      <input class="inp" bind:value={cerca} oninput={cercaPersone} placeholder="Nome e cognome" autocomplete="off" />
+    </label>
+    {#each trovate as p (p.id)}
+      <button type="button" class="trovata" disabled={lavoroModulo} onclick={() => iscriviTrovata(p.id)}>
+        <span>{p.cognome} {p.nome}</span><span class="muted small">{p.dataNascita ? dataBreve(p.dataNascita) : ''}</span>
+      </button>
+    {/each}
+    <div class="sep"><span class="lbl">Oppure una persona nuova</span>
+      <Fumetto tema="la persona nuova">Contatti, tutori e certificato si completano poi dalla scheda in «Clienti».</Fumetto></div>
+    <div class="due">
+      <input class="inp" bind:value={nuova.nome} placeholder="Nome" aria-label="Nome" />
+      <input class="inp" bind:value={nuova.cognome} placeholder="Cognome" aria-label="Cognome" />
+    </div>
+    <label class="field"><span class="lbl">Data di nascita</span><input class="inp" type="date" bind:value={nuova.dataNascita} max={oggi} /></label>
+    {#snippet sotto()}
+      {#if pieno}
+        <button type="button" class="btn btn-secondary" disabled={!nuova.nome.trim() || !nuova.cognome.trim() || lavoroModulo} onclick={attesaDalModulo}>Metti in lista d'attesa</button>
+      {/if}
+    {/snippet}
+  </ModuloFoglio>
+{:else if elenco}
   {@const pieno = elenco.posti != null && elenco.iscritti.length >= elenco.posti}
   <div class="testa">
     <div>
@@ -179,10 +267,9 @@
 
   {#if !elenco.siTiene}<p class="hint nomargin">In questa data il turno non si tiene: le presenze non si segnano.</p>
   {:else if !elenco.puoSegnarePresenze && elenco.data > oggi}<p class="muted small nomargin">Le presenze si segnano il giorno della lezione.</p>{/if}
-  {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-  {#if errore}
-    <MessaggioBlocco testo={errore} />
-    {#if completo}
+  {#if msg}
+    <MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />
+    {#if msg.tipo === 'err' && completo}
       <div class="row a-capo">
         {#if completo.attesa}<button class="btn btn-secondary grow" onclick={completo.attesa}>Metti in lista d'attesa</button>{/if}
         <button class="btn btn-secondary grow" onclick={completo.soprannumero}>Iscrivi in soprannumero</button>
@@ -217,7 +304,7 @@
   {#if elenco.puoSegnarePresenze && elenco.iscritti.length}
     <div class="row a-capo">
       <button class="btn btn-secondary grow" onclick={tuttiPresenti}><Icona nome="check" />Segna tutti presenti</button>
-      <button class="btn grow {aperta || !principale ? 'btn-secondary' : 'btn-accent'}" disabled={salvando || !modificate} onclick={salvaPresenze}>
+      <button class="btn grow {!principale ? 'btn-secondary' : 'btn-accent'}" disabled={salvando || !modificate} onclick={salvaPresenze}>
         {salvando ? 'Salvo…' : modificate ? `Salva le presenze (${modificate})` : elenco.iscritti.some((i) => i.presente != null) ? 'Presenze salvate' : 'Salva le presenze'}
       </button>
     </div>
@@ -246,36 +333,10 @@
   {/if}
 
   {#if elenco.puoIscrivere}
-    {#if !aperta}
-      <button type="button" class="aggiungi-riga" onclick={() => ((aperta = true), (messaggio = ''))}><Icona nome="piu" /><span>Iscrivi a questo turno…</span></button>
-    {:else}
-      <div class="card iscrivi">
-        <label class="field"><span class="lbl">Cerca nell'anagrafica</span>
-          <input class="inp" bind:value={cerca} oninput={cercaPersone} placeholder="Nome e cognome" autocomplete="off" />
-        </label>
-        {#each trovate as p (p.id)}
-          <button class="trovata" onclick={() => iscrivi({ personaId: p.id })}>
-            <span>{p.cognome} {p.nome}</span><span class="muted small">{p.dataNascita ? dataBreve(p.dataNascita) : ''}</span>
-          </button>
-        {/each}
-        <div class="sep"><span class="lbl">Oppure una persona nuova</span>
-          <Fumetto tema="la persona nuova">Contatti, tutori e certificato si completano poi dalla scheda in «Clienti».</Fumetto></div>
-        <div class="due">
-          <input class="inp" bind:value={nuova.nome} placeholder="Nome" aria-label="Nome" />
-          <input class="inp" bind:value={nuova.cognome} placeholder="Cognome" aria-label="Cognome" />
-        </div>
-        <label class="field"><span class="lbl">Data di nascita</span><input class="inp" type="date" bind:value={nuova.dataNascita} max={oggi} /></label>
-        <button class="btn btn-accent" disabled={!nuova.nome.trim() || !nuova.cognome.trim()}
-                onclick={() => iscrivi({ nuovaPersona: { nome: nuova.nome, cognome: nuova.cognome, dataNascita: nuova.dataNascita || null } })}>Iscrivi al turno</button>
-        {#if pieno}
-          <button class="btn btn-secondary" disabled={!nuova.nome.trim() || !nuova.cognome.trim()}
-                  onclick={() => inAttesa({ nuovaPersona: { nome: nuova.nome, cognome: nuova.cognome, dataNascita: nuova.dataNascita || null } })}>Metti in lista d'attesa</button>
-        {/if}
-      </div>
-    {/if}
+    <button type="button" class="aggiungi-riga" onclick={() => (imposta(null), (aperta = true))}><Icona nome="piu" /><span>Iscrivi qualcuno…</span></button>
   {/if}
-{:else if errore}
-  <MessaggioBlocco testo={errore} />
+{:else if erroreCarico}
+  <MessaggioBlocco testo={erroreCarico} />
 {:else}
   <div class="card"><StatoVuoto caricamento /></div>
 {/if}
@@ -292,9 +353,10 @@
   /* Presente / Assente: un segmentato neutro (come tutti), da 44 px; senza nessuna voce scelta = non segnato */
   .pa { grid-template-columns: auto auto; flex-shrink: 0; }
   .pa button { padding: 0 var(--space-10); }
-  .iscrivi { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-12); }
+  .iscrivi-t { margin: 0; font-size: var(--text-lg); }
   .trovata { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); min-height: 44px; padding: var(--space-8) var(--space-10); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
   .trovata:hover { border-color: var(--cloro); }
+  .trovata:disabled { opacity: 0.6; cursor: default; }
   .sep { display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-6); }
   .attesa { display: flex; flex-direction: column; gap: var(--space-6); }
   .pos { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-sunken); display: inline-flex; align-items: center; justify-content: center;

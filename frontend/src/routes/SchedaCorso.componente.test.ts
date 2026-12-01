@@ -52,10 +52,55 @@ describe('SchedaCorso – schede', () => {
     expect(screen.getByRole('tab', { name: /Dettagli/ })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('«Modifica il corso…» porta alla scheda Dettagli', async () => {
+  it('«Modifica il corso…» apre il modulo del corso in un foglio, non cambia scheda', async () => {
     monta([lezione('l1', 1)]);
     await fireEvent.click(screen.getByRole('button', { name: 'Modifica il corso…' }));
-    expect(screen.getByRole('tab', { name: /Dettagli/ })).toHaveAttribute('aria-selected', 'true');
+    const foglio = await screen.findByRole('dialog', { name: 'Modifica il corso · Delfini' });
+    expect(within(foglio).getByRole('button', { name: 'Salva il corso' })).toHaveClass('btn-accent');
+    expect(within(foglio).getByRole('button', { name: 'Annulla' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Turni/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('la scheda Dettagli è in sola lettura anche per chi gestisce il corso: il modulo sta nel foglio', async () => {
+    monta([lezione('l1', 1)]);
+    await fireEvent.click(screen.getByRole('tab', { name: /Dettagli/ }));
+    expect(screen.getByRole('heading', { name: 'Dettagli del corso' })).toBeInTheDocument();
+    expect(document.querySelector('.dettagli form')).toBeNull();
+  });
+});
+
+describe('SchedaCorso – la barra di pagina (blocco 7, lotto 2)', () => {
+  it('il titolo è uno solo, nella barra; il ritorno è il pulsante-icona «Torna ai corsi» e non c\'è più il link «Corsi»', () => {
+    monta([lezione('l1', 1)]);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Delfini' })).toBeInTheDocument();
+    const torna = screen.getByRole('link', { name: 'Torna ai corsi' });
+    expect(torna).toHaveAttribute('href', '#/corsi');
+    expect(torna).toHaveClass('azione', 'cornice');
+    expect(screen.queryByRole('link', { name: 'Corsi' })).toBeNull();
+    expect(document.querySelector('.riassunto h1')).toBeNull();
+  });
+
+  it('il messaggio di chi ci ha portato qui è uno solo, nella card sopra le schede, e sparisce cambiando scheda', async () => {
+    render(SchedaCorso, { props: { corso: corso([lezione('l1', 1)]), corsi: [], spazi, fasce: [], personale: [], gestore: true, ricarica: async () => {}, messaggioIniziale: 'Corso creato: ora aggiungi i turni.' } });
+    expect(screen.getAllByRole('status').filter((n) => n.classList.contains('msg'))).toHaveLength(1);
+    expect(screen.getByText('Corso creato: ora aggiungi i turni.')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('tab', { name: /Dettagli/ }));
+    await waitFor(() => expect(screen.queryByText('Corso creato: ora aggiungi i turni.')).toBeNull());
+  });
+
+  it('un turno aggiunto con un avviso del server è un solo avviso (non «Attenzione:» in rosso)', async () => {
+    vi.spyOn(api, 'aggiungiLezione').mockResolvedValue({ valore: lezione('l9', 2), avvisi: ['Si sovrappone: Tartarughe.\nControlla: le corsie.'] } as never);
+    monta([lezione('l1', 1)]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Aggiungi un turno…' }));
+    const foglio = await screen.findByRole('dialog', { name: 'Nuovo turno · Delfini' });
+    await fireEvent.click(within(foglio).getByRole('button', { name: /Vasca grande/ }));
+    await fireEvent.submit(foglio.querySelector('form')!);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nuovo turno · Delfini' })).toBeNull());
+    const avviso = await screen.findByText(/Si sovrappone:/);
+    expect(avviso.closest('.msg')).toHaveAttribute('role', 'status');
+    expect(document.body.textContent).not.toContain('Attenzione:');
+    expect(screen.getByText('Delfini: turno aggiunto.')).toBeInTheDocument();
   });
 });
 
@@ -82,6 +127,27 @@ describe('SchedaCorso – un solo principale', () => {
     const dialogo = screen.getByRole('dialog', { name: 'Nuovo turno' });
     expect(within(dialogo).getByRole('button', { name: 'Aggiungi il turno' })).toHaveClass('btn-accent');
     expect(container.querySelectorAll('.btn-primary, .btn-accent')).toHaveLength(1);
+  });
+});
+
+describe('SchedaCorso – gli errori del menu rapido', () => {
+  it('fine uguale all\'inizio: dice che il turno non avrebbe durata, su due righe', async () => {
+    monta([lezione('l1', 1)]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Aggiungi un turno martedì' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Nuovo turno' });
+    await fireEvent.click(within(dialogo).getByRole('button', { name: 'Altro orario' }));
+    await fireEvent.input(within(dialogo).getByLabelText('Dalle'), { target: { value: '18:00' } });
+    await fireEvent.input(within(dialogo).getByLabelText('Alle'), { target: { value: '18:00' } });
+    await fireEvent.click(within(dialogo).getByRole('button', { name: 'Aggiungi il turno' }));
+    const errore = await within(dialogo).findByRole('alert');
+    expect(errore).toHaveTextContent('La fine del turno non è dopo l\'inizio');
+    expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
+  });
+
+  it('tutte le corsie occupate: «Cambia orario: scegline un altro o un altro giorno.»', async () => {
+    const sorgente = (await import('./SchedaCorso.svelte?raw')).default;
+    expect(sorgente).toContain('Cambia orario: scegline un altro o un altro giorno.');
+    expect(sorgente).not.toContain('Scegli un altro orario: o un altro giorno');
   });
 });
 

@@ -80,3 +80,18 @@ describe('BarraPagina', () => {
     for (const n of ['P', 'V', 'A']) expect(screen.getByRole('button', { name: n })).toBeInTheDocument();
   });
 });
+
+describe('BarraPagina – il ritorno all\'elenco', () => {
+  it('con «indietro» c\'è un pulsante-icona che torna all\'elenco, a sinistra del titolo, e il titolo è uno solo', () => {
+    render(BarraPagina, { props: { titolo: 'Delfini', indietro: { etichetta: 'Torna ai corsi', href: '#/corsi' } } });
+    const torna = screen.getByRole('link', { name: 'Torna ai corsi' });
+    expect(torna).toHaveAttribute('href', '#/corsi');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(torna.compareDocumentPosition(screen.getByRole('heading', { level: 1 })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('senza «indietro» non c\'è', () => {
+    render(BarraPagina, { props: { titolo: 'Corsi' } });
+    expect(screen.queryByRole('link', { name: /Torna/ })).toBeNull();
+  });
+});

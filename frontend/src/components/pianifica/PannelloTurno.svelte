@@ -6,7 +6,7 @@
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import MostraOccupati from './MostraOccupati.svelte';
   import { getContext, onDestroy } from 'svelte';
-  import { CHIAVE_FOGLIO, type StatoFoglio } from '../../lib/foglio';
+  import { CHIAVE_FOGLIO, lavoroFoglio, type StatoFoglio } from '../../lib/foglio';
   import { api, eAvviso, messaggioErrore, type PersonaStaff, type Postazione, type Richiesta, type Turno } from '../../lib/api';
   import { ora } from '../../lib/date';
   import { accavallato, candidati, formatH, gruppoDi, riservataBreve, testoPostazioneEliminata, testoRiservata, type TurnoBreve } from '../../lib/gestione';
@@ -56,9 +56,10 @@
   let mostraOccupati = $state(false);
   let lavoro = $state(false);
   const contenitore = getContext<StatoFoglio | undefined>(CHIAVE_FOGLIO);
-  $effect(() => { if (contenitore) contenitore.occupato = lavoro; });
+  const segnale = lavoroFoglio(contenitore);
+  $effect(() => segnale.imposta(lavoro));
   $effect(() => { lavorando = lavoro; });
-  onDestroy(() => { if (contenitore) contenitore.occupato = false; lavorando = false; });
+  onDestroy(() => { segnale.imposta(false); lavorando = false; });
   let avviso = $state<{ testo: string; riprova: () => void } | null>(null);
   // svelte-ignore state_referenced_locally
   let postazioneScelta = $state(nuovo?.postazioneId ?? '');
