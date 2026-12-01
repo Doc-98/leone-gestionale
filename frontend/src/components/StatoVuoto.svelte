@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
   import { CARICO } from '../lib/testi';
 
@@ -12,6 +13,7 @@
   let {
     testo = '',
     sotto,
+    spiega,
     caricamento = false,
     aggiungi,
     come = 'div',
@@ -21,6 +23,8 @@
     testo?: string;
     /** Una seconda riga corta, sotto il testo. */
     sotto?: string;
+    /** La spiegazione lunga, nel fumetto «i» accanto al testo (niente paragrafi in pagina). */
+    spiega?: { tema: string; testo: string };
     caricamento?: boolean;
     aggiungi?: { testo: string; onclick: () => void };
     come?: 'div' | 'li' | 'tr';
@@ -34,6 +38,8 @@
   {:else}
     {#if sotto}
       <span class="due"><span class="testo">{testo}</span><span class="sotto">{sotto}</span></span>
+    {:else if spiega}
+      <span class="con-spiega"><span class="testo">{testo}</span><Fumetto tema={spiega.tema}>{spiega.testo}</Fumetto></span>
     {:else}
       <span class="testo">{testo}</span>
     {/if}
@@ -59,5 +65,6 @@
   td { padding: var(--space-4) var(--space-14); background: var(--surface-sunken); border-top: 1px solid var(--line-soft); }
   .testo { white-space: nowrap; }
   .due { display: flex; flex-direction: column; min-width: 0; padding: var(--space-4) 0; }
+  .con-spiega { display: inline-flex; align-items: center; gap: var(--space-4); }
   .sotto { font-size: var(--text-xs); }
 </style>

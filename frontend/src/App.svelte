@@ -92,9 +92,9 @@
     { id: 'scadenze', nome: 'Scadenze', breve: 'Scadenze', titolo: 'Scadenze', gruppo: 'Accessi', permessi: ['CLIENTI'], larga: true, barra: true, icona: 'scadenze' },
     { id: 'incassi', nome: 'Incassi', breve: 'Incassi', titolo: 'Incassi', gruppo: 'Accessi', permessi: ['PAGAMENTI'], larga: true, barra: true, icona: 'incassi' },
     { id: 'macchine', nome: 'Phon e docce', breve: 'Phon', titolo: 'Phon e docce', gruppo: 'Accessi', permessi: ['BORSELLINO', 'IMPOSTAZIONI'], larga: true, barra: true, icona: 'macchine' },
-    { id: 'pianifica', nome: 'Pianificazione', breve: 'Pianifica', titolo: 'Pianificazione', gruppo: 'Gestione', permessi: ['PIANIFICAZIONE'], larga: true, icona: 'pianifica' },
-    { id: 'approva', nome: 'Richieste', breve: 'Richieste', titolo: 'Richieste', gruppo: 'Gestione', permessi: ['APPROVAZIONI'], larga: true, icona: 'approva' },
-    { id: 'modelli', nome: 'Settimana tipo', titolo: 'Settimana tipo', gruppo: 'Gestione', permessi: ['PIANIFICAZIONE'], larga: true, icona: 'modelli' },
+    { id: 'pianifica', nome: 'Pianificazione', breve: 'Pianifica', titolo: 'Pianificazione', gruppo: 'Gestione', permessi: ['PIANIFICAZIONE'], larga: true, barra: true, icona: 'pianifica' },
+    { id: 'approva', nome: 'Richieste', breve: 'Richieste', titolo: 'Richieste', gruppo: 'Gestione', permessi: ['APPROVAZIONI'], larga: true, barra: true, icona: 'approva' },
+    { id: 'modelli', nome: 'Settimana tipo', titolo: 'Settimana tipo', gruppo: 'Gestione', permessi: ['PIANIFICAZIONE'], larga: true, barra: true, icona: 'modelli' },
     // ── Impostazioni: tutte sotto una voce, per area (ADR 0024) ──
     { id: 'societa', nome: 'Dati, stagioni e gruppi', titolo: 'Dati, stagioni e gruppi', gruppo: 'Impostazioni', area: 'La società', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'societa',
       spiega: 'Chi siamo, stagioni e gruppi', dettaglio: 'Chi è la società (compare su ricevute ed email), le sue stagioni con la quota associativa e i gruppi di clienti.' },

@@ -1,10 +1,16 @@
 <script lang="ts">
+  import AvvisoConferma from '../components/AvvisoConferma.svelte';
+  import BarraPagina from '../components/BarraPagina.svelte';
   import Icona from '../components/Icona.svelte';
   import Foglio from '../components/Foglio.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import { api, eAvviso, messaggioErrore, TIPI_RICHIESTA, type Candidato, type Postazione, type Richiesta, type Turno } from '../lib/api';
   import { aggiungiGiorni, dataAgenda, giornoEsteso, giornoTitolo, iso, lunedi, ora } from '../lib/date';
   import { formatH, gruppoDi, orePerPersona } from '../lib/gestione';
-  import { asse, buchi, gruppoRichiesta, quandoInviata, type GruppoRichieste } from '../lib/richieste';
+  import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
+  import { CARICO } from '../lib/testi';
+  import { asse, buchi, conteggioRichieste, gruppoRichiesta, quandoInviata, type GruppoRichieste } from '../lib/richieste';
   import { areaDi, giornoBreve, traQuanto } from '../lib/turni';
   import { sessione } from '../lib/sessione.svelte';
   import { schermo } from '../lib/schermo.svelte';
@@ -23,8 +29,12 @@
   let turni = $state<Turno[]>([]);
   let postazioni = $state<Postazione[]>([]);
   let caricamento = $state(true);
-  let errore = $state('');
-  let messaggio = $state('');
+  /**
+   * Un solo messaggio per pagina, nella card dove si è agito; il più recente toglie il precedente e scegliere un'altra
+   * richiesta lo fa sparire. `dove`: «pagina» (l'elenco), «dettaglio» (la richiesta aperta, anche nel foglio) e
+   * `richiesta:<id>` (la card di una richiesta, sul telefono).
+   */
+  let msg = $state<MessaggioPagina | null>(null);
   let lavoro = $state(false);
   let sceltaId = $state('');
   let nota = $state('');
@@ -36,7 +46,8 @@
 
   api.postazioni().then((p) => (postazioni = p)).catch(() => {});
 
-  async function carica() {
+  /** `true` se ha caricato */
+  async function carica(segnalaErrore = true): Promise<boolean> {
     caricamento = true;
     try {
       richieste = (await api.richiesteDaGestire()).sort((a, b) => a.turno.data.localeCompare(b.turno.data) || a.turno.inizio.localeCompare(b.turno.inizio));
@@ -50,14 +61,21 @@
         const a = [aggiungiGiorni(lunedi(date.at(-1)!), 6), aggiungiGiorni(da, 90)].sort()[0];
         turni = (await api.turniTutti(da, a)).filter((t) => t.stato === 'PIANIFICATO');
       }
+      return true;
     } catch (e) {
-      errore = messaggioErrore(e);
+      if (segnalaErrore) msg = { dove: 'pagina', tipo: 'err', testo: messaggioErrore(e) };
+      return false;
     } finally {
       caricamento = false;
     }
   }
   carica();
 
+  /** Un tocco dell'utente su un'altra richiesta: il messaggio della precedente non c'entra più */
+  function scegliTu(id: string) {
+    msg = null;
+    scegli(id);
+  }
   function scegli(id: string) {
     sceltaId = id;
     nota = '';
@@ -162,17 +180,29 @@
     return '';
   }
 
-  async function esegui(fai: () => Promise<unknown>, ok: string) {
-    errore = messaggio = '';
+  /** Dove si scrive un errore: nel dettaglio (computer e foglio), sul telefono nella card della richiesta */
+  const doveErrore = (r: Richiesta) => (schermo.larga || foglio ? 'dettaglio' : `richiesta:${r.id}`);
+
+  /**
+   * L'esito di un'azione riuscita, dopo aver ricaricato l'elenco. Se la richiesta c'è ancora (una proposta) resta nel suo
+   * dettaglio; se è uscita dall'elenco (approvata, lasciata scoperta) la scelta è passata a un'altra e il «fatto» sta in cima
+   * alla pagina, visibile anche con l'elenco vuoto. Se l'azione è andata ma l'elenco non si è aggiornato, lo dice come avviso.
+   */
+  function esito(r: Richiesta, ok: string, ricaricato: boolean) {
+    if (!ricaricato) return void (msg = { dove: 'pagina', tipo: 'avviso', testo: `${ok}\nNon riesco ad aggiornare l'elenco: ricarica la pagina.` });
+    msg = { dove: schermo.larga && richieste.some((x) => x.id === r.id) ? 'dettaglio' : 'pagina', tipo: 'ok', testo: ok };
+  }
+
+  async function esegui(r: Richiesta, fai: () => Promise<unknown>, ok: string) {
+    msg = null;
     avviso = null;
     lavoro = true;
     try {
       await fai();
-      messaggio = ok;
       foglio = false;
-      await carica();
+      esito(r, ok, await carica(false));
     } catch (e) {
-      errore = messaggioErrore(e);
+      msg = { dove: doveErrore(r), tipo: 'err', testo: messaggioErrore(e) };
     } finally {
       lavoro = false;
     }
@@ -180,25 +210,25 @@
 
   async function proponi(r: Richiesta, forza = false) {
     const c = candidati?.find((x) => x.persona.id === collega);
-    if (!c) return void (errore = 'Scegli a chi proporla.');
-    errore = messaggio = '';
+    if (!c) return void (msg = { dove: doveErrore(r), tipo: 'err', testo: 'Scegli a chi proporla.' });
+    msg = null;
     lavoro = true;
     try {
       await api.proponi(r.id, c.persona.id, forza);
-      messaggio = `Proposta inviata a ${nome1(c.persona.nome)}: se accetta, la sostituzione è già confermata.`;
       avviso = null;
       foglio = false;
-      await carica();
-      scegli(r.id);
+      const ricaricato = await carica(false);
+      if (ricaricato) scegli(r.id);
+      esito(r, `Proposta inviata a ${nome1(c.persona.nome)}: se accetta, la sostituzione è già confermata.`, ricaricato);
     } catch (e) {
       if (eAvviso(e)) avviso = { testo: e.message, conferma: () => proponi(r, true) };
-      else errore = messaggioErrore(e);
+      else msg = { dove: doveErrore(r), tipo: 'err', testo: messaggioErrore(e) };
     } finally {
       lavoro = false;
     }
   }
 
-  const scoperto = (r: Richiesta) => esegui(() => api.senzaSostituto(r.id, nota || undefined), 'Il turno resta da assegnare: lo trovi scoperto in Pianificazione.');
+  const scoperto = (r: Richiesta) => esegui(r, () => api.senzaSostituto(r.id, nota || undefined), 'Il turno resta da assegnare: lo trovi scoperto in Pianificazione.');
   const notaPredefinita = $derived(`Va bene · ${sessione.utente?.nome ?? ''}`);
 
   /** Le due azioni della richiesta: [testo, cosa fa, serve scegliere un collega?] */
@@ -207,19 +237,19 @@
     const proponiT = sceltoNome ? `Proponi a ${nome1(sceltoNome)}` : 'Proponi a…';
     if (r.tipo === 'SOSTITUZIONE') {
       if (r.stato === 'IN_ATTESA_APPROVAZIONE' && r.collega)
-        return [{ t: `Conferma ${nome1(r.collega.nome)}`, f: () => esegui(() => api.approva(r.id, nota || undefined), `Confermata: il turno passa a ${r.collega!.nome}.`) },
+        return [{ t: `Conferma ${nome1(r.collega.nome)}`, f: () => esegui(r, () => api.approva(r.id, nota || undefined), `Confermata: il turno passa a ${r.collega!.nome}.`) },
           { t: sceltoNome ? proponiT : 'Proponi a un altro', f: () => proponi(r), collega: true }];
       return [{ t: proponiT, f: () => proponi(r), collega: true }, { t: 'Lascia scoperto', f: () => scoperto(r) }];
     }
     if (r.tipo === 'CAMBIO_ORARIO') {
       const b = buchi(r.turno.inizio, r.turno.fine, r.nuovoInizio!, r.nuovoFine!);
       const chi = nome1(r.richiedente.nome);
-      if (!b.length) return [{ t: 'Approva il cambio', f: () => esegui(() => api.approva(r.id, nota || undefined), 'Approvato: l’orario è aggiornato.') }];
-      return [{ t: 'Approva e crea il turno', f: () => esegui(() => api.approva(r.id, nota || undefined, true), `Approvato: ${chi} ha il nuovo orario e ${b.map(([a, c]) => `${a}–${c}`).join(', ')} è un turno da assegnare in Pianificazione.`) },
-        { t: 'Approva senza turno', f: () => esegui(() => api.approva(r.id, nota || undefined), `Approvato: ${chi} ha il nuovo orario e ${b.map(([a, c]) => `dalle ${a} alle ${c}`).join(', ')} la postazione resta scoperta.`) }];
+      if (!b.length) return [{ t: 'Approva il cambio', f: () => esegui(r, () => api.approva(r.id, nota || undefined), 'Approvato: l’orario è aggiornato.') }];
+      return [{ t: 'Approva e crea il turno', f: () => esegui(r, () => api.approva(r.id, nota || undefined, true), `Approvato: ${chi} ha il nuovo orario e ${b.map(([a, c]) => `${a}–${c}`).join(', ')} è un turno da assegnare in Pianificazione.`) },
+        { t: 'Approva senza turno', f: () => esegui(r, () => api.approva(r.id, nota || undefined), `Approvato: ${chi} ha il nuovo orario e ${b.map(([a, c]) => `dalle ${a} alle ${c}`).join(', ')} la postazione resta scoperta.`) }];
     }
     if (r.stato === 'IN_ATTESA_APPROVAZIONE')
-      return [{ t: 'Conferma lo scambio', f: () => esegui(() => api.approva(r.id, nota || undefined), 'Scambio confermato: i turni sono aggiornati.') }];
+      return [{ t: 'Conferma lo scambio', f: () => esegui(r, () => api.approva(r.id, nota || undefined), 'Scambio confermato: i turni sono aggiornati.') }];
     return [];
   }
 
@@ -239,7 +269,7 @@
   <span class="lbl">{r.collega && r.stato === 'IN_ATTESA_COLLEGA' ? `${r.propostaDa ? 'Proposta' : 'Chiesta'} a ${r.collega.nome}: aspetta la risposta. Vuoi proporla a un altro?`
     : r.collega ? `${nome1(r.collega.nome)} l’ha presa. Confermala, o proponila a un altro:` : `Nessuno l’ha ancora presa: a chi la proponi?`}</span>
   <div class="cand" role="radiogroup" aria-label="A chi proporla">
-    {#if !candidati}<span class="muted small vuoto-c">…</span>{/if}
+    {#if !candidati}<StatoVuoto caricamento />{/if}
     {#each visibili as c (c.persona.id)}
       {@const o = oreSettimana(c.persona.id, r.turno.data)}
       <button type="button" role="radio" aria-checked={collega === c.persona.id} class:occ={!!c.occupato} onclick={() => ((collega = c.persona.id), (avviso = null))}>
@@ -248,13 +278,12 @@
         <span class="s stato" class:libero={!c.occupato}>{statoCand(c, r)}</span>
       </button>
     {:else}
-      {#if candidati}<span class="muted small vuoto-c">Tutti quelli che possono lavorare qui sono già in turno.</span>{/if}
+      {#if candidati}<StatoVuoto testo="Nessuno è libero." spiega={{ tema: 'chi può coprire', testo: 'Tutti quelli che possono lavorare qui sono già in turno: con «Mostra anche chi è già in turno» li vedi comunque.' }} />{/if}
     {/each}
   </div>
   {#if nOccupati}<button type="button" class="mini-btn tratteggio" aria-expanded={mostraOccupati} onclick={() => (mostraOccupati = !mostraOccupati)}>
     {mostraOccupati ? 'Nascondi chi è già in turno' : `Mostra anche chi è già in turno (${nOccupati})`}</button>{/if}
-  {#if avviso}<div class="avviso" role="alert"><span>{avviso.testo}</span><span class="riga-az"><button type="button" class="mini-btn" onclick={() => (avviso = null)}>Lascia stare</button>
-    <button type="button" class="mini-btn pieno-warn" onclick={avviso.conferma}>Proponi comunque</button></span></div>{/if}
+  {#if avviso}<AvvisoConferma testo={avviso.testo} conferma="Proponi comunque" {lavoro} onconferma={avviso.conferma} onlascia={() => (avviso = null)} />{/if}
   <span class="muted small">Se la proposta viene accettata, la sostituzione è approvata da sola; altrimenti torna aperta a tutti.</span>
 {/snippet}
 
@@ -283,6 +312,7 @@
   {#if r.stato === 'IN_ATTESA_APPROVAZIONE' || r.tipo === 'CAMBIO_ORARIO'}
     <label class="field"><span class="lbl">Nota per lo staff (facoltativa)</span><input class="inp" placeholder={notaPredefinita} bind:value={nota} maxlength="500" /></label>
   {/if}
+  {#if messaggioIn(msg, 'dettaglio')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
   {#if az.length}
     <div class="azioni">
       {#each az as a, i (i)}<button class="btn {i === 0 ? 'btn-primary' : 'btn-secondary'}" type="button" disabled={lavoro || (!!a.collega && !collega)} onclick={a.f}>{a.t}</button>{/each}
@@ -293,29 +323,31 @@
 {/snippet}
 
 <section class="page">
-  <span class="muted sotto-p">{nDecidere} da decidere · {nCoprire} da coprire</span>
-  {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+  <BarraPagina titolo="Richieste" />
+  <p class="muted small nomargin">{caricamento ? CARICO : conteggioRichieste(nDecidere, nCoprire)}</p>
+  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
 
   {#if schermo.larga}
-    <div class="colonne-p">
-      <div class="card elenco">
-        {#each gruppi as g (g.nome)}
-          <div class="gruppo-t lbl">{g.nome}</div>
-          {#each g.voci as r (r.id)}
-            <button type="button" aria-pressed={sceltaId === r.id} onclick={() => scegli(r.id)}>
-              <span class="t"><b>{breve(r)}</b><span>{sotto(r)}</span></span>{@render tipo(r)}
-            </button>
+    {#if !richieste.length}
+      <div class="card"><StatoVuoto testo="Nessuna richiesta." caricamento={caricamento} /></div>
+    {:else}
+      <div class="colonne-p">
+        <div class="card elenco">
+          {#each gruppi as g (g.nome)}
+            <div class="gruppo-t lbl">{g.nome}</div>
+            {#each g.voci as r (r.id)}
+              <button type="button" aria-pressed={sceltaId === r.id} onclick={() => scegliTu(r.id)}>
+                <span class="t"><b>{breve(r)}</b><span>{sotto(r)}</span></span>{@render tipo(r)}
+              </button>
+            {/each}
           {/each}
-        {:else}
-          <p class="muted vuoto">{caricamento ? '…' : 'Nessuna richiesta.'}</p>
-        {/each}
+        </div>
+        <section class="card pann dettaglio">
+          {#if scelta}{@render dettaglio(scelta)}
+          {:else}<StatoVuoto testo="Niente da decidere." />{/if}
+        </section>
       </div>
-      <section class="card pann dettaglio">
-        {#if scelta}{@render dettaglio(scelta)}
-        {:else}<p class="muted niente">{caricamento ? '…' : 'Niente da decidere: tutto in ordine.'}</p>{/if}
-      </section>
-    </div>
+    {/if}
   {:else}
     {#each richieste.filter((r) => gruppoRichiesta(r) !== 'Aspettano il collega') as r (r.id)}
       {@const az = azioni(r)}
@@ -330,22 +362,23 @@
         {/if}
         {#if r.messaggio}<span class="muted citazione">«{r.messaggio}»</span>{/if}
         {#if effetto(r)}<span class="effetto"><Icona nome="avviso" />{effetto(r)}</span>{/if}
+        {#if messaggioIn(msg, `richiesta:${r.id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
         <div class="due-b">
           {#each az as a, i (i)}
-            <button class="btn {i === 0 ? 'btn-primary' : 'btn-secondary'}" type="button" disabled={lavoro}
+            <button class="btn btn-secondary" type="button" disabled={lavoro}
               onclick={() => { if (sceltaId !== r.id) scegli(r.id); if (a.collega) foglio = true; else a.f(); }}>{a.collega ? (i === 0 ? 'Proponi a…' : 'Proponi a un altro') : a.t}</button>
           {/each}
         </div>
       </article>
     {:else}
-      <p class="muted niente">{caricamento ? '…' : 'Niente da decidere: tutto in ordine.'}</p>
+      <div class="card"><StatoVuoto testo={richieste.length ? 'Niente da decidere.' : 'Nessuna richiesta.'} caricamento={caricamento} /></div>
     {/each}
     {#if richieste.some((r) => gruppoRichiesta(r) === 'Aspettano il collega')}
       <section class="aspettano">
         <span class="lbl">Aspettano il collega</span>
         <div class="card lista-a">
           {#each richieste.filter((r) => gruppoRichiesta(r) === 'Aspettano il collega') as r (r.id)}
-            <button type="button" class="voce-a" onclick={() => (scegli(r.id), (foglio = true))}>
+            <button type="button" class="voce-a" onclick={() => (scegliTu(r.id), (foglio = true))}>
               <span class="t"><b>{dataAgenda(r.turno.data)} · {r.tipo === 'SCAMBIO' ? `scambio ${breve(r)}` : `${r.collega?.nome} per ${r.richiedente.nome}`}</b>
                 <span>{r.propostaDa ? 'proposta da te · se accetta è già confermata' : `${nome1(r.collega?.nome ?? '?')} non ha ancora risposto`}</span></span>
               <Icona nome="dx" class="chev" />
@@ -364,7 +397,6 @@
 {/if}
 
 <style>
-  .sotto-p { margin-top: calc(-1 * var(--space-8)); }
   .elenco { flex: 1 1 320px; max-width: 400px; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
   .elenco > button { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-14); border: none; border-top: 1px solid var(--line-soft);
     background: var(--surface); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
@@ -375,11 +407,9 @@
   /* titoli dei gruppi, su una fascia appena più scura */
   .gruppo-t { padding: var(--space-8) var(--space-14); background: var(--surface-sunken); color: var(--seg-fg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .gruppo-t:first-child { border-top: none; }
-  .vuoto { padding: var(--space-16); margin: 0; }
   .tipo { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--surface-sunken); color: var(--seg-fg); white-space: nowrap; }
   .tipo.sost { background: var(--warn-bg); color: var(--warn); }
   .dettaglio { flex: 999 1 520px; max-width: none; padding: var(--space-20) var(--space-20); gap: var(--space-16); }
-  .niente { margin: calc(var(--space-16) * 2) 0; text-align: center; }
   /* intestazione del dettaglio: tipo, titolo, giorno e orario su una fascia appena più scura */
   .testa-d { display: flex; flex-direction: column; gap: var(--space-8); margin: calc(-1 * var(--space-20)) calc(-1 * var(--space-20)) var(--space-4); padding: var(--space-16) var(--space-20);
     background: var(--surface-sunken); border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; }
@@ -412,15 +442,10 @@
   .cand .ore { width: 46px; text-align: right; }
   .cand .stato { width: 150px; text-align: right; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
   .cand .stato.libero { color: var(--ok); }
-  .vuoto-c { padding: var(--space-12); }
   .ore-b { width: 44px; height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; flex-shrink: 0; }
   .ore-b i { display: block; height: 100%; background: var(--cloro); }
   .mini-btn { height: 34px; } /* un po' più alto del .mini-btn globale (32px) */
   .mini-btn.tratteggio { align-self: flex-start; border-style: dashed; }
-  .mini-btn.pieno-warn { background: var(--warn); border-color: var(--warn); color: var(--surface); }
-  .avviso { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn);
-    font-size: var(--text-sm); font-weight: 600; }
-  .riga-az { display: flex; gap: var(--space-8); justify-content: flex-end; }
   .azioni { display: flex; gap: var(--space-10); flex-wrap: wrap; }
   .azioni .btn { height: 44px; padding: 0 var(--space-20); }
   /* telefono */

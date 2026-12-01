@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import PerPersona from './PerPersona.svelte';
 import type { PersonaStaff, Postazione, Turno } from '../../lib/api';
@@ -24,5 +24,24 @@ describe('PerPersona', () => {
     render(PerPersona, { props: { giorni, turni: [turno('t1', 'm1', null), turno('t2', null, null)], personale, postazioni, assegna: vi.fn() } as never });
     expect(screen.getAllByRole('button', { name: /^Scoperto:/ })).toHaveLength(1);
     expect(screen.getByText(/postazione eliminata/, { selector: '.sr' })).toBeInTheDocument();
+  });
+
+  it('scegliendo un turno scoperto compare «Annulla la scelta» (btn-sm), che toglie la scelta; niente X né «Lascia stare»', async () => {
+    render(PerPersona, { props: { giorni, turni: [turno('t1', 'm1', null)], personale, postazioni, assegna: vi.fn() } as never });
+    await fireEvent.click(screen.getByRole('button', { name: /^Scoperto:/ }));
+    const annulla = screen.getByRole('button', { name: 'Annulla la scelta' });
+    expect(annulla).toHaveClass('btn', 'btn-sm');
+    expect(screen.queryByRole('button', { name: 'Lascia stare' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Chiudi il messaggio' })).toBeNull();
+    await fireEvent.click(annulla);
+    expect(screen.queryByRole('button', { name: 'Annulla la scelta' })).toBeNull();
+  });
+
+  it('mostra il messaggio della pagina solo se è per la card «persona»', () => {
+    const { unmount } = render(PerPersona, { props: { giorni, turni: [], personale, postazioni, assegna: vi.fn(), messaggio: { dove: 'persona', tipo: 'err', testo: 'Non si può: prova.\nPuoi riprovare: tra poco.' } } as never });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    unmount();
+    render(PerPersona, { props: { giorni, turni: [], personale, postazioni, assegna: vi.fn(), messaggio: { dove: 'pianta', tipo: 'err', testo: 'Altro.' } } as never });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

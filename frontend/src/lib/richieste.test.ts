@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cosaCambia, cosaDaFare, descrivi, descriviRichiestaSulTurno, esito, gruppoRichiesta, ordinaDaCoprire, passi } from './richieste';
+import { conteggioRichieste, conteggioRichiesteAperte, cosaCambia, cosaDaFare, descrivi, descriviRichiestaSulTurno, esito, gruppoRichiesta, ordinaDaCoprire, passi } from './richieste';
 import type { Richiesta, Turno } from './api';
 
 const turno = (data: string): Turno => ({
@@ -105,5 +105,17 @@ describe('le richieste viste dal coordinatore', () => {
     expect(descriviRichiestaSulTurno(scambio)).toBe('C\'è uno scambio con Marta Neri in corso su questo turno');
     expect(descriviRichiestaSulTurno(base({ tipo: 'SCAMBIO' }))).toContain('un collega');
     expect(cosaDaFare(base({ tipo: 'SCAMBIO', stato: 'IN_ATTESA_APPROVAZIONE', collega: marta }))).toBe('Scambio da decidere');
+  });
+});
+
+describe('le righe delle richieste', () => {
+  it('conteggioRichieste scrive sempre le due voci', () => {
+    expect(conteggioRichieste(2, 1)).toBe('2 da decidere · 1 da coprire');
+    expect(conteggioRichieste(0, 0)).toBe('0 da decidere · 0 da coprire');
+  });
+  it('conteggioRichiesteAperte salta le voci a zero', () => {
+    expect(conteggioRichiesteAperte(2, 1)).toBe('2 da decidere · 1 da coprire');
+    expect(conteggioRichiesteAperte(0, 3)).toBe('3 da coprire');
+    expect(conteggioRichiesteAperte(0, 0)).toBe('');
   });
 });

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icona from './Icona.svelte';
+  import StatoVuoto from './StatoVuoto.svelte';
   import type { PersonaBreve, Postazione } from '../lib/api';
   import { formatH, gruppi, nomeCorto, type Gruppo } from '../lib/gestione';
   import { oreTra } from '../lib/date';
@@ -129,7 +130,7 @@
         </div>
       {/if}
     {:else}
-      {#if !eliminate.length}<p class="muted small nessuna">{caricamento ? '…' : 'Nessuna postazione: aggiungile da «Mansioni e postazioni».'}</p>{/if}
+      {#if !eliminate.length}<StatoVuoto {caricamento} testo="Nessuna postazione." spiega={{ tema: 'le postazioni', testo: 'Aggiungile da «Mansioni e postazioni», nelle impostazioni.' }} />{/if}
     {/each}
     {#if eliminate.length}
       <div class="area-t eliminate" role="row"><span role="rowheader"><i></i>Postazioni eliminate</span></div>
@@ -209,5 +210,4 @@
   .nuova-post:hover { background: var(--cloro-soft); border-style: solid; }
   .nuova-post b { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--cloro-soft); }
   .nuova-post b :global(.ic) { width: 14px; height: 14px; }
-  .nessuna { padding: var(--space-16); margin: 0; }
 </style>

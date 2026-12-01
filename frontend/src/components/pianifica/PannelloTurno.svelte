@@ -1,17 +1,20 @@
 <script lang="ts">
+  import AvvisoConferma from '../AvvisoConferma.svelte';
   import Icona from '../Icona.svelte';
   import Conferma from '../Conferma.svelte';
+  import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import { api, eAvviso, messaggioErrore, type PersonaStaff, type Postazione, type Richiesta, type Turno } from '../../lib/api';
   import { giornoTitolo, ora } from '../../lib/date';
   import { accavallato, candidati, formatH, gruppoDi, testoPostazioneEliminata, testoRiservata, type TurnoBreve } from '../../lib/gestione';
   import { areaDi } from '../../lib/turni';
+  import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
   import { descriviRichiestaSulTurno } from '../../lib/richieste';
 
   /**
    * Il turno scelto nella pianificazione: orario, chi lo fa (un tocco su «Assegna»), annulla o lascia scoperto.
    * Con turno null è un turno nuovo su una postazione libera.
    */
-  let { turno, nuovo, postazioni, personale, turni, richiesta, compatto = false, fatto, chiudi }: {
+  let { turno, nuovo, postazioni, personale, turni, richiesta, compatto = false, fatto, messaggio = null, segnala, chiudi }: {
     turno: Turno | null;
     nuovo?: { postazioneId: string; data: string; inizio?: string; fine?: string };
     postazioni: Postazione[];
@@ -21,9 +24,22 @@
     richiesta?: Richiesta;
     /** sul telefono (dentro un foglio): senza intestazione propria */
     compatto?: boolean;
-    fatto: (messaggio: string) => void;
+    /** Il turno è cambiato: la pagina mostra il «fatto» (e `chiude` se il pannello si chiude subito dopo) */
+    fatto: (messaggio: string, chiude?: boolean) => void;
+    /** Il messaggio della pagina (uno solo per tutta la pagina): qui si vede quello della card «pannello» */
+    messaggio?: MessaggioPagina | null;
+    segnala?: (m: MessaggioPagina | null) => void;
     chiudi: () => void;
   } = $props();
+
+  const DOVE = 'pannello';
+  /** Senza `segnala` (il pannello da solo) il messaggio resta qui; con la pagina ce n'è uno solo */
+  let locale = $state<MessaggioPagina | null>(null);
+  const msg = $derived(messaggioIn(segnala ? messaggio : locale, DOVE));
+  function imposta(m: MessaggioPagina | null) {
+    if (segnala) segnala(m);
+    else locale = m;
+  }
 
   // svelte-ignore state_referenced_locally
   const iniziale = { inizio: ora(turno?.inizio ?? nuovo?.inizio ?? '16:00'), fine: ora(turno?.fine ?? nuovo?.fine ?? '19:00') };
@@ -31,9 +47,7 @@
   let fine = $state(iniziale.fine);
   let mostraOccupati = $state(false);
   let lavoro = $state(false);
-  let errore = $state('');
   let avviso = $state<{ testo: string; riprova: () => void } | null>(null);
-  let esito = $state('');
   // svelte-ignore state_referenced_locally
   let postazioneScelta = $state(nuovo?.postazioneId ?? '');
 
@@ -57,20 +71,20 @@
     return p ? `${gruppoDi(p).nome} · ${gruppoDi(p).etichetta}` : (turni.find((x) => x.id === t.id)?.postazione ?? '');
   };
 
-  async function salva(personaId: string | null, forza: boolean, messaggio: string) {
+  async function salva(personaId: string | null, forza: boolean, testoFatto: string) {
     if (eliminata) return;
-    errore = '';
+    imposta(null);
     avviso = null;
     lavoro = true;
     try {
       const input = { postazioneId, data, inizio, fine, personaId, note: turno?.note ?? null, forza };
       if (turno) await api.modificaTurno(turno.id, input);
       else await api.creaTurno(input);
-      esito = messaggio;
-      fatto(messaggio);
+      if (!segnala) locale = { dove: DOVE, tipo: 'ok', testo: testoFatto };
+      fatto(testoFatto);
     } catch (e) {
-      if (eAvviso(e)) avviso = { testo: e.message, riprova: () => salva(personaId, true, messaggio) };
-      else errore = messaggioErrore(e);
+      if (eAvviso(e)) avviso = { testo: e.message, riprova: () => salva(personaId, true, testoFatto) };
+      else imposta({ dove: DOVE, tipo: 'err', testo: messaggioErrore(e) });
     } finally {
       lavoro = false;
     }
@@ -83,10 +97,10 @@
     lavoro = true;
     try {
       await api.annullaTurno(turno.id);
-      fatto('Turno annullato.');
+      fatto('Turno annullato.', true);
       chiudi();
     } catch (e) {
-      errore = messaggioErrore(e);
+      imposta({ dove: DOVE, tipo: 'err', testo: messaggioErrore(e) });
     } finally {
       lavoro = false;
     }
@@ -147,12 +161,10 @@
     <span class="avviso">{turno.persona.nome} ha anche un turno che si accavalla: {nomePostazioneDi(conflitto)}, {conflitto.inizio}–{conflitto.fine}.</span>
   {/if}
   {#if avviso}
-    <div class="avviso con-azione" role="alert"><span>{avviso.testo}</span>
-      <span class="riga-az"><button type="button" class="mini-btn" onclick={() => (avviso = null)}>Lascia stare</button><button type="button" class="mini-btn pieno-warn" onclick={avviso.riprova}>Assegna comunque</button></span></div>
+    <AvvisoConferma testo={avviso.testo} conferma="Assegna comunque" {lavoro} onconferma={avviso.riprova} onlascia={() => (avviso = null)} />
   {/if}
   <span class="muted small">{testoRiservata(postazione)}Prima chi è libero, dal meno carico. La barretta sono le ore della settimana.</span>
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-  {#if esito && !avviso && !errore}<span class="fatto" role="status">{esito}</span>{/if}
+  {#if msg && !avviso}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
 
   {/if}
   {#if eliminata}
@@ -196,11 +208,7 @@
   .nessuno { padding: var(--space-12); margin: 0; }
   .mini-btn { height: 34px; } /* un po' più alto del .mini-btn globale (32px) */
   .mini-btn.tratteggio { align-self: flex-start; border-style: dashed; white-space: normal; text-align: left; height: auto; min-height: 34px; padding: var(--space-6) var(--space-12); }
-  .mini-btn.pieno-warn { background: var(--warn); border-color: var(--warn); color: var(--surface); }
   .avviso { padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn); font-size: var(--text-sm); font-weight: 600; }
-  .con-azione { display: flex; flex-direction: column; gap: var(--space-8); }
-  .riga-az { display: flex; gap: var(--space-8); justify-content: flex-end; }
-  .fatto { padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--passa-bg); color: var(--passa-fg); font-size: var(--text-sm); font-weight: 600; }
   .fondo { display: flex; gap: var(--space-8); justify-content: space-between; flex-wrap: wrap; }
   .fondo :global(.btn.rosso-pieno) { height: 40px; padding: 0 var(--space-16); background: var(--danger); border: 1.5px solid var(--danger); color: var(--on-danger); }
   /* armato resta pieno: altrimenti «Annulla?» diventa uguale a «Lascia scoperto» lì accanto */

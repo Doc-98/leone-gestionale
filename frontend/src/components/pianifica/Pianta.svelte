@@ -1,5 +1,12 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import AvvisoConferma from '../AvvisoConferma.svelte';
+  import GuidaScelta from './GuidaScelta.svelte';
   import Icona from '../Icona.svelte';
+  import MessaggioBlocco from '../MessaggioBlocco.svelte';
+  import { impila } from '../../lib/impila';
+  import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
+  import type { EsitoAssegna } from '../../lib/gestione';
   import type { PersonaStaff, Postazione, Turno } from '../../lib/api';
   import { iso, ora } from '../../lib/date';
   import { giornoBreve } from '../../lib/turni';
@@ -12,14 +19,31 @@
    * trascina da una postazione all'altra. Chi non può lavorare su una postazione (spogliatoio dell'altro sesso) non ci
    * si può lasciare; due turni accavallati della stessa persona chiedono conferma.
    */
-  let { giorni, turni, personale, postazioni, assegna }: {
+  let { giorni, turni, personale, postazioni, assegna, messaggio = null, segnala }: {
     giorni: string[];
     turni: Turno[];
     personale: PersonaStaff[];
     postazioni: Postazione[];
     /** da = il turno da cui la persona viene spostata (resta scoperto) */
-    assegna: (t: Turno, p: PersonaStaff | null, forza: boolean, da?: Turno) => Promise<boolean>;
+    assegna: (t: Turno, p: PersonaStaff | null, forza: boolean, da?: Turno) => Promise<EsitoAssegna>;
+    /** Il messaggio della pagina (uno solo): qui si vede quello della card «pianta» */
+    messaggio?: MessaggioPagina | null;
+    segnala?: (m: MessaggioPagina | null) => void;
   } = $props();
+
+  const DOVE = 'pianta';
+  /** Senza `segnala` (la pianta da sola) il messaggio resta qui; con la pagina ce n'è uno solo */
+  let locale = $state<MessaggioPagina | null>(null);
+  const msg = $derived(messaggioIn(segnala ? messaggio : locale, DOVE));
+  function imposta(tipo: MessaggioPagina['tipo'], testo: string) {
+    const m = { dove: DOVE, tipo, testo };
+    if (segnala) segnala(m);
+    else locale = m;
+  }
+  function togliMessaggio() {
+    if (segnala) segnala(null);
+    else locale = null;
+  }
 
   const oggi = iso(new Date());
   // svelte-ignore state_referenced_locally
@@ -32,7 +56,17 @@
   let inMano = $state<{ persona: PersonaStaff; da?: Turno } | null>(null);
   let sopra = $state('');
   let mostraOccupati = $state(false);
-  let avviso = $state<{ testo: string; conferma?: () => void; tono: 'warn' | 'ok' | 'cloro' } | null>(null);
+  /** Solo l'accavallamento da confermare: ogni altro esito è il messaggio della pagina */
+  let avviso = $state<{ testo: string; conferma: () => void } | null>(null);
+  let lavoro = $state(false);
+  /** Cambiando settimana la scelta in mano e l'accavallamento da confermare non c'entrano più */
+  $effect(() => {
+    void giorni[0];
+    untrack(() => {
+      avviso = null;
+      inMano = null;
+    });
+  });
 
   const delGiorno = $derived(turni.filter((t) => t.data === giorno).sort((a, b) => a.inizio.localeCompare(b.inizio)));
   const aree = $derived(gruppi(postazioni));
@@ -52,19 +86,29 @@
     const p = mano.persona;
     if (mano.da?.id === t.id) return void (inMano = null);
     if (!ammessa(postDi(t), p)) {
-      avviso = { testo: `${p.nome} non può lavorare qui: ${testoRiservata(postDi(t)).trim().toLowerCase().replace('.', '')}.`, tono: 'warn' };
+      avviso = null;
+      imposta('err', `${p.nome} non può lavorare qui: ${testoRiservata(postDi(t)).trim().toLowerCase().replace('.', '')}.`);
       return;
     }
     const acc = turni.find((x) => x.persona?.id === p.id && x.id !== mano.da?.id && x.id !== t.id && siAccavallano(breve(x), breve(t)));
     const esegui = async (forza: boolean) => {
       avviso = null;
-      if (await assegna(t, p, forza, mano.da)) {
-        avviso = { testo: `${nome1(p.nome)} ${mano.da ? 'spostato' : 'messo'} su ${t.postazione}, ${ora(t.inizio)}–${ora(t.fine)}.`, tono: 'ok' };
-        inMano = null;
+      lavoro = true;
+      try {
+        const r = await assegna(t, p, forza, mano.da);
+        if (typeof r === 'object') avviso = { testo: r.avviso, conferma: () => esegui(true) }; // l'accavallamento lo dice il server
+        else if (r) {
+          imposta('ok', `${nome1(p.nome)} ${mano.da ? 'spostato' : 'messo'} su ${t.postazione}, ${ora(t.inizio)}–${ora(t.fine)}.`);
+          inMano = null;
+        }
+      } finally {
+        lavoro = false;
       }
     };
-    if (acc) avviso = { testo: `${p.nome} ha già un turno ${ora(acc.inizio)}–${ora(acc.fine)} (${acc.postazione}): i due turni si accavallano.`, conferma: () => esegui(true), tono: 'warn' };
-    else await esegui(false);
+    if (acc) {
+      togliMessaggio();
+      avviso = { testo: `${p.nome} ha già un turno ${ora(acc.inizio)}–${ora(acc.fine)} (${acc.postazione}): i due turni si accavallano.`, conferma: () => esegui(true) };
+    } else await esegui(false);
   }
 
   function prendi(e: DragEvent, persona: PersonaStaff, da?: Turno) {
@@ -74,7 +118,7 @@
   }
 
   async function togli(t: Turno) {
-    if (await assegna(t, null, false)) avviso = { testo: `${t.postazione}, ${ora(t.inizio)}–${ora(t.fine)}: ora è scoperto.`, tono: 'ok' };
+    if (await assegna(t, null, false)) imposta('ok', `${t.postazione}, ${ora(t.inizio)}–${ora(t.fine)}: ora è scoperto.`);
   }
 
   const riass = $derived.by(() => {
@@ -86,7 +130,7 @@
 <div class="barra">
   <div class="giorni" role="group" aria-label="Giorno">
     {#each giorni as g (g)}
-      <button type="button" aria-pressed={giorno === g} onclick={() => ((giorno = g), (avviso = null))}
+      <button type="button" aria-pressed={giorno === g} onclick={() => ((giorno = g), (avviso = null), togliMessaggio())}
         aria-label={`${giornoBreve(g).l} ${giornoBreve(g).n}${scopertiDel(g) ? `, ${scoperto(scopertiDel(g))}` : ''}`}>
         <span>{giornoBreve(g).l}</span><b>{giornoBreve(g).n}</b>{#if scopertiDel(g)}<i class="punto"></i>{/if}
       </button>
@@ -96,14 +140,11 @@
   <span class="muted small">{riass}</span>
 </div>
 
-{#if avviso || inMano}
-  <div class="avviso t-{avviso?.tono ?? 'cloro'}" role="status">
-    <span>{avviso?.testo ?? `Ora tocca la postazione per ${nome1(inMano!.persona.nome)}.`}</span>
-    {#if avviso?.conferma}<button class="mini-btn" type="button" onclick={() => (avviso = null)}>Lascia stare</button><button class="mini-btn pieno-warn" type="button" onclick={avviso.conferma}>Assegna comunque</button>
-    {:else if inMano && !avviso}<button class="mini-btn" type="button" onclick={() => (inMano = null)}>Annulla</button>{/if}
-    <button type="button" class="x-btn" aria-label="Chiudi il messaggio" onclick={() => ((avviso = null), (inMano = null))}><Icona nome="chiudi" /></button>
-  </div>
+{#if inMano}
+  <GuidaScelta testo={`Ora tocca la postazione per ${nome1(inMano.persona.nome)}.`} onannulla={() => (inMano = null)} />
 {/if}
+{#if avviso}<AvvisoConferma testo={avviso.testo} conferma="Assegna comunque" {lavoro} onconferma={avviso.conferma} onlascia={() => (avviso = null)} />{/if}
+{#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
 
 <div class="colonne-p">
   <div class="princ card pianta">
@@ -143,7 +184,7 @@
 
   <aside class="lato-p card staff-p">
     <span class="intesta"><h2 class="grow">Staff</h2><span class="muted small">{personale.length}</span></span>
-    <div class="seg tre" role="group" aria-label="Filtra">
+    <div class="seg" style:--n="3" use:impila role="group" aria-label="Filtra">
       <button type="button" aria-pressed={filtro === ''} onclick={() => (filtro = '')}>Tutti</button>
       <button type="button" aria-pressed={filtro === 'M'} onclick={() => (filtro = 'M')}>Uomini</button>
       <button type="button" aria-pressed={filtro === 'F'} onclick={() => (filtro = 'F')}>Donne</button>
@@ -190,13 +231,6 @@
   .giorni button[aria-pressed='true'] { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
   .giorni button[aria-pressed='true'] span { color: color-mix(in srgb, var(--on-fill) 70%, transparent); }
   .punto { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--ferma); box-shadow: 0 0 0 2px var(--carta); }
-  .avviso { align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: var(--space-10); min-height: 40px; padding: var(--space-4) var(--space-6) var(--space-4) var(--space-14);
-    border-radius: var(--radius-md); font-size: var(--text-md); font-weight: 600; flex-wrap: wrap; }
-  .avviso.t-cloro { background: var(--cloro-soft); color: var(--cloro-ink); }
-  .avviso.t-warn { background: var(--warn-bg); color: var(--warn); }
-  .avviso.t-ok { background: var(--passa-bg); color: var(--passa-fg); }
-  .avviso .x-btn { color: inherit; }
-  .mini-btn.pieno-warn { background: var(--warn); border-color: var(--warn); color: var(--surface); }
   /* la pianta: un riquadro per area, che si dispongono da soli per stare nello schermo */
   .pianta { padding: var(--space-14); display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-14); align-content: start; }
   .area { position: relative; padding: var(--space-12); border-radius: var(--radius-md); background: var(--a-bg); border: 2px solid var(--a); display: flex; flex-direction: column; gap: var(--space-10); }
@@ -224,7 +258,6 @@
   .staff-p { padding: var(--space-14); gap: var(--space-10); }
   .intesta { display: flex; align-items: baseline; gap: var(--space-8); }
   .intesta h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 800; }
-  .seg.tre { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cerca { position: relative; display: block; }
   .cerca :global(.ic) { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); }
   .cerca .inp { padding-left: 38px; }
