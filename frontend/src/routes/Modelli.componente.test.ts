@@ -382,3 +382,23 @@ describe('Settimana tipo – testi, lingua e colori (blocco 7, lotto 3)', () => 
     expect(fonteModelli).not.toMatch(/font-size:\s*1[01](\.5)?px/);
   });
 });
+
+describe('Settimana tipo – tablet (768–1023 px)', () => {
+  beforeEach(() => { Object.assign(schermo, { larga: false, media: true }); });
+  afterEach(() => { schermo.media = false; });
+
+  it('mostra la griglia (non i giorni in lista) e «Genera un mese…» apre un foglio', async () => {
+    render(Modelli);
+    expect(await screen.findByRole('grid', { name: 'Settimana tipo per postazione' })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Genera un mese…' }));
+    expect(await screen.findByRole('dialog', { name: 'Genera un mese' })).toBeInTheDocument();
+  });
+
+  it('un turno della griglia si apre in un foglio, non nel pannello a lato', async () => {
+    render(Modelli);
+    await waitFor(() => expect(document.querySelector('.blk')).not.toBeNull());
+    await fireEvent.click(document.querySelector('.blk') as HTMLElement);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(document.querySelector('aside.lato-p')).toBeNull();
+  });
+});

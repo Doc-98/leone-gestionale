@@ -161,17 +161,20 @@
 </div>
 
 <style>
-  /* la griglia sta nello spazio che c'è (colonne da 88 px); se non basta scorre dentro la card e un'ombra al bordo lo dice (`data-sx` / `data-dx`) */
+  /* la griglia sta nello spazio che c'è (prima colonna da 104 px, giorni da 84 px: a 1024 px stanno nei 694 px della colonna principale); se non basta scorre dentro la card e un'ombra al bordo lo dice (`data-sx` / `data-dx`) */
   .cornice-s { position: relative; overflow: hidden; }
   .cornice-s::before, .cornice-s::after { content: ''; position: absolute; top: 0; bottom: 0; width: var(--space-16); pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 2; }
   .cornice-s::before { left: 0; background: linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent); }
   .cornice-s::after { right: 0; background: linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent); }
   .cornice-s:global([data-sx])::before, .cornice-s:global([data-dx])::after { opacity: 1; }
   .scorre { padding: 0; overflow-x: auto; }
-  .gr { min-width: calc(112px + var(--n) * 88px); }
-  .riga-gr { display: grid; grid-template-columns: 112px repeat(var(--n), minmax(0, 1fr)); }
+  .gr { min-width: calc(104px + var(--n) * 84px); }
+  .riga-gr { display: grid; grid-template-columns: 104px repeat(var(--n), minmax(0, 1fr)); }
   .th { padding: var(--space-10) var(--space-8); display: flex; flex-direction: column; align-items: center; line-height: 1.15; border-bottom: 1px solid var(--line); }
-  .th.primo { align-items: flex-start; justify-content: flex-end; padding-left: var(--space-12); }
+  /* se la griglia scorre, la prima colonna (e il nome dell'area) restano fermi a sinistra */
+  .th.primo, .nome-r { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+  .area-t > span { position: sticky; left: var(--space-12); }
+  .th.primo { align-items: flex-start; justify-content: flex-end; padding-left: var(--space-10); }
   .th b { font-family: var(--font-display); font-size: 20px; font-weight: 800; }
   .th b.solo { font-size: var(--text-lg); }
   .th.oggi { background: var(--cloro-soft); color: var(--cloro-ink); }
@@ -182,16 +185,18 @@
     text-transform: uppercase; color: var(--a-fg); background: var(--a-bg); border-top: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--a); }
   .area-t span { display: inline-flex; align-items: center; gap: var(--space-8); }
   .area-t i { width: 10px; height: 10px; border-radius: 3px; background: var(--a); display: inline-block; }
-  .nome-r { padding: var(--space-8) var(--space-12); font-size: var(--text-md); display: flex; flex-direction: column; justify-content: center; gap: 1px; border-top: 1px solid var(--line-soft); min-width: 0; }
-  .nome-r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nome-r { padding: var(--space-8) var(--space-6) var(--space-8) var(--space-10); font-size: var(--text-md); display: flex; flex-direction: column; justify-content: center; gap: 1px; border-top: 1px solid var(--line-soft); min-width: 0; }
+  /* il nome sta su due righe al massimo, poi «…» solo se proprio non ci sta; le ore sotto non si tagliano */
+  .nome-r > span:first-child { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+  .nome-r .ore-r { white-space: nowrap; }
   .ore-r { font-size: var(--text-xs); color: var(--muted); }
   .ore-r.sotto { color: var(--warn); font-weight: 700; }
   .cella { padding: 3px; border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: 52px; min-width: 0; }
   .cella.oggi { background: color-mix(in srgb, var(--cloro) 5%, transparent); }
-  .blk { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 5px 6px; border-radius: 8px; border: none; background: var(--a-bg); color: var(--a-fg);
+  .blk { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 5px 3px; border-radius: 8px; border: none; background: var(--a-bg); color: var(--a-fg);
     font: inherit; text-align: left; cursor: pointer; min-width: 0; }
-  .blk .o { font-family: var(--font-mono); font-size: var(--text-2xs); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; }
-  .blk .p { font-size: var(--text-xs); font-weight: 700; color: var(--ink); overflow: hidden; white-space: nowrap; }
+  .blk .o { font-family: var(--font-mono); font-size: var(--text-2xs); letter-spacing: -0.04em; white-space: nowrap; overflow: hidden; }
+  .blk .p { font-size: var(--text-xs); font-weight: 700; letter-spacing: -0.02em; color: var(--ink); overflow: hidden; white-space: nowrap; }
   /* scoperto: bianco a righe rosse con il bordo rosso, per non confondersi con nessun colore di area */
   .blk.vuoto { background: repeating-linear-gradient(135deg, var(--surface) 0 7px, var(--ferma-bg) 7px 10px); color: var(--ferma-fg); box-shadow: inset 0 0 0 2px var(--ferma); }
   .blk.vuoto .p { color: var(--ferma-fg); }

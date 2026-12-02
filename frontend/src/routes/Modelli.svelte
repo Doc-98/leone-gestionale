@@ -275,13 +275,15 @@
       <div class="princ">
         {#if messaggioIn(msg, 'griglia')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
         <span class="muted small riga-corta"><span class="testo-st">{riepilogoSettimanaTipo(scelto.righe.length, oreSett, senzaNessuno, schermo.stretta)}</span><Fumetto tema="la settimana tipo">Una postazione è una persona alla volta: per averne di più, aggiungi una postazione. Chi è indicato viene messo nei turni generati; gli altri restano scoperti.</Fumetto></span>
-        {#if schermo.larga}
+        {#if !schermo.larga}
+          <button class="btn btn-secondary" type="button" onclick={() => (generaTel = true)}>Genera un mese…</button>
+        {/if}
+        {#if schermo.media}
           <GrigliaPostazioni colonne={COLONNE} {postazioni} {blocchi} scelto={riga?.id ?? ''} etichetta="Settimana tipo per postazione"
             apri={(id) => { const r = scelto.righe.find((x) => x.id === id); if (r) apriRiga(r, r.postazioneId, r.giornoSettimana); }}
             nuovo={(p, c) => apriRiga(null, p, Number(c))}
             nuovaPostazione={sessione.puo('ANAGRAFICHE_STAFF') ? aggiungiPostazione : undefined} />
         {:else}
-          <button class="btn btn-secondary" type="button" onclick={() => (generaTel = true)}>Genera un mese…</button>
           {#each [1, 2, 3, 4, 5, 6, 7] as g (g)}
             {@const delGiorno = scelto.righe.filter((r) => r.giornoSettimana === g).sort((a, b) => a.inizio.localeCompare(b.inizio))}
             <div class="giorno">
@@ -320,7 +322,7 @@
 
 {#snippet pannelloRiga()}
   <ModuloFoglio primario="Salva il turno" chiudi={() => (riga = null)} onsalva={salvaRiga} inCorso={lavoro} disabilitato={!fGiorni.length} errore={messaggioIn(msg, 'riga')?.testo ?? ''}>
-    {#if riga && !riga.id && !schermo.larga}
+    {#if riga && !riga.id && !schermo.media}
       <label class="field"><span class="lbl">Postazione</span>
         <select class="inp" bind:value={riga.postazioneId}>{#each postazioni as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select>
       </label>
