@@ -179,6 +179,7 @@
   .fum-i[aria-expanded='true'] { background: var(--cloro-soft); color: var(--cloro-ink); }
 
   .bolla {
+    text-transform: none; letter-spacing: normal; /* dentro un `.lbl` (maiuscolo, spaziato) la bolla resta testo normale */
     position: fixed; z-index: 50; box-sizing: border-box;
     width: max-content; max-width: 280px; /* il limite vero lo mette lo stile in linea (finestra senza barra di scorrimento) */
     background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-md);

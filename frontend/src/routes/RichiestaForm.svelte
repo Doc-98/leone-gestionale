@@ -1,27 +1,32 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import Avatar from '../components/Avatar.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
-  import { api, messaggioErrore, type PersonaBreve, type TipoRichiesta, type Turno } from '../lib/api';
+  import ModuloFoglio from '../components/ModuloFoglio.svelte';
+  import { api, type PersonaBreve, type TipoRichiesta, type Turno } from '../lib/api';
   import { aggiungiGiorni, iso, ora } from '../lib/date';
+  import { impila } from '../lib/impila';
   import { quando } from '../lib/richieste';
-  import { occupato } from '../lib/turni';
+  import { areaDi, occupato } from '../lib/turni';
 
   /**
-   * Una richiesta su un mio turno (mockup di ottobre 2026): prima si sceglie cosa (sostituzione, scambio, cambio orario),
-   * poi i dettagli. La sostituzione parte aperta a tutti; si può chiedere a un collega preciso, e chi è già in turno
-   * in quell'orario si vede subito.
+   * «Chiedi un cambio» su un mio turno (mockup di ottobre 2026), nel `ModuloFoglio` del foglio aperto dalla pagina (il titolo
+   * con data e orario del turno lo mette lei): prima si sceglie cosa (sostituzione, scambio, cambio orario), poi i dettagli.
+   * La sostituzione parte aperta a tutti; si può chiedere a un collega preciso, e chi è già in turno in quell'orario si
+   * vede subito. L'errore del salvataggio resta nel foglio; il «fatto» lo dice `fatto`, nella card del turno.
    */
-  let { turno, fatto, tipoIniziale = null }: { turno: Turno; fatto: (messaggio: string) => void; tipoIniziale?: TipoRichiesta | null } = $props();
+  let { turno, fatto, chiudi }: {
+    turno: Turno; fatto: (messaggio: string) => void; chiudi: () => void;
+  } = $props();
 
-  let tipo = $state<TipoRichiesta | null>(untrack(() => tipoIniziale));
+  let tipo = $state<TipoRichiesta | null>(null);
   // il form parte dall'orario attuale del turno e poi vive di vita propria
   let nuovoInizio = $state(untrack(() => ora(turno.inizio)));
   let nuovoFine = $state(untrack(() => ora(turno.fine)));
   let collegaId = $state(''); // vuoto = sostituzione aperta a tutti
   let turnoCollegaId = $state('');
   let messaggio = $state('');
-  let errore = $state('');
-  let lavoro = $state(false);
 
   let colleghi = $state<PersonaBreve[]>([]);
   let turniColleghi = $state<Turno[]>([]);
@@ -36,40 +41,30 @@
     { id: 'CAMBIO_ORARIO', nome: 'Cambio orario', desc: 'Stesso turno, inizio o fine diversi', icona: 'ore' },
   ];
 
-  async function invia(e: SubmitEvent) {
-    e.preventDefault();
+  async function invia() {
     if (!tipo) return;
-    errore = '';
-    lavoro = true;
-    try {
-      await api.creaRichiesta({
-        tipo,
-        turnoId: turno.id,
-        nuovoInizio: tipo === 'CAMBIO_ORARIO' ? nuovoInizio : null,
-        nuovoFine: tipo === 'CAMBIO_ORARIO' ? nuovoFine : null,
-        collegaId: tipo === 'SOSTITUZIONE' && collegaId ? collegaId : null,
-        turnoCollegaId: tipo === 'SCAMBIO' ? turnoCollegaId : null,
-        messaggio: messaggio || null,
-      });
-      fatto(
-        tipo === 'CAMBIO_ORARIO' ? 'Richiesta inviata: ora la deve approvare il coordinatore.'
-        : tipo === 'SCAMBIO' ? 'Proposta di scambio inviata al collega.'
-        : collegaId ? 'Richiesta inviata al collega.' : 'Richiesta pubblicata: la vede chi è libero in quell\'orario.',
-      );
-    } catch (err) {
-      errore = messaggioErrore(err);
-    } finally {
-      lavoro = false;
-    }
+    await api.creaRichiesta({
+      tipo,
+      turnoId: turno.id,
+      nuovoInizio: tipo === 'CAMBIO_ORARIO' ? nuovoInizio : null,
+      nuovoFine: tipo === 'CAMBIO_ORARIO' ? nuovoFine : null,
+      collegaId: tipo === 'SOSTITUZIONE' && collegaId ? collegaId : null,
+      turnoCollegaId: tipo === 'SCAMBIO' ? turnoCollegaId : null,
+      messaggio: messaggio || null,
+    });
+    fatto(
+      tipo === 'CAMBIO_ORARIO' ? 'Richiesta inviata: ora la deve approvare il coordinatore.'
+      : tipo === 'SCAMBIO' ? 'Proposta di scambio inviata al collega.'
+      : collegaId ? 'Richiesta inviata al collega.' : 'Richiesta pubblicata: la vede chi è libero in quell\'orario.',
+    );
   }
   const nomeCollega = $derived(colleghi.find((c) => c.id === collegaId)?.nome.split(' ')[0]);
+  const primario = $derived(tipo === 'SOSTITUZIONE' ? (collegaId ? `Chiedi a ${nomeCollega}` : 'Chiedi a tutti') : tipo === 'SCAMBIO' ? 'Proponi lo scambio' : 'Chiedi il cambio orario');
+  const iniziali = (nome: string) => nome.split(' ').map((x) => x[0]).join('').slice(0, 2);
 </script>
 
-<form class="form" onsubmit={invia}>
-  <div class="card riepilogo">
-    <div class="postazione">{turno.postazione}</div>
-    <div class="muted small">{quando(turno)}</div>
-  </div>
+<ModuloFoglio {primario} {chiudi} onsalva={invia} lavoroTesto="Mando…" senzaPrimario={!tipo} disabilitato={tipo === 'SCAMBIO' && !turnoCollegaId}>
+  <div class="card riepilogo ar-{areaDi(turno.postazione)}"><span class="segno-area"></span><b class="postazione">{turno.postazione}</b></div>
 
   {#if !tipo}
     <div class="scelte">
@@ -82,23 +77,25 @@
       {/each}
     </div>
   {:else}
-    <div class="seg tre" role="group" aria-label="Tipo di richiesta">
-      {#each TIPI as k (k.id)}<button type="button" aria-pressed={tipo === k.id} onclick={() => (tipo = k.id)}>{k.nome}</button>{/each}
+    <div class="field">
+      <div class="seg" style:--n={3} use:impila role="group" aria-label="Tipo di richiesta">
+        {#each TIPI as k (k.id)}<button type="button" aria-pressed={tipo === k.id} onclick={() => (tipo = k.id)}>{k.nome}</button>{/each}
+      </div>
     </div>
 
     {#if tipo === 'SOSTITUZIONE'}
       <div class="field">
-        <span class="lbl">A chi la chiedi</span>
+        <span class="lbl titolo-c">A chi la chiedi<Fumetto tema="la sostituzione">Se un collega accetta, la richiesta passa al coordinatore, che conferma chi ti sostituisce.</Fumetto></span>
         <div class="colleghi" role="radiogroup" aria-label="A chi chiedi la sostituzione">
-          <button type="button" role="radio" aria-checked={collegaId === ''} class="collega" class:on={collegaId === ''} onclick={() => (collegaId = '')}>
-            <span class="av">··</span><span class="grow nome">Chiunque sia libero</span><span class="muted small">aperta a tutti</span>
+          <button type="button" role="radio" aria-checked={collegaId === ''} class="collega" class:scelto={collegaId === ''} onclick={() => (collegaId = '')}>
+            <Avatar iniziali="··" misura={30} /><span class="testo"><span class="nome">Chiunque sia libero</span><span class="stato small">aperta a tutti</span></span>
           </button>
           {#each colleghi as c (c.id)}
             {@const occ = occupato(c.id, turno, turniColleghi)}
-            <button type="button" role="radio" aria-checked={collegaId === c.id} class="collega" class:on={collegaId === c.id} class:spento={!!occ}
+            <button type="button" role="radio" aria-checked={collegaId === c.id} class="collega" class:scelto={collegaId === c.id}
                     disabled={!!occ} onclick={() => (collegaId = c.id)}>
-              <span class="av">{c.nome.split(' ').map((x) => x[0]).join('').slice(0, 2)}</span><span class="grow nome">{c.nome}</span>
-              <span class="small" class:libero={!occ}>{occ ? `in turno alle ${ora(occ.inizio)}` : 'libero'}</span>
+              <Avatar iniziali={iniziali(c.nome)} misura={30} /><span class="testo"><span class="nome">{c.nome}</span>
+                <span class="stato small" class:occupato={!!occ}>{occ ? `in turno alle ${ora(occ.inizio)}` : 'libero'}</span></span>
             </button>
           {/each}
         </div>
@@ -119,34 +116,29 @@
 
     <label class="field"><span class="lbl">Messaggio (facoltativo)</span>
       <input class="inp" bind:value={messaggio} maxlength="500" placeholder="es. ho un esame" /></label>
-
-    {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-    <button class="btn btn-primary" disabled={lavoro || (tipo === 'SCAMBIO' && !turnoCollegaId)}>
-      {lavoro ? 'Mando…' : tipo === 'SOSTITUZIONE' ? (collegaId ? `Chiedi a ${nomeCollega}` : 'Chiedi a tutti') : tipo === 'SCAMBIO' ? 'Proponi lo scambio' : 'Chiedi il cambio orario'}</button>
-    {#if tipo === 'SOSTITUZIONE'}<p class="muted small nomargin">Se un collega accetta, la richiesta passa al coordinatore, che conferma chi ti sostituisce.</p>{/if}
   {/if}
-</form>
+</ModuloFoglio>
 
 <style>
-  .form { display: flex; flex-direction: column; gap: var(--space-14); }
-  .riepilogo { padding: var(--space-12) var(--space-14); }
-  .postazione { font-weight: 600; }
-  .tre { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  select.inp { appearance: auto; }
+  .riepilogo { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-14); min-width: 0; }
+  .postazione { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .titolo-c { display: inline-flex; align-items: center; gap: var(--space-4); }
+  .due { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-10); }
   .scelte { display: flex; flex-direction: column; gap: var(--space-8); }
   .scelta { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-14); border-radius: var(--radius-md); border: 1px solid var(--line);
     background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; font: inherit; width: 100%; }
   .scelta b { display: block; font-size: var(--text-md); }
-  .scelta .icona { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--cloro-soft); color: var(--cloro-ink); flex-shrink: 0; }
+  .scelta .icona { width: 38px; height: 38px; border-radius: var(--radius-sm); display: grid; place-items: center; background: var(--cloro-soft); color: var(--cloro-ink); flex-shrink: 0; }
   .scelta > :global(.ic:last-child) { color: var(--muted); }
   .colleghi { display: flex; flex-direction: column; gap: var(--space-6); max-height: 300px; overflow-y: auto; }
-  .collega { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); border: 1px solid var(--line);
-    background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; font: inherit; min-height: 44px; }
-  .collega.on { border-color: var(--cloro); background: var(--cloro-soft); }
-  .collega.spento { opacity: 0.5; cursor: default; }
-  .collega .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--cloro-soft); color: var(--cloro-ink); font-size: 11px; font-weight: 700; flex-shrink: 0; }
-  .collega .nome { font-weight: 600; font-size: var(--text-md); }
-  .collega .small { color: var(--warn); white-space: nowrap; }
-  .collega .small.libero { color: var(--passa); }
-  .collega .muted.small { color: var(--muted); }
+  /* il fondo e il bordo del collega scelto sono di `.scelto` (app.css); a destra c'è posto per il segno check */
+  .collega { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) calc(var(--space-8) + var(--space-16) + var(--space-8)) var(--space-8) var(--space-12); border-radius: var(--radius-md); border-width: 1px; border-style: solid;
+    cursor: pointer; font: inherit; min-height: 44px; text-align: left; }
+  .collega:not(.scelto) { border-color: var(--line); background: var(--surface); color: var(--ink); }
+  .collega:disabled { opacity: 0.6; cursor: default; }
+  /* il nome sta su una riga e sotto, in piccolo, se è libero o a che ora è già in turno */
+  .collega .testo { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .collega .nome { font-weight: 600; font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .collega .stato { white-space: nowrap; color: var(--muted); }
+  .collega .stato.occupato { color: var(--warn); }
 </style>

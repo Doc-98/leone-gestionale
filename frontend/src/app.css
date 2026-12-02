@@ -43,6 +43,7 @@
   --on-ink-veil: rgba(255, 255, 255, 0.12);
   --on-ink-track: rgba(255, 255, 255, 0.14);
   --on-ink-badge: rgba(255, 255, 255, 0.2);
+  --on-ink-line: rgba(255, 255, 255, 0.35); /* il filo di un pulsante vuoto su hero (hero è scuro in tutti e due i temi) */
   /* Pulsante chiaro sui fondi scuri (hero, barra di salvataggio): bianco con inchiostro scuro, uguali nei due temi */
   --chiaro-su-hero: #ffffff;     /* fondo */
   --on-chiaro-su-hero: #10212b;  /* testo, 16,5:1 */
@@ -275,6 +276,12 @@ button.x-btn.conf-armata { height: 32px; padding: 0 var(--space-8); border-radiu
 .btn-sm .ic { width: 18px; height: 18px; }
 .btn-sm::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 .btn-sm.sx { align-self: flex-start; }
+/* Pulsante chiaro su un fondo `hero` (il prossimo turno, la barra della selezione, la card delle ore): una sola regola per il colore;
+   la misura è quella di `.btn-sm` (o di `.b-chiaro` nella barra della selezione). `.btn-su-hero-vuoto` è l'azione meno importante, col filo. */
+.btn-su-hero, .b-chiaro { border: none; background: var(--chiaro-su-hero); color: var(--on-chiaro-su-hero); font-weight: 700; cursor: pointer; }
+.btn-su-hero:disabled, .b-chiaro:disabled { opacity: 0.6; cursor: default; }
+.btn-su-hero-vuoto { border: 1px solid var(--on-ink-line); background: transparent; color: var(--on-ink); font-weight: 600; cursor: pointer; }
+.btn-su-hero-vuoto[aria-pressed='true'] { background: var(--on-ink-track); }
 /* Tranquillo: senza bordo, per «Mostra tutto» e simili in fondo a un elenco */
 .btn-quieto { background: transparent; color: var(--cloro); border: none; }
 .btn-quieto:hover { background: var(--cloro-soft); color: var(--cloro-ink); }
@@ -440,6 +447,9 @@ a.tile { color: var(--ink); text-decoration: none; }
   background: var(--cloro); pointer-events: none;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4 4 10-10'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4 4 10-10'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* Per le celle strette (il giorno del mese, il blocco della settimana a colonne) il segno check coprirebbe il contenuto: resta il fondo e il bordo
+   di `.scelto`, senza il segno (lo stato lo dice anche `aria-pressed`). */
+.scelto.senza-segno::after { content: none; }
 /* Casella con l'area di tocco da 44px: la <label class="casella"> contiene la casella vera (trasparente, copre tutta l'area) e il
    <span class="quadro"> da 20px che si vede. Il posto nel layout lo decide chi la usa (margini negativi per non allargare la riga). */
 .casella { position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; cursor: pointer; }

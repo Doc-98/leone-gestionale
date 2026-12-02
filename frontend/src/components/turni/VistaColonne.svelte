@@ -1,21 +1,31 @@
 <script lang="ts">
+  import Icona from '../Icona.svelte';
+  import MessaggioBlocco from '../MessaggioBlocco.svelte';
+  import StatoVuoto from '../StatoVuoto.svelte';
   import type { Turno } from '../../lib/api';
   import { aggiungiGiorni, formatOre, giornoEsteso, ora } from '../../lib/date';
-  import { areaDi, attivo, conMe, nomiCon, fasce, giornoBreve, orario, posizione } from '../../lib/turni';
+  import { messaggioIn, type MessaggioPagina } from '../../lib/messaggio';
+  import { areaDi, attivo, conMe, fasce, giornoBreve, modificabile, nomiCon, orario, posizione, postazioneBreve } from '../../lib/turni';
 
   /**
-   * La settimana a colonne (variante C del mockup, per il PC): i turni come blocchi sull'orario, la linea dell'ora
-   * attuale; a destra il turno scelto con le richieste. Il resto della colonna lo riempie la pagina (snippet «lato»).
+   * La settimana a colonne (variante C del mockup, per il PC): i turni come blocchi sull'orario (l'orario su una riga e sotto
+   * la postazione in breve), la linea dell'ora attuale in `cloro`; a destra il turno scelto, con il suo «Chiedi un cambio…».
+   * Il blocco scelto ha `.scelto` senza il segno check (`.senza-segno`). Il resto della colonna lo riempie la pagina (snippet «lato»).
    */
-  let { lun, turni, staff, oggi, adesso, nota, onchiedi, lato }: {
+  let { lun, turni, staff, oggi, adesso, nota, onchiedi, onscegli, lato, messaggio = null, caricamento = false }: {
     lun: string;
     turni: Turno[];
     staff: Turno[];
     oggi: string;
     adesso: number;
     nota: (t: Turno) => string | null;
-    onchiedi: (t: Turno, tipo: 'SOSTITUZIONE' | 'SCAMBIO' | 'CAMBIO_ORARIO') => void;
+    onchiedi: (t: Turno, dove: string) => void;
+    /** Si è toccato un altro blocco */
+    onscegli?: () => void;
     lato?: import('svelte').Snippet;
+    /** Il messaggio della pagina, se è per la card del turno scelto */
+    messaggio?: MessaggioPagina | null;
+    caricamento?: boolean;
   } = $props();
 
   const PX = 43;
@@ -45,10 +55,10 @@
       {#each giorni as g (g)}
         <span class="col" class:oggi={g === oggi} style:background-size="100% {PX}px">
           {#each validi.filter((t) => t.data === g) as t (t.id)}
-            <button type="button" class="blocco ar-{areaDi(t.postazione)}" class:scelto={scelto?.id === t.id} class:passato={g < oggi}
+            <button type="button" class="blocco ar-{areaDi(t.postazione)}" class:scelto={scelto?.id === t.id} class:senza-segno={scelto?.id === t.id} class:passato={g < oggi}
               style:top="{posizione(t.inizio, f.da, PX)}px" style:height="{posizione(t.fine, f.da, PX) - posizione(t.inizio, f.da, PX) - 4}px"
-              onclick={() => (sceltoId = t.id)} aria-label={`${giornoEsteso(t.data)}, ${orario(t)}, ${t.postazione}`}>
-              <b class="m">{ora(t.inizio)}</b><span class="m">fino alle {ora(t.fine)}</span><span>{t.postazione}</span><span class="h">{formatOre(Number(t.ore))} h</span>
+              aria-pressed={scelto?.id === t.id} onclick={() => { sceltoId = t.id; onscegli?.(); }} aria-label={`${giornoEsteso(t.data)}, ${orario(t)}, ${t.postazione}`}>
+              <b class="m">{orario(t)}</b><span>{postazioneBreve(t.postazione)}</span>
             </button>
           {/each}
           {#if g === oggi && adessoTop >= 0 && adessoTop <= altezza}<span class="adesso" style:top="{adessoTop}px"></span>{/if}
@@ -61,25 +71,22 @@
     {#if scelto}
       {@const con = conMe(scelto, staff)}
       {@const n = nota(scelto)}
-      <section class="card dett ar-{areaDi(scelto.postazione)}">
-        <span class="lbl">{giornoEsteso(scelto.data)}{scelto.data === oggi ? ' · oggi' : ''}</span>
+      {@const dove = `turno:${scelto.id}`}
+      {@const mio = messaggioIn(messaggio, dove)}
+      <section class="card dett ar-{areaDi(scelto.postazione)}" class:passato={scelto.data < oggi}>
+        <h2 class="titolo-card">{giornoEsteso(scelto.data)}{scelto.data === oggi ? ' · oggi' : ''}</h2>
         <span class="sopra"><span class="m orario">{orario(scelto)}</span><span class="muted">{formatOre(Number(scelto.ore))} h</span></span>
         <span class="dove"><span class="segno-area"></span><b>{scelto.postazione}</b></span>
         <span class="muted small">{nomiCon(con)}</span>
         {#if n}<span class="nota">{n}</span>{/if}
-        {#if scelto.data >= oggi}
-          <div class="chiedi">
-            <span class="lbl">Chiedi</span>
-            <div class="tre">
-              <button class="btn btn-secondary btn-sm" onclick={() => onchiedi(scelto, 'SOSTITUZIONE')}>Sostituzione…</button>
-              <button class="btn btn-secondary btn-sm" onclick={() => onchiedi(scelto, 'SCAMBIO')}>Scambio…</button>
-              <button class="btn btn-secondary btn-sm" onclick={() => onchiedi(scelto, 'CAMBIO_ORARIO')}>Cambio orario…</button>
-            </div>
-          </div>
+        {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} />{/if}
+        {#if modificabile(scelto, oggi)}
+          {@const t = scelto}
+          <button type="button" class="btn btn-secondary btn-sm sx" aria-haspopup="dialog" aria-label={`Chiedi un cambio · ${giornoEsteso(t.data)}, ${orario(t)}`} onclick={() => onchiedi(t, dove)}><Icona nome="scambio" />Chiedi un cambio…</button>
         {/if}
       </section>
     {:else}
-      <section class="card dett"><span class="muted">Nessun turno questa settimana.</span></section>
+      <div class="card vuoto"><StatoVuoto {caricamento} testo="Nessun turno." /></div>
     {/if}
     {@render lato?.()}
   </aside>
@@ -91,28 +98,27 @@
   .lato { flex: 3 1 300px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-14); }
   .g { display: grid; grid-template-columns: 48px repeat(7, minmax(0, 1fr)); }
   .testa { display: flex; flex-direction: column; align-items: center; padding: var(--space-4) 0 var(--space-10); }
-  .testa b { font-family: var(--font-display); font-size: 22px; font-weight: 800; line-height: 1.1; }
+  .testa b { font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 800; line-height: 1.1; }
   .testa.oggi, .testa.oggi .lbl { color: var(--cloro-ink); }
   .ore { position: relative; height: var(--h); }
-  .ore span { position: absolute; right: var(--space-8); font-size: 11px; transform: translateY(-50%); }
+  .ore span { position: absolute; right: var(--space-8); font-size: var(--text-2xs); transform: translateY(-50%); }
   .col { position: relative; height: var(--h); border-left: 1px solid var(--line-soft);
     background-image: linear-gradient(to bottom, var(--line-soft) 1px, transparent 1px); }
-  .col.oggi { background-color: color-mix(in srgb, var(--cloro) 6%, transparent); }
-  .blocco { position: absolute; left: 4px; right: 4px; border-radius: 10px; padding: var(--space-8) var(--space-10); box-sizing: border-box; border: none; font: inherit;
-    text-align: left; cursor: pointer; background: var(--a-bg); color: var(--a-fg); display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
-  .blocco b { font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .blocco span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .blocco span { font-size: var(--text-xs); }
-  .blocco .h { opacity: 0.8; }
-  .blocco.scelto { box-shadow: inset 0 0 0 2px var(--a-fg); }
-  .blocco.passato { opacity: 0.55; }
-  .adesso { position: absolute; left: 0; right: 0; height: 2px; background: var(--ferma); }
+  .col.oggi { background-color: var(--carta); }
+  /* il fondo e il bordo del blocco scelto sono di `.scelto` (app.css); gli altri blocchi hanno il colore della loro area */
+  .blocco { position: absolute; left: var(--space-2); right: var(--space-2); border-radius: var(--radius-sm); padding: var(--space-6) var(--space-4); box-sizing: border-box; border-width: 1px; border-style: solid; font: inherit;
+    text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: var(--space-2); overflow: hidden; }
+  .blocco:not(.scelto) { border-color: transparent; background: var(--a-bg); color: var(--a-fg); }
+  .blocco b, .blocco span { font-size: var(--text-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blocco b { font-weight: 700; }
+  .blocco.passato { opacity: 0.6; }
+  .adesso { position: absolute; left: 0; right: 0; height: var(--space-2); background: var(--cloro); }
+  .vuoto { overflow: hidden; }
+  .dett.passato { opacity: 0.6; }
   .dett { padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); }
   .sopra { display: flex; align-items: baseline; gap: var(--space-10); }
-  .orario { font-size: 24px; font-weight: 600; white-space: nowrap; }
+  .orario { font-size: var(--text-2xl); font-weight: 600; white-space: nowrap; }
   .dove { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
   .dove b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nota { font-size: var(--text-xs); font-weight: 700; color: var(--warn); }
-  .chiedi { display: flex; flex-direction: column; gap: var(--space-6); padding-top: var(--space-6); border-top: 1px solid var(--line-soft); }
-  .tre { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
 </style>

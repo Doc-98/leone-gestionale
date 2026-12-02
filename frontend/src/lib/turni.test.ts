@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Turno } from './api';
-import { areaDi, caselleMese, conMe, fasce, occupato, orePerArea, prossimo, richiestaSul, settimaneDelMese, traQuanto } from './turni';
+import { areaDi, caselleMese, conMe, fasce, modificabile, occupato, orePerArea, postazioneBreve, prossimo, richiestaSul, settimaneDelMese, titoloCambio, traQuanto } from './turni';
 import type { Richiesta } from './api';
 
 let n = 0;
@@ -54,5 +54,30 @@ describe('turni', () => {
     expect(richiestaSul(mio, [{ ...r, stato: 'APPROVATA' }], 'io')).toBeNull();
     expect(orePerArea([mio, t('2026-11-02', '16:00', '19:00')])).toEqual([{ area: 'm', ore: 3 }, { area: 'f', ore: 3.5 }]);
     expect(settimaneDelMese('2026-10').map((s) => s.nome)).toEqual(['1–4', '5–11', '12–18', '19–25', '26–31']);
+  });
+
+  it('il titolo del foglio «Chiedi un cambio» dice data e orario del turno', () => {
+    const a_vista = (s: string) => s.replace(/\u00a0/g, ' ').replace(/\u2060/g, '');
+    expect(a_vista(titoloCambio(t('2026-12-02', '15:00', '19:00')))).toBe('Chiedi un cambio · mer 2/12 15:00–19:00');
+    expect(a_vista(titoloCambio(t('2026-11-07', '09:30', '13:15')))).toBe('Chiedi un cambio · sab 7/11 09:30–13:15');
+    // data e orario non si spezzano: dopo il «·» gli spazi sono insecabili e l'orario non va a capo dopo il trattino
+    const dopo = titoloCambio(t('2026-12-02', '15:00', '19:00')).split('· ')[1];
+    expect(dopo).not.toMatch(/ /);
+    expect(dopo).toContain('15:00\u2060–\u206019:00');
+  });
+
+  it('un cambio si chiede solo su un turno pianificato, da oggi in poi', () => {
+    const oggi = '2026-12-02';
+    expect(modificabile(t(oggi, '15:00', '19:00'), oggi)).toBe(true);
+    expect(modificabile(t('2026-12-05', '15:00', '19:00'), oggi)).toBe(true);
+    expect(modificabile(t('2026-12-01', '15:00', '19:00'), oggi)).toBe(false);
+    expect(modificabile(t('2026-12-05', '15:00', '19:00', { stato: 'ANNULLATO' }), oggi)).toBe(false);
+  });
+
+  it('la postazione in breve, per i blocchi stretti', () => {
+    expect(postazioneBreve('Spogliatoio M · postazione 1')).toBe('M · post. 1');
+    expect(postazioneBreve('Spogliatoio piccoli · postazione 4')).toBe('Piccoli · post. 4');
+    expect(postazioneBreve('Atrio')).toBe('Atrio');
+    expect(postazioneBreve('Bar')).toBe('Bar');
   });
 });

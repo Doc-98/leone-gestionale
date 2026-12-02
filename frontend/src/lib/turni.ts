@@ -9,7 +9,7 @@ import type { OpzioneVista } from './viste';
  */
 export type VistaTurni = 'settimana' | 'mese' | 'colonne';
 export const VISTE_TURNI: (OpzioneVista & { id: VistaTurni })[] = [
-  { id: 'settimana', nome: 'La settimana', breve: 'Settimana' },
+  { id: 'settimana', nome: 'La settimana', breve: 'Sett.' },
   { id: 'mese', nome: 'Il mese', breve: 'Mese' },
   // la vista a colonne non sta su un telefono: lì non compare (ADR 0028)
   { id: 'colonne', nome: 'A colonne', solo: 'larga' },
@@ -92,6 +92,22 @@ export function giornoBreve(d: string): { l: string; n: number } {
 }
 
 export const orario = (t: Pick<Turno, 'inizio' | 'fine'>) => `${ora(t.inizio)}–${ora(t.fine)}`;
+
+/** Un turno su cui si può chiedere un cambio: pianificato e da oggi in poi. */
+export const modificabile = (t: Turno, oggi: string) => attivo(t) && t.data >= oggi;
+
+/** Il titolo del foglio «Chiedi un cambio»: il turno a cui si riferisce, data e orario («Chiedi un cambio · mer 2/12 15:00–19:00»). */
+/**
+ * Data e orario non si spezzano: gli spazi sono insecabili e il trattino dell'orario è tenuto insieme (U+2060), così il titolo a capo
+ * lo fa prima di «mer 2/12 15:00–19:00», mai in mezzo.
+ */
+export const titoloCambio = (t: Turno) => `Chiedi un cambio · ${dataAgenda(t.data).replace(' ', '\u00a0')}\u00a0${ora(t.inizio)}\u2060–\u2060${ora(t.fine)}`;
+
+/** La postazione in poco spazio, per i blocchi stretti: «Spogliatoio M · postazione 1» → «M · post. 1», «Spogliatoio piccoli · postazione 4» → «Piccoli · post. 4». */
+export function postazioneBreve(postazione: string): string {
+  const s = postazione.replace(/^spogliatoio\s+/i, '').replace(/\bpostazione\b/gi, 'post.').trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : postazione;
+}
 
 /** Le fasce della settimana a colonne: dalla prima ora piena prima del primo turno all'ora dopo l'ultimo (almeno 8–21). */
 export function fasce(turni: Turno[]): { da: number; a: number } {
