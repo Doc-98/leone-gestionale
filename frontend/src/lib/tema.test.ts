@@ -56,4 +56,13 @@ describe('la scelta del tema', () => {
     sistemaCambia(false);
     expect(html.dataset.tema).toBe('chiaro');
   });
+
+  it('«ricarica» rilegge la scelta cambiata altrove (evento storage) e la applica', async () => {
+    const { tema, memoria, html } = await nuovoTema(null, false);
+    expect(html.dataset.tema).toBe('chiaro');
+    memoria.set(CHIAVE_TEMA, 'scuro');
+    tema.ricarica();
+    expect(tema.scelta).toBe('scuro');
+    expect(html.dataset.tema).toBe('scuro');
+  });
 });

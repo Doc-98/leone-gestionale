@@ -234,11 +234,11 @@
 
     <aside class="dx">
       {#if conti}
-        <div class="riep riep-t">
+        <div class="riep-cont"><div class="riep riep-t">
           <div class="tile"><span class="lbl" use:adattaCifra>Entrati oggi</span><span class="v">{conti.entrati}</span><span class="n" use:adattaCifra>{conti.conCarnet ? `di cui ${conti.conCarnet} col carnet` : 'persone diverse'}</span></div>
           <div class="tile"><span class="lbl" use:adattaCifra>Dentro ora</span><span class="v">{conti.dentro ?? '–'}</span><span class="n" use:adattaCifra>{conti.dentro == null ? 'uscita non registrata' : 'entrati e non usciti'}</span></div>
           <div class="tile" class:t-warn={giornata!.daSistemare.length > 0}><span class="lbl" use:adattaCifra>Da sistemare</span><span class="v">{giornata!.daSistemare.length}</span><span class="n" use:adattaCifra>rimasti fuori oggi</span></div>
-        </div>
+        </div></div>
       {/if}
       <section class="blocco">
         <div class="blocco-testa">
@@ -300,6 +300,13 @@
   /* tre riquadri comuni in fila; sul telefono tre righe: etichetta e nota a sinistra, la cifra a destra */
   .riep-t { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
   .riep-t .tile { padding-inline: var(--space-12); }
+  /* la colonna di destra, a 1024–1279 px, è larga 340: tre riquadri in fila lascerebbero 82 px alle etichette, che finirebbero nei
+     puntini. Sotto i 400 px di colonna due per riga e il terzo (che può essere «Da sistemare» in ambra) largo quanto la riga. */
+  .riep-cont { container-type: inline-size; }
+  @container (min-width: 200px) and (max-width: 399px) {
+    .riep-t { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .riep-t .tile:last-child { grid-column: 1 / -1; }
+  }
   @media (max-width: 640px) {
     .riep-t { grid-template-columns: minmax(0, 1fr); }
     .riep-t .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-12); align-items: center; padding: var(--space-8) var(--space-14); }

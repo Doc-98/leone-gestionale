@@ -1,10 +1,20 @@
 <!doctype html>
-<html lang="it" data-tema="chiaro">
+<html lang="it">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Leone Gestionale · demo</title>
+    <script>
+      // Tema prima del primo disegno, come in index.html: la scelta fatta sul dispositivo (la stessa che vedono le app nella
+      // cornice, perché stanno nella stessa origine), altrimenti come il sistema
+      (function () {
+        var scelta = null;
+        try { scelta = localStorage.getItem('leone:tema'); } catch (e) {}
+        var scuro = scelta === 'scuro' || (scelta !== 'chiaro' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.tema = scuro ? 'scuro' : 'chiaro';
+      })();
+    </script>
   </head>
   <body>
     <div id="vetrina"></div>
