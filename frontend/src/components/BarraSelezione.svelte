@@ -22,17 +22,15 @@
   {#if nota}<span class="nota">{nota}</span>{/if}
   <span class="grow"></span>
   {#if children}{@render children()}{/if}
-  <button type="button" class="b-vuoto" onclick={ondeseleziona}>Deseleziona tutto</button>
+  <button type="button" class="b-vuoto btn-su-hero-vuoto" onclick={ondeseleziona}>Deseleziona tutto</button>
 </div>
 
 <style>
   .selezione { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); background: var(--hero); color: var(--on-ink); }
   strong { white-space: nowrap; }
   .nota { font-size: var(--text-sm); opacity: 0.75; }
-  .selezione :global(.b-chiaro), .b-vuoto { position: relative; height: 36px; padding: 0 var(--space-14); border-radius: var(--radius-md); font: inherit; font-size: var(--text-sm); font-weight: 700; cursor: pointer;
+  .selezione :global(.b-chiaro), .b-vuoto { position: relative; height: 36px; padding: 0 var(--space-14); border-radius: var(--radius-md); font: inherit; font-size: var(--text-sm); font-weight: 700;
     display: inline-flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
-  .selezione :global(.b-chiaro) { border: none; background: var(--chiaro-su-hero); color: var(--on-chiaro-su-hero); }
-  .selezione :global(.b-chiaro:disabled) { opacity: 0.6; cursor: default; }
-  .b-vuoto { border: 1px solid color-mix(in srgb, var(--on-ink) 35%, transparent); background: transparent; color: var(--on-ink); font-weight: 600; }
+  /* il colore del pulsante chiaro è di `app.css` (`.b-chiaro` = `.btn-su-hero`), quello di «Deseleziona tutto» è `.btn-su-hero-vuoto` */
   .selezione :global(.b-chiaro)::after, .b-vuoto::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 </style>
