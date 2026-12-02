@@ -296,3 +296,29 @@ describe('Richieste – colori e testi (blocco 7, lotto 3)', () => {
     expect(fonteApprova).not.toMatch(/^\s*\.tipo\b/m);
   });
 });
+
+describe('Richieste – tablet (768–1023 px)', () => {
+  beforeEach(() => {
+    Object.assign(schermo, { larga: false, media: true });
+    vi.spyOn(api, 'richiesteDaGestire').mockResolvedValue([richiesta]);
+  });
+  afterEach(() => { schermo.media = false; });
+
+  it('l\'elenco è a tutta larghezza, con il chevron e senza segno di scelta; toccare la riga apre il foglio', async () => {
+    render(Approva);
+    await waitFor(() => expect(document.querySelector('.elenco > button')).not.toBeNull());
+    const riga = document.querySelector('.elenco > button') as HTMLElement;
+    expect(riga).not.toHaveAttribute('aria-pressed');
+    expect(riga).not.toHaveClass('scelto');
+    expect(riga.querySelector('.chev')).not.toBeNull();
+    expect(document.querySelector('.dettaglio')).toBeNull();
+    await fireEvent.click(riga);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('il link #/approva/<id> apre subito il foglio della richiesta', async () => {
+    location.hash = '#/approva/r1';
+    render(Approva);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+});

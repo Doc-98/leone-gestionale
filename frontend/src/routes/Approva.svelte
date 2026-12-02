@@ -55,7 +55,11 @@
       richieste = (await api.richiesteDaGestire()).sort((a, b) => a.turno.data.localeCompare(b.turno.data) || a.turno.inizio.localeCompare(b.turno.inizio));
       cambiate?.(richieste.filter((r) => gruppoRichiesta(r) !== 'Aspettano il collega').length);
       const daLink = location.hash.split('/')[2];
-      if (daLink && richieste.some((r) => r.id === daLink) && !sceltaId) scegli(daLink);
+      if (daLink && richieste.some((r) => r.id === daLink) && !sceltaId) {
+        scegli(daLink);
+        // tablet: non c'è il dettaglio a lato, il link apre subito il foglio della richiesta
+        if (schermo.media && !schermo.larga) foglio = true;
+      }
       else if (!richieste.some((r) => r.id === sceltaId)) scegli(richieste.find((r) => gruppoRichiesta(r) !== 'Aspettano il collega')?.id ?? richieste[0]?.id ?? '');
       const date = richieste.flatMap((r) => [r.turno.data, r.turnoCollega?.data]).filter((d): d is string => !!d).sort();
       if (date.length) {
@@ -338,25 +342,27 @@
   <p class="muted small nomargin">{caricamento ? CARICO : conteggioRichieste(nDecidere, nCoprire)}</p>
   {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
 
-  {#if schermo.larga}
+  {#if schermo.media}
     {#if !richieste.length}
       <div class="card"><StatoVuoto testo="Nessuna richiesta." caricamento={caricamento} /></div>
     {:else}
       <div class="colonne-p">
-        <div class="card elenco">
+        <div class="card elenco" class:piena={!schermo.larga}>
           {#each gruppi as g (g.nome)}
             <div class="gruppo-t lbl">{#if classeGruppo(g.nome)}<span class="tag {classeGruppo(g.nome)}">{g.nome}</span>{:else}{g.nome}{/if}</div>
             {#each g.voci as r (r.id)}
-              <button type="button" aria-pressed={sceltaId === r.id} class:scelto={sceltaId === r.id} onclick={() => scegliTu(r.id)}>
-                <span class="t"><b>{breve(r)}</b><span>{sotto(r)}</span></span>{@render tipo(r, false)}
+              <button type="button" aria-pressed={schermo.larga ? sceltaId === r.id : undefined} class:scelto={schermo.larga && sceltaId === r.id} onclick={() => (scegliTu(r.id), schermo.larga || (foglio = true))}>
+                <span class="t"><b>{breve(r)}</b><span>{sotto(r)}</span></span>{@render tipo(r, false)}{#if !schermo.larga}<Icona nome="dx" class="chev" />{/if}
               </button>
             {/each}
           {/each}
         </div>
-        <section class="card pann dettaglio">
-          {#if scelta}{@render dettaglio(scelta)}
-          {:else}<StatoVuoto testo="Niente da decidere." />{/if}
-        </section>
+        {#if schermo.larga}
+          <section class="card pann dettaglio">
+            {#if scelta}{@render dettaglio(scelta)}
+            {:else}<StatoVuoto testo="Niente da decidere." />{/if}
+          </section>
+        {/if}
       </div>
     {/if}
   {:else}
@@ -412,6 +418,8 @@
 {/if}
 
 <style>
+  .elenco.piena { max-width: none; }
+  .elenco.piena > button { padding-right: var(--space-14); } /* tablet: l'elenco è a tutta larghezza e la richiesta si apre come foglio */
   .elenco { flex: 1 1 320px; max-width: 400px; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
   /* a destra il posto del segno `.scelto` (✓), sempre: scegliere una riga non sposta niente */
   .elenco > button { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) calc(var(--space-16) + var(--space-16) + var(--space-8)) var(--space-12) var(--space-14); border: none; border-top: 1px solid var(--line-soft);

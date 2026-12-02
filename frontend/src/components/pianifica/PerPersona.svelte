@@ -144,6 +144,8 @@
   .th { padding: var(--space-10) var(--space-8); display: flex; flex-direction: column; align-items: center; line-height: 1.15; border-bottom: 1px solid var(--line); }
   .th b { font-family: var(--font-display); font-size: 20px; font-weight: 800; }
   .th.primo { align-items: flex-start; justify-content: flex-end; padding-left: var(--space-12); }
+  /* se la tabella non sta nello spazio scorre dentro la card e la colonna delle persone resta ferma */
+  .th.primo, .chi { position: sticky; left: 0; z-index: 1; background: var(--surface); }
   .th.ultimo { align-items: flex-end; justify-content: flex-end; padding-right: var(--space-12); }
   .chi { padding: var(--space-8) var(--space-12); display: flex; align-items: center; gap: var(--space-10); border-top: 1px solid var(--line-soft); min-width: 0; font-size: var(--text-md); }
   .chi .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
