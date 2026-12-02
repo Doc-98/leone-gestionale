@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { prendeScambio, classeGruppo, conteggioRichieste, effettoCambioOrario, effettoScambio, sceltaCollega, tagRichiesta, conteggioRichiesteAperte, cosaCambia, cosaDaFare, descrivi, descriviRichiestaSulTurno, esito, gruppoRichiesta, ordinaDaCoprire, passi, titoloDecisione } from './richieste';
+import { schedeRichieste, classePill, SPIEGA_RICHIESTE, VISTE_RICHIESTE, prendeScambio, classeGruppo, conteggioRichieste, effettoCambioOrario, effettoScambio, sceltaCollega, tagRichiesta, conteggioRichiesteAperte, cosaCambia, cosaDaFare, descrivi, descriviRichiestaSulTurno, esito, gruppoRichiesta, ordinaDaCoprire, passi, titoloDecisione } from './richieste';
 import type { Richiesta, Turno } from './api';
 
 const turno = (data: string): Turno => ({
@@ -198,5 +198,34 @@ describe('scambio: il turno del collega in pagina', () => {
     const r = { richiedente: { id: 'l', nome: 'Luca Bianchi' }, turnoCollega: { ...turno('2026-11-19'), inizio: '16:00:00', fine: '19:00:00' } };
     expect(prendeScambio(r, 'Femminile 3')).toBe('Luca prende gio 19/11 · 16:00–19:00 · Femminile 3');
     expect(prendeScambio({ ...r, turnoCollega: null }, 'x')).toBe('');
+  });
+});
+
+describe('schede delle mie richieste', () => {
+  it('«Per te» ha il conto ambra sopra zero, «Da coprire» e «Le mie» il conto neutro, lo storico nessun segno', () => {
+    const s = schedeRichieste({ perTe: 2, daCoprire: 1, mie: 3 });
+    expect(s.map((x) => x.nome)).toEqual(['Per te', 'Da coprire', 'Le mie', 'Storico']);
+    expect(s[0].segno).toEqual({ testo: '2', warn: true });
+    expect(s[1].segno).toEqual({ testo: '1' });
+    expect(s[2].segno).toEqual({ testo: '3' });
+    expect(s[3].segno).toBeUndefined();
+  });
+  it('a zero non c\'è nessun segno', () => {
+    expect(schedeRichieste({ perTe: 0, daCoprire: 0, mie: 0 }).every((x) => !x.segno)).toBe(true);
+  });
+  it('gli esiti sono ambra, cloro o neutri: mai verde né rosso', () => {
+    expect(classePill('warn')).toBe('warn');
+    expect(classePill('ok')).toBe('cloro');
+    expect(classePill('muted')).toBe('');
+    expect(classePill('ferma')).toBe('');
+  });
+  it('ogni sezione ha la riga corta e la spiegazione per il fumetto', () => {
+    for (const k of ['perte', 'coprire', 'mie', 'storico'] as const) {
+      expect(SPIEGA_RICHIESTE[k].corta.length).toBeLessThan(36);
+      expect(SPIEGA_RICHIESTE[k].testo.length).toBeGreaterThan(SPIEGA_RICHIESTE[k].corta.length);
+    }
+  });
+  it('le due viste hanno un nome corto per il telefono', () => {
+    expect(VISTE_RICHIESTE.map((v) => v.breve)).toEqual(['Pagina', 'Schede']);
   });
 });

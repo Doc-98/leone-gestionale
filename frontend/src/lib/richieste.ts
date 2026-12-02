@@ -1,5 +1,6 @@
 import type { Richiesta, Turno } from './api';
 import { dataAgenda, giornoEsteso, ora } from './date';
+import type { Scheda } from './schede';
 
 export function quando(t: Turno): string {
   return `${giornoEsteso(t.data)}, ${ora(t.inizio)}–${ora(t.fine)}`;
@@ -36,10 +37,25 @@ export function descrivi(r: Richiesta, io?: string): { titolo: string; dettaglio
 // ── Area personale (ADR 0022) ──────────────────────────────────────────────
 
 export type VistaRichieste = 'pagina' | 'schede';
-export const VISTE_RICHIESTE: { id: VistaRichieste; nome: string }[] = [
-  { id: 'pagina', nome: 'Tutto in una pagina' },
-  { id: 'schede', nome: 'A schede' },
+export const VISTE_RICHIESTE: { id: VistaRichieste; nome: string; breve?: string }[] = [
+  { id: 'pagina', nome: 'Tutto in una pagina', breve: 'Pagina' },
+  { id: 'schede', nome: 'A schede', breve: 'Schede' },
 ];
+
+export type SchedaRichieste = 'perte' | 'coprire' | 'mie' | 'storico';
+
+/**
+ * Le quattro schede con il loro segno di conto (design system, «Schede lunghe»): «Per te» è ambra sopra zero perché
+ * chiede una risposta; «Da coprire» e «Le mie» hanno il conto neutro; lo storico non ha segno.
+ */
+export function schedeRichieste(n: { perTe: number; daCoprire: number; mie: number }): Scheda<SchedaRichieste>[] {
+  return [
+    { id: 'perte', nome: 'Per te', segno: n.perTe ? { testo: String(n.perTe), warn: true } : undefined },
+    { id: 'coprire', nome: 'Da coprire', segno: n.daCoprire ? { testo: String(n.daCoprire) } : undefined },
+    { id: 'mie', nome: 'Le mie', segno: n.mie ? { testo: String(n.mie) } : undefined },
+    { id: 'storico', nome: 'Storico' },
+  ];
+}
 
 export const aperta = (r: Richiesta) => r.stato === 'IN_ATTESA_COLLEGA' || r.stato === 'IN_ATTESA_APPROVAZIONE';
 
@@ -63,6 +79,23 @@ export function esito(r: Richiesta, io?: string): { testo: string; tono: 'warn' 
   if (r.stato === 'ANNULLATA') return { testo: 'annullata', tono: 'muted' };
   if (r.tipo === 'SOSTITUZIONE') return r.stato === 'APPROVATA' ? { testo: 'coperta', tono: 'ok' } : { testo: 'non confermata', tono: 'muted' };
   return r.stato === 'APPROVATA' ? { testo: r.tipo === 'SCAMBIO' ? 'approvato' : 'approvata', tono: 'ok' } : { testo: r.tipo === 'SCAMBIO' ? 'respinto' : 'respinta', tono: 'ferma' };
+}
+
+/**
+ * Per ogni sezione: la riga corta in pagina e la spiegazione nel fumetto «i» (`tema` è il nome della cosa: «Spiega le tue
+ * richieste»). In pagina niente paragrafi.
+ */
+export const SPIEGA_RICHIESTE: Record<SchedaRichieste, { corta: string; tema: string; testo: string }> = {
+  perte: { corta: 'Colleghi che chiedono a te', tema: 'le richieste per te', testo: 'Colleghi che chiedono proprio a te: rispondi, poi decide il coordinatore.' },
+  coprire: { corta: 'Turni aperti a tutti', tema: 'i turni da coprire',
+    testo: 'Richieste aperte a tutti. Prima quelle che puoi prendere; in fondo, in grigio, quelle che si sovrappongono a un tuo turno.' },
+  mie: { corta: 'Quelle che hai chiesto tu', tema: 'le tue richieste', testo: 'Quelle che hai chiesto tu, con il punto in cui si trovano. Quando si concludono passano nello storico.' },
+  storico: { corta: 'Le richieste concluse', tema: 'lo storico', testo: 'Le richieste concluse in cui sei coinvolto: restano il tipo, il giorno e cosa è cambiato.' },
+};
+
+/** La `.pill` di un esito: ambra se aspetta qualcuno, cloro se è andata a buon fine, neutra per il resto (mai verde né rosso). */
+export function classePill(tono: 'warn' | 'ok' | 'muted' | 'ferma'): 'warn' | 'cloro' | '' {
+  return tono === 'warn' ? 'warn' : tono === 'ok' ? 'cloro' : '';
 }
 
 /** Cosa è successo, in una riga: il giorno e cosa cambia. */
