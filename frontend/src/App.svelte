@@ -80,7 +80,7 @@
   // Icone a tratto, 24×24
   const SEZIONI: Sezione[] = [
     { id: 'turni', nome: 'I miei turni', breve: 'Turni', titolo: 'I miei turni', gruppo: 'Il mio lavoro', larga: true, barra: true, icona: 'turni' },
-    { id: 'richieste', nome: 'Le mie richieste', breve: 'Richieste', titolo: 'Le mie richieste', gruppo: 'Il mio lavoro', icona: 'richieste' },
+    { id: 'richieste', nome: 'Le mie richieste', breve: 'Richieste', titolo: 'Le mie richieste', gruppo: 'Il mio lavoro', barra: true, icona: 'richieste' },
     { id: 'ore', nome: 'Ore e compensi', breve: 'Ore', titolo: 'Ore e compensi', gruppo: 'Il mio lavoro', larga: true, barra: true, icona: 'ore' },
     { id: 'livelli', nome: 'I miei corsi', breve: 'Corsi', titolo: 'I miei corsi', gruppo: 'Il mio lavoro', permessi: ['LIVELLI'],
       anche: () => insegnaConLivelli === true, larga: true, barra: true, icona: 'corsi' },

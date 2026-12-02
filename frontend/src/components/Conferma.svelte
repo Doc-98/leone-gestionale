@@ -11,6 +11,10 @@
    * - `tono`: il colore da armato, come in `Azione`: `danger` (di norma: eliminare, togliere, annullare) o `cloro` per le
    *   azioni che non distruggono niente ma non si annullano («Nuova chiave?»).
    * - `etichetta`: il nome per lo screen reader a riposo, per i pulsanti senza testo a vista (la X).
+   * - `onarma`: riceve ogni cambio (armato sì/no), per chi mette accanto un «Torna indietro» finché la domanda è aperta;
+   * - `tieniSu`: un selettore; se il fuoco passa a un elemento che lo rispetta (il «Torna indietro» accanto) il pulsante non si
+   *   disarma da solo, così quel pulsante si raggiunge con Tab e si tocca. Resta armato al più i soliti 5 secondi.
+   *   `disarma()` (con `bind:this`) riporta il pulsante a riposo dal di fuori.
    * Armato si capisce dal testo e dal bordo pieno (`.conf-armata` in app.css), non solo dal colore. A riposo il pulsante è
    * quello di sempre; armato tiene almeno la stessa larghezza, così non «salta».
    */
@@ -25,6 +29,8 @@
     type = 'button',
     role,
     tono = 'danger',
+    onarma,
+    tieniSu,
   }: {
     domanda: string;
     onclick: () => unknown;
@@ -36,11 +42,20 @@
     type?: 'button' | 'submit';
     role?: 'menuitem';
     tono?: 'danger' | 'cloro';
+    onarma?: (armata: boolean) => void;
+    tieniSu?: string;
   } = $props();
 
   let armata = $state(false);
-  const due = creaConferma((v) => (armata = v));
+  const due = creaConferma((v) => {
+    armata = v;
+    onarma?.(v);
+  });
   onDestroy(due.disarma);
+  /** Riporta il pulsante a riposo (il «Torna indietro» accanto). */
+  export function disarma() {
+    due.disarma();
+  }
 
   /** Esc disarma il pulsante armato e basta: il foglio o il pannello che lo contiene non si chiudono (in cattura, prima di loro) */
   function tasto(e: KeyboardEvent) {
@@ -71,7 +86,7 @@
   title={armata ? undefined : title}
   {disabled}
   onclick={clic}
-  onblur={due.disarma}
+  onblur={(e) => { if (!(tieniSu && e.relatedTarget instanceof Element && e.relatedTarget.closest(tieniSu))) due.disarma(); }}
 >
   <!-- armato, la domanda sta nella stessa cella del contenuto (che resta, invisibile): a riposo il pulsante è quello di sempre, armato non diventa mai più stretto -->
   <span class="conf-w">
