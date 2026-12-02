@@ -132,7 +132,8 @@ Il sistema visivo «Corsia» è in `docs/design-system/README.md`. In più, rego
   porta in vista da sé. Un errore ha due righe, con l'attacco in grassetto fino ai primi «:».
 - Un importo nel pulsante («Registra il pagamento · 1.245,50 €») sotto i 480 px passa in una riga sotto il pulsante: il
   pulsante non va mai a capo e l'importo resta nell'etichetta per lo screen reader.
-- Tre misure da controllare sempre: computer (sopra i 1024 px), tablet (834×1194 e ruotato) e telefono (390×844),
+- Misure da controllare sempre: computer (sopra i 1024 px), tablet (834×1194 e ruotato, più 768 px, la soglia di
+  `schermo.media`) e telefono (390×844),
   come nella vetrina della demo (ADR 0027).
 
 ## Comunicazione con la società

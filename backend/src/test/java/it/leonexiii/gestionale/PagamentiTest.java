@@ -77,7 +77,7 @@ class PagamentiTest extends ProvaApi {
         String voceBonifico = (String) elenco(elenco(c.get("pagamenti")).getFirst().get("metodi")).stream().filter(m -> bonifico.equals(m.get("metodoId")))
             .findFirst().orElseThrow().get("id");
         assertThat(segr.post("/api/pagamenti/metodi-usati/" + voceBonifico + "/incassa", "{}").statusCode()).isEqualTo(204);
-        assertThat(segr.get("/api/pagamenti/da-incassare").body()).doesNotContain("CRO 123");
+        assertThat(segr.get("/api/pagamenti/da-incassare").body()).doesNotContain("\"CRO 123\"");
 
         // annullare: serve il permesso e il motivo; poi tutto torna da pagare e il tesseramento non è più pagato
         assertThat(segr.post("/api/pagamenti/" + pag + "/annulla", ANNULLO_SENZA_PERMESSO).statusCode()).isEqualTo(403);

@@ -32,7 +32,9 @@ voleva che le cose con storico (un metodo di pagamento già usato) si spegnesser
   (ADR 0024). La scritta del periodo apre il calendario nativo del sistema (`<input type="date">` o `type="month"`).
 - **«Cambia password» ed «Esci»** stanno nel menu «Altro» sul telefono e nel riquadro dell'account in fondo alla barra
   laterale sul computer, non nella barra di pagina. La barra in basso del telefono si costruisce nel blocco 8; fino ad
-  allora il tablet si comporta come il telefono (limite di 1024px del `Foglio`).
+  allora il tablet si comporta come il telefono (limite di 1024px del `Foglio`). *(Blocco 8: barra in basso
+  personalizzabile, tablet con il contenuto a tutta larghezza, «Cambia password» ed «Esci» nella pagina «Il mio account»,
+  che si apre dall'avatar e dal riquadro dell'account: vedi ADR 0032.)*
 - **Menu «⋯»**: al massimo sette voci, separatori ammessi tra gruppi. L'azione che elimina è l'ultima, rossa, con i due
   tocchi dentro la voce. Un'azione negativa che apre un modulo («Banna la persona…») è anch'essa rossa e ultima, ma
   senza i due tocchi: il modulo è la conferma.
