@@ -7,6 +7,7 @@
   import { portaleEffimero } from '../lib/portale';
   import { posizionaMenu } from '../lib/posiziona';
   import { ordinaVoci, voceDopoTasto, type VoceMenu } from '../lib/menu';
+  import { dopoTab, fuocabili } from '../lib/fuoco';
 
   /**
    * Il menu «⋯» (design system, «Componenti comuni»): le azioni rare di una pagina o di una riga.
@@ -68,8 +69,18 @@
   const voceEls = () => (menuEl ? [...menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')] : []);
   function tasto(e: KeyboardEvent) {
     if (e.key === 'Tab') {
-      // il focus torna al pulsante e Tab prosegue da lì
+      // il focus torna al pulsante e Tab prosegue da lì; dentro un foglio il passo lo fa il codice (restando nel foglio)
+      const dialogo = bottone?.closest<HTMLElement>('[role="dialog"]');
       chiudi(true);
+      if (dialogo && bottone) {
+        const indietro = e.shiftKey;
+        e.preventDefault();
+        // dopo la chiusura (il foglio del menu, sparendo, rimette il fuoco al pulsante): il passo parte da lì
+        tick().then(() => {
+          const el = fuocabili(dialogo);
+          el[dopoTab(el.indexOf(document.activeElement as HTMLElement), el.length, indietro)]?.focus();
+        });
+      }
       return;
     }
     const els = voceEls();

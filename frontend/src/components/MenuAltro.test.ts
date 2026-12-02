@@ -94,6 +94,24 @@ describe('MenuAltro – tastiera e accessibilità (foglio dal basso, sotto i 102
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('dentro un foglio Tab dal menu porta il fuoco al successivo del foglio (non fuori), Maiusc+Tab al precedente', async () => {
+    const dialogo = document.createElement('div');
+    dialogo.setAttribute('role', 'dialog');
+    dialogo.innerHTML = '<button id="prima">Prima</button><span id="qui"></span><button id="dopo">Dopo</button>';
+    document.body.appendChild(dialogo);
+    const { voci } = crea();
+    render(MenuAltro, { props: { voci }, target: dialogo.querySelector('#qui') as HTMLElement });
+    await userEvent.click(pulsante());
+    await vi.waitFor(() => expect(vociVisibili()[0]).toHaveFocus());
+    await userEvent.keyboard('{Tab}');
+    expect(document.getElementById('dopo')).toHaveFocus();
+    await userEvent.click(pulsante());
+    await vi.waitFor(() => expect(vociVisibili()[0]).toHaveFocus());
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(document.getElementById('prima')).toHaveFocus();
+    dialogo.remove();
+  });
+
   it('scegliere una voce chiude il menu, rimette il focus sul pulsante ed esegue', async () => {
     const { voci, clic } = crea();
     render(MenuAltro, { props: { voci } });

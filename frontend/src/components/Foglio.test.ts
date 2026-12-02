@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Foglio from './Foglio.svelte';
 
@@ -86,5 +87,80 @@ describe('Foglio – Esc già gestito', () => {
     expect(chiudi).not.toHaveBeenCalled();
     await fireEvent.keyDown(window, { key: 'Escape' });
     expect(chiudi).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Foglio – il fuoco resta dentro', () => {
+  const campi = createRawSnippet(() => ({ render: () => '<div><input aria-label="Uno" /><button type="button">Due</button></div>' }));
+  it('all\'apertura il fuoco è sul foglio, non sul primo campo', () => {
+    render(Foglio, { props: { titolo: 'Prova', chiudi: () => {}, children: campi } });
+    expect(screen.getByRole('dialog')).toHaveFocus();
+  });
+  it('Tab gira dentro il foglio: dopo l\'ultimo torna al primo (Chiudi)', async () => {
+    const fuori = document.createElement('button');
+    document.body.appendChild(fuori);
+    render(Foglio, { props: { titolo: 'Prova', chiudi: () => {}, children: campi } });
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Chiudi' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByLabelText('Uno')).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Due' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Chiudi' })).toHaveFocus();
+    fuori.remove();
+  });
+  it('Maiusc+Tab dal foglio va all\'ultimo elemento e dal primo torna all\'ultimo', async () => {
+    render(Foglio, { props: { titolo: 'Prova', chiudi: () => {}, children: campi } });
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Due' })).toHaveFocus();
+    screen.getByRole('button', { name: 'Chiudi' }).focus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Due' })).toHaveFocus();
+  });
+  it('un menu fuori dal foglio (in body) non è trattenuto, e Esc chiude ancora il foglio', async () => {
+    const chiudi = vi.fn();
+    render(Foglio, { props: { titolo: 'Prova', chiudi, children: campi } });
+    const menu = document.createElement('div');
+    menu.innerHTML = '<button id="m1">Uno</button><button id="m2">Due</button>';
+    document.body.appendChild(menu);
+    (document.getElementById('m2') as HTMLElement).focus();
+    await userEvent.tab();
+    expect(screen.getByRole('dialog')).not.toContainElement(document.activeElement as HTMLElement);
+    await userEvent.keyboard('{Escape}');
+    expect(chiudi).toHaveBeenCalled();
+    menu.remove();
+  });
+  it('un dialogo dentro il foglio ha il suo giro: il foglio esterno non intercetta il suo Tab', () => {
+    const inner = createRawSnippet(() => ({ render: () => '<div><button type="button">Fuori</button><div role="dialog" aria-label="Interno"><button type="button">Dentro</button></div></div>' }));
+    render(Foglio, { props: { titolo: 'Esterno', chiudi: () => {}, children: inner } });
+    const dentro = screen.getByRole('button', { name: 'Dentro' });
+    dentro.focus();
+    const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    dentro.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    // e dal foglio esterno il giro non passa per gli elementi del dialogo interno
+    screen.getByRole('button', { name: 'Fuori' }).focus();
+    const f = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    screen.getByRole('button', { name: 'Fuori' }).dispatchEvent(f);
+    expect(f.defaultPrevented).toBe(true);
+    expect(screen.getByRole('button', { name: 'Dentro' })).not.toHaveFocus();
+  });
+  it('se il fuoco si perde sul body, Tab rientra nel foglio più in alto', async () => {
+    render(Foglio, { props: { titolo: 'Prova', chiudi: () => {}, children: campi } });
+    (document.activeElement as HTMLElement).blur();
+    expect(document.body).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+    expect(screen.getByRole('dialog')).not.toHaveFocus();
+  });
+  it('con due fogli sovrapposti il Tab dal body rientra solo in quello in cima', async () => {
+    const sotto = createRawSnippet(() => ({ render: () => '<button type="button">Sotto</button>' }));
+    const sopra = createRawSnippet(() => ({ render: () => '<button type="button">Sopra</button>' }));
+    render(Foglio, { props: { titolo: 'A', chiudi: () => {}, children: sotto } });
+    render(Foglio, { props: { titolo: 'B', chiudi: () => {}, children: sopra } });
+    (document.activeElement as HTMLElement).blur();
+    await userEvent.tab();
+    expect(screen.getByRole('dialog', { name: 'B' }).contains(document.activeElement)).toBe(true);
   });
 });

@@ -9,6 +9,14 @@ describe('versioni della vetrina', () => {
     expect(versione(null)).toBeUndefined();
   });
 
+  it('il gestionale ha anche la versione tablet, in una cornice 834×1194 che si può ruotare', () => {
+    const v = versione('gestionale-tablet')!;
+    expect(v.app).toBe('gestionale');
+    expect(misuraCornice(v, false)).toEqual({ larghezza: 834, altezza: 1194 });
+    expect(misuraCornice(v, true)).toEqual({ larghezza: 1194, altezza: 834 });
+    expect(VERSIONI.filter((x) => x.app === 'gestionale').map((x) => x.nome)).toEqual(['Computer', 'Tablet', 'Telefono']);
+  });
+
   it('ha un id diverso per ogni versione', () => {
     expect(new Set(VERSIONI.map((v) => v.id)).size).toBe(VERSIONI.length);
   });

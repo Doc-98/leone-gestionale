@@ -20,6 +20,33 @@ describe('fuocabili', () => {
   });
 });
 
+describe('fuocabili – chi non prende il fuoco davvero', () => {
+  it('un details chiuso nasconde il suo contenuto ma non il sommario; aperto lo mostra', () => {
+    const r = monta('<details id="d"><summary id="s">Altro</summary><button id="dentro">x</button></details><button id="fuori">y</button>');
+    expect(fuocabili(r).map((e) => e.id)).toEqual(['fuori']);
+    r.querySelector('details')!.setAttribute('open', '');
+    expect(fuocabili(r).map((e) => e.id)).toEqual(['dentro', 'fuori']);
+  });
+  it('un fieldset spento spegne i campi, tranne quelli del suo primo legend', () => {
+    const r = monta('<fieldset disabled><legend><input id="l" /></legend><input id="a" /></fieldset><input id="b" />');
+    expect(fuocabili(r).map((e) => e.id)).toEqual(['l', 'b']);
+  });
+  it('dove il browser sa dirlo (checkVisibility) scarta ciò che non si vede', () => {
+    const r = monta('<button id="a">a</button><button id="b" style="display:none">b</button>');
+    const prima = HTMLElement.prototype.checkVisibility;
+    HTMLElement.prototype.checkVisibility = function (this: HTMLElement) { return this.style.display !== 'none'; };
+    try {
+      expect(fuocabili(r).map((e) => e.id)).toEqual(['a']);
+    } finally {
+      HTMLElement.prototype.checkVisibility = prima;
+    }
+  });
+  it('i radio dello stesso gruppo sono una tappa sola: quello scelto, o il primo', () => {
+    const r = monta('<input type="radio" name="g" id="r1" /><input type="radio" name="g" id="r2" checked /><input type="radio" name="g" id="r3" /><input type="radio" name="h" id="h1" /><input type="radio" name="h" id="h2" /><input id="t" />');
+    expect(fuocabili(r).map((e) => e.id)).toEqual(['r2', 'h1', 't']);
+  });
+});
+
 describe('intrappola', () => {
   it('porta il fuoco al primo elemento e Tab gira dentro il riquadro', () => {
     const r = monta('<button id="a">a</button><button id="b">b</button>');

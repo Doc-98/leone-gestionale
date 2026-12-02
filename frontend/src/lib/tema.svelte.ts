@@ -49,6 +49,12 @@ class Tema {
     this.applica();
   }
 
+  /** Rilegge la scelta dal browser (è cambiata in un'altra scheda: evento `storage`) e la applica. */
+  ricarica() {
+    this.scelta = leggi();
+    this.applica();
+  }
+
   private applica() {
     if (typeof document !== 'undefined') document.documentElement.dataset.tema = temaEffettivo(this.scelta, this.sistemaScuro);
   }

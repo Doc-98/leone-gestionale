@@ -3,6 +3,7 @@
   import QRCode from 'qrcode';
   import { api } from '../lib/api';
   import { indirizzoPerTelefono } from '../lib/lettore.svelte';
+  import { tema as temaPreferenza, CHIAVE_TEMA } from '../lib/tema.svelte';
   import Marchio from '../components/Marchio.svelte';
   import Icona from '../components/Icona.svelte';
   import { NOMI_APP, VERSIONI, misuraCornice, scala, versione, type App, type Versione } from './versioni';
@@ -43,7 +44,10 @@
       qr = null;
     };
     addEventListener('popstate', torna);
-    return () => removeEventListener('popstate', torna);
+    // la scelta del tema fatta in un'altra scheda (o dentro la cornice) vale subito anche qui
+    const tema = (e: StorageEvent) => { if (e.key === null || e.key === CHIAVE_TEMA) temaPreferenza.ricarica(); };
+    addEventListener('storage', tema);
+    return () => { removeEventListener('popstate', torna); removeEventListener('storage', tema); };
   });
 
   // lo spazio del palco, per rimpicciolire la cornice quando la finestra è piccola
@@ -144,6 +148,13 @@
   <div class="vista">
     <header class="barra-v">
       <button type="button" class="logo-b" onclick={home} aria-label="Tutte le versioni" title="Tutte le versioni"><Marchio misura={32} /></button>
+      <span class="rottura" aria-hidden="true"></span>
+      <label class="sel-versione">
+        <span class="sr">Versione</span>
+        <select class="inp" value={scelta.id} onchange={(e) => { const v = VERSIONI.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (v) apri(v); }}>
+          {#each VERSIONI as v (v.id)}<option value={v.id} disabled={!v.pronta}>{NOMI_APP[v.app]} · {v.nome}{v.pronta ? '' : ' (in arrivo)'}</option>{/each}
+        </select>
+      </label>
       <nav class="scelte" aria-label="Versione">
         {#each gruppi as app (app)}
           <span class="sc-gruppo">
@@ -158,7 +169,7 @@
       </nav>
       <span class="strumenti">
         {#if scelta.ruotabile}
-          <button type="button" class="btn btn-secondary btn-sm" onclick={ruota}><Icona nome="scambio" />{orizzontale ? 'Verticale' : 'Orizzontale'}</button>
+          <button type="button" class="btn btn-secondary btn-sm" aria-label={orizzontale ? 'Verticale' : 'Orizzontale'} title={orizzontale ? 'Verticale' : 'Orizzontale'} onclick={ruota}><Icona nome="scambio" /><span class="t-etic">{orizzontale ? 'Verticale' : 'Orizzontale'}</span></button>
         {/if}
         {#if demo && ACCOUNT[scelta.app].length}
           <label class="entra">
@@ -168,12 +179,12 @@
               {#each ACCOUNT[scelta.app] as a (a.email)}<option value={a.email}>{a.nome}</option>{/each}
             </select>
           </label>
-          {#if chi}<button type="button" class="btn btn-secondary btn-sm" onclick={esci}><Icona nome="esci" />Esci</button>{/if}
+          {#if chi}<button type="button" class="btn btn-secondary btn-sm" aria-label="Esci" title="Esci" onclick={esci}><Icona nome="esci" /><span class="t-etic">Esci</span></button>{/if}
         {/if}
         {#if scelta.dispositivo !== 'computer'}
-          <button type="button" class="btn btn-secondary btn-sm" aria-pressed={!!qr} onclick={mostraQr}><Icona nome="qr" />Sul telefono</button>
+          <button type="button" class="btn btn-secondary btn-sm" aria-pressed={!!qr} aria-label="Sul telefono" title="Sul telefono" onclick={mostraQr}><Icona nome="qr" /><span class="t-etic">Sul telefono</span></button>
         {/if}
-        <a class="btn btn-secondary btn-sm" href={scelta.indirizzo} target="_blank" rel="noopener"><Icona nome="freccia" />Apri da sola</a>
+        <a class="btn btn-secondary btn-sm" href={scelta.indirizzo} target="_blank" rel="noopener" aria-label="Apri da sola" title="Apri da sola"><Icona nome="freccia" /><span class="t-etic">Apri da sola</span></a>
       </span>
     </header>
     {#if msg}<p class="msg-v" role="status">{msg}</p>{/if}
@@ -181,7 +192,7 @@
     <div class="palco {scelta.dispositivo}" bind:this={palco}>
       {#key `${scelta.indirizzo}#${giro}`}
         {#if cornice}
-          <div class="cornice {scelta.dispositivo}" style="width: {cornice.larghezza}px; height: {cornice.altezza}px; transform: scale({fattore})">
+          <div class="cornice {scelta.dispositivo}" style="width: {cornice.larghezza}px; height: {cornice.altezza}px; transform: translate(-50%, -50%) scale({fattore})">
             <iframe src={scelta.indirizzo} title="{NOMI_APP[scelta.app]} · {scelta.nome}"></iframe>
           </div>
         {:else}
@@ -203,56 +214,80 @@
 
 <style>
   :global(body) { margin: 0; background: var(--carta); }
-  .home { max-width: 1080px; margin: 0 auto; padding: 48px 24px 64px; display: flex; flex-direction: column; gap: 32px; }
-  .h-testa { display: flex; align-items: center; gap: 18px; }
-  .h-testa h1 { margin: 0; font-family: var(--font-display); font-size: 34px; font-weight: 800; }
-  .h-testa p { margin: 4px 0 0; color: var(--muted); }
-  .gruppo-v { display: flex; flex-direction: column; gap: 14px; }
-  .gruppo-v h2 { margin: 0; padding: 10px 16px; font-size: 18px; font-weight: 800; border-radius: var(--radius-md);
-    background: #eef6f6; box-shadow: inset 4px 0 0 var(--cloro); }
-  .schede { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-  .scheda { display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 10px 16px; align-items: center;
-    padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink);
+  .home { max-width: 1080px; margin: 0 auto; padding: calc(var(--space-20) * 2) var(--space-20) calc(var(--space-20) * 3); display: flex; flex-direction: column; gap: calc(var(--space-16) * 2); }
+  .h-testa { display: flex; align-items: center; gap: var(--space-16); min-width: 0; }
+  .h-testa > :global(:first-child) { flex-shrink: 0; }
+  .h-testa > div { min-width: 0; }
+  .h-testa h1 { margin: 0; font-family: var(--font-display); font-size: var(--text-3xl); font-weight: 800; white-space: nowrap; }
+  .h-testa p { margin: var(--space-4) 0 0; color: var(--muted); }
+  .gruppo-v { display: flex; flex-direction: column; gap: var(--space-14); }
+  .gruppo-v h2 { margin: 0; padding: var(--space-10) var(--space-16); font-size: var(--text-xl); font-weight: 800; border-radius: var(--radius-md);
+    background: var(--cloro-soft); color: var(--cloro-ink); box-shadow: inset 4px 0 0 var(--cloro); }
+  .schede { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-14); }
+  .scheda { display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: var(--space-10) var(--space-16); align-items: center;
+    padding: var(--space-16); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink);
     font: inherit; text-align: left; cursor: pointer; }
-  .scheda:hover:not(:disabled) { border-color: var(--cloro); box-shadow: 0 6px 18px rgba(16, 33, 43, 0.08); }
-  .scheda:disabled { cursor: default; opacity: 0.7; }
-  .s-testo { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
-  .s-testo b { font-size: 18px; color: var(--ink); }
-  .s-apri { grid-column: 2; justify-self: end; display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--cloro); }
+  .scheda:hover:not(:disabled) { border-color: var(--cloro); box-shadow: var(--shadow-seg); }
+  /* una scheda spenta (in arrivo) è a metà opacità, come ogni cosa spenta dell'interfaccia */
+  .scheda:disabled { cursor: default; opacity: 0.5; }
+  .s-testo { display: flex; flex-direction: column; gap: var(--space-4); font-size: var(--text-md); color: var(--muted); }
+  .s-testo b { font-size: var(--text-xl); color: var(--ink); }
+  .s-apri { grid-column: 2; justify-self: end; display: inline-flex; align-items: center; gap: var(--space-4); font-weight: 700; color: var(--cloro); }
   .s-apri :global(.ic) { width: 18px; height: 18px; }
   .in-arrivo { grid-column: 2; justify-self: end; }
   .disegno { grid-row: span 2; display: grid; place-items: center; height: 96px; }
-  .disegno i { display: block; border: 3px solid var(--ink); border-radius: 8px; background: linear-gradient(160deg, #0b6e78, #14919b); }
-  .disegno.computer i { width: 84px; height: 54px; border-radius: 6px; box-shadow: 0 10px 0 -6px var(--ink); }
-  .disegno.telefono i { width: 40px; height: 78px; border-radius: 10px; }
-  .disegno.tablet i { width: 62px; height: 82px; border-radius: 10px; }
-  .nota { margin: 0; font-size: 13px; color: var(--muted); }
+  /* il disegno del dispositivo: le misure sono quelle della forma, i colori del design system */
+  .disegno i { display: block; border: 3px solid var(--ink); border-radius: var(--radius-sm); background: var(--cloro); }
+  .disegno.computer i { width: 84px; height: 54px; border-radius: var(--radius-xs); box-shadow: 0 10px 0 -6px var(--ink); }
+  .disegno.telefono i { width: 40px; height: 78px; border-radius: var(--radius-sm); }
+  .disegno.tablet i { width: 62px; height: 82px; border-radius: var(--radius-sm); }
+  .nota { margin: 0; font-size: var(--text-sm); color: var(--muted); }
 
   .vista { height: 100vh; display: flex; flex-direction: column; }
-  .barra-v { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 8px 16px; background: var(--surface);
+  .barra-v { display: flex; align-items: center; gap: var(--space-8) var(--space-16); flex-wrap: wrap; padding: var(--space-8) var(--space-16); background: var(--surface);
     border-bottom: 1px solid var(--line); }
-  .logo-b { border: none; background: none; padding: 4px; border-radius: 10px; cursor: pointer; display: flex; }
+  .logo-b { border: none; background: none; padding: var(--space-4); border-radius: var(--radius-sm); cursor: pointer; display: flex; }
   .logo-b:hover { background: var(--cloro-soft); }
-  .scelte { display: flex; gap: 18px; flex-wrap: wrap; flex: 1; }
-  .sc-gruppo { display: flex; align-items: center; gap: 8px; }
-  .sc-nome { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
-  .sc-seg button { min-height: 34px; padding: 0 12px; white-space: nowrap; }
-  .sc-seg button:disabled { opacity: 0.45; cursor: default; }
-  .strumenti { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .scelte { display: flex; gap: var(--space-20); flex-wrap: wrap; flex: 1; }
+  .sc-gruppo { display: flex; align-items: center; gap: var(--space-8); }
+  .sc-nome { font-size: var(--text-sm); font-weight: 700; color: var(--muted); white-space: nowrap; }
+  .sc-seg button { min-height: 34px; padding: 0 var(--space-12); white-space: nowrap; }
+  .sc-seg button:disabled { opacity: 0.5; cursor: default; }
+  .sel-versione, .rottura { display: none; }
+  .strumenti { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
   .strumenti a { text-decoration: none; }
-  .entra select { height: 36px; min-width: 190px; padding: 0 10px; font-size: 14px; }
-  .msg-v { margin: 0; padding: 8px 16px; background: var(--warn-bg); color: var(--warn); font-size: 14px; }
-  .palco { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden;
-    background: radial-gradient(circle at 50% 40%, #e9e4da, #d9d2c4); }
+  .strumenti .btn { white-space: nowrap; }
+  .entra select { height: 36px; min-width: 190px; padding: 0 var(--space-10); font-size: var(--text-md); }
+  .msg-v { margin: 0; padding: var(--space-8) var(--space-16); background: var(--warn-bg); color: var(--warn); font-size: var(--text-md); }
+  .palco { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--surface-sunken); }
   .palco.computer { display: block; background: var(--carta); }
   .intera { width: 100%; height: 100%; border: 0; display: block; background: var(--carta); }
-  .cornice { box-sizing: content-box; padding: 14px; border-radius: 46px; background: #10212b; box-shadow: 0 30px 60px rgba(16, 33, 43, 0.35);
-    flex-shrink: 0; transform-origin: center center; }
+  /* la cornice è un dispositivo: il bordo scuro è `hero` (scuro in tutti e due i temi), gli angoli sono quelli dello schermo */
+  .cornice { box-sizing: content-box; padding: 14px; border-radius: 46px; background: var(--hero); box-shadow: var(--shadow-barra);
+    flex-shrink: 0; transform-origin: center center; position: absolute; left: 50%; top: 50%; }
   .cornice.tablet { border-radius: 34px; }
   .cornice iframe { width: 100%; height: 100%; border: 0; display: block; border-radius: 32px; background: var(--carta); }
   .cornice.tablet iframe { border-radius: 20px; }
-  .qr-pann { position: absolute; right: 20px; top: 20px; z-index: 5; width: 260px; display: flex; flex-direction: column; align-items: center;
-    gap: 8px; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 14px 34px rgba(16, 33, 43, 0.22);
-    text-align: center; font-size: 14px; }
-  .qr-pann code { font-size: 12px; overflow-wrap: anywhere; color: var(--muted); }
+  .qr-pann { position: absolute; right: var(--space-20); top: var(--space-20); z-index: 5; width: 260px; display: flex; flex-direction: column; align-items: center;
+    gap: var(--space-8); padding: var(--space-16); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-barra);
+    text-align: center; font-size: var(--text-md); }
+  .qr-pann code { font-size: var(--text-xs); overflow-wrap: anywhere; color: var(--muted); }
+
+  /* sotto i 360 px il titolo scende di una taglia per restare su una riga */
+  @media (max-width: 359px) { .h-testa h1 { font-size: var(--text-2xl); } }
+  /* telefono: la barra sta su due righe. Prima riga: logo, versione (una tendina al posto dei due segmentati) e «Apri da sola»;
+     seconda: «Entra come…», «Esci» e «Sul telefono». Sotto i 480 px i pulsanti sono solo l'icona (il nome resta nell'etichetta). */
+  @media (max-width: 640px) {
+    .barra-v { gap: var(--space-8); padding: var(--space-8) var(--space-12); }
+    .scelte { display: none; }
+    .sel-versione { display: block; order: 1; flex: 1 1 0; min-width: 0; }
+    .sel-versione select { width: 100%; height: 36px; padding: 0 var(--space-10); font-size: var(--text-md); }
+    .rottura { display: block; order: 3; flex: 0 0 100%; height: 0; }
+    .strumenti { display: contents; }
+    .strumenti > a { order: 2; }
+    .strumenti > :not(a) { order: 4; }
+    .strumenti > .entra { flex: 1 1 0; min-width: 0; }
+    .entra select { width: 100%; min-width: 0; }
+    .t-etic { display: none; }
+  }
 </style>

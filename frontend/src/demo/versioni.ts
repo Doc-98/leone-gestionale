@@ -2,7 +2,7 @@
  * Le versioni che la vetrina della demo sa mostrare (ADR 0027). Una versione è un'app (gestionale o famiglie) vista
  * su un dispositivo: il computer occupa la finestra, telefono e tablet stanno in una cornice della loro misura.
  */
-export type IdVersione = 'gestionale-computer' | 'gestionale-telefono' | 'famiglie-telefono' | 'famiglie-tablet' | 'famiglie-computer';
+export type IdVersione = 'gestionale-computer' | 'gestionale-tablet' | 'gestionale-telefono' | 'famiglie-telefono' | 'famiglie-tablet' | 'famiglie-computer';
 export type App = 'gestionale' | 'famiglie';
 export type Dispositivo = 'computer' | 'telefono' | 'tablet';
 
@@ -26,6 +26,11 @@ export const VERSIONI: Versione[] = [
   {
     id: 'gestionale-computer', app: 'gestionale', dispositivo: 'computer', nome: 'Computer', indirizzo: '/', pronta: true,
     descrizione: 'Segreteria, banco, piano vasca, turni e impostazioni: la versione principale, quella dei PC della società.',
+  },
+  {
+    id: 'gestionale-tablet', app: 'gestionale', dispositivo: 'tablet', nome: 'Tablet', indirizzo: '/', pronta: true,
+    misura: { larghezza: 834, altezza: 1194 }, ruotabile: true,
+    descrizione: 'Il gestionale su un tablet, in verticale o in orizzontale: le stesse pagine del computer e del telefono.',
   },
   {
     id: 'gestionale-telefono', app: 'gestionale', dispositivo: 'telefono', nome: 'Telefono', indirizzo: '/', pronta: true,
