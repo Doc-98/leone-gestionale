@@ -1,13 +1,21 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import Azione from '../components/Azione.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
+  import MenuAltro from '../components/MenuAltro.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import MieOre from '../components/ore/MieOre.svelte';
   import OreStaff from '../components/ore/OreStaff.svelte';
   import Periodo from '../components/Periodo.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
+  import StatoVuoto from '../components/StatoVuoto.svelte';
   import { api, messaggioErrore, type Riepilogo, type Turno } from '../lib/api';
   import { aggiungiGiorni, meseIso, spostaMese } from '../lib/date';
+  import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
+  import { scarica } from '../lib/file';
   import { inizioPeriodo } from '../lib/periodo';
   import { leggiPreferenza } from '../lib/preferenze';
+  import { schermo } from '../lib/schermo.svelte';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
@@ -19,12 +27,14 @@
   let scelta = $state<'mie' | 'staff'>(leggiPreferenza<'mie' | 'staff'>('ore.vista', 'mie', ['mie', 'staff']));
   const efficace = $derived(coordinatore ? scelta : 'mie');
   const OPZIONI = [
-    { id: 'mie', nome: 'Le mie ore' },
-    { id: 'staff', nome: 'Lo staff' },
+    { id: 'mie', nome: 'Le mie ore', breve: 'Mie' },
+    { id: 'staff', nome: 'Lo staff', breve: 'Staff' },
   ];
   let inizio = $state(inizioPeriodo(meseIso(new Date()) + '-01', 'mese'));
   const mese = $derived(inizio.slice(0, 7));
-  let errore = $state('');
+  /** Un solo messaggio per pagina: `pagina` (non riesco a caricare) o `gruppo` (nella card delle persone). */
+  let msg = $state<MessaggioPagina | null>(null);
+  const errore = (dove: 'pagina' | 'gruppo', e: unknown) => (msg = { dove, tipo: 'err', testo: messaggioErrore(e) });
 
   let mio = $state<Riepilogo | null>(null);
   let mioPrima = $state<Riepilogo | null>(null);
@@ -36,17 +46,17 @@
 
   $effect(() => {
     const m = mese;
-    errore = '';
+    msg = null;
     if (efficace === 'mie') {
       const fine = aggiungiGiorni(`${spostaMese(m, 1)}-01`, -1);
-      api.riepilogoMio(m).then((r) => (mio = r)).catch((e) => (errore = messaggioErrore(e)));
+      api.riepilogoMio(m).then((r) => (mio = r)).catch((e) => errore('pagina', e));
       api.riepilogoMio(spostaMese(m, -1)).then((r) => (mioPrima = r)).catch(() => (mioPrima = null));
       api.turniMiei(`${m}-01`, fine).then((t) => (turni = t)).catch(() => (turni = []));
     } else {
       api.riepilogo(m).then((r) => {
         tutti = r;
         if (gruppo && !r.gruppi.some((g) => g.id === gruppo)) gruppo = null;
-      }).catch((e) => (errore = messaggioErrore(e)));
+      }).catch((e) => errore('pagina', e));
       api.riepilogo(spostaMese(m, -1)).then((r) => (tuttiPrima = r)).catch(() => (tuttiPrima = null));
     }
   });
@@ -54,8 +64,15 @@
     const g = gruppo;
     const m = mese;
     delGruppo = null;
-    if (efficace === 'staff' && g) api.riepilogo(m, g).then((r) => (delGruppo = r)).catch((e) => (errore = messaggioErrore(e)));
+    // cambiando gruppo (o mese) l'errore del gruppo di prima non c'entra più
+    untrack(() => { if (msg?.dove === 'gruppo') msg = null; });
+    if (efficace === 'staff' && g) api.riepilogo(m, g).then((r) => (delGruppo = r)).catch((e) => errore('gruppo', e));
   });
+
+  /** Ciò che lo staff guarda adesso: il gruppo scelto, o tutti. I file si scaricano per questo. */
+  const conStaff = $derived(efficace === 'staff' && !!tutti && !tutti.senzaGruppi);
+  /** Con un gruppo scelto e i suoi dati non ancora arrivati (o in errore) non si guardano i dati di tutti: `null`. */
+  const staffVisto = $derived(conStaff ? (gruppo ? delGruppo : tutti) : null);
 </script>
 
 {#snippet periodo()}
@@ -65,19 +82,29 @@
   <SceltaVista opzioni={OPZIONI} bind:valore={scelta} etichetta="Quali ore" preferenza="ore.vista" />
 {/snippet}
 
+{#snippet azioniBarra()}
+  {#if staffVisto?.righe.length}<Azione cornice icona="scarica" etichetta="Scarica i fogli ore (.zip)" href={api.urlFogliOreTutti(mese, gruppo)} download />{/if}
+  <MenuAltro voci={[{ testo: 'Scarica il riepilogo (.csv)', icona: 'scarica', onclick: () => scarica(api.urlCsv(mese, gruppo)) }]} />
+{/snippet}
+
 <section class="page ore">
-  <BarraPagina titolo="Ore e compensi" {periodo} vista={coordinatore ? vistaOre : undefined} />
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  <BarraPagina titolo={schermo.stretta ? 'Ore' : 'Ore e compensi'} {periodo} vista={coordinatore ? vistaOre : undefined} azioni={conStaff ? azioniBarra : undefined} />
+  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
 
   {#if efficace === 'mie'}
-    <MieOre {mese} {mio} prima={mioPrima} {turni} />
+    {#if mio}
+      <MieOre {mese} {mio} prima={mioPrima} {turni} />
+    {:else if !msg}
+      <div class="card caricamento"><StatoVuoto caricamento /></div>
+    {/if}
   {:else if tutti}
-    <OreStaff {mese} {tutti} {delGruppo} prima={tuttiPrima} bind:gruppo puoTariffe={sessione.puo('ANAGRAFICHE_STAFF')} />
-  {:else if !errore}
-    <p class="muted">Caricamento…</p>
+    <OreStaff {mese} {tutti} {delGruppo} prima={tuttiPrima} bind:gruppo puoTariffe={sessione.puo('ANAGRAFICHE_STAFF')} messaggio={msg} />
+  {:else if !msg}
+    <div class="card caricamento"><StatoVuoto caricamento /></div>
   {/if}
 </section>
 
 <style>
   .ore { max-width: 1400px; }
+  .caricamento { overflow: hidden; }
 </style>
