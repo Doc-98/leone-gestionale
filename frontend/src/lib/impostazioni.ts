@@ -58,6 +58,8 @@ export const VOCI_RICERCA: VoceRicerca[] = [
   // Staff e sistema
   { titolo: 'Mansioni e postazioni', dove: 'Staff › Mansioni e tariffe', sezione: 'postazioni', parole: 'mansione postazione spogliatoio atrio foglio ore elenco tessere vista elimina coordinatore' },
   { titolo: 'Dove sta il credito', dove: 'Clienti e accessi › Macchine e crediti', sezione: 'servizi', ancora: 'dove', parole: 'crediti braccialetto memoria macchine collegate rete formato chip' },
+  { titolo: 'Cambia password', dove: 'Il mio account › Cambia password', sezione: 'mio-account', ancora: 'password', parole: 'password cambiare cambia nuova attuale sicurezza accesso mia' },
+  { titolo: 'Esci', dove: 'Il mio account › Esci', sezione: 'mio-account', ancora: 'esci', parole: 'esci uscire disconnetti logout dispositivo' },
   { titolo: 'Tema chiaro o scuro', dove: 'Sistema › Aspetto', sezione: 'aspetto', parole: 'aspetto tema modalità scuro chiaro notte sistema colori' },
   { titolo: 'Ore da coprire a settimana', dove: 'Staff › Mansioni e tariffe', sezione: 'postazioni', parole: 'ore settimanali copertura costo personale stima' },
   { titolo: 'Tariffa oraria', dove: 'Staff › Mansioni e tariffe', sezione: 'postazioni', parole: 'tariffa compenso ora paga euro eccezione' },

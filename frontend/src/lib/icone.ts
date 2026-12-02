@@ -79,6 +79,8 @@ export const ICONE = {
   modelli: p('M5 4h14v16H5zM8 8h8M8 12h8M8 16h5'),
   postazioni: p('M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5'),
   piano: p('M3 8c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0M3 13c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0M3 18c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0'),
+  // tre gradini che salgono: i livelli dei corsi (diversa da «corsi», il libro)
+  livelli: p('M4 20h16M4 20v-4h4v-4h4V8h4V4h4v16'),
   corsi: p('M4 19V6a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2M8 8h6M8 12h6'),
   tornello: p('M5 4h4v16H5zM15 4h4v16h-4zM9 12h6M12 9l3 3-3 3'),
   clienti: p('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6'),
