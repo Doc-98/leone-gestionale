@@ -95,3 +95,17 @@ describe('BarraPagina – il ritorno all\'elenco', () => {
     expect(screen.queryByRole('link', { name: /Torna/ })).toBeNull();
   });
 });
+
+describe('BarraPagina – testata a tre righe (impostazioni)', () => {
+  it('l\'avatar con il nome porta a «Il mio account» e c\'è il pulsante «Torna alle impostazioni» con il fumetto accanto al titolo', async () => {
+    const { sessione } = await import('../lib/sessione.svelte');
+    sessione.utente = { nome: 'Anna', cognome: 'Prova' } as never;
+    const fumetto = createRawSnippet(() => ({ render: () => '<button>Spiega questa pagina</button>' }));
+    render(BarraPagina, { props: { titolo: 'Listino', indietro: { etichetta: 'Torna alle impostazioni', href: '#/impostazioni' }, dopoTitolo: fumetto } });
+    expect(screen.getByRole('link', { name: 'Il mio account: Anna Prova' })).toHaveAttribute('href', '#/mio-account');
+    expect(screen.getByRole('link', { name: 'Torna alle impostazioni' })).toHaveAttribute('href', '#/impostazioni');
+    const titolo = screen.getByRole('heading', { level: 1, name: 'Listino' });
+    expect(titolo.compareDocumentPosition(screen.getByRole('button', { name: 'Spiega questa pagina' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    sessione.utente = null;
+  });
+});

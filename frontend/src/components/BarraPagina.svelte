@@ -10,14 +10,15 @@
    * La barra di pagina (ADR 0028), disegnata dalla pagina: il titolo e, di solito, `<Periodo>`, `<SceltaVista>` e le
    * azioni della pagina (cerca, file, «⋯»).
    * Computer: il titolo a sinistra; a destra periodo, vista e azioni su una riga.
-   * Sotto i 1024 px: in alto la società a sinistra e l'account (avatar e nome, apre il menu «Altro») a destra; poi il titolo
+   * Sotto i 1024 px: in alto la società a sinistra e l'account (avatar e nome, porta a «Il mio account») a destra; poi il titolo
    * con a destra le azioni della pagina o, se non ne ha, la vista; sotto il periodo (e la vista, se ci sono le azioni).
    * `sopra` è la riga piccola sopra il titolo; senza, sul telefono c'è il nome della società.
    * `indietro`: dalla pagina di una cosa (la scheda di un corso) si torna all'elenco con un pulsante-icona `indietro` a
    * sinistra del titolo («Torna ai corsi»); è un link (`href`) o un'azione (`onclick`). Il titolo è uno solo, quello della cosa.
+   * `dopoTitolo`: un pezzo accanto al titolo (il fumetto «i» delle impostazioni).
    */
-  let { titolo, sopra, periodo, vista, azioni, indietro }: {
-    titolo: string; sopra?: string; periodo?: Snippet; vista?: Snippet; azioni?: Snippet;
+  let { titolo, sopra, periodo, vista, azioni, indietro, dopoTitolo }: {
+    titolo: string; sopra?: string; periodo?: Snippet; vista?: Snippet; azioni?: Snippet; dopoTitolo?: Snippet;
     indietro?: { etichetta: string; href?: string; onclick?: () => void };
   } = $props();
 
@@ -35,6 +36,7 @@
         {#if sopra}<div class="lbl nowrap">{sopra}</div>{/if}
         <h1 class="page-title" title={titolo}>{titolo}</h1>
       </div>
+      {#if dopoTitolo}{@render dopoTitolo()}{/if}
     </div>
     <div class="comandi">
       {#if periodo}{@render periodo()}{/if}
@@ -45,16 +47,16 @@
     <div class="alto">
       <span class="lbl societa">{riga}</span>
       {#if utente}
-        <button type="button" class="chi tap44" title={nomeCompleto} aria-label="{nomeCompleto}: altro, cambia password ed esci" aria-expanded={ambiente.menuAltro} aria-controls="menu-altro"
-                onclick={() => (ambiente.menuAltro = !ambiente.menuAltro)}>
+        <a class="chi tap44" href="#/mio-account" title={nomeCompleto} aria-label="Il mio account: {nomeCompleto}">
           <Avatar {iniziali} /><span class="nome">{nomeCompleto}</span>
-        </button>
+        </a>
       {/if}
     </div>
     <div class="riga-titolo">
       <div class="tit tit-tel">
         {#if indietro}{@render tornaIndietro()}{/if}
         <h1 class="page-title" title={titolo}>{titolo}</h1>
+        {#if dopoTitolo}{@render dopoTitolo()}{/if}
       </div>
       {#if azioni}<span class="gruppo-azioni">{@render azioni()}</span>
       {:else if vista}<span class="v">{@render vista()}</span>{/if}
@@ -86,7 +88,7 @@
   .alto { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-width: 0; min-height: 24px; margin-bottom: var(--space-8); } /* 4 + 8 = 12px: stacca il nome dal titolo e lascia all area da 44px dell avatar 10px liberi sotto */
   .societa { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chi { flex: 0 0 auto; max-width: 60%; min-width: 0; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-6); min-height: 24px; padding: 0 var(--space-4) 0 0;
-    border: none; background: transparent; color: var(--muted); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
+    border: none; background: transparent; color: var(--muted); font: inherit; font-size: var(--text-xs); font-weight: 600; text-decoration: none; cursor: pointer; }
   .nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .riga-titolo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-12); min-width: 0; }
   .seconda { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); margin-top: var(--space-4); min-width: 0; }

@@ -9,6 +9,7 @@
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import { api, ErroreApi, messaggioErrore, type Corso, type GruppoClienti, type NuovaOfferta, type Offerta, type PaginaListino, type Stagione, type TipoOfferta } from '../lib/api';
   import { righeBlocco } from '../lib/blocco';
+  import { segnaScorrimentoLato } from '../lib/navigazione';
   import { dataLunga } from '../lib/date';
   import { etichettaVolte, VOLTE } from '../lib/listino';
   import { euro, euroColonna, importoNonValido, numeroDa, perCampo } from '../lib/numeri';
@@ -334,7 +335,7 @@
         {@const colonneVolte = VOLTE.filter((v) => elenco.some((o) => o.prezzi.some((p) => p.volte === v)))}
         <div class="card tabella">
           {#if elenco.length}
-            <div class="scorri">
+            <div class="scorri-box"><div class="scorri" use:segnaScorrimentoLato>
               <table class="tab-o" aria-label="Offerte">
                 <thead><tr>
                   <th class="h primo" scope="col">{t === 'CORSO' ? 'Offerta' : t === 'CARNET' ? 'Carnet' : 'Importo'}</th>
@@ -367,7 +368,7 @@
                   {/each}
                 </tbody>
               </table>
-            </div>
+            </div></div>
           {:else}
             <StatoVuoto testo="Nessuna offerta." />
           {/if}
@@ -478,7 +479,13 @@
   .pagina { display: flex; flex-direction: column; gap: var(--space-14); max-width: 900px; min-width: 0; }
   .testa { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-14); }
   .tabella { padding: 0; overflow: hidden; }
+  .scorri-box { position: relative; }
   .scorri { overflow-x: auto; }
+  /* c'è altro a destra: una sfumatura sul bordo; già scorsa: un filo accanto alla colonna ferma */
+  .scorri-box::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 32px; pointer-events: none; opacity: 0; transition: opacity 160ms;
+    background: linear-gradient(to right, transparent, var(--surface)); }
+  .scorri-box:global([data-dx])::after { opacity: 1; }
+  .scorri-box:global([data-sx]) .tab-o .primo { box-shadow: 1px 0 0 var(--line); }
   /* una vera tabella: la colonna dei nomi resta ferma (sticky) per tutto lo scorrimento di lato, su un fondo pieno */
   .tab-o { border-collapse: separate; border-spacing: 0; width: 100%; min-width: max-content; font-size: var(--text-md); }
   .tab-o .h { background: var(--surface); padding: var(--space-10) var(--space-12); text-align: right; font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted);

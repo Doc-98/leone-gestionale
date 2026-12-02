@@ -82,3 +82,20 @@ describe('clienti aperti di recente', () => {
     expect(recenti()).toEqual([]);
   });
 });
+
+describe('rimuoviPreferenza', () => {
+  it('toglie la scelta di quell\'account e lascia le altre', async () => {
+    const { rimuoviPreferenza } = await import('./preferenze');
+    salvaPreferenza('barra', 'turni,ore');
+    salvaPreferenza('piano.vista', 'settimana');
+    rimuoviPreferenza('barra');
+    expect(leggiPreferenza('barra', 'predefinito')).toBe('predefinito');
+    expect(leggiPreferenza('piano.vista', 'giorno')).toBe('settimana');
+  });
+
+  it('senza memoria del browser non rompe niente', async () => {
+    const { rimuoviPreferenza } = await import('./preferenze');
+    vi.stubGlobal('localStorage', { removeItem: () => { throw new Error('bloccato'); } });
+    expect(() => rimuoviPreferenza('barra')).not.toThrow();
+  });
+});

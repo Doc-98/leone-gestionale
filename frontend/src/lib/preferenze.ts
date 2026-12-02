@@ -23,3 +23,12 @@ export function salvaPreferenza(nome: string, valore: string) {
     /* niente memoria: vale solo per questa volta */
   }
 }
+
+/** Toglie la scelta: da quel momento vale di nuovo il predefinito. */
+export function rimuoviPreferenza(nome: string) {
+  try {
+    localStorage.removeItem(chiaveDi(nome));
+  } catch {
+    /* niente memoria: non c'è niente da togliere */
+  }
+}
