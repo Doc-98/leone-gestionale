@@ -37,3 +37,5 @@ Ogni decisione importante ha un file breve: contesto, decisione, conseguenze.
 | [0031](0031-annullamenti-con-motivo.md) | Annullamenti con motivo: un solo foglio, voci configurabili, contanti restituiti dopo la chiusura, certificato «non più valido» | accettata |
 | [0032](0032-telefono-e-tablet-barra-in-basso.md) | Telefono e tablet: barra in basso personalizzabile, contenuto a tutta larghezza, pagina «Il mio account», fuoco da tastiera | accettata |
 | [0033](0033-percorsi-dei-corsi.md) | Percorsi dei corsi: pagina in Piscina, più collegamenti salvati insieme, giri rifiutati dal server | accettata |
+| [0034](0034-esportazioni-tabelle-ordinamento.md) | Esportazioni con un nome di file unico e il pulsante nella barra; tabelle a schede sul telefono; ordinamento comune dalle intestazioni | accettata |
+| [0035](0035-uscite-di-cassa-e-da-pagare-di-famiglia.md) | Uscite di cassa oltre i contanti attesi con avviso; «Da pagare» del genitore con i debiti dei figli | accettata |

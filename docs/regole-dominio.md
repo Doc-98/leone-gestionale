@@ -96,6 +96,11 @@ rompere senza accorgersene. Se una regola cambia, si aggiorna qui e nell'ADR che
     direzione, admin e coordinatori). Le righe di abbonamenti, tesseramenti, certificati e sospensioni solo chi ha anche
     «Clienti». Sospensioni, turni e richieste dello staff, movimenti a mano della cassa e ricariche restano fuori dal
     motivo scelto.
+- **Uscite di cassa oltre gli attesi: solo un avviso.** Un versamento o una spesa che supera i contanti attesi chiede
+  conferma (409 `avviso`, codice `CASSA_OLTRE_ATTESI`, poi `forza`); con la conta alla cieca l'avviso non dice la
+  cifra attesa (ADR 0035).
+- **«Da pagare» di famiglia.** Nella scheda di un tutore la cifra comprende i debiti delle persone di cui è tutore («di
+  cui … dei figli»); nella scheda di un figlio resta il suo debito. Tutori e fratelli non si sommano (ADR 0035).
 - Pagamenti online: solo bonifico con causale generata dall'app e addebito diretto SEPA, senza spingere. Niente carte
   senza una richiesta esplicita.
 
