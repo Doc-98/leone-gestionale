@@ -5,15 +5,14 @@
 
   /**
    * La barra che chiede conferma quando due turni della stessa persona si accavallano (design system, «Gestione turni»):
-   * il programma avvisa, chi coordina decide. Una sola scritta per tutta l'app: pannello del turno, per persona, pianta e
-   * richieste.
+   * il programma avvisa, chi coordina decide. Una sola scritta per tutta l'app: pannello del turno, per persona, pianta, richieste e foglio del movimento di cassa (versamento o spesa oltre gli attesi).
    * - «Lascia stare» è un'eccezione voluta alla regola delle uscite: qui non chiude un modulo, rinuncia a una proposta;
-   * - il pulsante pieno è ambra, con il verbo dell'azione che si sta facendo («Assegna comunque», «Proponi comunque»).
+   * - il pulsante pieno è ambra, con il verbo dell'azione che si sta facendo («Assegna comunque», «Proponi comunque», «Registra comunque»).
    */
   let { testo, conferma, onconferma, onlascia, lavoro = false }: {
     testo: string;
     /** Il verbo dell'azione che si ripete forzando */
-    conferma: 'Assegna comunque' | 'Proponi comunque';
+    conferma: 'Assegna comunque' | 'Proponi comunque' | 'Registra comunque';
     onconferma: () => unknown;
     onlascia: () => unknown;
     /** La richiesta è in corso: i due pulsanti sono spenti */

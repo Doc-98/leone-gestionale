@@ -141,6 +141,68 @@ describe('Riassunto – riquadri e pulsante scuro', () => {
   });
 });
 
+describe('Riassunto – decisioni del 05/12 (credito nel conto, figli, braccialetto)', () => {
+  const NB = '\u00A0';
+  /** `findByText` normalizza gli spazi (anche l'inseparabile): il testo cercato va scritto con lo spazio normale; negli attributi no. */
+  const nota = (t: string) => t.replace(/\u00A0/g, ' ');
+  const figlio = (legame: string, daPagare: number, scaduto = 0) => ({ personaId: `f-${legame}`, nome: 'Gaia Prova', relazione: null, legame, totali: { daPagare, scaduto, credito: 0, daIncassare: 0 }, aperti: [] });
+  const contoCon = (credito: number, famiglia: unknown[], totali = { daPagare: 20, scaduto: 0 }) => ({ ...datiConto('DA_PAGARE', totali), totali: { ...totali, credito, daIncassare: 0 }, famiglia }) as unknown as Conto;
+  const saldo = (euro: number, inScadenza = 0) => ({ saldo: { euro, crediti: 0, valoreCrediti: 0, inScadenza, prossimaScadenza: inScadenza ? '2026-12-31' : null } }) as never;
+
+  it('credito nel conto: la cifra resta il borsellino, la nota è «+ 20,00 € nel conto»; la scadenza va nel title', async () => {
+    vi.spyOn(api, 'conto').mockResolvedValue(contoCon(20, []));
+    vi.spyOn(api, 'borsellino').mockResolvedValue(saldo(8, 5));
+    await apri('corsi');
+    await within(tile('Credito')).findByText(nota(`+ 20,00${NB}€ nel conto`));
+    expect(tile('Credito').querySelector('.v')).toHaveTextContent(/^8/);
+    expect(tile('Credito')).not.toHaveTextContent('Nel borsellino');
+    expect(tile('Credito').querySelector('.n')).toHaveAttribute('title', expect.stringContaining('in scadenza'));
+  });
+
+  it('senza credito nel conto la nota resta «Nel borsellino»', async () => {
+    vi.spyOn(api, 'conto').mockResolvedValue(contoCon(0, []));
+    vi.spyOn(api, 'borsellino').mockResolvedValue(saldo(8));
+    await apri('corsi');
+    await within(tile('Credito')).findByText('Nel borsellino');
+  });
+
+  it('genitore: «Da pagare» comprende i figli e dice «di cui 260,00 € dei figli»; tutori e fratelli non si sommano', async () => {
+    vi.spyOn(api, 'conto').mockResolvedValue(contoCon(0, [figlio('ASSISTITO', 260), figlio('TUTORE', 900, 100), figlio('FRATELLO', 40)]));
+    await apri('corsi');
+    await within(tile('Da pagare')).findByText(nota(`di cui 260,00${NB}€ dei figli`));
+    expect(tile('Da pagare').querySelector('.v')).toHaveTextContent(/^280/);
+    expect(tile('Da pagare')).toHaveClass('t-warn');
+  });
+
+  it('figlio: «Da pagare» resta il suo debito, anche se il tutore ha debiti scaduti', async () => {
+    vi.spyOn(api, 'conto').mockResolvedValue(contoCon(0, [figlio('TUTORE', 900, 100)], { daPagare: 15, scaduto: 0 }));
+    await apri('corsi');
+    await within(tile('Da pagare')).findByText('Da registrare');
+    expect(tile('Da pagare').querySelector('.v')).toHaveTextContent(/^15/);
+    expect(tile('Da pagare')).not.toHaveClass('t-ferma');
+  });
+
+  it('con lo scaduto la nota è lo scaduto e quella dei figli passa nel title', async () => {
+    vi.spyOn(api, 'conto').mockResolvedValue(contoCon(0, [figlio('ASSISTITO', 260)], { daPagare: 20, scaduto: 10 }));
+    await apri('corsi');
+    const riga = await within(tile('Da pagare')).findByText(nota(`10,00${NB}€ scaduti`));
+    expect(riga).toHaveAttribute('title', `di cui 260,00${NB}€ dei figli`);
+    expect(tile('Da pagare')).toHaveClass('t-ferma');
+  });
+
+  it('braccialetto: l\'abbonamento sospeso oggi non rende ambra, quello che deve ancora cominciare sì', async () => {
+    vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda([{ ...abbonamento, sospesoOggi: true }]));
+    await apri('corsi');
+    await within(riassunto()).findByText('Da assegnare');
+    expect(tile('Braccialetto')).not.toHaveClass('t-warn');
+    cleanup();
+    vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda([{ ...abbonamento, dal: '2098-01-01' }]));
+    await apri('corsi');
+    await within(riassunto()).findByText('Da assegnare');
+    expect(tile('Braccialetto')).toHaveClass('t-warn');
+  });
+});
+
 describe('Righe con più azioni – azione frequente e «⋯»', () => {
   it('braccialetto: «Riconsegna…» sulla riga; nel menu smarrito, ban e, per ultima, «Disattiva» a due tocchi', async () => {
     vi.spyOn(api, 'schedaAccessi').mockResolvedValue(datiAccessi([braccialetto]));

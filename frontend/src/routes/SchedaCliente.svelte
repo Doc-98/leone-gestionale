@@ -40,7 +40,7 @@
   import LettoreTelefonoPc from '../components/LettoreTelefonoPc.svelte';
   import { nfcDisponibile } from '../lib/nfc';
   import { adattaCifra } from '../lib/adattaCifra';
-  import { conAvvisoAggiornamento, giorniTesto, abbonamentoNonFinito, daPagareConFamiglia, haDaPagare, NOTA_CON_FAMIGLIA, nomeAbbonamento, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoQuota, statoTesseramento, tonoBraccialetto, tonoDaPagare, type Esito, type Salva } from '../lib/scheda';
+  import { conAvvisoAggiornamento, giorniTesto, abbonamentoNonFinito, daPagareConFigli, haDaPagare, nomeAbbonamento, notaCredito, notaDaPagare, STATO_BRACCIALETTO, statoAbbonamento, statoCertificato, statoQuota, statoTesseramento, tonoBraccialetto, tonoDaPagare, type Esito, type Salva } from '../lib/scheda';
   import { CARICO } from '../lib/testi';
   import type { VoceMenu } from '../lib/menu';
   import type { Scheda as SchedaTab } from '../lib/schede';
@@ -233,8 +233,10 @@
   });
   const puoPagare = $derived(sessione.puo('PAGAMENTI'));
   const puoRicaricare = $derived(sessione.puo('BORSELLINO'));
-  const totaleDaPagare = $derived(daPagareConFamiglia(conto));
-  const daPagare = $derived(totaleDaPagare.daPagare);
+  const daPagare = $derived(daPagareConFigli(conto).daPagare);
+  const notaPagare = $derived(notaDaPagare(conto));
+  const sb = $derived(borsellino?.saldo);
+  const notaCred = $derived(notaCredito(conto?.totali.credito, sb?.inScadenza && sb.prossimaScadenza ? { importo: sb.inScadenza, data: sb.prossimaScadenza, saldo: sb.euro } : null));
   const qualcosaDaPagare = $derived(haDaPagare(conto));
   /**
    * «Registra un pagamento…» c'è se la persona può incassare e il conto è in arrivo o ha qualcosa da pagare. Un pagamento si registra
@@ -375,12 +377,12 @@
       <div class="tile" class:t-ferma={tonoPagare === 'ferma'} class:t-warn={tonoPagare === 'warn'}>
         <span class="lbl" use:adattaCifra>Da pagare</span>
         <span class="v" use:adattaCifra>{conto ? euro(daPagare) : CARICO}</span>
-        <span class="n" use:adattaCifra>{!conto ? '' : totaleDaPagare.scaduto > 0 ? `${euro(totaleDaPagare.scaduto)} scaduti` : daPagare > 0 ? (totaleDaPagare.dallaFamiglia > 0 ? NOTA_CON_FAMIGLIA : 'Da registrare') : 'In regola'}</span>
+        <span class="n" use:adattaCifra title={notaPagare.title}>{notaPagare.nota}</span>
       </div>
       <div class="tile">
         <span class="lbl" use:adattaCifra>Credito</span>
         <span class="v" use:adattaCifra>{borsellino ? euro(borsellino.saldo.euro) : CARICO}</span>
-        <span class="n" use:adattaCifra title={borsellino?.saldo.inScadenza && borsellino.saldo.prossimaScadenza ? `${euro(borsellino.saldo.inScadenza)} entro il ${dataBreve(borsellino.saldo.prossimaScadenza)}` : undefined}>{borsellino?.saldo.inScadenza && borsellino.saldo.prossimaScadenza ? (borsellino.saldo.inScadenza >= borsellino.saldo.euro ? 'In scadenza' : `${euro(borsellino.saldo.inScadenza)} in scadenza`) : 'Nel borsellino'}</span>
+        <span class="n" use:adattaCifra title={notaCred.title}>{borsellino ? notaCred.nota : ''}</span>
       </div>
       <div class="tile">
         <span class="lbl" use:adattaCifra>Phon e docce</span>

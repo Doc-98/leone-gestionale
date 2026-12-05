@@ -821,6 +821,11 @@ export function eTurnoPieno(e: unknown): e is ErroreApi {
   return e.codice != null ? e.codice === 'TURNO_PIENO' : e.message.includes('al completo');
 }
 
+/** Versamento o spesa oltre i contanti attesi: avviso (409) che si può confermare registrando comunque (ADR 0035). */
+export function eOltreAttesi(e: unknown): e is ErroreApi {
+  return e instanceof ErroreApi && e.avviso && e.codice === 'CASSA_OLTRE_ATTESI';
+}
+
 /** L'errore è un avviso che l'utente può confermare? */
 export function eAvviso(e: unknown): e is ErroreApi {
   return e instanceof ErroreApi && e.avviso;
@@ -1298,8 +1303,9 @@ export const api = {
   /** 204; 409 se la cassa è stata aperta almeno una volta o è la principale, 404 se non c'è. */
   eliminaCassa: (id: string) => richiesta<void>('DELETE', `/api/cassa/casse/${id}`),
   apriCassa: (id: string, fondo?: number) => richiesta<SessioneCassa>('POST', `/api/cassa/casse/${id}/apri`, fondo == null ? {} : { fondo }),
-  movimentoCassa: (id: string, tipo: TipoMovimentoCassa, importo: number, descrizione?: string) =>
-    richiesta<SessioneCassa>('POST', `/api/cassa/casse/${id}/movimenti`, { tipo, importo, descrizione }),
+  /** `forza`: si registra anche se versamento o spesa superano i contanti attesi (ADR 0035); va mandato solo dopo l'avviso, quindi solo se vero. */
+  movimentoCassa: (id: string, tipo: TipoMovimentoCassa, importo: number, descrizione?: string, forza?: boolean) =>
+    richiesta<SessioneCassa>('POST', `/api/cassa/casse/${id}/movimenti`, forza ? { tipo, importo, descrizione, forza: true } : { tipo, importo, descrizione }),
   annullaMovimentoCassa: (id: string) => richiesta<SessioneCassa>('POST', `/api/cassa/movimenti/${id}/annulla`, {}),
   chiudiCassa: (id: string, c: { contati: number; lasciato?: number | null; note?: string | null; attesiVisti?: number | null; riscontri?: RiscontroScritto[] }) =>
     richiesta<SessioneCassa>('POST', `/api/cassa/casse/${id}/chiudi`, c),
@@ -1988,12 +1994,15 @@ export interface TotaliConto {
   daIncassare: number;
 }
 
+/** Come un familiare del conto sta rispetto alla persona: ASSISTITO = ne è il tutore (un figlio), TUTORE, FRATELLO (ADR 0035). */
+export type LegameFamiliare = 'ASSISTITO' | 'TUTORE' | 'FRATELLO';
+
 export interface Conto {
   personaId: string;
   totali: TotaliConto;
   addebiti: Addebito[];
   pagamenti: PagamentoRegistrato[];
-  famiglia: { personaId: string; nome: string; relazione: string | null; totali: TotaliConto; aperti: Addebito[] }[];
+  famiglia: { personaId: string; nome: string; relazione: string | null; legame: LegameFamiliare; totali: TotaliConto; aperti: Addebito[] }[];
   paganti: { personaId: string; nome: string; relazione: string | null }[];
   /** il borsellino di chi può pagare: euro per il metodo «Borsellino» */
   borsellini: { personaId: string; euro: number; crediti: number }[];

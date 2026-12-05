@@ -113,6 +113,8 @@
   // ── Cosa si paga ──────────────────────────────────────────────────────
   const propri = $derived(conto?.addebiti.filter(aperto) ?? []);
   const deiFamiliari = $derived(conto?.famiglia.flatMap((f) => f.aperti) ?? []);
+  /** Gli addebiti aperti dei figli (i familiari `ASSISTITO`): «Registra un pagamento…» li spunta insieme ai propri (ADR 0035). Tutori e fratelli restano da spuntare a mano. */
+  const deiFigli = $derived(conto?.famiglia.filter((f) => f.legame === 'ASSISTITO').flatMap((f) => f.aperti) ?? []);
   const chiusi = $derived(conto?.addebiti.filter((a) => !aperto(a)) ?? []);
   let scelti = $state<string[]>([]);
 
@@ -133,7 +135,7 @@
   }
 
   function apriPagamento(soloScaduti = false) {
-    if (!scelti.length) scelti = propri.filter((a) => !soloScaduti || a.stato === 'SCADUTO').map((a) => a.id);
+    if (!scelti.length) scelti = [...propri, ...deiFigli].filter((a) => !soloScaduti || a.stato === 'SCADUTO').map((a) => a.id);
     const tutore = conto!.paganti.find((p) => p.personaId !== id);
     // l'importo parte da quanto c'è da pagare per ciò che è già spuntato (anche se l'hai spuntato prima di aprire)
     modulo = { paganteId: tutore?.personaId ?? id, data: oggi, righe: [{ metodoId: attivi.find((m) => !m.borsellino)?.id ?? '', importo: residuoScelto ? perCampo(residuoScelto) : '', riferimento: '' }],

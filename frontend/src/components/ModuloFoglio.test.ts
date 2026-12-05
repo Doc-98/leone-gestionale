@@ -23,6 +23,15 @@ describe('ModuloFoglio', () => {
     await waitFor(() => expect(chiudi).toHaveBeenCalledTimes(1));
   });
 
+  it('se `onsalva` risolve `false` il foglio resta aperto, senza messaggio e con il principale di nuovo premibile', async () => {
+    const chiudi = vi.fn();
+    render(ModuloFoglio, { props: { primario: 'Salva', chiudi, onsalva: vi.fn().mockResolvedValue(false), children: corpo } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salva' })).toBeEnabled());
+    expect(chiudi).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('messaggio')).toBeNull();
+  });
+
   it('mentre lavora (anche `inCorso` da fuori) «Annulla» è spento e non chiude', async () => {
     const chiudi = vi.fn();
     render(ModuloFoglio, { props: { primario: 'Salva', chiudi, onsalva: vi.fn(), inCorso: true, children: corpo } });

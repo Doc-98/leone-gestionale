@@ -9,7 +9,7 @@
   import { adattaCifra } from '../../lib/adattaCifra';
   import { CARICO } from '../../lib/testi';
   import { iso } from '../../lib/date';
-  import { abbonamentoNonFinito, daPagareConFamiglia, NOTA_CON_FAMIGLIA, STATO_BRACCIALETTO, tonoBraccialetto, tonoDaPagare } from '../../lib/scheda';
+  import { abbonamentoNonFinito, daPagareConFigli, notaCredito, notaDaPagare, STATO_BRACCIALETTO, tonoBraccialetto, tonoDaPagare } from '../../lib/scheda';
 
   /**
    * Sotto l'esito, il riepilogo di chi è appena passato: tesseramento e certificato, quanto deve, credito e crediti,
@@ -35,8 +35,9 @@
   const certificato = $derived(cliente?.certificati[0]);
   const golden = $derived(accessi?.goldenPass.some((g) => g.attivo));
   const braccialetto = $derived(accessi?.braccialetti.find((b) => b.stato === 'ATTIVO') ?? accessi?.braccialetti[0]);
-  const totaleDaPagare = $derived(daPagareConFamiglia(conto));
-  const daPagare = $derived(totaleDaPagare.daPagare);
+  const daPagare = $derived(daPagareConFigli(conto).daPagare);
+  const notaPagare = $derived(notaDaPagare(conto));
+  const notaCred = $derived(notaCredito(conto?.totali.credito));
   const oggi = iso(new Date());
   /** Stessa regola dei colori della scheda cliente (`lib/scheda.ts`): rosso se scaduto, ambra se da pagare o se manca il braccialetto a chi ha un abbonamento. */
   const tonoPagare = $derived(tonoDaPagare(conto));
@@ -64,12 +65,12 @@
     <div class="tile" class:t-ferma={tonoPagare === 'ferma'} class:t-warn={tonoPagare === 'warn'}>
       <span class="lbl" use:adattaCifra>Da pagare</span>
       <span class="v" use:adattaCifra>{conto ? euro(daPagare) : CARICO}</span>
-      <span class="n" use:adattaCifra>{!conto ? '' : totaleDaPagare.scaduto > 0 ? `${euro(totaleDaPagare.scaduto)} scaduti` : daPagare > 0 ? (totaleDaPagare.dallaFamiglia > 0 ? NOTA_CON_FAMIGLIA : 'Da registrare') : 'In regola'}</span>
+      <span class="n" use:adattaCifra title={notaPagare.title}>{notaPagare.nota}</span>
     </div>
     <div class="tile">
       <span class="lbl" use:adattaCifra>Credito</span>
       <span class="v" use:adattaCifra>{borsellino ? euro(borsellino.saldo.euro) : CARICO}</span>
-      <span class="n" use:adattaCifra>{borsellino ? 'Nel borsellino' : ''}</span>
+      <span class="n" use:adattaCifra>{borsellino ? notaCred.nota : ''}</span>
     </div>
     <div class="tile">
       <span class="lbl" use:adattaCifra>Phon e docce</span>

@@ -123,7 +123,7 @@
       await carica();
     } catch (e) {
       metti('err', messaggioErrore(e));
-      if (e instanceof ErroreApi && e.status === 409) {
+      if (e instanceof ErroreApi && e.status === 409 && !e.avviso) {
         esito = null;
         await carica();
       }
@@ -141,7 +141,7 @@
       await azione();
       await carica();
     } catch (e) {
-      if (e instanceof ErroreApi && e.status === 409) {
+      if (e instanceof ErroreApi && e.status === 409 && !e.avviso) {
         esito = null;
         await carica();
       }
@@ -156,10 +156,11 @@
 
   const apri = () => fai(() => api.apriCassa(stato!.cassa.id, imp?.fondo === 'CONTATO' ? (numeroDa(fondoContato) ?? undefined) : undefined), () => (fondoContato = ''));
 
-  const registraMovimento = (tipo: TipoMovimentoCassa, importo: number, descrizione: string) => {
+  const registraMovimento = (tipo: TipoMovimentoCassa, importo: number, descrizione: string, forza?: boolean) => {
     const cassaId = stato!.cassa.id;
     return nelFoglio(async () => {
-      await api.movimentoCassa(cassaId, tipo, importo, descrizione || undefined);
+      if (forza) await api.movimentoCassa(cassaId, tipo, importo, descrizione || undefined, true);
+      else await api.movimentoCassa(cassaId, tipo, importo, descrizione || undefined);
       metti('ok', fattoMovimento(nomeTipo(tipo).nome, importo, euro));
     });
   };
