@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { api, type Corso, type PersonaBreve, type TipoCorso } from '../lib/api';
   import { TIPI_CORSO } from '../lib/piano';
+  import { successiviPossibili } from '../lib/percorsi';
   import SceltaIstruttori from '../components/SceltaIstruttori.svelte';
   import RigaSwitch from '../components/RigaSwitch.svelte';
   import Fumetto from '../components/Fumetto.svelte';
@@ -29,9 +30,8 @@
   let attivo = $state(c?.attivo ?? true);
   let colore = $state(c?.colore ?? '');
   let successivo = $state(c?.livelloSuccessivoId ?? '');
-  const possibiliSuccessivi = $derived(
-    corsi.filter((x) => x.impiantoId === (c?.impiantoId ?? impiantoId) && x.id !== c?.id && (x.attivo || x.id === successivo)),
-  );
+  // niente giri: la tendina non propone i corsi che porterebbero indietro a questo (ADR 0033)
+  const possibiliSuccessivi = $derived(successiviPossibili(corsi, c?.impiantoId ?? impiantoId, c?.id ?? null, c?.livelloSuccessivoId ?? null));
   // Colori dei livelli più comuni (Delfino Giallo, Verde, Azzurro, Rosso, Nero…) e qualche altro
   const COLORI = ['#E07A5F', '#E6B400', '#2E9E5B', '#2F8FD8', '#D23B3B', '#2B2B2B', '#5B6C7D', '#8E5BB5', '#E57BB0', '#1FA3A3'];
   // i campi numerici danno un numero (o null/vuoto se cancellati)

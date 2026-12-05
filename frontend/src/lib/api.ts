@@ -645,6 +645,22 @@ export interface CorsoInput {
   livelloSuccessivoId: string | null;
 }
 
+/** Un collegamento tra livelli: il corso e quello in cui si passa dopo (null = nessuno). ADR 0033. */
+export interface Collegamento {
+  corsoId: string;
+  successivoId: string | null;
+}
+/** Il salvataggio di più collegamenti di un impianto insieme (tutti o nessuno). Cambiano solo i corsi elencati. */
+export interface PercorsiInput {
+  impiantoId: string;
+  collegamenti: Collegamento[];
+}
+/** La risposta: i collegamenti di tutti i corsi dell'impianto (anche spenti) dopo il salvataggio, in ordine di nome. */
+export interface PercorsiSalvati {
+  impiantoId: string;
+  collegamenti: Collegamento[];
+}
+
 export interface LezioneInput {
   giornoSettimana: number;
   inizio: string;
@@ -1027,6 +1043,8 @@ export const api = {
   corsi: () => richiesta<Corso[]>('GET', '/api/corsi'),
   creaCorso: (c: CorsoInput) => richiesta<Corso>('POST', '/api/corsi', c),
   modificaCorso: (id: string, c: CorsoInput) => richiesta<Corso>('PUT', `/api/corsi/${id}`, c),
+  /** Salva insieme più collegamenti tra livelli (409 `LIVELLI_IN_TONDO` se girerebbero in tondo). */
+  salvaPercorsi: (input: PercorsiInput) => richiesta<PercorsiSalvati>('PUT', '/api/corsi/percorsi', input),
   aggiungiLezione: (corsoId: string, l: LezioneInput) => richiesta<Esito<Lezione>>('POST', `/api/corsi/${corsoId}/lezioni`, l),
   /** Più turni dello stesso corso: tutti o nessuno. */
   aggiungiLezioni: (corsoId: string, lezioni: LezioneInput[]) =>

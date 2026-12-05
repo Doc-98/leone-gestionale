@@ -127,7 +127,7 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
 | `identita` | Persona, Account, ruoli e ambiti, dispositivi registrati, registro consultazioni, login |
 | `struttura` | Sede, Impianto, Spazio (vasche, corsie, spogliatoi, atrio), Disciplina |
 | `staff` | Mansioni, postazioni, modello settimanale, turni, richieste di cambio, tariffe, riepilogo mensile |
-| `pianovasca` | Corsi, lezioni ricorrenti con eccezioni, eventi |
+| `pianovasca` | Corsi, lezioni ricorrenti con eccezioni, eventi; livelli, esiti e percorsi dei corsi (ADR 0026, 0033) |
 | `clienti` | Certificati, tesseramento annuale, abbonamenti (corso o carnet), scheda cliente con registro delle consultazioni; poi pagamenti e tutori |
 | `annullamenti` | Voci dei motivi d'annullamento (modificabili), limite di tempo per annullare un pagamento, elenco «Annullamenti» (ADR 0031) |
 | `accessi` | Braccialetti, ban, golden pass, regole del tornello (controlli indipendenti), passaggi |

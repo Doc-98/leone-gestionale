@@ -164,3 +164,25 @@ describe('eTurnoPieno', () => {
     expect(eTurnoPieno(null)).toBe(false);
   });
 });
+
+describe('salvaPercorsi (ADR 0033)', () => {
+  it('manda le coppie con PUT e il token, e restituisce i collegamenti dell\'impianto', async () => {
+    const corpo = { impiantoId: 'i1', collegamenti: [{ corsoId: 'a', successivoId: 'b' }, { corsoId: 'b', successivoId: null }] };
+    risposte.push(risposta(200, corpo));
+    const salvati = await api.salvaPercorsi(corpo);
+    expect(salvati).toEqual(corpo);
+    const put = chiamate.find((c) => c.url === '/api/corsi/percorsi')!;
+    expect(put.init?.method).toBe('PUT');
+    expect(intestazioni(put)['X-XSRF-TOKEN']).toBe('abc==');
+    expect(JSON.parse(put.init!.body as string)).toEqual(corpo);
+  });
+
+  it('un 409 «in tondo» porta il testo a due righe e il codice', async () => {
+    risposte.push(risposta(409, { detail: 'Non si può salvare: i corsi «A» e «B» girano in tondo.\nCosa fare: togli un collegamento.', codice: 'LIVELLI_IN_TONDO' }));
+    const e = await api.salvaPercorsi({ impiantoId: 'i1', collegamenti: [{ corsoId: 'a', successivoId: 'b' }] }).catch((x) => x);
+    expect(e).toBeInstanceOf(ErroreApi);
+    expect(e.status).toBe(409);
+    expect(e.codice).toBe('LIVELLI_IN_TONDO');
+    expect(e.message.split('\n')).toHaveLength(2);
+  });
+});

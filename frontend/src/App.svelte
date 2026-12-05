@@ -24,6 +24,7 @@
   import Approva from './routes/Approva.svelte';
   import Modelli from './routes/Modelli.svelte';
   import Postazioni from './routes/Postazioni.svelte';
+  import Percorsi from './routes/Percorsi.svelte';
   import PianoVasca from './routes/PianoVasca.svelte';
   import Corsi from './routes/Corsi.svelte';
   import Tornello from './routes/Tornello.svelte';
@@ -65,7 +66,7 @@
   import Icona from './components/Icona.svelte';
   import Azione from './components/Azione.svelte';
 
-  type Scheda = 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'attesa' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
+  type Scheda = 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'attesa' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
   type AreaImpostazioni = 'La società' | 'Prezzi e pagamenti' | 'Clienti e accessi' | 'Staff' | 'Sistema';
   interface Sezione {
     id: Scheda;
@@ -99,6 +100,7 @@
     { id: 'piano', nome: 'Piano vasca', breve: 'Piano', titolo: 'Piano vasca', gruppo: 'Piscina', larga: true, barra: true, icona: 'piano' },
     { id: 'attesa', nome: 'Liste d\'attesa', breve: 'Attesa', titolo: 'Liste d\'attesa', gruppo: 'Piscina', permessi: ['ISCRIZIONI'], larga: true, barra: true, icona: 'attesa' },
     { id: 'corsi', nome: 'Corsi', breve: 'Corsi', titolo: 'Corsi', gruppo: 'Piscina', permessi: ['PIANO_MODIFICA'], larga: true, barra: true, icona: 'corsi' },
+    { id: 'percorsi', nome: 'Percorsi dei corsi', breve: 'Percorsi', titolo: 'Percorsi dei corsi', gruppo: 'Piscina', permessi: ['PIANO_MODIFICA'], larga: true, barra: true, icona: 'percorsi' },
     { id: 'tornello', nome: 'Tornello', breve: 'Tornello', titolo: 'Tornello', gruppo: 'Accessi', larga: true, barra: true, icona: 'tornello' },
     { id: 'clienti', nome: 'Clienti', breve: 'Clienti', titolo: 'Clienti', gruppo: 'Accessi', permessi: ['CLIENTI', 'BRACCIALETTI'], larga: true, barra: true, icona: 'clienti' },
     { id: 'scadenze', nome: 'Scadenze', breve: 'Scadenze', titolo: 'Scadenze', gruppo: 'Accessi', permessi: ['CLIENTI'], larga: true, barra: true, icona: 'scadenze' },
@@ -392,6 +394,7 @@
     {:else if corrente.id === 'postazioni'}<Postazioni />
     {:else if corrente.id === 'piano'}<PianoVasca />
     {:else if corrente.id === 'corsi'}<Corsi />
+    {:else if corrente.id === 'percorsi'}<Percorsi />
     {:else if corrente.id === 'tornello'}<Tornello />
     {:else if corrente.id === 'clienti'}<Clienti />
     {:else if corrente.id === 'regole'}<Regole />

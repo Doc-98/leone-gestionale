@@ -45,7 +45,8 @@ nessun gruppo ha le regole di base: «Esterno» non serve come gruppo, ma si pu�
 
 ### Livelli dei corsi
 
-- Ogni corso può indicare il suo **livello successivo** (es. Delfino Giallo → Delfino Verde).
+- Ogni corso può indicare il suo **livello successivo** (es. Delfino Giallo → Delfino Verde). L'ordine di tutti i corsi
+  si vede e si cambia nella pagina «Percorsi dei corsi» (ADR 0033).
 - **Esito di fine stagione** per ogni iscritto: «passa al livello successivo» o «continua nello stesso livello». Lo
   decidono istruttori e coordinatori (permesso «Livelli»).
 - **Passaggio durante l'anno**: «Passa al livello successivo» in qualunque momento. Il bambino tiene il suo turno finché

@@ -56,6 +56,24 @@ describe('Corsi – stati vuoti e caricamento', () => {
   });
 });
 
+describe('Corsi – rimando ai percorsi', () => {
+  it('nella barra c\'è il rimando «Percorsi dei corsi» (pulsante secondario con l\'icona; sul telefono pulsante-icona)', async () => {
+    schermo.larga = true;
+    vi.spyOn(api, 'corsi').mockResolvedValue([corso('k1', 'Delfini', 0)]);
+    render(Corsi);
+    const rimando = await screen.findByRole('link', { name: 'Percorsi dei corsi' });
+    expect(rimando).toHaveAttribute('href', '#/percorsi');
+    expect(rimando).toHaveClass('btn', 'btn-secondary');
+    expect(rimando.querySelector('svg')).not.toBeNull();
+    cleanup();
+    schermo.larga = false;
+    render(Corsi);
+    const icona = await screen.findByRole('link', { name: 'Percorsi dei corsi' });
+    expect(icona).toHaveClass('azione', 'cornice');
+    expect(icona).toHaveAttribute('href', '#/percorsi');
+  });
+});
+
 describe('Corsi – pulsanti, pillole e chip', () => {
   it('«Nuovo corso…» è l\'unico btn-primary e non è più «compatto»', async () => {
     schermo.larga = true;

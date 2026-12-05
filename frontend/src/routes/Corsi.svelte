@@ -165,14 +165,16 @@
 {/snippet}
 {#snippet azioniBarra()}
   {#if schermo.larga}
-    <button class="btn btn-primary" onclick={nuovoCorso}><Icona nome="piu" />Nuovo corso…</button>
+    <a class="btn btn-secondary" href="#/percorsi"><Icona nome="percorsi" />Percorsi dei corsi</a>
+    {#if impiantoNuovo}<button class="btn btn-primary" onclick={nuovoCorso}><Icona nome="piu" />Nuovo corso…</button>{/if}
   {:else}
-    <Azione cornice icona="piu" etichetta="Nuovo corso…" onclick={nuovoCorso} />
+    <Azione cornice icona="percorsi" etichetta="Percorsi dei corsi" href="#/percorsi" />
+    {#if impiantoNuovo}<Azione cornice icona="piu" etichetta="Nuovo corso…" onclick={nuovoCorso} />{/if}
   {/if}
 {/snippet}
 
 <section class="page larga-c">
-  <BarraPagina titolo="Corsi" vista={schermo.larga ? vistaBarra : undefined} azioni={impiantoNuovo ? azioniBarra : undefined} />
+  <BarraPagina titolo="Corsi" vista={schermo.larga ? vistaBarra : undefined} azioni={azioniBarra} />
   {#if !caricamento && !erroreCarico}
     <p class="muted nomargin">{quanti(totale.corsi, 'corso attivo', 'corsi attivi')} · {quanti(totale.turni, 'turno', 'turni')} · {quanti(totale.iscritti, 'iscrizione', 'iscrizioni')}</p>
   {/if}
