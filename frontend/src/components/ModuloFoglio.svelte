@@ -21,6 +21,7 @@
    */
   let { onsalva, chiudi, primario = '', importo = '', lavoroTesto = 'Salvo…', disabilitato = false, pericolo = false, uscita = 'Annulla', senzaPrimario = false,
     errore = '', inCorso = false, escAnnulla = false, children, sotto }: {
+    /** Se risolve `false` il foglio resta aperto senza messaggio (chi salva ha già mostrato altro, es. un avviso da confermare). */
     onsalva?: () => Promise<unknown>;
     chiudi: () => void;
     primario?: string;
@@ -62,14 +63,16 @@
     if (senzaPrimario || disabilitato || occupato || !onsalva) return;
     lavoro = true;
     erroreSalva = '';
+    let esito: unknown;
     try {
-      await onsalva();
+      esito = await onsalva();
     } catch (err) {
       erroreSalva = messaggioErrore(err);
       lavoro = false;
       return;
     }
     lavoro = false;
+    if (esito === false) return;
     chiudi();
   }
 </script>

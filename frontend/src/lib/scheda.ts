@@ -1,5 +1,5 @@
-import { type Abbonamento, type Certificato, type Conto, type ModoRestituzione, type RegoleBorsellino, type Restituzione, type Rimborso, type StatoBraccialetto, type Tesseramento, type TotaliConto } from './api';
-import { euro, numero } from './numeri';
+import { type Abbonamento, type Certificato, type Conto, type LegameFamiliare, type ModoRestituzione, type RegoleBorsellino, type Restituzione, type Rimborso, type StatoBraccialetto, type Tesseramento, type TotaliConto } from './api';
+import { euro, euroColonna, numero } from './numeri';
 import { dataBreve } from './date';
 
 /**
@@ -139,10 +139,12 @@ export function scelteRiconsegna(regole: Pick<RegoleBorsellino, 'cauzioneRiconse
 }
 
 /**
- * Un abbonamento «non ancora finito»: valido oggi, futuro (inizia dopo oggi) o sospeso. Non contano gli scaduti, i terminati,
- * gli annullati (la scheda non li manda) e i carnet esauriti.
+ * Un abbonamento «non ancora finito», per il riquadro «Braccialetto»: valido oggi o futuro (inizia dopo oggi, il braccialetto serve
+ * dal primo giorno). Non contano il sospeso oggi (non entra comunque), gli scaduti, i terminati, gli annullati (la scheda non li
+ * manda: stanno in `annullati`) e i carnet esauriti.
  */
 export function abbonamentoNonFinito(a: Pick<Abbonamento, 'sospesoOggi' | 'dal' | 'al' | 'alEffettivo' | 'tipo' | 'residui'>, oggi: string): boolean {
+  if (a.sospesoOggi) return false;
   const fine = a.alEffettivo ?? a.al;
   if (fine && fine < oggi) return false;
   if (a.tipo === 'CARNET' && (a.residui ?? 0) <= 0) return false;
@@ -155,30 +157,56 @@ export function abbonamentoNonFinito(a: Pick<Abbonamento, 'sospesoOggi' | 'dal' 
  */
 export type TonoRiquadro = '' | 'warn' | 'ferma';
 
-type ContoPerTono = { totali: Pick<TotaliConto, 'daPagare' | 'scaduto'>; famiglia?: { totali: Pick<TotaliConto, 'daPagare' | 'scaduto'> }[] };
+type ContoPerTono = { totali: Pick<TotaliConto, 'daPagare' | 'scaduto'>; famiglia?: { legame: LegameFamiliare; totali: Pick<TotaliConto, 'daPagare' | 'scaduto'> }[] };
 
 /**
- * Tutto quello che la persona paga: i suoi addebiti più quelli dei familiari che paga lei (`conto.famiglia`). `dallaFamiglia` è la
- * parte che viene da loro, per la nota «con la famiglia». Il dato non dice se un familiare è un figlio (`relazione` è quella del
- * legame, non sempre un figlio): la nota resta quindi sempre «con la famiglia».
+ * Tutto quello che la persona paga: i suoi addebiti più quelli dei suoi figli (i familiari `ASSISTITO`, ADR 0035). Tutori e fratelli
+ * restano fuori: li paga qualcun altro. `deiFigli` è la parte che viene da loro, per la nota «di cui … dei figli».
  */
-export function daPagareConFamiglia(c: ContoPerTono | null | undefined): { daPagare: number; scaduto: number; dallaFamiglia: number } {
-  if (!c) return { daPagare: 0, scaduto: 0, dallaFamiglia: 0 };
-  const f = c.famiglia ?? [];
-  const dallaFamiglia = f.reduce((s, x) => s + x.totali.daPagare, 0);
-  return { daPagare: c.totali.daPagare + dallaFamiglia, scaduto: c.totali.scaduto + f.reduce((s, x) => s + x.totali.scaduto, 0), dallaFamiglia };
+export function daPagareConFigli(c: ContoPerTono | null | undefined): { daPagare: number; scaduto: number; deiFigli: number } {
+  if (!c) return { daPagare: 0, scaduto: 0, deiFigli: 0 };
+  const figli = (c.famiglia ?? []).filter((x) => x.legame === 'ASSISTITO');
+  const deiFigli = figli.reduce((s, x) => s + x.totali.daPagare, 0);
+  return { daPagare: c.totali.daPagare + deiFigli, scaduto: c.totali.scaduto + figli.reduce((s, x) => s + x.totali.scaduto, 0), deiFigli };
 }
 
-/** La nota sotto il numero di «Da pagare» quando una parte viene dai familiari. */
-export const NOTA_CON_FAMIGLIA = 'con la famiglia';
+/** La nota sotto il numero di «Da pagare» quando una parte viene dai figli: «di cui 260,00 € dei figli» (due decimali, come ogni importo nelle note). */
+export const notaFigli = (n: number): string => `di cui ${euroColonna(n)} dei figli`;
 
 /**
- * «Da pagare»: conta tutto quello che la persona paga, anche dei familiari. Rosso se qualcosa (anche dei familiari) è scaduto,
+ * La nota del riquadro «Da pagare»: lo scaduto, altrimenti la parte dei figli, altrimenti «Da registrare» o «In regola». Con lo scaduto
+ * la nota dei figli non sparisce: va nel `title`. Vuota finché il conto non è arrivato.
+ */
+export function notaDaPagare(c: ContoPerTono | null | undefined): { nota: string; title?: string } {
+  if (!c) return { nota: '' };
+  const t = daPagareConFigli(c);
+  if (t.scaduto > 0) return { nota: `${euroColonna(t.scaduto)} scaduti`, title: t.deiFigli > 0 ? notaFigli(t.deiFigli) : undefined };
+  if (t.deiFigli > 0) return { nota: notaFigli(t.deiFigli) };
+  return { nota: t.daPagare > 0 ? 'Da registrare' : 'In regola' };
+}
+
+/**
+ * La nota del riquadro «Credito» (il borsellino resta la cifra): con credito nel conto, «+ 20,00 € nel conto»; la scadenza del
+ * borsellino, se c'è, va nel `title`. Senza credito, «Nel borsellino». Vuota finché il borsellino non è arrivato.
+ */
+export function notaCredito(
+  credito: number | null | undefined,
+  scadenza?: { importo: number; data: string; saldo?: number } | null,
+): { nota: string; title?: string } {
+  const title = scadenza ? `${euroColonna(scadenza.importo)} in scadenza il ${dataBreve(scadenza.data)}` : undefined;
+  if (credito != null && credito > 0) return { nota: `+ ${euroColonna(credito)} nel conto`, title };
+  // senza credito nel conto resta l'avviso della scadenza del borsellino, come prima
+  if (scadenza) return { nota: scadenza.saldo != null && scadenza.importo >= scadenza.saldo ? 'In scadenza' : `${euroColonna(scadenza.importo)} in scadenza`, title };
+  return { nota: 'Nel borsellino' };
+}
+
+/**
+ * «Da pagare»: conta tutto quello che la persona paga, anche dei figli. Rosso se qualcosa (anche dei figli) è scaduto,
  * ambra se c'è da pagare ma non è scaduto, neutro se non c'è niente (o il conto non è arrivato).
  */
 export function tonoDaPagare(c: ContoPerTono | null | undefined): TonoRiquadro {
   if (!c) return '';
-  const t = daPagareConFamiglia(c);
+  const t = daPagareConFigli(c);
   if (t.scaduto > 0) return 'ferma';
   return t.daPagare > 0 ? 'warn' : '';
 }
@@ -194,6 +222,6 @@ export function tonoBraccialetto(stato: StatoBraccialetto | null | undefined, ab
   return '';
 }
 
-/** C'è qualcosa da registrare nel conto (suo o dei familiari): decide se «Registra un pagamento…» è il pulsante scuro del riassunto. */
+/** C'è qualcosa da registrare nel conto (suo o dei figli): decide se «Registra un pagamento…» è il pulsante scuro del riassunto. */
 export const haDaPagare = (c: Pick<Conto, 'addebiti' | 'famiglia'> | null | undefined): boolean =>
-  !!c && (c.addebiti.some((a) => a.stato === 'DA_PAGARE' || a.stato === 'SCADUTO') || c.famiglia.some((f) => f.aperti.length > 0));
+  !!c && (c.addebiti.some((a) => a.stato === 'DA_PAGARE' || a.stato === 'SCADUTO') || c.famiglia.some((f) => f.legame === 'ASSISTITO' && f.aperti.length > 0));
