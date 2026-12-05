@@ -42,6 +42,9 @@ corso.
 - Ogni società ordina i suoi corsi come vuole: catene, confluenze, corsi fuori da ogni percorso. Nulla è scritto nel
   codice per la Leone.
 - I corsi spenti possono restare in un percorso e si vedono con il tag «Spento»; il server non li distingue.
-- I dati demo aggiungono una confluenza (Acquaticità 3-5 anni → Stella Marina), per vedere il ramo nella demo.
+- I dati demo aggiungono una confluenza (Corso ragazzi · base e avanzato → Squalo Base, V1030; quella di V1029 non trova
+  il corso e non si applica), per vedere il ramo nella demo.
+- Un giro già presente nei dati che nessun cambio raggiunge viene ignorato; se un cambio lo raggiunge, il salvataggio
+  è rifiutato con 409.
 - L'app delle famiglie (ADR 0027) non usa questa API; quando arriveranno le riconferme (ADR 0026) leggeranno lo stesso
   `livello_successivo_id`.

@@ -82,6 +82,8 @@ export const ICONE = {
   // tre gradini che salgono: i livelli dei corsi (diversa da «corsi», il libro)
   livelli: p('M4 20h16M4 20v-4h4v-4h4V8h4V4h4v16'),
   corsi: p('M4 19V6a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2M8 8h6M8 12h6'),
+  // due cerchi (partenza e arrivo) uniti da un tratto curvo: i percorsi dei corsi
+  percorsi: '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/>' + p('M6 8.2v2.8a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v-.8'),
   tornello: p('M5 4h4v16H5zM15 4h4v16h-4zM9 12h6M12 9l3 3-3 3'),
   clienti: p('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6'),
   scadenze: p('M12 7v5l3 2M5 3 2 6M19 3l3 3M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z'),
