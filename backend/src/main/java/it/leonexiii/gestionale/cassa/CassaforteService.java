@@ -56,14 +56,14 @@ class CassaforteService {
     @Transactional
     VersamentoDto versa(NuovoVersamento in, UUID da) {
         ImpostazioniCassa imp = acceso();
-        if (in == null || in.data() == null) throw new IllegalArgumentException("Scrivi il giorno in cui i contanti sono andati in banca.");
+        if (in == null || in.data() == null) throw new IllegalArgumentException("Manca il giorno del versamento.\nScrivi il giorno in cui i contanti sono andati in banca.");
         LocalDate oggi = LocalDate.now(orologio.withZone(CassaService.FUSO));
-        if (in.data().isAfter(oggi)) throw new IllegalArgumentException("Il versamento non può essere in un giorno che deve ancora venire.");
+        if (in.data().isAfter(oggi)) throw new IllegalArgumentException("Giorno nel futuro: il versamento non può essere in un giorno che deve ancora venire.\nScegli oggi o un giorno passato.");
         var dentro = cassa.inCassaforte(imp);
         Set<UUID> scelte = in.chiusure() == null || in.chiusure().isEmpty() ? null : new HashSet<>(in.chiusure());
         var prese = dentro.stream().filter(s -> scelte == null || scelte.contains(s.getId())).toList();
-        if (scelte != null && prese.size() != scelte.size()) throw new Conflitto("Alcune chiusure non sono più in cassaforte: ricarica la pagina.");
-        if (prese.isEmpty()) throw new IllegalArgumentException("In cassaforte non c'è niente da portare in banca.");
+        if (scelte != null && prese.size() != scelte.size()) throw new Conflitto("Alcune chiusure non sono più in cassaforte.\nRicarica la pagina: poi riprova.");
+        if (prese.isEmpty()) throw new IllegalArgumentException("In cassaforte non c'è niente da portare in banca.\nChiudi prima una cassa con dei contanti.");
         BigDecimal importo = prese.stream().map(Sessione::getPerCassaforte).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
         VersamentoBanca v = versamenti.saveAndFlush(new VersamentoBanca(in.data(), importo, in.distinta(), in.note(), da, orologio.instant()));
         prese.forEach(s -> s.inBanca(v.getId()));

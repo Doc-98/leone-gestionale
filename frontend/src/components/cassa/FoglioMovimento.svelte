@@ -35,7 +35,7 @@
     </div>
     <label class="field"><span class="lbl">Importo</span>
       <input class="inp m" inputmode="decimal" bind:value={importo} placeholder="0,00" autocomplete="off" /></label>
-    <label class="field"><span class="lbl">{tipo === 'SPESA' ? 'Per cosa' : 'Nota'}{#if tipo !== 'SPESA'} <span class="facolt">facoltativa</span>{/if}</span>
+    <label class="field"><span class="lbl">{tipo === 'SPESA' ? 'Per cosa' : 'Nota'}{#if tipo !== 'SPESA'}&nbsp;<span class="facolt">facoltativa</span>{/if}</span>
       <input class="inp" bind:value={descrizione} maxlength="200" autocomplete="off" placeholder={tipo === 'SPESA' ? 'Es. cancelleria' : ''} /></label>
   </ModuloFoglio>
 </Foglio>
