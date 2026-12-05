@@ -3,6 +3,7 @@
   import Azione from '../Azione.svelte';
   import FoglioBanca from './FoglioBanca.svelte';
   import Icona from '../Icona.svelte';
+  import Fumetto from '../Fumetto.svelte';
   import { api, messaggioErrore, type Cassaforte } from '../../lib/api';
   import { fattoVersamento } from '../../lib/cassa';
   import { dataBreve, dataOra } from '../../lib/date';
@@ -68,7 +69,7 @@
 </script>
 
 <section class="card pann" aria-label="Contanti in cassaforte">
-  <span class="lbl">Contanti in cassaforte</span>
+  <span class="lbl">Contanti in cassaforte <Fumetto tema="la cassaforte">Quello versato alle chiusure resta qui finché non si segna che è andato in banca.</Fumetto></span>
   {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
   {#if cf}
     <span class="v">{euro(cf.totale)}</span>
@@ -91,7 +92,6 @@
         {/each}
       </ul>
     {/if}
-    <span class="muted small">Quello versato alle chiusure resta qui finché non si segna che è andato in banca.</span>
   {/if}
 </section>
 

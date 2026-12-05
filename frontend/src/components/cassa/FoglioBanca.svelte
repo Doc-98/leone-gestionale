@@ -23,7 +23,7 @@
 
 <Foglio titolo="Porta i contanti in banca" {chiudi}>
   <ModuloFoglio primario="Segna i contanti versati" importo={euro(totale)} lavoroTesto="Segno…" {chiudi} disabilitato={!data} onsalva={() => onversa({ data, distinta: distinta.trim() })}>
-    <label class="field"><span class="lbl">Giorno del versamento</span><input class="inp" type="date" bind:value={data} max={oggi} required /></label>
+    <label class="field"><span class="lbl">Giorno del versamento</span><input class="inp" type="date" bind:value={data} /></label>
     <label class="field"><span class="lbl">Numero della distinta <span class="facolt">facoltativo</span></span>
       <input class="inp" bind:value={distinta} maxlength="60" autocomplete="off" /></label>
   </ModuloFoglio>
