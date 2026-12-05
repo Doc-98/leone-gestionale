@@ -169,10 +169,10 @@ describe('EliminazionePesante con `scelta` – il resto come prima', () => {
     monta({ onconferma });
     await passa(5000);
     await utente.click(screen.getByRole('button', { name: AZIONE }));
-    await vi.waitFor(() => expect(within(finestra()).getByRole('alert')).toBeInTheDocument());
+    await vi.waitFor(() => expect(within(finestra()).getByTestId('messaggio')).toBeInTheDocument());
     const f = finestra();
     const ultima = within(f).getAllByRole('listitem').at(-1)!;
-    expect(ultima.compareDocumentPosition(within(f).getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ultima.compareDocumentPosition(within(f).getByTestId('messaggio')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(f).getByRole('combobox', { name: 'Al suo posto' })).toBeInTheDocument();
   });
 });

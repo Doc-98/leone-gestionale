@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GruppoClienti, Me, Offerta, PaginaListino, Stagione } from '../lib/api';
 import { sessione } from '../lib/sessione.svelte';
 import Listino from './Listino.svelte';
+import { provaValidazioneATasto } from '../prova/validazione';
 
 /** La pagina con un `fetch` finto: un listino con un abbonamento (con un prezzo per un gruppo), uno spento, un carnet. */
 type Chiamata = { metodo: string; url: string; corpo: any };
@@ -145,9 +146,23 @@ describe('Listino – pagina', () => {
     await pronta();
     const foglio = await apriOfferta('Nuoto adulti');
     await userEvent.click(within(foglio).getByRole('switch', { name: /^Acceso/ }));
-    const avviso = await within(foglio).findByRole('alert');
+    const avviso = await within(foglio).findByTestId('messaggio');
     expect(avviso.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(avviso.querySelector('b')?.textContent).toBe('Non si può riaccendere:');
+  });
+
+  it('un prezzo sbagliato non è annunciato: il messaggio non ha role e lo cita solo la cella sbagliata', async () => {
+    render(Listino);
+    await pronta();
+    const foglio = await apriOfferta('Scuola nuoto');
+    const sbagliata = within(foglio).getByLabelText('Mono, Agonisti');
+    const altra = within(foglio).getByLabelText('Mono, Agonisti master');
+    expect(sbagliata).not.toHaveAttribute('aria-describedby');
+    await provaValidazioneATasto(sbagliata, 'abc', '30', /^Scrivi i prezzi in euro/);
+    await userEvent.clear(sbagliata);
+    await userEvent.type(sbagliata, 'abc');
+    expect(altra).not.toHaveAttribute('aria-describedby');
+    expect(sbagliata).toHaveAttribute('aria-describedby', (await within(foglio).findByText(/^Scrivi i prezzi in euro/)).id);
   });
 
   it('il cestino della colonna di un gruppo chiede «Elimina?» e poi toglie la colonna dalla bozza', async () => {
@@ -185,7 +200,7 @@ describe('Listino – pagina', () => {
     const foglio = await apriOfferta('Scuola nuoto');
     await userEvent.click(within(foglio).getByRole('button', { name: "Elimina l'offerta" }));
     await userEvent.click(within(foglio).getByRole('button', { name: /Elimina\?/ }));
-    const blocco = await within(foglio).findByRole('alert');
+    const blocco = await within(foglio).findByTestId('messaggio');
     const righe = blocco.querySelectorAll('.riga-b');
     expect(righe).toHaveLength(2);
     expect(righe[0].querySelector('b')?.textContent).toBe('Non si può eliminare:');

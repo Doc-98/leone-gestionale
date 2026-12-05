@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import Azione from '../components/Azione.svelte';
   import BarraSalva from '../components/BarraSalva.svelte';
   import Fumetto from '../components/Fumetto.svelte';
@@ -308,8 +309,8 @@
   <span class="fumetti"><Fumetto tema="l'esempio">Tocca o trascina sulla linea per vedere un esempio in un giorno qualsiasi.{#if scadenzeRate.length} La linea rossa è la scadenza della 2ª rata: si imposta nella sezione Rate.{/if}</Fumetto>
   <Fumetto tema="quando valgono le regole">Le modifiche alle regole valgono dopo il salvataggio, per le iscrizioni e i recessi da quel momento in poi.</Fumetto></span>
 </div>
-{#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-{#if messaggio && !cambiate.length}<p class="msg ok" role="status">{messaggio}</p>{/if}
+{#if errore}<p class="msg err" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
+{#if messaggio && !cambiate.length}<p class="msg ok" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
 {#if !stagioni.length && !errore}<p class="muted">Nessuna stagione: prima aggiungine una in <a href="#/societa">Dati, stagioni e gruppi</a>.</p>{/if}
 
 {#if bozza && stagione}

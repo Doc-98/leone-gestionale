@@ -153,26 +153,26 @@ describe('il messaggio sta nella card del turno', () => {
 
   it('settimana: nella riga di quel turno e in nessun\'altra', () => {
     render(VistaSettimana, { props: { lun: '2026-11-30', turni, oggi, nota: senzaNota, onchiedi: vi.fn(), messaggio: messaggio(`turno:${futuro.id}`) } });
-    const stato = screen.getByRole('status');
+    const stato = screen.getByTestId('messaggio');
     expect(stato).toHaveClass('msg', 'ok');
     expect(stato.closest('[role=listitem]')).toHaveTextContent('Spogliatoio piccoli · postazione 4');
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getAllByTestId('messaggio')).toHaveLength(1);
   });
 
   it('mese e colonne: nella card del turno', () => {
     const { unmount } = render(VistaMese, { props: { mese: '2026-12', turni, staff: [], oggi, nota: senzaNota, onchiedi: vi.fn(), messaggio: messaggio(`turno:${oggiT.id}`) } });
-    expect(screen.getByRole('status')).toHaveTextContent('Richiesta pubblicata');
+    expect(screen.getByTestId('messaggio')).toHaveTextContent('Richiesta pubblicata');
     unmount();
     render(VistaColonne, { props: { lun: '2026-11-30', turni, staff: [], oggi, adesso: 10 * 60, nota: senzaNota, onchiedi: vi.fn(), messaggio: messaggio(`turno:${oggiT.id}`) } });
-    expect(screen.getByRole('status')).toHaveTextContent('Richiesta pubblicata');
+    expect(screen.getByTestId('messaggio')).toHaveTextContent('Richiesta pubblicata');
   });
 
   it('prossimo turno: solo se il messaggio è per «prossimo»', () => {
     const { unmount } = render(ProssimoTurno, { props: { turno: oggiT, staff: [], oggi, adesso: 600, nota: null, onchiedi: vi.fn(), messaggio: messaggio('prossimo') } });
-    expect(screen.getByRole('status')).toHaveTextContent('Richiesta pubblicata');
+    expect(screen.getByTestId('messaggio')).toHaveTextContent('Richiesta pubblicata');
     unmount();
     render(ProssimoTurno, { props: { turno: oggiT, staff: [], oggi, adesso: 600, nota: null, onchiedi: vi.fn(), messaggio: messaggio('turno:x') } });
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByTestId('messaggio')).toBeNull();
   });
 });
 

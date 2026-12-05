@@ -324,7 +324,7 @@
   {#if r.stato === 'IN_ATTESA_APPROVAZIONE' || r.tipo === 'CAMBIO_ORARIO'}
     <label class="field"><span class="lbl">Nota per lo staff (facoltativa)</span><input class="inp" placeholder={notaPredefinita} bind:value={nota} maxlength="500" /></label>
   {/if}
-  {#if messaggioIn(msg, 'dettaglio')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
+  {#if messaggioIn(msg, 'dettaglio')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
   {#if az.length}
     <div class="azioni">
       {#each az as a, i (i)}
@@ -340,7 +340,7 @@
 <section class="page">
   <BarraPagina titolo="Richieste" />
   <p class="muted small nomargin">{caricamento ? CARICO : conteggioRichieste(nDecidere, nCoprire)}</p>
-  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
+  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
 
   {#if schermo.media}
     {#if !richieste.length}
@@ -379,7 +379,7 @@
         {/if}
         {#if r.messaggio}<span class="muted citazione">«{r.messaggio}»</span>{/if}
         {#if effetto(r)}{@render effettoRiga(effetto(r)!, true)}{/if}
-        {#if messaggioIn(msg, `richiesta:${r.id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
+        {#if messaggioIn(msg, `richiesta:${r.id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
         <div class="due-b">
           {#each az as a, i (i)}
             {#if a.lascia}

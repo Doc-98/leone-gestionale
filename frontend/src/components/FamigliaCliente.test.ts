@@ -70,7 +70,7 @@ describe('FamigliaCliente', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Aggiungi un tutore/ }));
     await fireEvent.input(screen.getByLabelText('Nome del tutore'), { target: { value: 'Marta' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Aggiungi il tutore' }));
-    const msg = await within(screen.getByRole('dialog')).findByRole('alert');
+    const msg = await within(screen.getByRole('dialog')).findByTestId('messaggio');
     expect(msg.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(screen.getByLabelText('Nome del tutore')).toHaveValue('Marta');
     await fireEvent.click(screen.getByRole('button', { name: 'Aggiungi il tutore' }));

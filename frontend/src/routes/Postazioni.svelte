@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import { tick } from 'svelte';
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
@@ -290,8 +291,8 @@
     {#if puoCreare}<button type="button" class="btn btn-primary" onclick={() => apriMansione(null)}><Icona nome="piu" />Nuova mansione…</button>{/if}
   </div>
   {#if soloLettura}<p class="muted small corta"><span class="t-c">Per cambiarle serve il permesso «Anagrafiche staff».</span><Fumetto tema="la sola lettura">Puoi vedere mansioni, tariffe e postazioni; per cambiarle serve il permesso «Anagrafiche staff».</Fumetto></p>{/if}
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if messaggio}<p class="msg ok nomargin" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+  {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
   {#each mansioni as m (m.id)}
     {@const t = tariffaDi(m)}

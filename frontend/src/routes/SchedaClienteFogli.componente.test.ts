@@ -92,7 +92,7 @@ describe('SchedaCliente – i fogli', () => {
     await fireEvent.click(await screen.findByRole('button', { name: "Sospendi l'abbonamento Nuoto base" }));
     await foglio("Sospendi l'abbonamento Nuoto base");
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Sospendi l'abbonamento" }));
-    const msg = await within(screen.getByRole('dialog')).findByRole('alert');
+    const msg = await within(screen.getByRole('dialog')).findByTestId('messaggio');
     expect(msg.querySelector('b')).toHaveTextContent('Non si può sospendere:');
     expect(screen.queryByText(/Abbonamento sospeso:/)).toBeNull();
   });
@@ -110,7 +110,7 @@ describe('SchedaCliente – i fogli', () => {
     const primario = () => within(screen.getByRole('dialog')).getByRole('button', { name: "Termina l'abbonamento" });
     await waitFor(() => expect(primario()).toBeEnabled());
     await fireEvent.click(primario());
-    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+    expect(await within(screen.getByRole('dialog')).findByTestId('messaggio')).toBeInTheDocument();
 
     termina.mockResolvedValue({ annullato: 0, rimborso: null } as never);
     await fireEvent.click(primario());
@@ -157,7 +157,7 @@ describe('SchedaCliente – i fogli', () => {
     await fireEvent.click(await dalConto());
     await foglio('Registra un pagamento');
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Registra il pagamento/ }));
-    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+    expect(await within(screen.getByRole('dialog')).findByTestId('messaggio')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
@@ -174,7 +174,7 @@ describe('SchedaCliente – i fogli', () => {
     await fireEvent.input(within(dialogo).getByLabelText(/Cosa/), { target: { value: 'Maglietta' } });
     await fireEvent.input(within(dialogo).getByLabelText(/Importo/), { target: { value: '12' } });
     await fireEvent.click(within(dialogo).getByRole('button', { name: "Aggiungi l'addebito" }));
-    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+    expect(await within(screen.getByRole('dialog')).findByTestId('messaggio')).toBeInTheDocument();
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Aggiungi l'addebito" }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(nuovo).toHaveBeenCalledTimes(2);

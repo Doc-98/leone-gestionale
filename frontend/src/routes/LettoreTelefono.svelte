@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import { onDestroy } from 'svelte';
   import Icona from '../components/Icona.svelte';
   import Marchio from '../components/Marchio.svelte';
@@ -154,7 +155,7 @@
           {/each}
         </div>
         <button class="btn btn-primary" disabled={codice.length !== 6}>Collega al PC</button>
-        {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+        {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
       </form>
       <div class="card blocco">
         <span class="lbl">Dove trovo il codice</span>
@@ -203,13 +204,13 @@
           </ul>
         </div>
       {/if}
-      {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+      {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
       <button class="btn btn-secondary" onclick={fermaLettura}>Ferma la lettura</button>
     {:else}
       <div class="card grande">
         <button class="tondo" onclick={iniziaLettura}><Icona nome="nfc" />Inizia a leggere</button>
         <span class="muted small">Tieni questa pagina aperta e lo schermo acceso: il telefono legge finché non tocchi «Ferma».</span>
-        {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+        {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
       </div>
       <div class="card collegato">
         <Icona nome="server" />

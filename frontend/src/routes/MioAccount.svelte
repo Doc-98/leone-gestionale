@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import Avatar from '../components/Avatar.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
   import Icona from '../components/Icona.svelte';
@@ -30,7 +31,7 @@
 <section class="card sez" id="imp-password" aria-labelledby="mio-password">
   <div class="sez-t"><h2 id="mio-password" class="grow">Cambia password</h2></div>
   <div class="sez-c">
-    {#if cambiata}<p class="msg ok nomargin" role="status">Password cambiata.</p>{/if}
+    {#if cambiata}<p class="msg ok nomargin" data-testid="messaggio" use:annunciando={{ testo: 'Password cambiata.', tipo: 'ok' }}>Password cambiata.</p>{/if}
     <CambioPassword fatto={() => (cambiata = true)} />
   </div>
 </section>

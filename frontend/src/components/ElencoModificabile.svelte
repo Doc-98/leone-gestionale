@@ -5,6 +5,7 @@
   import Icona from './Icona.svelte';
   import StatoVuoto from './StatoVuoto.svelte';
   import { righeBlocco } from '../lib/blocco';
+  import { annunciando } from '../lib/annuncia';
   import { annuncioSpostamento, postoDalPunto, sposta, spostaDiUno, stessoOrdine } from '../lib/riordina';
 
   /**
@@ -318,7 +319,7 @@
       </div>
       {#if sotto}<div class="sotto-riga" class:con-maniglia={modificabile && riordinabile}>{@render sotto(el)}</div>{/if}
       {#if blocchi[el.id]}
-        <p class="blocco" role="alert">{#each righeBlocco(blocchi[el.id]) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
+        <p class="blocco" data-testid="messaggio" use:annunciando={{ testo: blocchi[el.id], tipo: 'err' }}>{#each righeBlocco(blocchi[el.id]) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
       {/if}
     </li>
   {:else}

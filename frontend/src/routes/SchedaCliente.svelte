@@ -350,7 +350,7 @@
 
 
 {#snippet esito(dove: Card)}
-  {#if esiti[dove]}<MessaggioBlocco testo={esiti[dove]!.testo} tipo={esiti[dove]!.tipo} righeNormali={esiti[dove]!.tipo === 'avviso' ? 1 : 0} />{/if}
+  {#if esiti[dove]}<MessaggioBlocco testo={esiti[dove]!.testo} tipo={esiti[dove]!.tipo} chiave={esiti[dove]} righeNormali={esiti[dove]!.tipo === 'avviso' ? 1 : 0} />{/if}
 {/snippet}
 
 {#if cliente && accessi}

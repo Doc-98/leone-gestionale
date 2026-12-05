@@ -80,7 +80,7 @@
   <p class="muted small nomargin riga-corta">{scoperti.length ? `${quanti(scoperti.length, 'turno scoperto', 'turni scoperti')}` : 'Nessun turno scoperto.'}<Fumetto tema="la vista per persona">{scoperti.length ? 'Tocca un turno nella riga rossa, poi «Assegna qui» sulla persona.' : 'Tutti i turni della settimana hanno qualcuno.'} Le righe vanno dal più carico al meno carico; la barretta diventa arancione oltre le 18 ore.</Fumetto></p>
 {/if}
 {#if avviso}<AvvisoConferma testo={avviso.testo} conferma="Assegna comunque" {lavoro} onconferma={avviso.conferma} onlascia={() => (avviso = null)} />{/if}
-{#if messaggioIn(messaggio, 'persona')}<MessaggioBlocco testo={messaggio!.testo} tipo={messaggio!.tipo} />{/if}
+{#if messaggioIn(messaggio, 'persona')}<MessaggioBlocco testo={messaggio!.testo} tipo={messaggio!.tipo} chiave={messaggio} />{/if}
 
 <div class="card scorre">
   <div class="gp" role="grid" aria-label="Turni della settimana per persona">

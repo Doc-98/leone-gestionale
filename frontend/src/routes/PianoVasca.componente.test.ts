@@ -166,7 +166,7 @@ describe('PianoVasca – un messaggio per pagina', () => {
     await fireEvent.submit(foglio.querySelector('form')!);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nuovo evento' })).toBeNull());
     const avviso = await screen.findByText(/Si sovrappone:/);
-    expect(avviso.closest('.msg')).toHaveAttribute('role', 'status');
+    expect(avviso.closest('.msg')).not.toHaveAttribute('role');
     expect(screen.getByText('Evento aggiunto al piano.')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('Attenzione:');
     expect(document.querySelectorAll('.msg')).toHaveLength(1);
@@ -178,7 +178,7 @@ describe('PianoVasca – un messaggio per pagina', () => {
     const { ErroreApi } = await import('../lib/api');
     vi.spyOn(api, 'piano').mockRejectedValue(new ErroreApi(500, 'Non riesco a caricare il piano: il server non risponde.\nRiprova: tra un momento.'));
     render(PianoVasca);
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(errore.querySelector('b')).toHaveTextContent('Non riesco a caricare il piano:');
   });
@@ -195,7 +195,7 @@ describe('PianoVasca – un messaggio per pagina', () => {
     vi.spyOn(api, 'cambiaAssetto').mockRejectedValue(new ErroreApi(409, 'Non si può cambiare: ci sono turni sulle corsie.\nSposta i turni: poi riprova.'));
     render(PianoVasca);
     await fireEvent.click(await screen.findByRole('button', { name: '4 corsie' }));
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(errore).toHaveTextContent('Non si può cambiare:');
     expect(document.querySelectorAll('.msg')).toHaveLength(1);

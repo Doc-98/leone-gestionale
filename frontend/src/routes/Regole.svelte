@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import { api, messaggioErrore, type RegolaAccesso } from '../lib/api';
   import BarraSalva from '../components/BarraSalva.svelte';
   import Fumetto from '../components/Fumetto.svelte';
@@ -72,8 +73,8 @@
   }
 </script>
 
-{#if messaggio && !cambiate.length}<p class="msg ok" role="status">{messaggio}</p>{/if}
-{#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+{#if messaggio && !cambiate.length}<p class="msg ok" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+{#if errore}<p class="msg err" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
 {#snippet regola(r: RegolaAccesso)}
   {@const b = bozze[r.codice]}

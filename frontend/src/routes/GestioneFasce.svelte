@@ -197,7 +197,7 @@
   <span class="muted small">Le fasce di ogni {GIORNI_ESTESI[giornoSettimana]}, vasca per vasca.</span>
   <Fumetto tema="le fasce">Gli orari sono liberi; l'assetto dice in quante corsie è divisa la vasca. Il piano raggruppa da solo le lezioni per orario.</Fumetto>
 </div>
-{#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+{#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
 
 {#each vasche as v (v.id)}
   {@const sue = delGiorno.filter((f) => f.vascaId === v.id)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annuncia } from '../../lib/annuncia';
   import { untrack } from 'svelte';
   import Foglio from '../Foglio.svelte';
   import Fumetto from '../Fumetto.svelte';
@@ -33,6 +34,9 @@
   let errore = $state('');
   let blocco = $state('');
   let lavoro = $state(false);
+  /** L'errore del foglio nasce già pieno nel DOM: lo annuncia l'`Annunciatore` (lib/annuncia.ts), non un `role` sul riquadro. */
+  $effect(() => { if (blocco) annuncia(blocco, 'err'); });
+  $effect(() => { if (errore) annuncia(errore, 'err'); });
 
   const firma = (n: string, v: string, c: string[]) => JSON.stringify([n.trim(), v, [...c].sort()]);
   const originale = untrack(() => firma(mansione?.nome ?? '', mansione?.voceFoglioOre ?? '', mansione?.coordinatori.map((c) => c.id) ?? []));
@@ -102,9 +106,9 @@
     {/if}
 
     {#if blocco}
-      <p class="blocco" role="alert">{#each righeBlocco(blocco) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
+      <p class="blocco" data-testid="messaggio">{#each righeBlocco(blocco) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
     {/if}
-    {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+    {#if errore}<p class="msg err nomargin" data-testid="messaggio">{errore}</p>{/if}
 
     {#if modificabile}
       <div class="azioni-foglio">

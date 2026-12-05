@@ -54,7 +54,7 @@
         <span class="dove"><span class="segno-area"></span><span class="nome">{t.postazione}</span></span>
         {#if t.data === oggi && attivo(t)}<span class="nota cloro">Oggi</span>{/if}
         {#if n}<span class="nota warn">{n}</span>{/if}
-        {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} />{/if}
+        {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} chiave={mio} />{/if}
         {#if modificabile(t, oggi)}
           <button type="button" class="btn btn-secondary btn-sm sx chiedi" aria-haspopup="dialog" aria-label={`Chiedi un cambio · ${b.l} ${b.n}, ${orario(t)}`} onclick={() => onchiedi(t, dove)}><Icona nome="scambio" />Chiedi un cambio…</button>
         {/if}

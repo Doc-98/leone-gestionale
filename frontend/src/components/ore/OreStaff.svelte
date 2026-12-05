@@ -66,7 +66,7 @@
 
 {#if inAttesa}
   <div class="card tabella">
-    {#if messaggioIn(messaggio, 'gruppo')}<div class="mess"><MessaggioBlocco testo={messaggio!.testo} tipo={messaggio!.tipo} /></div>{:else}<StatoVuoto caricamento />{/if}
+    {#if messaggioIn(messaggio, 'gruppo')}<div class="mess"><MessaggioBlocco testo={messaggio!.testo} tipo={messaggio!.tipo} chiave={messaggio} /></div>{:else}<StatoVuoto caricamento />{/if}
   </div>
 {:else}
 <div class="riep">
@@ -102,7 +102,7 @@
     <input class="inp cerca" type="search" bind:value={cerca} placeholder="Cerca per nome" aria-label="Cerca per nome" />
   </div>
   <div class="card tabella">
-    {#if messaggioIn(messaggio, 'gruppo')}<div class="mess"><MessaggioBlocco testo={messaggio!.testo} tipo={messaggio!.tipo} /></div>{/if}
+    {#if messaggioIn(messaggio, 'gruppo')}<div class="mess"><MessaggioBlocco testo={messaggio!.testo} tipo={messaggio!.tipo} chiave={messaggio} /></div>{/if}
     <div class="gp intest lbl"><span>Persona</span><span>{piuGruppi && !gruppo ? 'Gruppo' : 'Voci'}</span><span>Turni</span><span class="dx">Ore</span><span class="dx">Compenso</span><span></span></div>
     {#each visibili as p, i (p.persona.id)}
       <div class="persona" class:pari={i % 2 === 1} class:aperta={aperto === p.persona.id}>

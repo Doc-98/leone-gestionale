@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import { tick } from 'svelte';
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
@@ -336,8 +337,8 @@
   const luogo = $derived(dati ? [[dati.cap, dati.citta].filter(Boolean).join(' '), dati.provincia ? `(${dati.provincia})` : ''].filter(Boolean).join(' ') : '');
 </script>
 
-{#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-{#if messaggio && !modifiche}<p class="msg ok" role="status">{messaggio}</p>{/if}
+{#if errore}<p class="msg err" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
+{#if messaggio && !modifiche}<p class="msg ok" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
 
 {#if novita}
   <div class="novita" role="status">
@@ -384,10 +385,10 @@
       <div class="riga-imp">
         <span class="t"><b>Quota associativa</b>
           {@render spiega('Il tesseramento annuale.', 'la quota associativa', 'Il tesseramento annuale; senza, il tornello lo segnala (se il controllo è acceso).')}</span>
-        <span class="ctl"><input class="inp num" type="text" inputmode="decimal" bind:value={bozza.quota} placeholder="—" aria-label="Quota associativa" aria-invalid={quotaNonValida} /><span class="unita">€</span>
+        <span class="ctl"><input class="inp num" type="text" inputmode="decimal" bind:value={bozza.quota} placeholder="—" aria-label="Quota associativa" aria-invalid={quotaNonValida} aria-describedby={quotaNonValida ? 'quota-err' : undefined} /><span class="unita">€</span>
           <label class="riga-switch corto"><span>rimborsabile</span><button type="button" class="switch tap44" role="switch" aria-checked={bozza.quotaRimborsabile} aria-label="Quota rimborsabile"
             onclick={() => (bozza!.quotaRimborsabile = !bozza!.quotaRimborsabile)}><span></span></button></label></span>
-        {#if quotaNonValida}<span class="msg err" role="alert">Scrivi la quota in euro, es. 35 o 35,50</span>{/if}
+        {#if quotaNonValida}<span class="msg err" id="quota-err">Scrivi la quota in euro, es. 35 o 35,50</span>{/if}
       </div>
       <div class="riga-imp">
         <span class="t"><b>Proponi il tesseramento della stagione nuova</b>
@@ -464,7 +465,7 @@
 {/snippet}
 
 {#snippet blocco(testo: string)}
-  <p class="blocco" role="alert">{#each righeBlocco(testo) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
+  <p class="blocco" data-testid="messaggio" use:annunciando={{ testo, tipo: 'err' }}>{#each righeBlocco(testo) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
 {/snippet}
 
 {#snippet contenutoGruppo(g: GruppoClienti)}
@@ -525,7 +526,7 @@
         </div>
       {/if}
 
-      {#if erroreFoglio}<p class="msg err nomargin" role="alert">{erroreFoglio}</p>{/if}
+      {#if erroreFoglio}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreFoglio, tipo: 'err' }}>{erroreFoglio}</p>{/if}
 
       <div class="azioni-foglio">
         <button type="button" class="btn btn-secondary" onclick={chiudi}>Annulla</button>

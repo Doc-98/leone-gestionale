@@ -91,7 +91,7 @@ describe.each(DALLE_VISTE)('Avviso nel foglio · vista %s', (_vista, preferenza,
     const oggetto = within(foglio()).getByLabelText('Oggetto');
     await fireEvent.input(oggetto, { target: { value: 'Oggetto cambiato' } });
     await fireEvent.click(within(foglio()).getByRole('button', { name: "Manda l'avviso" }));
-    const errore = await within(foglio()).findByRole('alert');
+    const errore = await within(foglio()).findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(errore.querySelector('b')).toHaveTextContent('Avviso non partito:');
     expect(errore).toHaveTextContent('il server di posta non risponde.');
@@ -128,7 +128,7 @@ describe.each(DALLE_VISTE)('Avviso non partito · vista %s', (_vista, preferenza
       return x as HTMLElement;
     });
     expect(document.querySelector('.msg.ok')).toBeNull();
-    expect(m).toHaveAttribute('role', 'status');
+    expect(m).not.toHaveAttribute('role');
     expect(m.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(m.querySelector('b')).toHaveTextContent('Avviso registrato, non partito:');
     // è già registrato: la seconda riga dice che il conto è partito, senza chiedere «Avvisato a voce»
@@ -164,7 +164,7 @@ describe.each(DALLE_VISTE)('Avviso: «Avvisato a voce» e invii non riusciti · 
     await apri();
     await fireEvent.input(within(foglio()).getByLabelText('Oggetto'), { target: { value: 'Oggetto cambiato' } });
     await fireEvent.click(within(foglio()).getByRole('button', { name: "Manda l'avviso" }));
-    const errore = await within(foglio()).findByRole('alert');
+    const errore = await within(foglio()).findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(errore.querySelector('b')).toHaveTextContent('Avviso non partito:');
     expect(errore).toHaveTextContent('casella piena');
@@ -182,14 +182,14 @@ describe.each(DALLE_VISTE)('Avviso: «Avvisato a voce» e invii non riusciti · 
     render(ListaAttesa);
     await apri();
     await fireEvent.click(within(foglio()).getByRole('button', { name: "Manda l'avviso" }));
-    expect(await within(foglio()).findByRole('alert')).toHaveTextContent('Avviso non partito:');
+    expect(await within(foglio()).findByTestId('messaggio')).toHaveTextContent('Avviso non partito:');
     await fireEvent.click(within(foglio()).getByRole('button', { name: 'Avvisato a voce' }));
-    await waitFor(() => expect(within(foglio()).getByRole('alert')).toHaveTextContent('Avviso a voce non segnato:'));
-    const errore = within(foglio()).getByRole('alert');
+    await waitFor(() => expect(within(foglio()).getByTestId('messaggio')).toHaveTextContent('Avviso a voce non segnato:'));
+    const errore = within(foglio()).getByTestId('messaggio');
     expect(errore).not.toHaveTextContent('la posta non risponde');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(errore.querySelectorAll('.riga-b')[1]).toHaveTextContent('Puoi riprovare tra poco.');
-    expect(within(foglio()).getAllByRole('alert')).toHaveLength(1);
+    expect(within(foglio()).getAllByTestId('messaggio')).toHaveLength(1);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
@@ -340,7 +340,7 @@ describe('Persone in attesa · selezione multipla', () => {
     await fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleziona Anna Prova' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Chiedi se sono interessati' }));
     await fireEvent.click(within(foglio()).getByRole('button', { name: 'Manda le email' }));
-    const errore = await within(foglio()).findByRole('alert');
+    const errore = await within(foglio()).findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(errore.querySelector('b')).toHaveTextContent('Email non partite:');
     expect(screen.getByRole('region', { name: 'Azioni sulle persone scelte' })).toBeInTheDocument();

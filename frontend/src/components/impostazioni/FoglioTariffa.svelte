@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annuncia } from '../../lib/annuncia';
   import { untrack } from 'svelte';
   import Foglio from '../Foglio.svelte';
   import Fumetto from '../Fumetto.svelte';
@@ -35,9 +36,13 @@
   let correggi = $state<Tariffa | null>(null);
   let errore = $state('');
   let lavoro = $state(false);
+  /** L'errore del foglio nasce già pieno nel DOM: lo annuncia l'`Annunciatore` (lib/annuncia.ts), non un `role` sul riquadro. */
+  $effect(() => { if (errore) annuncia(errore, 'err'); });
 
   const valida = (t: Tariffa) => t.dal <= oggi && (!t.al || t.al >= oggi);
   const nonValido = $derived(importo.trim() === '' || numeroDa(importo) == null || importoNonValido(importo));
+  /** Il messaggio di validazione compare solo mentre si scrive un importo sbagliato: il campo lo cita solo allora. */
+  const mostraNonValido = $derived(modificabile && importo.trim() !== '' && nonValido);
   const pillola = (t: Tariffa) => (valida(t) || t.dal > oggi ? `dal ${dataBreve(t.dal)}` : `fino al ${t.al ? dataBreve(t.al) : '—'}`);
 
   function apriCorrezione(t: Tariffa) {
@@ -86,7 +91,7 @@
       <div class="field"><span class="lbl">Correzione</span>
         <span class="muted small">{correggi.persona ? `Solo ${correggi.persona.nome}` : 'Tutti'} · dal {dataBreve(correggi.dal)}</span></div>
       <div class="due">
-        <label class="field"><span class="lbl">€ all'ora</span><input class="inp m" inputmode="decimal" bind:value={importo} required aria-invalid={importo.trim() !== '' && nonValido} /></label>
+        <label class="field"><span class="lbl">€ all'ora</span><input class="inp m" inputmode="decimal" bind:value={importo} required aria-invalid={importo.trim() !== '' && nonValido} aria-describedby={mostraNonValido ? 'tariffa-err' : undefined} /></label>
         <div class="field"><span class="lbl-r"><label class="lbl" for={`${uid}-al`}>Fino al</label><Fumetto tema="la correzione di una tariffa">Per un aumento da una certa data aggiungi una tariffa nuova: lo storico resta giusto.</Fumetto></span>
           <input class="inp" id={`${uid}-al`} type="date" bind:value={al} min={correggi.dal} /></div>
       </div>
@@ -97,7 +102,7 @@
       {/if}
       <div class="due">
         <label class="field"><span class="lbl">€ all'ora{modo === 'eccezione' ? '' : ', per tutti'}</span>
-          <input class="inp m" inputmode="decimal" bind:value={importo} required placeholder="9,50" aria-invalid={importo.trim() !== '' && nonValido} /></label>
+          <input class="inp m" inputmode="decimal" bind:value={importo} required placeholder="9,50" aria-invalid={importo.trim() !== '' && nonValido} aria-describedby={mostraNonValido ? 'tariffa-err' : undefined} /></label>
         <div class="field"><span class="lbl-r"><label class="lbl" for={`${uid}-dal`}>Dal</label><Fumetto tema="la data della tariffa">Una tariffa nuova vale dalla data scelta; i mesi passati restano con quella di allora.</Fumetto></span>
           <input class="inp" id={`${uid}-dal`} type="date" bind:value={dal} required /></div>
       </div>
@@ -118,8 +123,8 @@
       <button type="button" class="aggiungi-riga" onclick={apriEccezione}><Icona nome="piu" /><span>Aggiungi un'eccezione</span></button>
     {/if}
 
-    {#if modificabile && importo.trim() && nonValido}<p class="msg err nomargin" role="alert">Scrivi la tariffa in euro, es. 9 o 9,50</p>{/if}
-    {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+    {#if mostraNonValido}<p class="msg err nomargin" id="tariffa-err">Scrivi la tariffa in euro, es. 9 o 9,50</p>{/if}
+    {#if errore}<p class="msg err nomargin" data-testid="messaggio">{errore}</p>{/if}
 
     {#if modificabile}
       <div class="azioni-foglio">

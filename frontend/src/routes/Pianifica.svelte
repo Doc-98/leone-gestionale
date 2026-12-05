@@ -237,12 +237,12 @@
       {/if}
     </div>
 
-    {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+    {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
 
     {#if vista === 'postazione'}
       <div class="colonne-p">
         <div class="princ">
-          {#if messaggioIn(msg, 'griglia')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+          {#if messaggioIn(msg, 'griglia')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
           <GrigliaPostazioni {colonne} postazioni={postazioniGriglia} {blocchi} scelto={turnoAperto?.id ?? ''} {evidenzia} oreRiga caricamento={!anagrafica} etichetta="Turni della settimana per postazione"
             apri={(id) => apriTurno({ id })} nuovo={(postazioneId, data) => apriTurno({ nuovo: { postazioneId, data } })}
             nuovaPostazione={sessione.puo('ANAGRAFICHE_STAFF') ? aggiungiPostazione : undefined} />
@@ -272,7 +272,7 @@
       <Pianta {giorni} turni={attivi} {personale} {postazioni} {assegna} messaggio={msg} {segnala} />
     {/if}
   {:else}
-    {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+    {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
     <SceltaGiorno {giorni} valore={giornoTel} scegli={cambiaGiorno} scoperti={(g) => attivi.filter((t) => t.data === g && !t.persona).length} conRichieste={(g) => attivi.some((t) => t.data === g && richiestaDi(t.id))} />
     <div class="testa-giorno">
       <span class="tg"><b>{schermo.stretta ? titoloBreve(giornoTel) : giornoTitolo(giornoTel)}</b>
@@ -282,7 +282,7 @@
         <button type="button" aria-pressed={soloScoperti} onclick={() => (soloScoperti = true)}>Scoperti</button>
       </div>
     </div>
-    {#if messaggioIn(msg, 'giorno')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+    {#if messaggioIn(msg, 'giorno')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
     {#each gruppiTel as { g, turni: tt } (g.chiave)}
       <section class="gruppo-tel ar-{g.area}">
         <span class="nome-g"><i></i>{g.nome}</span>
@@ -325,7 +325,7 @@
 {#snippet daSistemare()}
   <section class="card pann">
     <h2 class="titolo-card">Da sistemare</h2>
-    {#if messaggioIn(msg, 'sistemare')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+    {#if messaggioIn(msg, 'sistemare')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
     {#each scoperti as t (t.id)}
       <div class="voce-s ar-{areaDi(t.postazione)}"><i class="quadro"></i>
         <span class="t"><b class="m nowrap">{dataAgenda(t.data)} · {ora(t.inizio)}–{ora(t.fine)}</b><span>{dove(t)}</span></span>

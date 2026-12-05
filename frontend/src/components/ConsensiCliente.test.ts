@@ -74,7 +74,7 @@ describe('ConsensiCliente', () => {
     render(ConsensiCliente, { props: { cliente: cliente([consenso('MARKETING'), consenso('IMMAGINI')]), esegui: vi.fn(), salva } });
     await fireEvent.click(screen.getByRole('button', { name: /Registra un consenso/ }));
     await fireEvent.click(screen.getByRole('button', { name: 'Registra il consenso' }));
-    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+    expect(await within(screen.getByRole('dialog')).findByTestId('messaggio')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'Registra il consenso' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(salva).toHaveBeenCalledTimes(2);

@@ -36,7 +36,7 @@ describe('TurniCliente – turno al completo', () => {
     await iscriviAlTurnoPieno(new ErroreApi(409, 'Il turno è al completo: 8 iscritti su 8.\nPer iscriverlo lo stesso: usa il soprannumero.', false, 'TURNO_PIENO'));
     expect(await screen.findByRole('button', { name: "Metti in lista d'attesa" })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iscrivi in soprannumero' })).toBeInTheDocument();
-    expect(screen.getByRole('alert').querySelectorAll('.riga-b')).toHaveLength(2);
+    expect(screen.getByTestId('messaggio').querySelectorAll('.riga-b')).toHaveLength(2);
   });
 
   it('senza codice, con «al completo» nel messaggio, fa lo stesso', async () => {
@@ -46,7 +46,7 @@ describe('TurniCliente – turno al completo', () => {
 
   it('un altro 409 è solo un errore, senza le scorciatoie', async () => {
     await iscriviAlTurnoPieno(new ErroreApi(409, 'Già iscritto: questo turno lo frequenta già.'));
-    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('messaggio')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Iscrivi in soprannumero' })).toBeNull();
   });
 
@@ -86,7 +86,7 @@ describe('TurniCliente – turno al completo', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Iscrivi a un turno/ }));
     await fireEvent.change(screen.getByLabelText('Corso'), { target: { value: 'c1' } });
     await fireEvent.click(await screen.findByRole('button', { name: /Metti in lista d'attesa per Corso di prova/ }));
-    const msg = await within(screen.getByRole('dialog')).findByRole('alert');
+    const msg = await within(screen.getByRole('dialog')).findByTestId('messaggio');
     expect(msg.querySelector('b')).toHaveTextContent('Già in lista:');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /Metti in lista d'attesa per Corso di prova/ }));

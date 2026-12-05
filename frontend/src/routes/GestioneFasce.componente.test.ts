@@ -202,7 +202,7 @@ describe('GestioneFasce', () => {
     const cestino = screen.getByRole('button', { name: 'Elimina la fascia 17:00–17:45' });
     await fireEvent.click(cestino);
     await fireEvent.click(cestino);
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore).toHaveTextContent('Non si può eliminare: ci sono corsi.');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
   });

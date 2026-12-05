@@ -104,7 +104,7 @@ describe('Percorsi – ogni mossa salva subito', () => {
     expect(screen.getByText('Delfino Due spostato al posto 3 di 3')).toBeInTheDocument();
     expect(nomiBinario()).toEqual(['Delfino Uno', 'Delfino Tre', 'Delfino Due']);
     expect(screen.getByText(/arriva anche in «Delfino Due»/)).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('messaggio')).not.toBeInTheDocument();
   });
 
   it('se il server dice no l\'ordine torna com\'era e il motivo sta nell\'unico messaggio sotto la barra', async () => {
@@ -112,10 +112,10 @@ describe('Percorsi – ogni mossa salva subito', () => {
     await monta();
     screen.getByLabelText('Sposta «Delfino Due»').focus();
     await userEvent.keyboard('{ArrowDown}');
-    const avviso = await screen.findByRole('alert');
+    const avviso = await screen.findByTestId('messaggio');
     expect(avviso).toHaveTextContent('Non si può salvare:');
     expect(avviso.querySelector('b')).toHaveTextContent('Non si può salvare:');
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getAllByTestId('messaggio')).toHaveLength(1);
     await waitFor(() => expect(nomiBinario()).toEqual(['Delfino Uno', 'Delfino Due', 'Delfino Tre']));
   });
 
@@ -146,7 +146,7 @@ describe('Percorsi – ogni mossa salva subito', () => {
     const cestino = screen.getByRole('button', { name: 'Rimuovi «Delfino Tre» dal percorso' });
     await userEvent.click(cestino);
     await userEvent.click(cestino);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Non puoi modificare i percorsi.');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Non puoi modificare i percorsi.');
     expect(nomiBinario()).toContain('Delfino Tre');
   });
 });
@@ -158,7 +158,7 @@ describe('Percorsi – errori, coda e fuoco', () => {
     const prima = vi.mocked(api.corsi).mock.calls.length;
     screen.getByLabelText('Sposta «Delfino Due»').focus();
     await userEvent.keyboard('{ArrowDown}');
-    await screen.findByRole('alert');
+    await screen.findByTestId('messaggio');
     expect(vi.mocked(api.corsi).mock.calls.length).toBe(prima + 1);
     await waitFor(() => expect(nomiBinario()).toEqual(['Delfino Uno', 'Delfino Due', 'Delfino Tre']));
     await userEvent.keyboard('{ArrowDown}');
@@ -174,7 +174,7 @@ describe('Percorsi – errori, coda e fuoco', () => {
     await userEvent.keyboard('{ArrowUp}'); // seconda mossa, in coda dietro la prima
     await waitFor(() => expect(salva).toHaveBeenCalledTimes(1));
     rifiuta(new ErroreApi(400, 'Non si può salvare: corso inesistente.\nCosa fare: ricarica la pagina.'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Non si può salvare: corso inesistente.');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Non si può salvare: corso inesistente.');
     await waitFor(() => expect(nomiBinario()).toEqual(['Delfino Uno', 'Delfino Due', 'Delfino Tre']));
     expect(salva).toHaveBeenCalledTimes(1);
   });
@@ -193,7 +193,7 @@ describe('Percorsi – errori, coda e fuoco', () => {
     vi.mocked(api.piano).mockResolvedValue(piano([]));
     vi.mocked(api.corsi).mockResolvedValue([corso('a', 'Orca', 'b'), corso('b', 'Narvalo', 'a')]);
     render(Percorsi);
-    expect(await screen.findByRole('alert')).not.toHaveTextContent(/cestino/);
+    expect(await screen.findByTestId('messaggio')).not.toHaveTextContent(/cestino/);
   });
 
   it('la riga del ramo ha lo spazio prima del «·» e la mappa evidenzia la riga scelta', async () => {
@@ -237,7 +237,7 @@ describe('Percorsi – i fogli', () => {
     await userEvent.selectOptions(within(foglio).getByLabelText('Corso'), 'Spigola');
     await userEvent.click(within(foglio).getByRole('button', { name: "All'inizio" }));
     await userEvent.click(within(foglio).getByRole('button', { name: 'Aggiungi il corso' }));
-    expect(await within(foglio).findByRole('alert')).toHaveTextContent('Non si può salvare:');
+    expect(await within(foglio).findByTestId('messaggio')).toHaveTextContent('Non si può salvare:');
     expect(screen.getByRole('dialog')).toBeInTheDocument(); // il foglio resta aperto
     expect(screen.queryByRole('region', { name: 'Senza percorso' })!.textContent).toContain('Spigola'); // e lo stato è tornato com'era
   });
@@ -289,8 +289,8 @@ describe('Percorsi – dati vecchi', () => {
     const card = await screen.findByRole('region', { name: 'Corsi che girano in tondo' });
     expect(within(card).getAllByRole('listitem')).toHaveLength(2);
     expect(within(card).queryAllByLabelText(/^Sposta/)).toHaveLength(0);
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(screen.getByRole('alert')).toHaveTextContent('Non si possono ordinare:');
+    expect(screen.getAllByTestId('messaggio')).toHaveLength(1);
+    expect(screen.getByTestId('messaggio')).toHaveTextContent('Non si possono ordinare:');
     const cestino = within(card).getByRole('button', { name: 'Rimuovi «Orca» dal percorso' });
     await userEvent.click(cestino);
     await userEvent.click(cestino);

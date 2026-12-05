@@ -91,7 +91,7 @@ describe('Conto – annullare un pagamento', () => {
     render(ContoCliente, { props: { personaId: 'p1' } });
     await fireEvent.click(await screen.findByRole('button', { name: 'Annulla il pagamento' }));
     const foglio = await screen.findByRole('dialog');
-    const blocco = within(foglio).getByRole('alert');
+    const blocco = within(foglio).getByTestId('messaggio');
     expect(blocco.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(blocco.querySelector('b')).toHaveTextContent('Non si può più annullare:');
     expect(within(foglio).queryByRole('button', { name: 'Registrato due volte' })).toBeNull();
@@ -109,7 +109,7 @@ describe('Conto – annullare un pagamento', () => {
     const foglio = await screen.findByRole('dialog');
     await fireEvent.click(await within(foglio).findByRole('button', { name: 'Registrato due volte' }));
     await fireEvent.click(rosso(foglio, 'Annulla il pagamento'));
-    expect(await within(foglio).findByRole('alert')).toHaveTextContent('Non si può più annullare');
+    expect(await within(foglio).findByTestId('messaggio')).toHaveTextContent('Non si può più annullare');
     expect(screen.queryByText('Pagamento annullato.')).toBeNull();
   });
 
@@ -143,7 +143,7 @@ describe('Conto – annullare un addebito', () => {
     render(ContoCliente, { props: { personaId: 'p1' } });
     await fireEvent.click(await screen.findByRole('button', { name: /^Annulla l'addebito/ }));
     const foglio = await screen.findByRole('dialog');
-    expect(within(foglio).getByRole('alert').querySelector('b')).toHaveTextContent('Non si può più annullare:');
+    expect(within(foglio).getByTestId('messaggio').querySelector('b')).toHaveTextContent('Non si può più annullare:');
     expect(rosso(foglio, "Annulla l'addebito")).toBeDisabled();
   });
 });

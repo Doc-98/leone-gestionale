@@ -70,7 +70,7 @@
 
 <section class="card pann" aria-label="Contanti in cassaforte">
   <span class="lbl">Contanti in cassaforte <Fumetto tema="la cassaforte">Quello versato alle chiusure resta qui finché non si segna che è andato in banca.</Fumetto></span>
-  {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+  {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
   {#if cf}
     <span class="v">{euro(cf.totale)}</span>
     {#if cf.chiusure.length}

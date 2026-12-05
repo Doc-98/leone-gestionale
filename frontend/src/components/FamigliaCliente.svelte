@@ -90,7 +90,7 @@
 
 <section class="card blocco">
   <h3>Famiglia</h3>
-  {#if esito}<MessaggioBlocco testo={esito.testo} tipo={esito.tipo} righeNormali={esito.tipo === 'avviso' ? 1 : 0} />{/if}
+  {#if esito}<MessaggioBlocco testo={esito.testo} tipo={esito.tipo} chiave={esito} righeNormali={esito.tipo === 'avviso' ? 1 : 0} />{/if}
 
   <div class="gruppo">
     <span class="lbl">Tutori</span>

@@ -83,7 +83,7 @@ describe('EliminazionePesante', () => {
     monta({ onconferma: vi.fn(() => Promise.reject(new ErroreApi(409, 'Non si può eliminare: il gruppo è cambiato.\nRiapri la finestra: i numeri sono aggiornati.'))) });
     await avanza(5000);
     await userEvent.click(rosso());
-    const msg = await screen.findByRole('alert');
+    const msg = await screen.findByTestId('messaggio');
     expect(msg.querySelectorAll('.riga-b, span')).toHaveLength(2);
     expect(msg.querySelectorAll('b')[0]).toHaveTextContent('Non si può eliminare:');
     expect(msg.querySelectorAll('b')[1]).toHaveTextContent('Riapri la finestra:');

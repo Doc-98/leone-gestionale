@@ -103,7 +103,7 @@ describe('Cassa di oggi: i moduli si aprono nel foglio', () => {
     const foglio = screen.getByRole('dialog');
     await fireEvent.input(within(foglio).getByLabelText('Importo'), { target: { value: '50' } });
     await fireEvent.click(within(foglio).getByRole('button', { name: 'Registra il movimento' }));
-    expect(foglio.contains(await screen.findByRole('alert'))).toBe(true);
+    expect(foglio.contains(await screen.findByTestId('messaggio'))).toBe(true);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(cardCassa().querySelector('.msg')).toBeNull();
   });
@@ -242,7 +242,7 @@ describe('Cassaforte: «Portati in banca…» nel foglio', () => {
     render(Incassi);
     await fireEvent.click(await screen.findByRole('button', { name: 'Portati in banca…' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Segna i contanti versati/ }));
-    expect(screen.getByRole('dialog').contains(await screen.findByRole('alert'))).toBe(true);
+    expect(screen.getByRole('dialog').contains(await screen.findByTestId('messaggio'))).toBe(true);
   });
 });
 
@@ -514,7 +514,7 @@ describe('Revisione del lotto 6', () => {
     await fireEvent.input(screen.getByLabelText('Importo'), { target: { value: '5' } });
     const prima = cassa.mock.calls.length;
     await fireEvent.click(screen.getByRole('button', { name: 'Registra il movimento' }));
-    await screen.findByRole('alert');
+    await screen.findByTestId('messaggio');
     await waitFor(() => expect(cassa.mock.calls.length).toBeGreaterThan(prima));
     expect(screen.getByRole('dialog', { name: 'Registra un movimento' })).toBeInTheDocument();
     cleanup();
@@ -527,7 +527,7 @@ describe('Revisione del lotto 6', () => {
     await fireEvent.input(screen.getByLabelText('Motivo'), { target: { value: 'contati sbagliati' } });
     const p2 = c2.mock.calls.length;
     await fireEvent.click(screen.getByRole('button', { name: 'Riapri la cassa' }));
-    await screen.findByRole('alert');
+    await screen.findByTestId('messaggio');
     await waitFor(() => expect(c2.mock.calls.length).toBeGreaterThan(p2));
     expect(screen.getByRole('dialog', { name: /Riaprire la chiusura/ })).toBeInTheDocument();
   });

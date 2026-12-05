@@ -231,7 +231,7 @@
 {#if elenco && aperta}
   {@const pieno = elenco.posti != null && elenco.iscritti.length >= elenco.posti}
   <h3 class="iscrivi-t">Iscrivi a questo turno</h3>
-  {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+  {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
   <ModuloFoglio primario="Iscrivi al turno" lavoroTesto="Iscrivo…" disabilitato={!nuova.nome.trim() || !nuova.cognome.trim()} chiudi={chiudiModulo}
                 errore={erroreModulo} inCorso={lavoroModulo} escAnnulla onsalva={iscriviDalModulo}>
     <label class="field"><span class="lbl">Cerca nell'anagrafica</span>
@@ -268,7 +268,7 @@
   {#if !elenco.siTiene}<p class="hint nomargin">In questa data il turno non si tiene: le presenze non si segnano.</p>
   {:else if !elenco.puoSegnarePresenze && elenco.data > oggi}<p class="muted small nomargin">Le presenze si segnano il giorno della lezione.</p>{/if}
   {#if msg}
-    <MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />
+    <MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />
     {#if msg.tipo === 'err' && completo}
       <div class="row a-capo">
         {#if completo.attesa}<button class="btn btn-secondary grow" onclick={completo.attesa}>Metti in lista d'attesa</button>{/if}

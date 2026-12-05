@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import { onMount } from 'svelte';
   import QRCode from 'qrcode';
   import { api } from '../lib/api';
@@ -6,6 +7,7 @@
   import { tema as temaPreferenza, CHIAVE_TEMA } from '../lib/tema.svelte';
   import Marchio from '../components/Marchio.svelte';
   import Icona from '../components/Icona.svelte';
+  import Annunciatore from '../components/Annunciatore.svelte';
   import { NOMI_APP, STATI, VERSIONI, apribile, misuraCornice, scala, versione, type App, type Versione } from './versioni';
 
   /** Account demo per l'accesso rapido (password di tutti: demo1234, vedi db/demo). */
@@ -190,7 +192,7 @@
         <a class="btn btn-secondary btn-sm" href={scelta.indirizzo} target="_blank" rel="noopener" aria-label="Apri da sola" title="Apri da sola"><Icona nome="freccia" /><span class="t-etic">Apri da sola</span></a>
       </span>
     </header>
-    {#if msg}<p class="msg-v" role="status">{msg}</p>{/if}
+    {#if msg}<p class="msg-v" data-testid="messaggio" use:annunciando={{ testo: msg, tipo: 'err' }}>{msg}</p>{/if}
 
     <div class="palco {scelta.dispositivo}" bind:this={palco}>
       {#key `${scelta.indirizzo}#${giro}`}
@@ -214,6 +216,9 @@
     </div>
   </div>
 {/if}
+
+<!-- Le regioni live dei messaggi (lib/annuncia.ts): la vetrina ha il suo punto d'ingresso, senza App.svelte. -->
+<Annunciatore />
 
 <style>
   :global(body) { margin: 0; background: var(--carta); }

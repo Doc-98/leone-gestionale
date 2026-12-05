@@ -83,7 +83,7 @@ describe('SchedaCorso – la barra di pagina (blocco 7, lotto 2)', () => {
 
   it('il messaggio di chi ci ha portato qui è uno solo, nella card sopra le schede, e sparisce cambiando scheda', async () => {
     render(SchedaCorso, { props: { corso: corso([lezione('l1', 1)]), corsi: [], spazi, fasce: [], personale: [], gestore: true, ricarica: async () => {}, messaggioIniziale: 'Corso creato: ora aggiungi i turni.' } });
-    expect(screen.getAllByRole('status').filter((n) => n.classList.contains('msg'))).toHaveLength(1);
+    expect(screen.getAllByTestId('messaggio').filter((n) => n.classList.contains('msg'))).toHaveLength(1);
     expect(screen.getByText('Corso creato: ora aggiungi i turni.')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('tab', { name: /Dettagli/ }));
     await waitFor(() => expect(screen.queryByText('Corso creato: ora aggiungi i turni.')).toBeNull());
@@ -98,7 +98,7 @@ describe('SchedaCorso – la barra di pagina (blocco 7, lotto 2)', () => {
     await fireEvent.submit(foglio.querySelector('form')!);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nuovo turno · Delfini' })).toBeNull());
     const avviso = await screen.findByText(/Si sovrappone:/);
-    expect(avviso.closest('.msg')).toHaveAttribute('role', 'status');
+    expect(avviso.closest('.msg')).not.toHaveAttribute('role');
     expect(document.body.textContent).not.toContain('Attenzione:');
     expect(screen.getByText('Delfini: turno aggiunto.')).toBeInTheDocument();
   });
@@ -139,7 +139,7 @@ describe('SchedaCorso – gli errori del menu rapido', () => {
     await fireEvent.input(within(dialogo).getByLabelText('Dalle'), { target: { value: '18:00' } });
     await fireEvent.input(within(dialogo).getByLabelText('Alle'), { target: { value: '18:00' } });
     await fireEvent.click(within(dialogo).getByRole('button', { name: 'Aggiungi il turno' }));
-    const errore = await within(dialogo).findByRole('alert');
+    const errore = await within(dialogo).findByTestId('messaggio');
     expect(errore).toHaveTextContent('La fine del turno non è dopo l\'inizio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
   });
@@ -237,7 +237,7 @@ describe('SchedaCorso – il foglio del turno', () => {
     const cestino = within(foglio).getByRole('button', { name: 'Elimina il turno' });
     await fireEvent.click(cestino);
     await fireEvent.click(cestino);
-    const errore = await within(foglio).findByRole('alert');
+    const errore = await within(foglio).findByTestId('messaggio');
     expect(errore).toHaveTextContent('Non si può eliminare: ha 3 iscritti.');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(screen.getByRole('dialog', { name: /Gestisci il turno/ })).toBeInTheDocument();

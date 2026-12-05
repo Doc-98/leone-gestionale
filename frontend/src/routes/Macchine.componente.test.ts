@@ -56,7 +56,7 @@ describe('Phon e docce – messaggio', () => {
     const campo = await screen.findByPlaceholderText('Passa il braccialetto o scrivi un nome');
     await fireEvent.input(campo, { target: { value: 'AB12CD34' } });
     await fireEvent.keyDown(campo, { key: 'Enter' });
-    const allarme = await screen.findByRole('alert');
+    const allarme = await screen.findByTestId('messaggio');
     expect(allarme).toHaveTextContent('non è di nessun cliente');
     expect(document.querySelectorAll('.msg').length).toBe(1);
   });

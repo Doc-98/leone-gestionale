@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import BarraSalva from '../components/BarraSalva.svelte';
   import ElencoModificabile from '../components/ElencoModificabile.svelte';
   import Foglio from '../components/Foglio.svelte';
@@ -161,8 +162,8 @@
 </script>
 
 <div class="pagina">
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if messaggio}<p class="msg ok nomargin" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+  {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
   <section class="card sez" id="imp-limite" aria-label="Limite di tempo">
     <div class="sez-t"><h2>Limite di tempo</h2></div>

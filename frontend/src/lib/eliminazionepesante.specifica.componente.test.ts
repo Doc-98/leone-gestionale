@@ -323,8 +323,8 @@ describe('EliminazionePesante – errore non dell\'API', () => {
     monta({ onconferma });
     await passa(5000);
     await utente.click(screen.getByRole('button', { name: 'Elimina il gruppo' }));
-    await vi.waitFor(() => expect(within(finestra()).getByRole('alert')).toBeInTheDocument());
+    await vi.waitFor(() => expect(within(finestra()).getByTestId('messaggio')).toBeInTheDocument());
     expect(finestra()).toBeInTheDocument();
-    expect(within(finestra()).getByRole('alert')).not.toHaveTextContent('boom interno');
+    expect(within(finestra()).getByTestId('messaggio')).not.toHaveTextContent('boom interno');
   });
 });

@@ -75,7 +75,7 @@ describe('Ore, messaggi e caricamento', () => {
   it('un errore di caricamento è un MessaggioBlocco (due righe, role alert), non il vecchio «p.msg» in cima', async () => {
     vi.mocked(api.riepilogoMio).mockRejectedValue(new ErroreApi(500, 'Non riesco a caricare le ore: riprova tra un momento.'));
     const { container } = render(Ore);
-    const avviso = await screen.findByRole('alert');
+    const avviso = await screen.findByTestId('messaggio');
     expect(avviso).toHaveTextContent('Non riesco a caricare le ore');
     expect(avviso.querySelector('.riga-b b')).not.toBeNull();
     expect(container.querySelector('p.msg.err:not(.righe)')).toBeNull();
@@ -106,7 +106,7 @@ describe('Ore, messaggi e caricamento', () => {
     render(Ore);
     await entraNelloStaff();
     await fireEvent.change(await screen.findByRole('combobox', { name: 'Gruppo di staff' }), { target: { value: 'a' } });
-    const avviso = await screen.findByRole('alert');
+    const avviso = await screen.findByTestId('messaggio');
     expect(avviso).toHaveTextContent('Non riesco a caricare il gruppo');
     expect(avviso.closest('.card.tabella')).not.toBeNull();
     // il gruppo non è arrivato: niente righe, riquadri né .zip di tutti
@@ -125,13 +125,13 @@ describe('Ore, messaggi e caricamento', () => {
     await entraNelloStaff();
     const tendina = await screen.findByRole('combobox', { name: 'Gruppo di staff' });
     await fireEvent.change(tendina, { target: { value: 'a' } });
-    await screen.findByRole('alert');
+    await screen.findByTestId('messaggio');
     await fireEvent.change(tendina, { target: { value: 'b' } });
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('messaggio')).toBeNull());
     await fireEvent.change(tendina, { target: { value: 'a' } });
-    await screen.findByRole('alert');
+    await screen.findByTestId('messaggio');
     await fireEvent.change(tendina, { target: { value: '' } });
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('messaggio')).toBeNull());
     expect(await screen.findByText('Persona 2')).toBeInTheDocument();
   });
 

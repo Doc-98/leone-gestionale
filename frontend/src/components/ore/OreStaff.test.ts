@@ -150,10 +150,10 @@ describe('OreStaff, elenco delle persone', () => {
   });
   it('un messaggio della pagina per il gruppo sta nella card delle persone', () => {
     const { container } = monta2(conRighe([riga(1)]), { messaggio: { dove: 'gruppo', tipo: 'err', testo: 'Non riesco a caricare il gruppo.' } });
-    const avviso = screen.getByRole('alert');
+    const avviso = screen.getByTestId('messaggio');
     expect(avviso).toHaveTextContent('Non riesco a caricare il gruppo.');
     expect(avviso.closest('.card.tabella')).not.toBeNull();
-    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-testid="messaggio"]')).toHaveLength(1);
   });
   it('un messaggio per un\'altra card non compare', () => {
     monta2(conRighe([riga(1)]), { messaggio: { dove: 'pagina', tipo: 'err', testo: 'Altrove.' } });

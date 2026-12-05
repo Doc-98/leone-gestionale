@@ -101,7 +101,7 @@ describe('Metodi di pagamento – pagina', () => {
     await userEvent.click(screen.getByText('Carta'));
     const foglio = await screen.findByRole('dialog');
     await userEvent.click(within(foglio).getByRole('switch', { name: /^Acceso/ }));
-    expect(await within(foglio).findByRole('alert')).toBeTruthy();
+    expect(await within(foglio).findByTestId('messaggio')).toBeTruthy();
   });
 
   it('409 all\'eliminazione: il messaggio sta sotto la riga e la riga resta', async () => {
@@ -112,7 +112,7 @@ describe('Metodi di pagamento – pagina', () => {
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
     const riga = (await screen.findByText(/Satispay ha ancora 2 pagamenti/)).closest('li')!;
     expect(within(riga).getByLabelText('Sposta «Satispay»')).toBeTruthy();
-    expect(screen.getAllByRole('alert')).toHaveLength(1); // niente messaggio doppio sopra la card
+    expect(screen.getAllByTestId('messaggio')).toHaveLength(1); // niente messaggio doppio sopra la card
   });
 
   it('400 «L\'elenco è cambiato» al riordino: ricarica e lo dice', async () => {

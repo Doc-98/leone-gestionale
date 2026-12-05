@@ -113,7 +113,7 @@
 {/snippet}
 
 {#snippet mess(id: string)}
-  {#if messaggioIn(msg, `r:${id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
+  {#if messaggioIn(msg, `r:${id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
 {/snippet}
 
 {#snippet miniTurno(t: Turno, di: string)}
@@ -221,7 +221,7 @@
   <!-- sul telefono stretto il titolo intero non sta accanto alla vista: «Richieste», come nella barra in basso -->
   <BarraPagina titolo={schermo.stretta ? 'Richieste' : 'Le mie richieste'} vista={vistaBarra} />
 
-  {#if messaggioSopra}<MessaggioBlocco testo={messaggioSopra.testo} tipo={messaggioSopra.tipo} />{/if}
+  {#if messaggioSopra}<MessaggioBlocco testo={messaggioSopra.testo} tipo={messaggioSopra.tipo} chiave={messaggioSopra} />{/if}
 
   {#if caricamento}
     <div class="card vuota"><StatoVuoto caricamento /></div>

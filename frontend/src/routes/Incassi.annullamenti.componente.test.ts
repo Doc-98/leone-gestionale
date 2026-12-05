@@ -143,7 +143,7 @@ describe('la vista «Annullamenti»', () => {
     prepara(['PAGAMENTI', 'ANNULLAMENTI_ELENCO']);
     vi.spyOn(api, 'annullamenti').mockRejectedValue(new ErroreApi(400, 'Al massimo un anno alla volta.\nAccorcia il periodo.'));
     render(Incassi);
-    const allarme = await screen.findByRole('alert');
+    const allarme = await screen.findByTestId('messaggio');
     expect(allarme.closest('.card')).not.toBeNull();
     expect(allarme.querySelectorAll('.riga-b').length).toBe(2);
     expect(allarme).toHaveTextContent('Al massimo un anno alla volta.');

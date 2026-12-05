@@ -318,7 +318,7 @@
     </div>
   </section>
 
-  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
+  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
 
   <Schede schede={SCHEDE} bind:attiva={scheda} etichetta="Sezioni del corso" id="corso">
     {#snippet children(s)}
@@ -517,7 +517,7 @@
       </div>
     </div>
     <div class="rapido-piede">
-      {#if messaggioIn(msg, 'rapido')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+      {#if messaggioIn(msg, 'rapido')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
       <span class="muted small">{riepilogoRapido}</span>
       <button class="btn btn-accent" disabled={creando || !corsia || (ripeti !== 'una' && !date.length)} onclick={creaRapido}>
         <Icona nome="piu" />{creando ? 'Aggiungo…' : ripeti === 'una' || date.length === 1 ? 'Aggiungi il turno' : ripeti === 'giorni' && giorni.length > 1 ? `Aggiungi ${giorni.length} turni` : 'Aggiungi il turno'}
@@ -552,7 +552,7 @@
         <div class="kpi" class:warn={l.inAttesa > 0}><span class="lbl">In attesa</span><span class="val" use:adattaCifra>{l.inAttesa}</span></div>
         <div class="kpi"><span class="lbl">Prossima</span><span class="val small-v">{dataBreve(prossimaOccorrenza(l))}</span></div>
       </div>
-      {#if messaggioIn(msg, 'pannello')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
+      {#if messaggioIn(msg, 'pannello')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
       {#key l.id}
         <Iscritti lezioneId={l.id} data={prossimaOccorrenza(l)} principale cambiato={() => ricarica()} messaggio={msg} {segnala} />
       {/key}

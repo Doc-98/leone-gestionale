@@ -39,9 +39,9 @@ describe('PerPersona', () => {
 
   it('mostra il messaggio della pagina solo se è per la card «persona»', () => {
     const { unmount } = render(PerPersona, { props: { giorni, turni: [], personale, postazioni, assegna: vi.fn(), messaggio: { dove: 'persona', tipo: 'err', testo: 'Non si può: prova.\nPuoi riprovare: tra poco.' } } as never });
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByTestId('messaggio')).toBeInTheDocument();
     unmount();
     render(PerPersona, { props: { giorni, turni: [], personale, postazioni, assegna: vi.fn(), messaggio: { dove: 'pianta', tipo: 'err', testo: 'Altro.' } } as never });
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByTestId('messaggio')).toBeNull();
   });
 });

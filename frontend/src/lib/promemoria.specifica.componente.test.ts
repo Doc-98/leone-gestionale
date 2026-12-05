@@ -175,7 +175,7 @@ describe('Interruttore del tipo – una chiamata sola', () => {
     await attendi();
     await user.click(screen.getByRole('switch', { name: 'Acceso: «Certificato medico»' }));
     await waitFor(() => expect(chiamateA('PUT', '/api/promemoria/tipi/CERTIFICATO')).toHaveLength(1));
-    await screen.findByRole('alert');
+    await screen.findByTestId('messaggio');
     expect(screen.getByRole('switch', { name: 'Acceso: «Certificato medico»' })).toHaveAttribute('aria-checked', 'true');
   });
 });

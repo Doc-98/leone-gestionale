@@ -227,10 +227,10 @@
   </div>
 
   {#if !dati}
-    {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />
+    {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />
     {:else}<div class="card"><StatoVuoto caricamento /></div>{/if}
   {:else if vista === 'elenco'}
-    {#if dove === 'pagina' && msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+    {#if dove === 'pagina' && msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
     {#if selezionate.length}
       <BarraSelezione etichetta="Azioni sulle scadenze scelte" conto={scadenzeSelezionate(selezionate.length)} nota={notaSelezione(selezionate.length, daInviare.length)} ondeseleziona={togliSelezione}>
         <button type="button" class="b-chiaro" disabled={!daInviare.length || inviando === 'tutte'} onclick={inviaScelte}>
@@ -274,7 +274,7 @@
             </li>
           {/each}
         </ul>
-        {#if messaggioIn(msg, `gruppo:${g.id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+        {#if messaggioIn(msg, `gruppo:${g.id}`)}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
         {#if g.voci.length > RIGHE_VISIBILI}
           <button type="button" class="btn btn-quieto btn-sm altri-btn" aria-expanded={!!aperti[g.id]} onclick={() => (aperti = { ...aperti, [g.id]: !aperti[g.id] })}>
             <Icona nome={aperti[g.id] ? 'su' : 'giu'} />{apriGruppo(!!aperti[g.id], g.voci.length)}</button>
@@ -285,7 +285,7 @@
     {/each}
     <p class="muted small nomargin riga-corta">Promemoria automatici ogni mattina<Fumetto tema="i promemoria automatici">Partono ogni mattina (Impostazioni › Promemoria email). Quelli inviati da qui si vedono nella scheda del cliente.</Fumetto></p>
   {:else}
-    {#if dove === 'pagina' && msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+    {#if dove === 'pagina' && msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
     <div class="calendario">
       <section class="scadute">
         <h2 class="lbl scaduti">Già scaduti o mancanti · {scadute.length}</h2>
@@ -335,7 +335,7 @@
                 <Icona nome="promemoria" />Manda un promemoria a tutti</button>
             {/if}
           </div>
-          {#if messaggioIn(msg, 'dettaglio')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+          {#if messaggioIn(msg, 'dettaglio')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
           {#each vociGiorno as v (chiave(v))}
             {@const t = tipoBreve(v.tipo)}
             <div class="d-riga">

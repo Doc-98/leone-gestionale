@@ -31,7 +31,7 @@
   {#if conChi}
     <span class="con">{nomiCon(colleghi, 6)}</span>
   {/if}
-  {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} />{/if}
+  {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} chiave={mio} />{/if}
   <span class="bottoni">
     <button type="button" class="btn btn-sm btn-su-hero" aria-haspopup="dialog" onclick={onchiedi}><Icona nome="scambio" />Chiedi un cambio…</button>
     <button type="button" class="btn btn-sm btn-su-hero-vuoto" aria-pressed={conChi} onclick={() => (conChi = !conChi)}>Chi c'è con me</button>

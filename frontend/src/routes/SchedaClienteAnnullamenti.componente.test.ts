@@ -183,11 +183,11 @@ describe('Scheda – tesseramento e abbonamento', () => {
     expect(within(foglio).getByText('Si annullano anche gli addebiti non pagati.')).toBeInTheDocument();
     await fireEvent.click(await within(foglio).findByRole('button', { name: 'Date sbagliate' }));
     await fireEvent.click(within(foglio).getByRole('button', { name: 'Annulla il tesseramento' }));
-    const msg = await within(foglio).findByRole('alert');
+    const msg = await within(foglio).findByTestId('messaggio');
     expect(msg.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(msg.querySelector('b')).toHaveTextContent('Non si può annullare:');
     expect(api.annullaVoce).toHaveBeenCalledWith('tesseramenti', 't1', { motivoId: 'm1', testo: null });
-    expect(within(card('Tesseramento')).queryByRole('alert')).toBeNull();
+    expect(within(card('Tesseramento')).queryByTestId('messaggio')).toBeNull();
   });
 
   it('abbonamento: «Altro» manda il testo; la conseguenza è nel foglio', async () => {

@@ -14,12 +14,12 @@ const monta = (conflitti: string[]) =>
 describe('DettaglioOccorrenza – le sovrapposizioni sono un avviso', () => {
   it('con una sola sovrapposta: «una delle due»', () => {
     monta(['Corso ragazzi']);
-    expect(screen.getByRole('status')).toHaveTextContent('sposta o salta una delle due');
+    expect(screen.getByTestId('messaggio')).toHaveTextContent('sposta o salta una delle due');
   });
 
   it('con più sovrapposte: «una delle attività»', () => {
     monta(['Corso ragazzi', 'Lezione privata']);
-    const avviso = screen.getByRole('status');
+    const avviso = screen.getByTestId('messaggio');
     expect(avviso).toHaveTextContent('Si sovrappone: Corso ragazzi, Lezione privata.');
     expect(avviso).toHaveTextContent('sposta o salta una delle attività');
     expect(avviso).not.toHaveTextContent('una delle due');

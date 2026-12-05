@@ -155,7 +155,7 @@ describe('Impostazioni › Annullamenti', () => {
     const li = riga('Altro', 1);
     await userEvent.click(within(li).getByRole('button', { name: /^Elimina/ }));
     await userEvent.click(within(li).getByRole('button', { name: /^Elimina\?/ }));
-    const msg = await within(li).findByRole('alert');
+    const msg = await within(li).findByTestId('messaggio');
     expect(msg.querySelectorAll('.riga-b')).toHaveLength(2);
   });
 

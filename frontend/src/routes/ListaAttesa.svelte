@@ -95,7 +95,7 @@
     <PersoneInAttesa {pagina} {cerca} {schede} {azioni} messaggio={msg} {soprannumero} />
   {/if}
 {:else if msg?.dove === 'pagina'}
-  <MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />
+  <MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />
 {:else}
   <div class="card"><StatoVuoto caricamento /></div>
 {/if}

@@ -4,6 +4,7 @@ import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErroreApi } from '../lib/api';
 import ModuloFoglio from './ModuloFoglio.svelte';
+import { annunciCorrenti, azzeraAnnunci } from '../lib/annuncia';
 
 afterEach(cleanup);
 const corpo = createRawSnippet(() => ({ render: () => '<label>Campo<input aria-label="Campo di prova" /></label>' }));
@@ -36,8 +37,11 @@ describe('ModuloFoglio', () => {
     render(ModuloFoglio, { props: { primario: 'Salva', chiudi, onsalva: vi.fn().mockRejectedValue(new ErroreApi(409, 'Non si può salvare: dato non valido.\nControlla: i campi.')), children: corpo } });
     await fireEvent.input(screen.getByLabelText('Campo di prova'), { target: { value: 'ciao' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
-    const msg = await screen.findByRole('alert');
+    const msg = await screen.findByTestId('messaggio');
     expect(msg.querySelectorAll('.riga-b')).toHaveLength(2);
+    expect(msg).not.toHaveAttribute('role');
+    await vi.waitFor(() => expect(annunciCorrenti().alert).toBe('Non si può salvare: dato non valido. Controlla: i campi.')); // l'errore del foglio va nella regione decisa
+    expect(annunciCorrenti().status).toBe('');
     expect(chiudi).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Campo di prova')).toHaveValue('ciao');
     expect(screen.getByRole('button', { name: 'Salva' })).toBeEnabled();
