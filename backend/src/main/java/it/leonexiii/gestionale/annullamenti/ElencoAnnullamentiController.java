@@ -3,9 +3,11 @@ package it.leonexiii.gestionale.annullamenti;
 import it.leonexiii.gestionale.identita.Autorizzazioni;
 import it.leonexiii.gestionale.identita.Permesso;
 import it.leonexiii.gestionale.identita.Utente;
+import it.leonexiii.gestionale.societa.Societa;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,10 +27,12 @@ class ElencoAnnullamentiController {
 
     private final ElencoAnnullamenti elenco;
     private final Autorizzazioni autorizzazioni;
+    private final Societa societa;
 
-    ElencoAnnullamentiController(ElencoAnnullamenti elenco, Autorizzazioni autorizzazioni) {
+    ElencoAnnullamentiController(ElencoAnnullamenti elenco, Autorizzazioni autorizzazioni, Societa societa) {
         this.elenco = elenco;
         this.autorizzazioni = autorizzazioni;
+        this.societa = societa;
     }
 
     /** Senza date, oggi. «operatore» è l'id della persona che ha annullato; «tipo» il tipo della riga (non delle sue righe a catena). */
@@ -48,7 +52,8 @@ class ElencoAnnullamentiController {
         var e = elenco.elenco(dal, al, operatore, tipo, autorizzazioni.puo(u, Permesso.CLIENTI));
         return ResponseEntity.ok()
             .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + ElencoAnnullamenti.nomeFile(e) + "\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename(ElencoAnnullamenti.nomeFile(societa.prefissoFile(), e), StandardCharsets.UTF_8).build().toString())
             .body(ElencoAnnullamenti.csv(e).getBytes(StandardCharsets.UTF_8));
     }
 }

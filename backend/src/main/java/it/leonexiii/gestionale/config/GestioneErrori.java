@@ -36,6 +36,7 @@ class GestioneErrori {
     ProblemDetail avviso(Avviso e) {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
         p.setProperty("avviso", true);
+        if (e.getCodice() != null) p.setProperty("codice", e.getCodice());
         return p;
     }
 

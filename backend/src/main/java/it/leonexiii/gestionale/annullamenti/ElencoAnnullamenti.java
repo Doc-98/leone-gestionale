@@ -1,5 +1,6 @@
 package it.leonexiii.gestionale.annullamenti;
 
+import it.leonexiii.gestionale.condiviso.NomeFile;
 import it.leonexiii.gestionale.identita.Persone;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -199,8 +200,8 @@ class ElencoAnnullamenti {
         return n == null ? "" : n.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',');
     }
 
-    /** Il nome del file: «annullamenti-2026-11-01.csv» o con il periodo. */
-    static String nomeFile(Elenco e) {
-        return "annullamenti-" + e.dal() + (e.al().equals(e.dal()) ? "" : "_" + e.al()) + ".csv";
+    /** Il nome del file: «leone-incassi-annullamenti-2026-11-01.csv» o con il periodo (ADR 0034). */
+    static String nomeFile(String prefisso, Elenco e) {
+        return NomeFile.di(prefisso, "incassi-annullamenti", NomeFile.periodo(e.dal(), e.al()), "csv");
     }
 }

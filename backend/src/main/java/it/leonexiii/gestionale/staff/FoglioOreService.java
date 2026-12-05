@@ -1,8 +1,10 @@
 package it.leonexiii.gestionale.staff;
 
+import it.leonexiii.gestionale.condiviso.NomeFile;
 import it.leonexiii.gestionale.condiviso.NonTrovato;
 import it.leonexiii.gestionale.identita.Persone;
 import it.leonexiii.gestionale.identita.Utente;
+import it.leonexiii.gestionale.societa.Societa;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -39,8 +41,11 @@ class FoglioOreService {
     private final Persone persone;
     private final ModelloFoglioOre modello;
     private final GruppiStaff gruppiStaff;
+    private final Societa societa;
 
-    FoglioOreService(TurnoRepository turni, RichiestaRepository richieste, Persone persone, ModelloFoglioOre modello, GruppiStaff gruppiStaff) {
+    FoglioOreService(TurnoRepository turni, RichiestaRepository richieste, Persone persone, ModelloFoglioOre modello, GruppiStaff gruppiStaff,
+                     Societa societa) {
+        this.societa = societa;
         this.gruppiStaff = gruppiStaff;
         this.turni = turni;
         this.richieste = richieste;
@@ -82,7 +87,7 @@ class FoglioOreService {
                 zip.closeEntry();
             }
             zip.finish();
-            return new File("FOGLI ORE - " + ModelloFoglioOre.MESI[mese.getMonthValue() - 1] + " " + mese.getYear() + ".zip", buffer.toByteArray());
+            return new File(NomeFile.di(societa.prefissoFile(), "ore", NomeFile.periodo(mese), "zip"), buffer.toByteArray());
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }

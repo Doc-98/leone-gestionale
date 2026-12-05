@@ -1,6 +1,7 @@
 package it.leonexiii.gestionale.societa;
 
 import it.leonexiii.gestionale.condiviso.Conflitto;
+import it.leonexiii.gestionale.condiviso.NomeFile;
 import it.leonexiii.gestionale.condiviso.NonTrovato;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -53,6 +54,12 @@ public class Societa {
     @Transactional(readOnly = true)
     public String nome() {
         return riga().dati().nome();
+    }
+
+    /** Il prefisso dei nomi dei file scaricati (ADR 0034): la prima parola del nome, minuscola e senza accenti. */
+    @Transactional(readOnly = true)
+    public String prefissoFile() {
+        return NomeFile.prefisso(nome());
     }
 
     @Transactional

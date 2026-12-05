@@ -172,6 +172,10 @@ class ImpostazioniEFoglioOreTest extends ProvaApi {
         try (var in = new ZipInputStream(new ByteArrayInputStream(zip.body()))) {
             assertThat(in.getNextEntry().getName()).startsWith("FOGLIO ORE - ").endsWith("Maggio 2028.xlsx");
         }
+        // i nomi dei file (ADR 0034): il prefisso è la prima parola del nome della società; il foglio di una persona resta com'era
+        assertThat(zip.headers().firstValue("Content-Disposition").orElse("")).startsWith("attachment").contains("filename=\"leone-ore-2028-05.zip\"");
+        assertThat(coord.get("/api/riepilogo/csv?mese=2028-05").headers().firstValue("Content-Disposition").orElse(""))
+            .contains("filename=\"leone-ore-riepilogo-2028-05.csv\"");
         var giulia = come("giulia@demo.leone");
         assertThat(giulia.scarica("/api/foglio-ore/persone/" + MARTA + "?mese=2028-05").statusCode()).isEqualTo(403);
         assertThat(giulia.scarica("/api/foglio-ore/mio?mese=2028-05").statusCode()).isEqualTo(200);
