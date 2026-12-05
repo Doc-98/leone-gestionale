@@ -34,6 +34,7 @@ export const ICONE = {
   salva: p('M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6'),
   occhio: p('M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z') + '<circle cx="12" cy="12" r="3"/>',
   'occhio-no': p('M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z') + '<circle cx="12" cy="12" r="3"/>' + p('M4 4l16 16'),
+  ordina: p('M8 5v14M4 15l4 4 4-4M16 19V5M12 9l4-4 4 4'),
   altro: '<circle cx="5" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="19" cy="12" r="1.1"/>',
   // sei punti in due colonne: la maniglia per trascinare
   trascina: '<circle cx="9" cy="6" r="1.1"/><circle cx="15" cy="6" r="1.1"/><circle cx="9" cy="12" r="1.1"/><circle cx="15" cy="12" r="1.1"/><circle cx="9" cy="18" r="1.1"/><circle cx="15" cy="18" r="1.1"/>',

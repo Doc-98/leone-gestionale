@@ -7,6 +7,8 @@
   import ElencoAnnullamenti from '../components/cassa/ElencoAnnullamenti.svelte';
   import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
+  import MenuOrdina from '../components/MenuOrdina.svelte';
+  import Tabella, { type ColonnaTabella } from '../components/Tabella.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import CassaOggi from '../components/cassa/CassaOggi.svelte';
@@ -14,11 +16,14 @@
   import CassaforteBox from '../components/cassa/Cassaforte.svelte';
   import DaIncassareLista from '../components/cassa/DaIncassare.svelte';
   import { api, messaggioErrore, type AvvisiCassa, type DaIncassare, type Incassi, type SessioneCassa } from '../lib/api';
-  import { andamento, annullatoDopo, chiaveMetodo, coloreMetodo, conSegno, contanti, fattoIncasso, importoUscita, motivoDelPagamento, PILLOLA_ANNULLATO_DOPO, righeCsvPagamenti, perPersona, registro, statoChiusura, testoUscita, traLeEntrate, visteIncassiPer, type VistaIncassi } from '../lib/cassa';
+  import { COLONNE_ANNULLAMENTI, type RigaAnnullamento } from '../lib/annullamenti';
+  import { andamento, annullatoDopo, chiaveMetodo, COLONNE_CHI_HA_CHIUSO, COLONNE_PAGAMENTI, coloreMetodo, conSegno, contanti, fattoIncasso, importoUscita, motivoDelPagamento, perPagamento, PILLOLA_ANNULLATO_DOPO, righeCsvChiusure, righeCsvPagamenti, perPersona, registro, statoChiusura, testoUscita, traLeEntrate, visteIncassiPer, type RigaRegistro, type VistaIncassi } from '../lib/cassa';
   import { aggiungiGiorni, dataBreve, giornoEsteso, giornoTitolo, iso, oraDi, periodoBreve } from '../lib/date';
   import { adattaCifra } from '../lib/adattaCifra';
   import type { MessaggioPagina } from '../lib/messaggio';
-  import { euro, euroColonna, euroPerFile } from '../lib/numeri';
+  import { euro, euroColonna } from '../lib/numeri';
+  import { nomeFile, periodoFile, scaricaTesto, testoCsv } from '../lib/file';
+  import { creaOrdine } from '../lib/ordine.svelte';
   import { quanti as nQuanti } from '../lib/plurali';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
   import { sessione } from '../lib/sessione.svelte';
@@ -30,6 +35,7 @@
    * l'elenco degli annullamenti. Nelle prime tre ci sono i pagamenti da
    * incassare (bonifici) da segnare quando arrivano.
    */
+  type Pagamento = Incassi['pagamenti'][number];
   const oggi = iso(new Date());
   /** «Annullamenti» c'è solo con il permesso: senza, una scelta salvata torna alla vista di partenza */
   const viste = $derived(visteIncassiPer(sessione.puo('ANNULLAMENTI_ELENCO')));
@@ -87,19 +93,9 @@
     }
   });
 
-  /** CSV delle chiusure per l'amministrazione: una per riga. */
+  /** CSV delle chiusure per l'amministrazione: una per riga (`<prefisso>-incassi-chiusure-<periodo>.csv`). */
   function esportaChiusure() {
-    const q = (v: string | number | null) => `"${String(v ?? '').replaceAll('"', '""')}"`;
-    const n = (v: number | null) => euroPerFile(v ?? 0);
-    const righe = [['Chiusa il', 'Cassa', 'Chiusa da', 'Fondo', 'Contanti incassati', 'Restituiti', 'Versamenti e spese', 'Attesi', 'Primo conteggio', 'Contati', 'Differenza', 'Lasciato', 'In cassaforte', 'Stato', 'Controllata da', 'Note'].map(q).join(';')];
-    for (const s of chiusure)
-      righe.push([`${s.chiusaIl!.slice(0, 10)} ${oraDi(s.chiusaIl!)}`, s.cassa, s.chiusaDa, n(s.fondo), n(s.conti.entrati), n(s.conti.usciti), n(s.conti.versamenti + s.conti.spese),
-        n(s.attesi), n(s.primoConteggio ?? s.contati), n(s.contati), n(s.differenza), n(s.lasciato), n(s.perCassaforte ?? s.versato), statoChiusura(s).testo,
-        s.controllataDa, s.note].map(q).join(';'));
-    const url = URL.createObjectURL(new Blob(['﻿' + righe.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    const link = Object.assign(document.createElement('a'), { href: url, download: `chiusure-${da}${a !== da ? '-' + a : ''}.csv` });
-    link.click();
-    URL.revokeObjectURL(url);
+    scaricaTesto(nomeFile('incassi-chiusure', periodoFile(da, a), 'csv'), testoCsv(righeCsvChiusure(chiusure)));
   }
   const differenze = $derived(chiusure.reduce((t, s) => t + Math.round((s.differenza ?? 0) * 100), 0) / 100);
   const nonTornano = $derived(chiusure.filter((s) => Math.round((s.differenza ?? 0) * 100) !== 0).length);
@@ -108,6 +104,13 @@
   const daControllare = $derived(chiusure.filter((s) => statoChiusura(s).tono === 'warn'));
   const visteChiusure = $derived(soloDaControllare ? daControllare : chiusure);
   const persone = $derived(perPersona(chiusure));
+  /** «Chi ha chiuso» resta una tabella piccola nella sua card: le intestazioni ordinano, niente schede */
+  const ordineChi = creaOrdine<(typeof persone)[number]>('incassi.chiHaChiuso', COLONNE_CHI_HA_CHIUSO, { colonna: 'chiusure' });
+  const colonneChi: ColonnaTabella<(typeof persone)[number]>[] = [
+    { id: 'persona', titolo: 'Persona', cella: cChiPersona },
+    { id: 'chiusure', titolo: 'Chiusure', cella: cChiChiusure, allinea: 'dx' },
+    { id: 'differenze', titolo: 'Differenze', cella: cChiDifferenze, allinea: 'dx' },
+  ];
   function chiusuraCambiata(n: SessioneCassa) {
     chiusure = chiusure.map((s) => (s.id === n.id ? { ...s, ...n, contanti: null, movimenti: null } : s));
     api.avvisiCassa().then((x) => (avvisi = x)).catch(() => {});
@@ -123,15 +126,10 @@
     }
   }
 
-  /** CSV per l'amministrazione: un pagamento per riga, con i metodi e per chi. */
+  /** CSV per l'amministrazione: un pagamento per riga, con i metodi e per chi (`<prefisso>-incassi-<periodo>.csv`). */
   function esporta() {
     const d = dati!;
-    const q = (v: string | number | null) => `"${String(v ?? '').replaceAll('"', '""')}"`;
-    const righe = righeCsvPagamenti(d).map((r) => r.map(q).join(';'));
-    const url = URL.createObjectURL(new Blob(['﻿' + righe.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    const link = Object.assign(document.createElement('a'), { href: url, download: `incassi-${d.da}${d.a !== d.da ? '-' + d.a : ''}.csv` });
-    link.click();
-    URL.revokeObjectURL(url);
+    scaricaTesto(nomeFile('incassi', periodoFile(d.da, d.a), 'csv'), testoCsv(righeCsvPagamenti(d)));
   }
 
   // ── comuni ──
@@ -143,7 +141,7 @@
   const cassa = $derived(dati ? contanti(dati) : { entrati: 0, usciti: 0 });
   const restituiti = $derived(dati?.uscite.reduce((t, u) => t + Math.round(u.importo * 100), 0) ?? 0);
   const daIncassareTot = $derived(aperti.reduce((t, x) => t + Math.round(x.importo * 100), 0) / 100);
-  const per = (p: Incassi['pagamenti'][number]) => p.voci.map((v) => `${v.persona && v.persona !== p.pagante ? v.persona + ' · ' : ''}${v.descrizione}`).join(' · ');
+  const per = perPagamento;
   const periodo = $derived(da === a ? giornoTitolo(da) : `dal ${dataBreve(da)} al ${dataBreve(a)}`);
   /** L'etichetta del primo riquadro: corta, «Dal 01/11 al 29/11», così non finisce nei puntini */
   const periodoTile = $derived(periodoBreve(da, a));
@@ -165,17 +163,61 @@
   const clienti = $derived(new Set(validi.map((p) => p.paganteId)).size);
   const PRIMI_PAGAMENTI = 50;
   let tuttiPagamenti = $state(false);
+  /** I pagamenti del periodo si ordinano dalle intestazioni (o dal menu «Ordina per» con le schede); parte dai più recenti */
+  const ordinePagamenti = creaOrdine<Pagamento>('incassi.pagamenti', COLONNE_PAGAMENTI, { colonna: 'data' });
+  const pagamentiOrdinati = $derived(dati ? ordinePagamenti.ordina(dati.pagamenti) : []);
+  const colonnePagamenti: ColonnaTabella<Pagamento>[] = [
+    { id: 'data', titolo: 'Data', cella: cData },
+    { id: 'chi', titolo: 'Chi paga', cella: cChi, principale: true },
+    { id: 'per', titolo: 'Per', cella: cPer, larga: true },
+    { id: 'metodo', titolo: 'Metodo', cella: cMetodo },
+    { id: 'importo', titolo: 'Importo', cella: cImporto, allinea: 'dx' },
+  ];
+  /** Gli annullamenti: l'ordine sta qui perché il menu «Ordina per» è nella barra di pagina */
+  const ordineAnnullamenti = creaOrdine<RigaAnnullamento>('incassi.annullamenti', COLONNE_ANNULLAMENTI, { colonna: 'quando' });
 
   // ── registro ──
   let filtroRegistro = $state<'tutto' | 'entrate' | 'uscite'>('tutto');
   const PRIME_RIGHE = 150;
   let tutteRighe = $state(false);
+  /** Il registro è in ordine di tempo (i contanti sono progressivi): si legge e basta, non si ordina */
+  const colonneRegistro = $derived<ColonnaTabella<RigaRegistro>[]>([
+    { id: 'quando', titolo: da === a ? 'Ora' : 'Quando', cella: cQuandoR },
+    { id: 'cosa', titolo: 'Cosa', cella: cCosaR, principale: true },
+    { id: 'metodo', titolo: 'Metodo', cella: cMetodoR },
+    { id: 'entrata', titolo: 'Entrata', cella: cEntrataR, allinea: 'dx', soloTabella: true },
+    { id: 'uscita', titolo: 'Uscita', cella: cUscitaR, allinea: 'dx', soloTabella: true },
+    { id: 'importo', titolo: 'Importo', cella: cImportoR, soloScheda: true },
+    { id: 'contanti', titolo: 'Contanti', cella: cContantiR, allinea: 'dx', suggerimento: 'Contanti entrati meno restituiti fino a questa riga', mostraSe: (r) => r.contanti != null },
+  ]);
   const righeRegistro = $derived(dati ? registro(dati).filter((r) => filtroRegistro === 'tutto' || (filtroRegistro === 'entrate' ? r.entrata != null : r.uscita != null)) : []);
 </script>
 
 {#snippet dopoLaChiusura(p: Incassi['pagamenti'][number])}
   {#if annullatoDopo(p)}<span class="pill dopo" title={[motivoDelPagamento(p), p.importoOriginale != null && p.importoOriginale !== p.importo ? `pagati ${euro(p.importoOriginale)}, restano i contanti` : null].filter(Boolean).join(' · ')}>{PILLOLA_ANNULLATO_DOPO}</span>{/if}
 {/snippet}
+{#snippet cData(p: Pagamento)}<span class="col m muted nw"><span>{dataBreve(p.data)}</span><span class="small">{oraDi(p.registratoIl)}</span></span>{/snippet}
+{#snippet cChi(p: Pagamento)}<strong>{p.pagante}</strong>{/snippet}
+{#snippet cPer(p: Pagamento)}
+  <span class="muted">{per(p)}</span>{@render dopoLaChiusura(p)}
+  {#if p.annullatoIl && !annullatoDopo(p)}<span class="tag t-neutro" title={motivoDelPagamento(p) ?? ''}>Annullato</span>{/if}
+{/snippet}
+{#snippet cMetodo(p: Pagamento)}{#each p.metodi as m (m.id)}<span class="pill" class:warn={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}</span> {/each}{/snippet}
+{#snippet cImporto(p: Pagamento)}<span class="m imp">{euroColonna(p.importo)}</span>{/snippet}
+{#snippet cQuandoR(r: RigaRegistro)}
+  <span class="col m muted nw">{#if da !== a}<span>{dataBreve(r.istante.slice(0, 10))}</span>{/if}<span class:small={da !== a}>{oraDi(r.istante)}</span></span>
+{/snippet}
+{#snippet cCosaR(r: RigaRegistro)}
+  <span class="col"><strong>{r.chi}</strong><span class="muted small">{r.per}{r.annullato && r.motivo ? ` · ${r.motivo}` : ''}</span>{#if r.annullato}<span class="tag t-neutro">Annullato</span>{/if}{#if r.annullatoDopo}<span class="pill dopo">{PILLOLA_ANNULLATO_DOPO}</span>{/if}</span>
+{/snippet}
+{#snippet cMetodoR(r: RigaRegistro)}<span class="pill"><i style:background={colore(r.chiave)}></i>{r.metodo}</span>{/snippet}
+{#snippet cEntrataR(r: RigaRegistro)}<span class="m imp">{r.entrata != null ? euroColonna(r.entrata) : ''}</span>{/snippet}
+{#snippet cUscitaR(r: RigaRegistro)}<span class="m imp">{r.uscita != null ? importoUscita(r.uscita, euroColonna) : ''}</span>{/snippet}
+{#snippet cImportoR(r: RigaRegistro)}<span class="m imp">{r.entrata != null ? euroColonna(r.entrata) : r.uscita != null ? importoUscita(r.uscita, euroColonna) : ''}</span>{/snippet}
+{#snippet cContantiR(r: RigaRegistro)}<span class="m muted">{r.contanti != null ? euroColonna(r.contanti) : ''}</span>{/snippet}
+{#snippet cChiPersona(x: (typeof persone)[number])}{x.chi}{/snippet}
+{#snippet cChiChiusure(x: (typeof persone)[number])}<span class="num-ch">{x.chiusure}</span>{/snippet}
+{#snippet cChiDifferenze(x: (typeof persone)[number])}<span class="num-ch" class:meno={x.differenze < 0}>{conSegno(x.differenze, euro)}</span>{/snippet}
 {#snippet periodoBarra()}
   {#if vista === 'cassa'}
     <Periodo bind:inizio={() => da, (v) => { da = a = v; }} passo="giorno" {oggi} max={oggi} />
@@ -187,12 +229,16 @@
   <SceltaVista opzioni={viste} bind:valore={() => vista, (v) => cambiaVista(v as VistaIncassi)} etichetta="Come mostrare gli incassi" preferenza="incassi.vista" />
 {/snippet}
 {#snippet azioniBarra()}
+  <!-- il file principale della vista, sempre nella barra: spento se non c'è niente (ADR 0034) -->
   {#if vista === 'annullamenti'}
-    {#if quanteAnnullamenti}<Azione cornice icona="scarica" etichetta="Scarica gli annullamenti (.csv)" href={api.urlCsvAnnullamenti({ dal: da, al: a, operatore: filtroOperatore, tipo: filtroTipo })} download />
-    {:else}<Azione cornice icona="scarica" etichetta="Scarica gli annullamenti (.csv)" disabled />{/if}
+    <MenuOrdina ordine={ordineAnnullamenti} quante={quanteAnnullamenti} />
+    <Azione cornice icona="scarica" etichetta="Scarica gli annullamenti (.csv)" href={api.urlCsvAnnullamenti({ dal: da, al: a, operatore: filtroOperatore, tipo: filtroTipo })} download disabled={!quanteAnnullamenti} />
   {:else if vista === 'chiusure'}
-    {#if chiusure.length}<Azione cornice icona="scarica" etichetta="Scarica le chiusure (.csv)" onclick={esportaChiusure} />{/if}
-  {:else if dati?.pagamenti.length || dati?.uscite.length}<Azione cornice icona="scarica" etichetta="Scarica i pagamenti (.csv)" onclick={esporta} />{/if}
+    <Azione cornice icona="scarica" etichetta="Scarica le chiusure (.csv)" disabled={!chiusure.length} onclick={esportaChiusure} />
+  {:else}
+    {#if vista === 'periodo'}<MenuOrdina ordine={ordinePagamenti} quante={dati?.pagamenti.length ?? 0} />{/if}
+    <Azione cornice icona="scarica" etichetta="Scarica i pagamenti (.csv)" disabled={!dati?.pagamenti.length && !dati?.uscite.length} onclick={esporta} />
+  {/if}
 {/snippet}
 
 <div class="pagina">
@@ -209,7 +255,7 @@
   {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
 
   {#if vista === 'annullamenti'}
-    <ElencoAnnullamenti {da} {a} {oggi} bind:operatore={filtroOperatore} bind:tipo={filtroTipo} bind:quante={quanteAnnullamenti} />
+    <ElencoAnnullamenti {da} {a} {oggi} ordine={ordineAnnullamenti} bind:operatore={filtroOperatore} bind:tipo={filtroTipo} bind:quante={quanteAnnullamenti} />
   {:else if !dati}
     {#if msg?.dove !== 'pagina'}<div class="card"><StatoVuoto caricamento /></div>{/if}
   {:else if vista === 'cassa'}
@@ -249,7 +295,7 @@
                 <span class="col"><strong class="tronca">{p.pagante}</strong><span class="muted small tronca">{per(p)}{p.note ? ` · ${p.note}` : ''}</span>{@render dopoLaChiusura(p)}</span>
                 <span class="tags">
                   {#each p.metodi as m (m.id)}<span class="pill" class:warn={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}{p.metodi.length > 1 ? ` ${euro(m.importo)}` : ''}</span>{/each}
-                  {#if p.annullatoIl && !annullatoDopo(p)}<span class="pill" title={motivoDelPagamento(p) ?? ''}>annullato</span>{/if}
+                  {#if p.annullatoIl && !annullatoDopo(p)}<span class="tag t-neutro" title={motivoDelPagamento(p) ?? ''}>Annullato</span>{/if}
                 </span>
               </li>
             {:else}
@@ -322,25 +368,9 @@
       <div class="col-sx">
         <section class="blocco">
           <h2 class="lbl">Pagamenti · {validi.length}</h2>
-          <div class="card tabella">
-            <table>
-              <thead><tr><th class="lbl">Data</th><th class="lbl">Chi paga</th><th class="lbl">Per</th><th class="lbl">Metodo</th><th class="lbl dx-t">Importo</th></tr></thead>
-              <tbody>
-                {#each tuttiPagamenti ? dati.pagamenti : dati.pagamenti.slice(0, PRIMI_PAGAMENTI) as p (p.id)}
-                  <tr class:annullato={p.annullatoIl && !annullatoDopo(p)}>
-                    <td class="m muted">{dataBreve(p.data)} · {oraDi(p.registratoIl)}</td>
-                    <td><strong>{p.pagante}</strong></td>
-                    <td class="muted">{per(p)}{@render dopoLaChiusura(p)}</td>
-                    <td>{#each p.metodi as m (m.id)}<span class="pill" class:warn={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}</span> {/each}</td>
-                    <td class="m imp dx-t">{euroColonna(p.importo)}</td>
-                  </tr>
-                {:else}
-                  <StatoVuoto come="tr" colonne={5} testo="Nessun pagamento nel periodo." />
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          {#if dati.pagamenti.length > PRIMI_PAGAMENTI}<button type="button" class="btn btn-quieto btn-sm sx" aria-expanded={tuttiPagamenti} onclick={() => (tuttiPagamenti = !tuttiPagamenti)}><Icona nome={tuttiPagamenti ? 'su' : 'giu'} />{tuttiPagamenti ? 'Solo gli ultimi' : 'Mostra tutto'}</button>{/if}
+          <Tabella colonne={colonnePagamenti} righe={tuttiPagamenti ? pagamentiOrdinati : pagamentiOrdinati.slice(0, PRIMI_PAGAMENTI)} chiave={(p) => p.id} etichetta="Pagamenti del periodo"
+            ordine={ordinePagamenti} attenuata={(p) => !!p.annullatoIl && !annullatoDopo(p)} testoVuoto="Nessun pagamento nel periodo." zebra={false} />
+          {#if dati.pagamenti.length > PRIMI_PAGAMENTI}<button type="button" class="btn btn-quieto btn-sm sx" aria-expanded={tuttiPagamenti} onclick={() => (tuttiPagamenti = !tuttiPagamenti)}><Icona nome={tuttiPagamenti ? 'su' : 'giu'} />{tuttiPagamenti ? `Solo i primi ${PRIMI_PAGAMENTI}` : 'Mostra tutto'}</button>{/if}
         </section>
       </div>
       <aside class="dx">
@@ -399,12 +429,7 @@
         {#if persone.length}
           <section class="card pann-ch">
             <span class="lbl">Chi ha chiuso · {periodo.toLowerCase()}</span>
-            <div class="chi-t" role="table" aria-label="Chi ha chiuso">
-              <div class="r-ch th" role="row"><span role="columnheader">Persona</span><span role="columnheader" class="n">Chiusure</span><span role="columnheader" class="n">Differenze</span></div>
-              {#each persone as p (p.chi)}
-                <div class="r-ch" role="row"><span role="cell">{p.chi}</span><span role="cell" class="n">{p.chiusure}</span><span role="cell" class="n" class:meno={p.differenze < 0}>{conSegno(p.differenze, euro)}</span></div>
-              {/each}
-            </div>
+            <Tabella colonne={colonneChi} righe={ordineChi.ordina(persone)} chiave={(x) => x.chi} etichetta="Chi ha chiuso" ordine={ordineChi} schede={false} cornice={false} zebra={false} />
             <span class="muted small riga-i">Le differenze di ciascuno. <Fumetto tema="le differenze di ciascuno">Per vedere se le differenze si ripetono: anche i soldi in più sono un segnale (un resto sbagliato a un cliente).</Fumetto></span>
           </section>
         {/if}
@@ -421,28 +446,10 @@
       <div class="col-sx">
         <section class="blocco">
           <h2 class="lbl">Registro · {periodo}</h2>
-          <div class="card tabella">
-            <table>
-              <thead><tr><th class="lbl">{da === a ? 'Ora' : 'Quando'}</th><th class="lbl">Cosa</th><th class="lbl">Metodo</th><th class="lbl dx-t">Entrata</th><th class="lbl dx-t">Uscita</th>
-                <th class="lbl dx-t" title="Contanti entrati meno restituiti fino a questa riga">Contanti</th></tr></thead>
-              <tbody>
-                {#each (tutteRighe ? righeRegistro : righeRegistro.slice(0, PRIME_RIGHE)) as r (r.id)}
-                  <tr class:annullato={r.annullato}>
-                    <td class="m muted">{da === a ? '' : dataBreve(r.istante.slice(0, 10)) + ' · '}{oraDi(r.istante)}</td>
-                    <td class="cosa-c"><span class="col"><strong>{r.chi}</strong><span class="muted small">{r.per}{r.annullato && r.motivo ? ` · annullato: ${r.motivo}` : r.annullato ? ' · annullato' : ''}</span>{#if r.annullatoDopo}<span class="pill">{PILLOLA_ANNULLATO_DOPO}</span>{/if}</span></td>
-                    <td><span class="pill"><i style:background={colore(r.chiave)}></i>{r.metodo}</span></td>
-                    <td class="m imp dx-t">{r.entrata != null ? euroColonna(r.entrata) : ''}</td>
-                    <td class="m imp dx-t">{r.uscita != null ? importoUscita(r.uscita, euroColonna) : ''}</td>
-                    <td class="m dx-t muted">{r.contanti != null ? euroColonna(r.contanti) : ''}</td>
-                  </tr>
-                {:else}
-                  <StatoVuoto come="tr" colonne={6} testo="Nessun movimento nel periodo." />
-                {/each}
-              </tbody>
-            </table>
-          </div>
+          <Tabella colonne={colonneRegistro} righe={tutteRighe ? righeRegistro : righeRegistro.slice(0, PRIME_RIGHE)} chiave={(r) => r.id} etichetta="Registro di cassa"
+            attenuata={(r) => r.annullato} testoVuoto="Nessun movimento nel periodo." zebra={false} />
           {#if righeRegistro.length > PRIME_RIGHE}<button type="button" class="btn btn-quieto btn-sm sx" aria-expanded={tutteRighe} onclick={() => (tutteRighe = !tutteRighe)}><Icona nome={tutteRighe ? 'su' : 'giu'} />{tutteRighe ? 'Mostra meno' : 'Mostra tutto'}</button>{/if}
-          <p class="muted small nomargin riga-i">Gli annullati restano, barrati, con il motivo. <Fumetto tema="la colonna Contanti">La colonna «Contanti» segue solo i contanti, senza il fondo cassa.</Fumetto></p>
+          <p class="muted small nomargin riga-i">Gli annullati restano, ma non contano. <Fumetto tema="la colonna Contanti">La colonna «Contanti» segue solo i contanti, senza il fondo cassa.</Fumetto></p>
         </section>
       </div>
       <aside class="dx">
@@ -479,7 +486,7 @@
   .col { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
   .tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .imp { font-weight: 700; white-space: nowrap; }
-  .annullato { opacity: 0.5; text-decoration: line-through; }
+  .annullato { opacity: 0.6; }
 
   .hero { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-20) 22px; border-radius: var(--radius-xl); background: var(--hero); color: var(--on-ink); }
   .hero-testa { display: flex; align-items: flex-end; gap: var(--space-16); flex-wrap: wrap; }
@@ -508,15 +515,7 @@
   .etichette { display: flex; }
   .etichette span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 11px; color: var(--muted); }
 
-  .tabella { padding: 0; overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: var(--text-md); min-width: 680px; }
-  th { text-align: left; padding: var(--space-10) var(--space-12); border-bottom: 1px solid var(--line); }
-  td { padding: var(--space-10) var(--space-12); border-top: 1px solid var(--line-soft); vertical-align: middle; }
-  th:first-child, td:first-child { padding-left: var(--space-16); }
-  th:last-child, td:last-child { padding-right: var(--space-16); }
-  td.m { font-size: var(--text-sm); white-space: nowrap; }
-  .dx-t { text-align: right; }
-  .cosa-c { min-width: 260px; width: 45%; }
+  .nw { white-space: nowrap; }
 
   .metodi { padding: var(--space-14) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); }
   .m-riga { display: grid; grid-template-columns: 140px minmax(0, 1fr) 100px; gap: var(--space-12); align-items: center; }
@@ -539,12 +538,8 @@
   .pann-ch { padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); }
   .avviso-ch { display: flex; gap: var(--space-8); align-items: flex-start; margin: 0; padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn); font-size: var(--text-sm); font-weight: 600; }
   .avviso-ch :global(.ic) { width: 18px; height: 18px; flex-shrink: 0; }
-  .chi-t { display: flex; flex-direction: column; font-size: var(--text-sm); }
-  .r-ch { display: grid; grid-template-columns: minmax(0, 1fr) 72px 96px; gap: var(--space-8); padding: 7px 0; border-top: 1px solid var(--line-soft); }
-  .r-ch.th { border-top: none; padding-top: 0; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
-  .r-ch .n { text-align: right; }
-  .r-ch:not(.th) .n { font-family: var(--font-mono); }
-  .r-ch .meno { color: var(--ferma-fg); }
+  .num-ch { font-family: var(--font-mono); }
+  .num-ch.meno { color: var(--ferma-fg); }
 
   @media (max-width: 900px) {
     .riep { grid-template-columns: repeat(2, minmax(0, 1fr)); }

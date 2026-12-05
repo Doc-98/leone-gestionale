@@ -291,7 +291,7 @@ describe('Persone in attesa · selezione multipla', () => {
     expect(barra).toHaveTextContent('1 persona selezionata');
     expect(within(barra).getByRole('button', { name: 'Chiedi se sono interessati' })).toBeInTheDocument();
     expect(barra.closest('.barra')).toBeNull();
-    expect(barra.compareDocumentPosition(document.querySelector('.tabella')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(barra.compareDocumentPosition(document.querySelector('.elenco-persone')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Seleziona Bruno Prova' }));
     expect(barra).toHaveTextContent('2 persone selezionate');
     await fireEvent.click(within(barra).getByRole('button', { name: 'Deseleziona tutto' }));
@@ -398,12 +398,12 @@ describe('Persone in attesa · esiti delle domande e fuoco', () => {
     const barra = screen.getByRole('region', { name: 'Azioni sulle persone scelte' });
     expect(barra.querySelector('[aria-live="polite"]')).toHaveTextContent('1 persona selezionata');
     await fireEvent.click(within(barra).getByRole('button', { name: 'Deseleziona tutto' }));
-    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.tabella .spunta')));
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.elenco-persone .spunta')));
     (document.activeElement as HTMLElement).blur();
     await scegliDue();
     await fireEvent.click(within(foglio()).getByRole('button', { name: 'Manda le email' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.tabella .spunta')));
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.elenco-persone .spunta')));
   });
 });
 

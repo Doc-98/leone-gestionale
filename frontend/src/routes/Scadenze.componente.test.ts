@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type Me, type Scadenze as DatiScadenze } from '../lib/api';
+import { ambiente } from '../lib/ambiente.svelte';
 import { sessione } from '../lib/sessione.svelte';
 import Scadenze from './Scadenze.svelte';
 
@@ -22,6 +23,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   localStorage.clear();
+  ambiente.societa = '';
 });
 
 describe('Scadenze – barra e «entro»', () => {
@@ -67,5 +69,36 @@ describe('Scadenze – caselle', () => {
     const label = casella.closest('label');
     expect(label).toHaveClass('casella');
     expect(label?.querySelector('.quadro')).not.toBeNull();
+  });
+});
+
+describe('Scadenze – scarica l\'elenco (ADR 0034)', () => {
+  const voce = {
+    tipo: 'CERTIFICATO', personaId: 'p-anna', nome: 'Anna', cognome: 'Prova', eta: 30, descrizione: 'Certificato "medico" scaduto', corso: null, stagione: null,
+    scadenza: '2026-11-10', giorni: -8, riferimento: 'c1', email: null, ultimoPromemoria: null, importo: null,
+  };
+
+  it('senza scadenze il pulsante resta nella barra, spento', async () => {
+    render(Scadenze);
+    await waitFor(() => expect(chiesti).toEqual([30]));
+    expect(screen.getByRole('button', { name: "Scarica l'elenco (.csv)" })).toBeDisabled();
+  });
+
+  it('scarica «<prefisso>-scadenze-<oggi>.csv» con BOM, «;» e virgolette', async () => {
+    ambiente.societa = 'Leone XIII Sport';
+    vi.spyOn(api, 'scadenze').mockResolvedValue({ ...vuote, certificati: [voce as never] });
+    const creato = vi.fn(() => 'blob:prova');
+    Object.assign(URL, { createObjectURL: creato, revokeObjectURL: vi.fn() });
+    const nomi: (string | null)[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { nomi.push(this.getAttribute('download')); });
+    render(Scadenze);
+    const pulsante = await screen.findByRole('button', { name: "Scarica l'elenco (.csv)" });
+    await waitFor(() => expect(pulsante).toBeEnabled());
+    await fireEvent.click(pulsante);
+    expect(nomi).toEqual(['leone-scadenze-2026-11-18.csv']);
+    const byte = new Uint8Array(await (creato.mock.calls[0] as unknown as [Blob])[0].arrayBuffer());
+    expect([...byte.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const testo = new TextDecoder().decode(byte.slice(3));
+    expect(testo).toBe('"Cognome";"Nome";"Età";"Cosa";"Scadenza";"Email";"Ultimo promemoria"\r\n"Prova";"Anna";"30";"Certificato ""medico"" scaduto";"10/11/2026";"";""');
   });
 });

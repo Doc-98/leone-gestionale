@@ -73,6 +73,8 @@
   const conStaff = $derived(efficace === 'staff' && !!tutti && !tutti.senzaGruppi);
   /** Con un gruppo scelto e i suoi dati non ancora arrivati (o in errore) non si guardano i dati di tutti: `null`. */
   const staffVisto = $derived(conStaff ? (gruppo ? delGruppo : tutti) : null);
+  /** Niente persone nel mese (o i dati non sono ancora arrivati): i file restano nella barra, spenti (ADR 0034). */
+  const senzaRighe = $derived(!staffVisto?.righe.length);
 </script>
 
 {#snippet periodo()}
@@ -83,8 +85,9 @@
 {/snippet}
 
 {#snippet azioniBarra()}
-  {#if staffVisto?.righe.length}<Azione cornice icona="scarica" etichetta="Scarica i fogli ore (.zip)" href={api.urlFogliOreTutti(mese, gruppo)} download />{/if}
-  <MenuAltro voci={[{ testo: 'Scarica il riepilogo (.csv)', icona: 'scarica', onclick: () => scarica(api.urlCsv(mese, gruppo)) }]} />
+  <!-- i nomi dei file li dà il server: leone-ore-AAAA-MM.zip e leone-ore-riepilogo-AAAA-MM.csv -->
+  <Azione cornice icona="scarica" etichetta="Scarica i fogli ore (.zip)" href={api.urlFogliOreTutti(mese, gruppo)} download disabled={senzaRighe} />
+  <MenuAltro voci={[{ testo: 'Scarica il riepilogo (.csv)', icona: 'scarica', disabled: senzaRighe, onclick: () => scarica(api.urlCsv(mese, gruppo)) }]} />
 {/snippet}
 
 <section class="page ore">

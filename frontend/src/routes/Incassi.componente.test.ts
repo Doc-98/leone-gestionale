@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type DaIncassare, type Incassi as DatiIncassi, type Me } from '../lib/api';
 import { iso } from '../lib/date';
+import { schermo } from '../lib/schermo.svelte';
 import { sessione } from '../lib/sessione.svelte';
 import Incassi from './Incassi.svelte';
 
@@ -20,6 +21,7 @@ function prepara(vista: 'periodo' | 'registro' | 'chiusure', aperti: DaIncassare
 }
 
 beforeEach(() => {
+  schermo.larga = true; // tabelle (da 768 px); le schede hanno i loro test
   sessione.utente = utente;
   sessione.pronto = true;
 });

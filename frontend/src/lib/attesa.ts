@@ -1,6 +1,7 @@
 import type { EventoAttesa, PaginaAttesa, StatoEmail, TurnoPosti, VoceAttesa } from './api';
 import { dataAgenda, dataBreve, dataDi, GIORNI_BREVI, GIORNI_ESTESI, ora } from './date';
 import { quanti } from './plurali';
+import { perNumero, perTesto, poi, type ColonnaOrdine, type StatoOrdine, type VecchiaPreferenza } from './ordine';
 
 /**
  * Le liste d'attesa (ADR 0015, mockup di ottobre 2026): due viste a scelta, «Posti da assegnare» (i turni dove c'è un
@@ -193,6 +194,28 @@ export function ordinaPersone(persone: PersonaInAttesa[], ordine: OrdinePersone)
     });
   return [...persone].sort(attesa);
 }
+
+const cognomeNome = poi<PersonaInAttesa>(perTesto((p) => p.cognome), perTesto((p) => p.nome));
+const rangoECorso = poi<PersonaInAttesa>(
+  (a, b) => rangoCategoria(principale(a).turno) - rangoCategoria(principale(b).turno),
+  perTesto((p) => principale(p).turno.corso),
+);
+
+/**
+ * Le colonne ordinabili delle persone in attesa (ADR 0034). «Da quanto» parte dal più lungo. L'elenco da ordinare arriva già
+ * per attesa e cognome (`ordinaPersone(…, 'attesa')`): a parità l'ordinamento è stabile e resta quello, come prima delle intestazioni a scelta.
+ */
+export const COLONNE_PERSONE_ATTESA: ColonnaOrdine<PersonaInAttesa>[] = [
+  { id: 'persona', titolo: 'Persona', confronta: cognomeNome },
+  { id: 'corso', titolo: 'Aspetta · per corso', confronta: rangoECorso },
+  { id: 'da-quanto', titolo: 'Da quanto', confronta: perNumero((p) => p.giorni), versoIniziale: 'giu', tipo: 'numero', versi: { su: 'dal più breve', giu: 'dal più lungo' } },
+];
+
+/** La vecchia preferenza `attesa.ordine` («nome», «corso», «attesa») nelle scelte di adesso. */
+export const VECCHIO_ORDINE_ATTESA: VecchiaPreferenza = {
+  chiave: 'attesa.ordine',
+  traduci: (v): StatoOrdine | null => (v === 'nome' ? { colonna: 'persona', verso: 'su' } : v === 'corso' ? { colonna: 'corso', verso: 'su' } : v === 'attesa' ? { colonna: 'da-quanto', verso: 'giu' } : null),
+};
 
 /** La riga «da quanto» di una persona: lo stato dell'avviso più importante, o da quando aspetta. */
 export function statoPersona(p: PersonaInAttesa, oggi: string): { testo: string; tono: 'muted' | 'warn' | 'cloro' } {

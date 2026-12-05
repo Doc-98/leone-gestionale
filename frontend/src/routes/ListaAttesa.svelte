@@ -1,14 +1,16 @@
 <script lang="ts">
   import BarraPagina from '../components/BarraPagina.svelte';
+  import MenuOrdina from '../components/MenuOrdina.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import PersoneInAttesa from '../components/attesa/PersoneInAttesa.svelte';
   import PostiDaAssegnare from '../components/attesa/PostiDaAssegnare.svelte';
   import { api, eTurnoPieno, messaggioErrore, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../lib/api';
-  import { postoLibero, quandoTurno, VISTE_ATTESA, type AzioniAttesa, type VistaAttesa } from '../lib/attesa';
+  import { COLONNE_PERSONE_ATTESA, personeInAttesa, postoLibero, quandoTurno, VECCHIO_ORDINE_ATTESA, VISTE_ATTESA, type AzioniAttesa, type PersonaInAttesa, type VistaAttesa } from '../lib/attesa';
   import { dataBreve } from '../lib/date';
   import type { MessaggioPagina } from '../lib/messaggio';
+  import { creaOrdine } from '../lib/ordine.svelte';
   import { leggiPreferenza } from '../lib/preferenze';
   import { sessione } from '../lib/sessione.svelte';
 
@@ -26,6 +28,8 @@
   let vista = $state<VistaAttesa>(leggiPreferenza<VistaAttesa>('attesa.vista', 'posti', ['posti', 'persone']));
 
   const schede = $derived(sessione.puo('CLIENTI'));
+  /** L'ordine delle persone (intestazioni della tabella, o menu «Ordina per» nella barra con le schede): per account, sul dispositivo */
+  const ordinePersone = creaOrdine<PersonaInAttesa>('attesa.persone', COLONNE_PERSONE_ATTESA, { colonna: 'da-quanto' }, VECCHIO_ORDINE_ATTESA);
 
   /** `true` se ha caricato */
   async function carica(): Promise<boolean> {
@@ -83,7 +87,11 @@
 {/snippet}
 
 <section class="page">
-<BarraPagina titolo="Liste d'attesa" vista={vistaBarra} />
+{#snippet azioniBarra()}
+  <MenuOrdina ordine={ordinePersone} quante={pagina ? personeInAttesa(pagina).length : 0} />
+{/snippet}
+
+<BarraPagina titolo="Liste d'attesa" vista={vistaBarra} azioni={pagina && vista === 'persone' ? azioniBarra : undefined} />
 <div class="barra">
   <input class="inp cerca" type="search" bind:value={cerca} placeholder="Cerca un corso o un nome" aria-label="Cerca un corso o un nome" />
 </div>
@@ -92,7 +100,7 @@
   {#if vista === 'posti'}
     <PostiDaAssegnare {pagina} {cerca} {schede} {azioni} messaggio={msg} {soprannumero} />
   {:else}
-    <PersoneInAttesa {pagina} {cerca} {schede} {azioni} messaggio={msg} {soprannumero} />
+    <PersoneInAttesa {pagina} {cerca} {schede} {azioni} ordine={ordinePersone} messaggio={msg} {soprannumero} />
   {/if}
 {:else if msg?.dove === 'pagina'}
   <MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />

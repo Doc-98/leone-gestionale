@@ -6,6 +6,7 @@ import { AMBITI, NOME_AMBITO, giornoMese, motivoInRiga, type Ambito } from './an
 import { dataBreve, dataDi, oraDi } from './date';
 import { euroColonna } from './numeri';
 import type { NomeIcona } from './icone';
+import { perData, perNumero, perTesto, type ColonnaOrdine } from './ordine';
 
 /** Cosa si è annullato: i sei ambiti più la sospensione (che si annulla a due tocchi, senza motivo). */
 export type TipoAnnullamento = Ambito | 'SOSPENSIONE';
@@ -135,3 +136,12 @@ export type TintaTipo = 'soldi' | 'cert' | 'abb' | 'tess';
 export function tintaTipo(t: TipoAnnullamento): TintaTipo {
   return t === 'CERTIFICATO' ? 'cert' : t === 'ABBONAMENTO' || t === 'SOSPENSIONE' ? 'abb' : t === 'TESSERAMENTO' ? 'tess' : 'soldi';
 }
+
+/** Le colonne che si ordinano nell'elenco (ADR 0034). Predefinito: i più recenti per primi, come li manda il server; il motivo non si ordina. */
+export const COLONNE_ANNULLAMENTI: ColonnaOrdine<RigaAnnullamento>[] = [
+  { id: 'quando', titolo: 'Quando', confronta: perData((r) => r.quando), versoIniziale: 'giu', tipo: 'data' },
+  { id: 'operatore', titolo: 'Operatore', confronta: perTesto((r) => r.da) },
+  { id: 'cosa', titolo: 'Cosa', confronta: perTesto(cosaDellaRiga) },
+  { id: 'importo', titolo: 'Importo', confronta: perNumero((r) => r.importo), versoIniziale: 'giu', tipo: 'numero' },
+  { id: 'persona', titolo: 'Persona', confronta: perTesto((r) => r.persona) },
+];

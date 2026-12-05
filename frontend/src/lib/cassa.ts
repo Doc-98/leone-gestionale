@@ -2,6 +2,7 @@ import type { ControlloModo, ImpostazioniCassa, Incassi, PaginaCassa, PagamentoR
 import { aggiungiGiorni, dataBreve, daIso, dataDi, iso, lunedi, oraDi } from './date';
 import { euroPerFile, numero } from './numeri';
 import { giornoMese, motivoInRiga } from './annullo';
+import { perData, perNumero, perTesto, type ColonnaOrdine } from './ordine';
 
 /**
  * Scadenze e incassi: le funzioni pure dietro le viste della segreteria (gruppi per urgenza, calendario, grafico per
@@ -105,6 +106,41 @@ export function righeCsvPagamenti(d: Pick<Incassi, 'pagamenti' | 'uscite'>): (st
   return righe;
 }
 
+/**
+ * Le righe del CSV «Scarica le chiusure» (per l'amministrazione): una chiusura per riga, con l'intestazione. Si scrive con
+ * `testoCsv` (lib/file.ts) e si chiama `<prefisso>-incassi-chiusure-<periodo>.csv`. Le chiusure ancora aperte non ci sono.
+ */
+export function righeCsvChiusure(chiusure: readonly SessioneCassa[]): (string | null)[][] {
+  const n = (v: number | null | undefined) => euroPerFile(v ?? 0);
+  const righe: (string | null)[][] = [['Chiusa il', 'Cassa', 'Chiusa da', 'Fondo', 'Contanti incassati', 'Restituiti', 'Versamenti e spese', 'Attesi', 'Primo conteggio', 'Contati',
+    'Differenza', 'Lasciato', 'In cassaforte', 'Stato', 'Controllata da', 'Note']];
+  for (const s of chiusure)
+    righe.push([`${s.chiusaIl!.slice(0, 10)} ${oraDi(s.chiusaIl!)}`, s.cassa, s.chiusaDa, n(s.fondo), n(s.conti.entrati), n(s.conti.usciti), n(s.conti.versamenti + s.conti.spese),
+      n(s.attesi), n(s.primoConteggio ?? s.contati), n(s.contati), n(s.differenza), n(s.lasciato), n(s.perCassaforte ?? s.versato), statoChiusura(s).testo,
+      s.controllataDa, s.note]);
+  return righe;
+}
+
+/** Per chi e per cosa si paga, su una riga: «Giulia Rossi · Abbonamento 10 ingressi» (il nome di chi riceve solo se non è chi paga). */
+export const perPagamento = (p: Pick<PagamentoRegistrato, 'pagante' | 'voci'>): string =>
+  p.voci.map((v) => `${v.persona && v.persona !== p.pagante ? v.persona + ' · ' : ''}${v.descrizione}`).join(' · ');
+
+/** Le colonne che si ordinano nei pagamenti del periodo (ADR 0034). Predefinito: i più recenti per primi, come li manda il server. */
+export const COLONNE_PAGAMENTI: ColonnaOrdine<PagamentoRegistrato>[] = [
+  { id: 'data', titolo: 'Data', confronta: perData((p) => `${p.data}|${p.registratoIl}`), versoIniziale: 'giu', tipo: 'data' },
+  { id: 'chi', titolo: 'Chi paga', confronta: perTesto((p) => p.pagante) },
+  { id: 'per', titolo: 'Per', confronta: perTesto(perPagamento) },
+  { id: 'metodo', titolo: 'Metodo', confronta: perTesto((p) => p.metodi.map((m) => m.metodo).join(' + ')) },
+  { id: 'importo', titolo: 'Importo', confronta: perNumero((p) => p.importo), versoIniziale: 'giu', tipo: 'numero' },
+];
+
+/** Le colonne di «Chi ha chiuso». Predefinito: chi ha più chiusure prima (come `perPersona`); a parità resta l'ordine di nome di `perPersona` (l'ordinamento è stabile). */
+export const COLONNE_CHI_HA_CHIUSO: ColonnaOrdine<ReturnType<typeof perPersona>[number]>[] = [
+  { id: 'persona', titolo: 'Persona', confronta: perTesto((x) => x.chi) },
+  { id: 'chiusure', titolo: 'Chiusure', confronta: perNumero((x) => x.chiusure), versoIniziale: 'giu', tipo: 'numero' },
+  { id: 'differenze', titolo: 'Differenze', confronta: perNumero((x) => x.differenze), tipo: 'numero' },
+];
+
 /** La pillola grigia di un pagamento annullato con restituzione. */
 export const PILLOLA_ANNULLATO_DOPO = 'annullato dopo la chiusura';
 /** La stessa per un'uscita (una spesa, un movimento) annullata dopo la chiusura. */
@@ -206,7 +242,7 @@ export function registro(d: Pick<Incassi, 'pagamenti' | 'uscite'>): RigaRegistro
   for (const p of d.pagamenti)
     righe.push({
       id: p.id, istante: p.registratoIl, chi: p.pagante ?? '', annullato: !traLeEntrate(p), annullatoDopo: annullatoDopo(p), motivo: motivoDelPagamento(p),
-      per: p.voci.map((v) => `${v.persona && v.persona !== p.pagante ? v.persona + ' · ' : ''}${v.descrizione}`).join(' · '),
+      per: perPagamento(p),
       metodo: p.metodi.map((m) => m.metodo).join(' + '), chiave: p.metodi[0] ? chiaveMetodo(p.metodi[0]) : '', entrata: p.importo, uscita: null,
     });
   for (const u of d.uscite)

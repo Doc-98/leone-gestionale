@@ -9,7 +9,8 @@ import type { NomeIcona } from './icone';
 export interface VoceMenu {
   /** Verbo + oggetto: «Modifica l'anagrafica», «Nuovo certificato…» (i puntini dicono che si apre un modulo). */
   testo: string;
-  icona: NomeIcona;
+  /** Senza icona la voce lascia il suo posto vuoto (il menu «Ordina per»: la spunta c'è solo sulla scelta). */
+  icona?: NomeIcona;
   onclick: () => unknown;
   /** La voce che elimina: rossa, ultima, con i due tocchi dentro la voce. Il testo della domanda: «Elimina?», «Rimuovi?», «Disattiva?», «Annulla?» (per ciò che si registra per errore; l'icona è quella della voce). */
   elimina?: 'Elimina?' | 'Rimuovi?' | 'Disattiva?' | 'Annulla?';
@@ -18,6 +19,8 @@ export interface VoceMenu {
   /** Rossa e ultima ma senza i due tocchi: apre un modulo che fa da conferma («Banna la persona…»). */
   rossa?: boolean;
   disabled?: boolean;
+  /** Una scelta tra più voci (il menu «Ordina per»): `true` sulla voce scelta. La voce diventa `menuitemradio` con `aria-checked`. */
+  scelta?: boolean;
   /** Una linea di separazione sopra la voce (tra gruppi di voci). */
   separatore?: boolean;
 }
