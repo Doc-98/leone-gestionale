@@ -11,7 +11,8 @@
    * - `conferma`: per le azioni che non si annullano. Il primo tocco arma il pulsante, che mostra la domanda a parole
    *   («Elimina?»); il secondo esegue. Si disarma da solo dopo 5 secondi o uscendo dal pulsante.
    * - `premuto`: per gli interruttori (QR mostrato, metodo da incassare): aggiunge aria-pressed e lo stato pieno.
-   * - `href`: diventa un link (scaricare un file, aprire una scheda) con lo stesso aspetto.
+   * - `href`: diventa un link (scaricare un file, aprire una scheda) con lo stesso aspetto. Con `disabled` resta un pulsante
+   *   spento (un link non si spegne): il file da scaricare c'è sempre, spento se non c'è niente (ADR 0034).
    */
   let {
     icona,
@@ -65,7 +66,7 @@
 
 <svelte:window onkeydowncapture={tasto} />
 
-{#if href}
+{#if href && !disabled}
   <a class="azione" class:cornice class:danger={tono === 'danger'} class:cloro={tono === 'cloro'} {href} {download} {target} rel={target === '_blank' ? 'noopener' : undefined} aria-label={etichetta} title={etichetta} onclick={() => onclick?.()}>
     <Icona nome={icona} />
   </a>

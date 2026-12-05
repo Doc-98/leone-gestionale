@@ -14,7 +14,8 @@
     type FiltroTipo, type TipoBreve, type VistaScadenze,
   } from '../lib/cassa';
   import { eta } from '../lib/attesa';
-  import { aggiungiGiorni, dataBreve, dataDi, daIso, giornoEsteso, giornoTitolo, MESI, periodoBreve } from '../lib/date';
+  import { aggiungiGiorni, dataBreve, dataDi, daIso, giornoEsteso, giornoTitolo, iso, MESI, periodoBreve } from '../lib/date';
+  import { nomeFile, scaricaTesto, testoCsv } from '../lib/file';
   import type { NomeIcona } from '../lib/icone';
   import { impila } from '../lib/impila';
   import {
@@ -158,17 +159,13 @@
     if (await carica()) msg = { dove: vista === 'calendario' ? 'dettaglio' : 'pagina', tipo, testo: righe.join('\n') };
   }
 
-  /** L'elenco mostrato in CSV (per le telefonate, o per Excel). */
+  /** L'elenco mostrato in CSV (per le telefonate, o per Excel): `leone-scadenze-<oggi>.csv`, nome e formato di `lib/file.ts`. */
   function scarica() {
     const righe = [['Cognome', 'Nome', 'Età', 'Cosa', 'Scadenza', 'Email', 'Ultimo promemoria']];
     for (const v of filtrate)
       righe.push([v.cognome, v.nome, v.eta == null ? '' : String(v.eta), v.descrizione, v.scadenza ? dataBreve(v.scadenza) : '', v.email ?? '',
         v.ultimoPromemoria ? dataBreve(dataDi(v.ultimoPromemoria)) : '']);
-    const csv = righe.map((r) => r.map((c) => `"${c.replaceAll('"', '""')}"`).join(';')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `scadenze-${dati?.oggi ?? ''}.csv` });
-    a.click();
-    URL.revokeObjectURL(url);
+    scaricaTesto(nomeFile('scadenze', dati?.oggi ?? iso(new Date()), 'csv'), testoCsv(righe));
   }
 
   // ── calendario ──

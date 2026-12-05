@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { EventoAttesa, PaginaAttesa, TurnoPosti, VoceAttesa } from './api';
 import {
   azionePersona, descriviEvento, eta, erroreAvviso, erroreAVoce, esitoAVoce, esitoAvviso, esitoConferme, inTurni, nelFiltro, nonHannoRisposto, personeSelezionate, titoloAvviso, notaVoce, ordinaPersone, personeInAttesa, postiDaAssegnare, postoLibero, quandoBreve, riepilogo,
-  statoPersona, statoVoce, testoAvviso, testoPoi,
+  statoPersona, statoVoce, testoAvviso, testoPoi, COLONNE_PERSONE_ATTESA, VECCHIO_ORDINE_ATTESA,
 } from './attesa';
+import { creaOrdine } from './ordine.svelte';
 
 const OGGI = '2026-10-28'; // mercoledì
 let n = 0;
@@ -114,6 +115,28 @@ describe('persone in attesa', () => {
     expect(ordinaPersone(persone, 'nome').map((x) => x.nome)).toEqual(['Zoe', 'Anna', 'Franco', 'Matteo']);
     expect(ordinaPersone(persone, 'attesa').map((x) => x.nome)).toEqual(['Franco', 'Matteo', 'Zoe', 'Anna']);
     expect(ordinaPersone(persone, 'corso').map((x) => x.nome)).toEqual(['Zoe', 'Matteo', 'Anna', 'Franco']);
+  });
+
+  it('le colonne dell\'ordine comune (ADR 0034) danno gli stessi ordini di prima, partendo dall\'elenco per attesa', () => {
+    const base = ordinaPersone(personeInAttesa(p), 'attesa');
+    const o = creaOrdine('attesa-prova', COLONNE_PERSONE_ATTESA, { colonna: 'da-quanto' });
+    expect([o.colonna, o.verso]).toEqual(['da-quanto', 'giu']); // chi aspetta di più per primo
+    expect(o.ordina(base).map((x) => x.nome)).toEqual(['Franco', 'Matteo', 'Zoe', 'Anna']);
+    o.tocca('da-quanto');
+    expect(o.versoInParole('da-quanto', o.verso)).toBe('dal più breve');
+    expect(o.ordina(base).map((x) => x.nome)).toEqual(['Anna', 'Zoe', 'Matteo', 'Franco']);
+    o.imposta('persona', 'su');
+    expect(o.ordina(base).map((x) => x.nome)).toEqual(['Zoe', 'Anna', 'Franco', 'Matteo']);
+    o.imposta('corso', 'su');
+    expect(o.ordina(base).map((x) => x.nome)).toEqual(['Zoe', 'Matteo', 'Anna', 'Franco']);
+  });
+
+  it('la vecchia preferenza «attesa.ordine» si traduce nella colonna e nel verso di adesso', () => {
+    expect(VECCHIO_ORDINE_ATTESA.chiave).toBe('attesa.ordine');
+    expect(VECCHIO_ORDINE_ATTESA.traduci('nome')).toEqual({ colonna: 'persona', verso: 'su' });
+    expect(VECCHIO_ORDINE_ATTESA.traduci('corso')).toEqual({ colonna: 'corso', verso: 'su' });
+    expect(VECCHIO_ORDINE_ATTESA.traduci('attesa')).toEqual({ colonna: 'da-quanto', verso: 'giu' });
+    expect(VECCHIO_ORDINE_ATTESA.traduci('altro')).toBeNull();
   });
 
   it('filtri: con un posto, avvisati, da più di 30 giorni', () => {

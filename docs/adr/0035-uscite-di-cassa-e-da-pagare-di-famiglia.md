@@ -17,8 +17,8 @@
   quel momento, il server risponde 409 con `avviso: true` e `codice: CASSA_OLTRE_ATTESI` e non salva. Il foglio mostra
   l'avviso ambra con «Registra comunque»; la stessa richiesta con `forza: true` salva. La differenza emerge alla
   chiusura, come sempre. Un'aggiunta non chiede mai conferma.
-- **Con la conta alla cieca** l'avviso non dice quanti contanti ci dovrebbero essere: dice solo che il movimento li
-  supera.
+- **Con la conta alla cieca** accesa non c'è nessun avviso di uscita oltre gli attesi: il movimento si registra subito
+  e la differenza emerge alla chiusura; l'avviso `CASSA_OLTRE_ATTESI` vale solo con la conta in chiaro.
 - **«Da pagare» del genitore.** Nella scheda di chi è tutore la cifra somma i suoi debiti e quelli delle persone di cui
   è tutore, con la nota «di cui 260 € dei figli». Tutori e fratelli non entrano nella cifra: nella scheda di un figlio
   resta il suo debito. Colore del riquadro e pulsante scuro seguono la stessa somma.

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { RigaAnnullamento } from './annullamenti';
+import { creaOrdine } from './ordine.svelte';
 import {
-  catenaDellaRiga, chiDellaRiga, cosaDellaRiga, importoDellaRiga, motivoDellaRiga, operatoreValido, opzioniTipo, parametriAnnullamenti,
+  COLONNE_ANNULLAMENTI, catenaDellaRiga, chiDellaRiga, cosaDellaRiga, importoDellaRiga, motivoDellaRiga, operatoreValido, opzioniTipo, parametriAnnullamenti,
   quandoRiga, restituitoDellaRiga, urlCsvAnnullamenti, urlElencoAnnullamenti,
 } from './annullamenti';
 
@@ -55,5 +57,37 @@ describe('le parole di una riga', () => {
   it('quando: «oggi · ora» o la data', () => {
     expect(quandoRiga('2026-11-30T09:12:00Z', '2026-11-30')).toBe('oggi · 10:12');
     expect(quandoRiga('2026-11-19T17:40:00Z', '2026-11-30')).toBe('19/11/2026 · 18:40');
+  });
+});
+
+describe('colonne ordinabili (ADR 0034)', () => {
+  const r = (id: string, extra: Partial<RigaAnnullamento> = {}): RigaAnnullamento => ({
+    id, quando: '2026-11-10T10:00:00Z', tipo: 'PAGAMENTO', descrizione: 'Pagamento del 10/11 · Contanti', importo: 10, personaId: null, persona: 'Anna Prova', daId: null, da: 'Giulia Verdi',
+    motivoVoce: null, motivoTesto: null, automatico: false, restituito: null, collegateTesto: null, collegate: [], ...extra,
+  });
+  const col = (id: string) => COLONNE_ANNULLAMENTI.find((c) => c.id === id)!;
+  const righe = [
+    r('a', { quando: '2026-11-10T10:00:00Z', importo: 30, da: 'Paolo Neri', persona: 'Zoe Prova' }),
+    r('b', { quando: '2026-11-12T10:00:00Z', importo: null, da: null, persona: null, tipo: 'RICEVUTA', descrizione: 'Ricevuta 2026-0042' }),
+    r('c', { quando: '2026-11-11T10:00:00Z', importo: 5, da: 'Giulia Verdi', persona: 'Anna Prova' }),
+  ];
+  const ordinate = (id: string) => creaOrdine('prova-annullamenti', COLONNE_ANNULLAMENTI, { colonna: id, verso: 'su' }).ordina(righe).map((x) => x.id);
+
+  it('si ordinano quando, operatore, cosa, importo e persona; il motivo no', () => {
+    expect(COLONNE_ANNULLAMENTI.map((c) => c.id)).toEqual(['quando', 'operatore', 'cosa', 'importo', 'persona']);
+    expect(col('quando').versoIniziale).toBe('giu');
+  });
+  it('quando: nel tempo; importo: come numero; operatore e persona: come testo', () => {
+    expect(ordinate('quando')).toEqual(['a', 'c', 'b']);
+    expect(ordinate('importo')).toEqual(['c', 'a', 'b']);
+    expect(ordinate('operatore')).toEqual(['c', 'a', 'b']);
+    expect(ordinate('persona')).toEqual(['c', 'a', 'b']);
+    expect(ordinate('cosa')[0]).toBe('a'); // «Pagamento…» prima di «Ricevuta…»
+  });
+  it('senza importo, operatore o persona la riga è «vuota» e va in fondo (in tutti e due i versi)', () => {
+    for (const id of ['importo', 'operatore', 'persona']) expect(col(id).confronta.vuoto?.(righe[1]), id).toBe(true);
+    expect(col('importo').confronta.vuoto?.(righe[0])).toBe(false);
+    const o = creaOrdine('prova-annullamenti', COLONNE_ANNULLAMENTI, { colonna: 'importo', verso: 'giu' });
+    expect(o.ordina(righe).map((x) => x.id)).toEqual(['a', 'c', 'b']);
   });
 });

@@ -304,7 +304,7 @@ describe('Registro: importi senza colore, un solo pulsante', () => {
     prepara('registro', ['PAGAMENTI'], [], dati);
     render(Incassi);
     await screen.findByText('Cauzione restituita', { exact: false });
-    const celle = [...document.querySelectorAll('td.imp')];
+    const celle = [...document.querySelectorAll('td .imp')];
     expect(celle.length).toBeGreaterThanOrEqual(2);
     for (const c of celle) expect(c.classList.contains('verde') || c.classList.contains('rosso')).toBe(false);
     expect(celle.some((c) => c.textContent?.trim().startsWith('−'))).toBe(true);
@@ -338,7 +338,7 @@ describe('Registro: importi senza colore, un solo pulsante', () => {
   });
 });
 
-describe('Periodo e registro: «Mostra tutto / Solo gli ultimi»', () => {
+describe('Periodo e registro: «Mostra tutto / Solo i primi 50»', () => {
   const molti = (n: number): DatiIncassi => ({
     da: oggi, a: oggi, totale: n, perMetodo: [{ metodoId: 'm1', metodo: 'Contanti', importo: n, daIncassare: 0, uscite: 0 }],
     pagamenti: Array.from({ length: n }, (_, i) => ({
@@ -352,13 +352,16 @@ describe('Periodo e registro: «Mostra tutto / Solo gli ultimi»', () => {
   it('nel periodo la tabella ne mostra 50 e il pulsante quieto li apre tutti', async () => {
     prepara('periodo', ['PAGAMENTI'], [], molti(60));
     render(Incassi);
-    await screen.findByText('Cliente 0');
+    // dal più recente: Cliente 59 (10:59) per primo, Cliente 0 (10:00) in fondo ai 60
+    await screen.findByText('Cliente 59');
+    expect(screen.queryByText('Cliente 0')).toBeNull();
     expect(document.querySelectorAll('table tbody tr').length).toBe(50);
     const tutto = screen.getByRole('button', { name: 'Mostra tutto' });
     expect(tutto).toHaveClass('btn-quieto');
     await fireEvent.click(tutto);
     expect(document.querySelectorAll('table tbody tr').length).toBe(60);
-    expect(screen.getByRole('button', { name: 'Solo gli ultimi' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Cliente 0')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Solo i primi 50' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
@@ -417,7 +420,7 @@ describe('Niente testo cliccabile, niente paragrafi di spiegazione', () => {
     cleanup();
     prepara('registro');
     render(Incassi);
-    const reg = (await screen.findByText(/Gli annullati restano, barrati/)).closest('p') as HTMLElement;
+    const reg = (await screen.findByText(/Gli annullati restano, ma non contano/)).closest('p') as HTMLElement;
     expect(within(reg).getByRole('button', { name: 'Spiega la colonna Contanti' })).toBeInTheDocument();
   });
 });

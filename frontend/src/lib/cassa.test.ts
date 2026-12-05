@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PagamentoRegistrato, VoceScadenza } from './api';
 import type { PaginaCassa, StatoCassa } from './api';
-import { annullatoDopo, attesaLunga, CONSEGUENZA_RIAPERTURA, fattoIncasso, fattoMovimento, fattoRiapertura, fattoVersamento, giorniInAttesa, importoUscita, MAX_MOTIVO_RIAPERTURA, testoAttesa, titoloRiapertura, righeCsvPagamenti, testoUscita, traLeEntrate, visteIncassiPer, andamento, chiaveMetodo, conSegno, oltreTolleranza, perPersona, statoChiusura, contanti, esitoDifferenza, lasciatoProposto, nelFiltro, perGiornoScadenze, quando, registro, serveAprire, metodiRiscontrati, testoCassaEliminata, settimane, sommaTagli, testoRiscontro, statoDaMostrare, tipoBreve, urgenza } from './cassa';
+import { COLONNE_CHI_HA_CHIUSO, COLONNE_PAGAMENTI, perPagamento, righeCsvChiusure, annullatoDopo, attesaLunga, CONSEGUENZA_RIAPERTURA, fattoIncasso, fattoMovimento, fattoRiapertura, fattoVersamento, giorniInAttesa, importoUscita, MAX_MOTIVO_RIAPERTURA, testoAttesa, titoloRiapertura, righeCsvPagamenti, testoUscita, traLeEntrate, visteIncassiPer, andamento, chiaveMetodo, conSegno, oltreTolleranza, perPersona, statoChiusura, contanti, esitoDifferenza, lasciatoProposto, nelFiltro, perGiornoScadenze, quando, registro, serveAprire, metodiRiscontrati, testoCassaEliminata, settimane, sommaTagli, testoRiscontro, statoDaMostrare, tipoBreve, urgenza } from './cassa';
 import { euro, numeroDa } from './numeri';
 
 const voce = (p: Partial<VoceScadenza>): VoceScadenza => ({
@@ -271,5 +271,53 @@ describe('moduli della cassa nel foglio e «fatto»', () => {
 
   it('un\'uscita ha solo il «−» davanti', () => {
     expect(importoUscita(5, euro)).toBe(`−${euro(5)}`);
+  });
+});
+
+describe('CSV delle chiusure e colonne ordinabili (ADR 0034)', () => {
+  const chiusura = (extra: object = {}) => ({
+    id: 's1', cassa: 'Cassa 1', cassaId: 'c1', chiusaIl: '2026-11-12T19:30:00+01:00', chiusaDa: 'Sara "Prova"', fondo: 100,
+    conti: { entrati: 250.5, usciti: 20, versamenti: 50, spese: 10 }, attesi: 270.5, primoConteggio: null, contati: 270, differenza: -0.5, lasciato: 100, perCassaforte: null, versato: 170,
+    daControllare: false, controllataIl: null, controllataDa: null, note: null, riscontri: [], ...extra }) as never;
+
+  it('righeCsvChiusure: intestazione, poi una chiusura per riga con le cifre alla virgola', () => {
+    const righe = righeCsvChiusure([chiusura()]);
+    expect(righe).toHaveLength(2);
+    expect(righe[0]).toHaveLength(16);
+    expect(righe[0].slice(0, 3)).toEqual(['Chiusa il', 'Cassa', 'Chiusa da']);
+    expect(righe[1].slice(1, 9)).toEqual(['Cassa 1', 'Sara "Prova"', '100,00', '250,50', '20,00', '60,00', '270,50', '270,00']);
+    expect(righe[1][10]).toBe('-0,50');
+    expect(righe[1][12]).toBe('170,00'); // senza «perCassaforte» vale il versato
+    expect(righeCsvChiusure([])).toHaveLength(1);
+  });
+
+  const pagamento = (id: string, extra: object = {}) => ({ id, data: '2026-11-12', importo: 10, paganteId: 'c1', pagante: 'Anna Prova', metodi: [{ metodo: 'Contanti' }], voci: [],
+    note: null, registratoDa: null, registratoIl: '2026-11-12T10:00:00Z', annullatoIl: null, motivoAnnullamento: null, ...extra }) as never as import('./api').PagamentoRegistrato;
+  const colonna = (id: string) => COLONNE_PAGAMENTI.find((c) => c.id === id)!;
+
+  it('i pagamenti: la data ordina anche per ora, l\'importo come numero, il metodo come testo', () => {
+    const a = pagamento('a', { importo: 100, registratoIl: '2026-11-12T09:00:00Z', metodi: [{ metodo: 'POS' }] });
+    const b = pagamento('b', { importo: 25, registratoIl: '2026-11-12T11:00:00Z', metodi: [{ metodo: 'Bonifico' }] });
+    const c = pagamento('c', { importo: 9, data: '2026-11-10', pagante: 'Bruno Prova', metodi: [{ metodo: 'Contanti' }, { metodo: 'POS' }] });
+    expect([a, b, c].sort(colonna('data').confronta).map((p) => p.id)).toEqual(['c', 'a', 'b']);
+    expect([a, b, c].sort(colonna('importo').confronta).map((p) => p.id)).toEqual(['c', 'b', 'a']);
+    expect([a, b, c].sort(colonna('metodo').confronta).map((p) => p.id)).toEqual(['b', 'c', 'a']);
+    expect([a, b, c].sort(colonna('chi').confronta).map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    expect(colonna('data').versoIniziale).toBe('giu');
+  });
+
+  it('perPagamento: il nome di chi riceve c\'è solo se non è chi paga', () => {
+    const p = pagamento('a', { voci: [{ persona: 'Anna Prova', descrizione: 'Carnet 10' }, { persona: 'Luca Prova', descrizione: 'Abbonamento' }] });
+    expect(perPagamento(p)).toBe('Carnet 10 · Luca Prova · Abbonamento');
+    expect(colonna('per').confronta(p, pagamento('b'))).toBeGreaterThan(0);
+  });
+
+  it('chi ha chiuso: persone, chiusure (parte da chi ne ha di più) e differenze', () => {
+    const x = (chi: string, chiusure: number, differenze: number) => ({ chi, chiusure, differenze, nonTornano: 0 });
+    const gente = [x('Bruno', 2, -1), x('Anna', 5, 0.5), x('Carla', 2, 3)];
+    const col = (id: string) => COLONNE_CHI_HA_CHIUSO.find((c) => c.id === id)!;
+    expect([...gente].sort(col('persona').confronta).map((g) => g.chi)).toEqual(['Anna', 'Bruno', 'Carla']);
+    expect([...gente].sort(col('differenze').confronta).map((g) => g.chi)).toEqual(['Bruno', 'Anna', 'Carla']);
+    expect(col('chiusure').versoIniziale).toBe('giu');
   });
 });

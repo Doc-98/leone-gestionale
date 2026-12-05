@@ -8,6 +8,7 @@
   import { posizionaMenu } from '../lib/posiziona';
   import { ordinaVoci, voceDopoTasto, type VoceMenu } from '../lib/menu';
   import { dopoTab, fuocabili } from '../lib/fuoco';
+  import type { NomeIcona } from '../lib/icone';
 
   /**
    * Il menu «⋯» (design system, «Componenti comuni»): le azioni rare di una pagina o di una riga.
@@ -20,12 +21,14 @@
    *   sul pulsante; Tab chiude; un tocco fuori chiude. Scegliere una voce chiude il menu, rimette il focus sul pulsante e
    *   poi esegue l'azione (che può spostare il focus altrove, per esempio in un modulo).
    */
-  let { voci, etichetta = 'Altre azioni', pulsante: nomePulsante }: {
+  let { voci, etichetta = 'Altre azioni', pulsante: nomePulsante, icona = 'altro' }: {
     voci: VoceMenu[];
     /** Il nome del pulsante e, sul telefono, il titolo del foglio. */
     etichetta?: string;
     /** Il nome del pulsante se diverso dal titolo del foglio (di riga: «Altre azioni per Giulia Rossi»). */
     pulsante?: string;
+    /** L'icona del pulsante: «⋯» (`altro`), o quella dell'azione che il menu raccoglie (`ordina`). */
+    icona?: NomeIcona;
   } = $props();
 
   const uid = $props.id();
@@ -66,7 +69,7 @@
     v.onclick();
   }
 
-  const voceEls = () => (menuEl ? [...menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')] : []);
+  const voceEls = () => (menuEl ? [...menuEl.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]')] : []);
   function tasto(e: KeyboardEvent) {
     if (e.key === 'Tab') {
       // il focus torna al pulsante e Tab prosegue da lì; dentro un foglio il passo lo fa il codice (restando nel foglio)
@@ -152,7 +155,7 @@
   aria-expanded={aperto}
   aria-controls={aperto ? id : undefined}
   onclick={() => (aperto ? chiudi(true) : apri())}
-><Icona nome="altro" /></button>
+><Icona nome={icona} /></button>
 
 {#snippet elenco()}
   <div bind:this={menuEl} {id} class="mn-voci" role="menu" aria-label={etichetta} tabindex="-1" onkeydown={tasto}>
@@ -163,8 +166,8 @@
           <Icona nome={v.icona ?? 'cestino'} />{v.testo}
         </Conferma>
       {:else}
-        <button type="button" role="menuitem" class="mn-voce" class:rossa={v.rossa} disabled={v.disabled} onclick={() => scegli(v)}>
-          <Icona nome={v.icona} />{v.testo}
+        <button type="button" role={v.scelta === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={v.scelta} class="mn-voce" class:rossa={v.rossa} class:scelta={v.scelta} disabled={v.disabled} onclick={() => scegli(v)}>
+          {#if v.icona}<Icona nome={v.icona} />{:else}<span class="mn-vuoto" aria-hidden="true"></span>{/if}{v.testo}
         </button>
       {/if}
     {/each}
@@ -210,6 +213,9 @@
   .mn-voci :global(.mn-voce:hover:not(:disabled)) { background: var(--carta); }
   .mn-voci :global(.mn-voce:disabled) { opacity: 0.5; cursor: default; }
   .mn-voci :global(.mn-voce .ic) { width: 18px; height: 18px; color: var(--muted); flex-shrink: 0; }
+  .mn-vuoto { width: 18px; height: 18px; flex-shrink: 0; }
+  .mn-voci :global(.mn-voce.scelta) { font-weight: 600; }
+  .mn-voci :global(.mn-voce.scelta .ic) { color: var(--cloro-ink); }
   .mn-voci :global(.mn-voce.rossa), .mn-voci :global(.mn-voce.rossa .ic) { color: var(--danger); }
   /* la voce armata (due tocchi) la disegna Conferma: bordo rosso pieno; qui solo l'allineamento nel menu */
   .mn-voci :global(.mn-voce.conf) { width: 100%; }

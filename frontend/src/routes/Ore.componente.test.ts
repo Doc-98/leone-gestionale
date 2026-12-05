@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ErroreApi, type GruppoRiepilogo, type Me, type Riepilogo, type RigaRiepilogo } from '../lib/api';
 import { sessione } from '../lib/sessione.svelte';
@@ -55,12 +56,18 @@ describe('Ore, file nella barra di pagina', () => {
     await waitFor(() => expect(screen.getByRole('link', { name: 'Scarica i fogli ore (.zip)' }).getAttribute('href')).toMatch(/&gruppo=b$/));
   });
 
-  it('senza persone nel mese il .zip non c\'è; il «⋯» sì', async () => {
+  it('senza persone nel mese il .zip resta nella barra, spento (non è un link); nel «⋯» la voce del .csv è spenta', async () => {
     vi.mocked(api.riepilogo).mockResolvedValue(riep([]));
     render(Ore);
     await entraNelloStaff();
     await screen.findByRole('button', { name: 'Altre azioni' });
     expect(screen.queryByRole('link', { name: /Scarica i fogli ore/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scarica i fogli ore (.zip)' })).toBeDisabled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Altre azioni' }));
+    const voce = await screen.findByRole('menuitem', { name: 'Scarica il riepilogo (.csv)' });
+    expect(voce).toBeDisabled();
+    await userEvent.setup().click(voce); // come un dito: una voce spenta non fa niente
+    expect(scaricati).toHaveLength(0);
   });
 
   it('«Le mie ore» non ha né .zip né «⋯»', async () => {
@@ -113,6 +120,7 @@ describe('Ore, messaggi e caricamento', () => {
     expect(screen.queryByText('Persona 1')).toBeNull();
     expect(document.querySelector('.riep')).toBeNull();
     expect(screen.queryByRole('link', { name: /Scarica i fogli ore/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scarica i fogli ore (.zip)' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Altre azioni' })).toBeInTheDocument();
   });
 
