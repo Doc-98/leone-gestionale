@@ -43,8 +43,8 @@ class LivelliTest extends ProvaApi {
         assertThat(lista(coord.get("/api/corsi")).stream().map(ProvaApi::mappa).filter(c -> c.get("id").equals(giallo)).findFirst().orElseThrow())
             .containsEntry("livelloSuccessivoId", verde);
         var giro = coord.put("/api/corsi/" + verde, corso("Prova Verde", giallo));
-        assertThat(giro.statusCode()).isEqualTo(400);
-        assertThat(giro.body()).contains("in tondo");
+        assertThat(giro.statusCode()).isEqualTo(409);
+        assertThat(giro.body()).contains("in tondo").contains("LIVELLI_IN_TONDO");
         assertThat(coord.put("/api/corsi/" + verde, corso("Prova Verde", verde)).statusCode()).isEqualTo(400);
 
         // Luca insegna nel turno del Giallo; nel Verde un solo posto, già preso, e qualcuno che aspetta
