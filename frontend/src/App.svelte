@@ -338,7 +338,9 @@
     tick().then(() => {
       const el = document.querySelector<HTMLElement>('.lato .pannello:not([inert]) [aria-current="page"]');
       const pannello = el?.closest<HTMLElement>('.pannello');
-      if (el && pannello) portaInVista(el, pannello);
+      // l'intestazione di gruppo resta ferma in cima alla lista: la voce non deve finirle sotto
+      const riserva = pannello?.querySelector<HTMLElement>('.gruppo-nav > .lbl')?.offsetHeight ?? 0;
+      if (el && pannello) portaInVista(el, pannello, riserva);
     });
   });
 
@@ -612,7 +614,8 @@
   .logo { font-family: var(--font-display); font-size: 24px; font-weight: 800; color: var(--ink); line-height: 1; letter-spacing: -0.01em; }
   .titolo-acc { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: var(--text-4xl); line-height: 1.1; letter-spacing: -0.01em; }
   .gruppo-nav { display: flex; flex-direction: column; gap: var(--space-2); }
-  .gruppo-nav > .lbl { padding: 0 var(--space-10) var(--space-4); font-size: var(--text-2xs); }
+  /* l'intestazione resta in cima alla lista mentre il suo gruppo scorre (su fondo pieno): non rimane mai sola sul bordo in basso */
+  .gruppo-nav > .lbl { position: sticky; top: 0; z-index: 1; padding: var(--space-4) var(--space-10); font-size: var(--text-2xs); background: var(--surface); }
   .voce-nav {
     display: flex; align-items: center; gap: var(--space-10); min-height: 38px; padding: 0 var(--space-10);
     border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; font-size: var(--text-md); font-weight: 500;

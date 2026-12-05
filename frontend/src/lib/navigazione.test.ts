@@ -17,6 +17,14 @@ describe('nomiRuoli', () => {
   });
 });
 
+describe('scorrimentoPerVedere con una riserva in cima (intestazione sticky)', () => {
+  it('una voce sotto l\'intestazione ferma conta come nascosta', () => {
+    const vista = { top: 100, bottom: 400 };
+    expect(scorrimentoPerVedere({ top: 110, bottom: 148 }, { top: vista.top + 24, bottom: vista.bottom })).toBe(-14);
+    expect(scorrimentoPerVedere({ top: 130, bottom: 168 }, { top: vista.top + 24, bottom: vista.bottom })).toBe(0);
+  });
+});
+
 describe('haAncoraSotto', () => {
   it('c\'è altro sotto finché non si è in fondo (con tolleranza di 2 px)', () => {
     expect(haAncoraSotto(0, 500, 900)).toBe(true);

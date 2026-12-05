@@ -18,37 +18,54 @@ export interface Versione {
   /** Misura della cornice in verticale; il computer non ha cornice. */
   misura?: { larghezza: number; altezza: number };
   ruotabile?: boolean;
-  /** Falso finché l'app non esiste: la scheda resta «in arrivo». */
-  pronta: boolean;
+  /** Lo stato dell'app, uno solo per tutta la vetrina (vedi `STATI`). */
+  stato: StatoVersione;
+}
+
+/**
+ * Gli stati della vetrina: «Prova nella demo» per ciò che si apre, «In sviluppo» per un'app a metà (oggi nessuna),
+ * «Da fare» per ciò che non esiste ancora (scheda spenta).
+ */
+export type StatoVersione = 'demo' | 'sviluppo' | 'da-fare';
+
+export const STATI: Record<StatoVersione, { etichetta: string; tag: 'cloro' | 'oro' | ''; apribile: boolean }> = {
+  demo: { etichetta: 'Prova nella demo', tag: 'cloro', apribile: true },
+  sviluppo: { etichetta: 'In sviluppo', tag: 'oro', apribile: true },
+  'da-fare': { etichetta: 'Da fare', tag: '', apribile: false },
+};
+
+/** Si può aprire solo ciò che esiste: «Prova nella demo» e «In sviluppo» sì, «Da fare» no. */
+export function apribile(v: Versione): boolean {
+  return STATI[v.stato].apribile;
 }
 
 export const VERSIONI: Versione[] = [
   {
-    id: 'gestionale-computer', app: 'gestionale', dispositivo: 'computer', nome: 'Computer', indirizzo: '/', pronta: true,
+    id: 'gestionale-computer', app: 'gestionale', dispositivo: 'computer', nome: 'Computer', indirizzo: '/', stato: 'demo',
     descrizione: 'Segreteria, banco, piano vasca, turni e impostazioni: la versione principale, quella dei PC della società.',
   },
   {
-    id: 'gestionale-tablet', app: 'gestionale', dispositivo: 'tablet', nome: 'Tablet', indirizzo: '/', pronta: true,
+    id: 'gestionale-tablet', app: 'gestionale', dispositivo: 'tablet', nome: 'Tablet', indirizzo: '/', stato: 'demo',
     misura: { larghezza: 834, altezza: 1194 }, ruotabile: true,
     descrizione: 'Il gestionale su un tablet, in verticale o in orizzontale: le stesse pagine del computer e del telefono.',
   },
   {
-    id: 'gestionale-telefono', app: 'gestionale', dispositivo: 'telefono', nome: 'Telefono', indirizzo: '/', pronta: true,
+    id: 'gestionale-telefono', app: 'gestionale', dispositivo: 'telefono', nome: 'Telefono', indirizzo: '/', stato: 'demo',
     misura: { larghezza: 390, altezza: 844 },
     descrizione: 'Lo stesso gestionale sul telefono dello staff: i miei turni, le richieste, le ore e il tornello.',
   },
   {
-    id: 'famiglie-telefono', app: 'famiglie', dispositivo: 'telefono', nome: 'Telefono', indirizzo: '/famiglie.html', pronta: false,
+    id: 'famiglie-telefono', app: 'famiglie', dispositivo: 'telefono', nome: 'Telefono', indirizzo: '/famiglie.html', stato: 'da-fare',
     misura: { larghezza: 390, altezza: 844 },
     descrizione: 'L\'app per i genitori: richieste, posto offerto con il conto alla rovescia, pagamento e ricevute.',
   },
   {
-    id: 'famiglie-tablet', app: 'famiglie', dispositivo: 'tablet', nome: 'Tablet', indirizzo: '/famiglie.html', pronta: false,
+    id: 'famiglie-tablet', app: 'famiglie', dispositivo: 'tablet', nome: 'Tablet', indirizzo: '/famiglie.html', stato: 'da-fare',
     misura: { larghezza: 834, altezza: 1194 }, ruotabile: true,
     descrizione: 'La stessa app su un tablet, in verticale o in orizzontale.',
   },
   {
-    id: 'famiglie-computer', app: 'famiglie', dispositivo: 'computer', nome: 'Computer', indirizzo: '/famiglie.html', pronta: false,
+    id: 'famiglie-computer', app: 'famiglie', dispositivo: 'computer', nome: 'Computer', indirizzo: '/famiglie.html', stato: 'da-fare',
     descrizione: 'La stessa app dal computer di casa: elenco delle richieste a sinistra, dettaglio a destra.',
   },
 ];
@@ -56,7 +73,7 @@ export const VERSIONI: Versione[] = [
 export const NOMI_APP: Record<App, string> = { gestionale: 'Gestionale', famiglie: 'App delle famiglie' };
 
 export function versione(id: string | null | undefined): Versione | undefined {
-  return VERSIONI.find((v) => v.id === id && v.pronta);
+  return VERSIONI.find((v) => v.id === id && apribile(v));
 }
 
 /** Misura della cornice tenendo conto della rotazione (solo per i dispositivi ruotabili). */
