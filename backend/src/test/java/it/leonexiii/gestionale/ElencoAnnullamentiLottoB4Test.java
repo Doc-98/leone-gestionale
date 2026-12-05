@@ -175,7 +175,10 @@ class ElencoAnnullamentiLottoB4Test extends ProvaApi {
         var r = admin.get("/api/annullamenti.csv?dal=2033-05-14&al=2033-05-14");
         assertThat(r.statusCode()).isEqualTo(200);
         assertThat(r.headers().firstValue("content-type").orElse("")).startsWith("text/csv");
-        assertThat(r.headers().firstValue("content-disposition").orElse("")).contains("annullamenti-2033-05-14.csv");
+        assertThat(r.headers().firstValue("content-disposition").orElse("")).contains("filename=\"leone-incassi-annullamenti-2033-05-14.csv\"");
+        // un intervallo: i due giorni uniti da «_»
+        assertThat(admin.get("/api/annullamenti.csv?dal=2033-05-14&al=2033-05-15").headers().firstValue("content-disposition").orElse(""))
+            .contains("filename=\"leone-incassi-annullamenti-2033-05-14_2033-05-15.csv\"");
         String[] righe = r.body().split("\r\n");
         assertThat(righe[0]).startsWith("﻿Quando;Operatore;Cosa;Descrizione;Persona;Importo €;Motivo;Testo del motivo;A catena;Contanti restituiti €");
         // le stesse righe dell'elenco (due), con data italiana (Europe/Rome), importo con la virgola e il testo a prova di formula

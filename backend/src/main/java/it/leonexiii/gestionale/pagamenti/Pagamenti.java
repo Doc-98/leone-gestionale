@@ -143,8 +143,11 @@ public class Pagamenti {
 
     record Totali(BigDecimal daPagare, BigDecimal scaduto, BigDecimal credito, BigDecimal daIncassare) {}
 
-    /** Un familiare con quello che ha da pagare (per pagare tutto insieme). */
-    record Familiare(UUID personaId, String nome, String relazione, Totali totali, List<AddebitoDto> aperti) {}
+    /** Una lista di familiari con il legame che la definisce (ASSISTITO = persona di cui il titolare del conto è tutore). */
+    private record LegameLista(String legame, List<Persone.Familiare> persone) {}
+
+    /** Un familiare con quello che ha da pagare (per pagare tutto insieme) e il legame con chi guarda il conto. */
+    record Familiare(UUID personaId, String nome, String relazione, String legame, Totali totali, List<AddebitoDto> aperti) {}
 
     record Pagante(UUID personaId, String nome, String relazione) {}
 
@@ -315,8 +318,14 @@ public class Pagamenti {
         if (persone.nomiCompleti(List.of(personaId)).isEmpty()) throw new NonTrovato("Persona non trovata.");
         var tutori = persone.tutoriDi(personaId);
         Map<UUID, Persone.Familiare> famiglia = new LinkedHashMap<>();
-        Stream.of(tutori, persone.assistitiDi(personaId), persone.fratelliDi(personaId)).flatMap(List::stream)
-            .filter(f -> !f.personaId().equals(personaId)).forEach(f -> famiglia.putIfAbsent(f.personaId(), f));
+        Map<UUID, String> legami = new HashMap<>();
+        // l'ordine delle liste decide il legame di chi sta in più d'una: TUTORE, ASSISTITO, FRATELLO
+        List.of(new LegameLista("TUTORE", tutori), new LegameLista("ASSISTITO", persone.assistitiDi(personaId)),
+                new LegameLista("FRATELLO", persone.fratelliDi(personaId))).forEach(l -> l.persone().stream()
+            .filter(f -> !f.personaId().equals(personaId))
+            .forEach(f -> {
+                if (famiglia.putIfAbsent(f.personaId(), f) == null) legami.put(f.personaId(), l.legame());
+            }));
 
         Set<UUID> tutti = new LinkedHashSet<>();
         tutti.add(personaId);
@@ -331,7 +340,7 @@ public class Pagamenti {
         var fam = famiglia.values().stream().map(f -> {
             var aperti = suoi.stream().filter(a -> a.getPersonaId().equals(f.personaId())).map(dto)
                 .filter(a -> a.stato().equals("DA_PAGARE") || a.stato().equals("SCADUTO")).toList();
-            return new Familiare(f.personaId(), (f.nome() + " " + f.cognome()).strip(), f.relazione(), totali(aperti, List.of()), aperti);
+            return new Familiare(f.personaId(), (f.nome() + " " + f.cognome()).strip(), f.relazione(), legami.get(f.personaId()), totali(aperti, List.of()), aperti);
         }).toList();
 
         // i pagamenti dei suoi addebiti e quelli fatti da lui (anche per i figli)

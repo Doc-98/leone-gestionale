@@ -1,10 +1,13 @@
 package it.leonexiii.gestionale.staff;
 
+import it.leonexiii.gestionale.condiviso.NomeFile;
 import it.leonexiii.gestionale.identita.Utente;
+import it.leonexiii.gestionale.societa.Societa;
 import java.nio.charset.StandardCharsets;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.UUID;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -21,9 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 class RiepilogoController {
 
     private final RiepilogoService service;
+    private final Societa societa;
 
-    RiepilogoController(RiepilogoService service) {
+    RiepilogoController(RiepilogoService service, Societa societa) {
         this.service = service;
+        this.societa = societa;
     }
 
     @GetMapping
@@ -46,7 +51,8 @@ class RiepilogoController {
         byte[] corpo = RiepilogoService.csv(service.diImpianti(utente, m, gruppo)).getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok()
             .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"riepilogo-ore-" + m + ".csv\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename(NomeFile.di(societa.prefissoFile(), "ore-riepilogo", NomeFile.periodo(m), "csv"), StandardCharsets.UTF_8).build().toString())
             .body(corpo);
     }
 

@@ -48,7 +48,7 @@ class PianificazioneERichiesteTest extends ProvaApi {
         // due turni accavallati della stessa persona: prima un avviso, poi si può confermare
         var doppio = coord.post("/api/turni", turno(ATRIO, "2027-03-01", "11:00", "13:00", GIULIA));
         assertThat(doppio.statusCode()).isEqualTo(409);
-        assertThat(json(doppio)).containsEntry("avviso", true);
+        assertThat(json(doppio)).containsEntry("avviso", true).doesNotContainKey("codice"); // un avviso senza codice non ne porta
         assertThat(doppio.body()).contains("già un turno dalle 10:00 alle 12:00");
         var confermato = coord.post("/api/turni", turno(ATRIO, "2027-03-01", "11:00", "13:00", GIULIA).replace("}", ",\"forza\":true}"));
         assertThat(confermato.statusCode()).as(confermato.body()).isEqualTo(201);

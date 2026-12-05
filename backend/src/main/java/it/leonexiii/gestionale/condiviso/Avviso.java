@@ -6,7 +6,19 @@ package it.leonexiii.gestionale.condiviso;
  * {@code forza: true}.
  */
 public class Avviso extends RuntimeException {
+    private final String codice;
+
     public Avviso(String messaggio) {
+        this(messaggio, null);
+    }
+
+    /** Con un {@code codice} stabile (es. CASSA_OLTRE_ATTESI) l'interfaccia riconosce il caso senza cercare nel testo. */
+    public Avviso(String messaggio, String codice) {
         super(messaggio);
+        this.codice = codice;
+    }
+
+    public String getCodice() {
+        return codice;
     }
 }

@@ -114,7 +114,8 @@ public class CassaService {
     /** «attesiVisti»: i contanti attesi che si avevano davanti; se nel frattempo sono cambiati, non si chiude. */
     record Chiusura(BigDecimal contati, BigDecimal lasciato, String note, BigDecimal attesiVisti, List<RiscontroIn> riscontri) {}
 
-    record NuovoMovimento(String tipo, BigDecimal importo, String descrizione) {}
+    /** Con {@code forza} un versamento o una spesa oltre i contanti attesi si registra lo stesso (ADR 0035). */
+    record NuovoMovimento(String tipo, BigDecimal importo, String descrizione, Boolean forza) {}
 
     record Motivo(String motivo) {}
 
@@ -304,8 +305,22 @@ public class CassaService {
             : in.descrizione().strip();
         if (descrizione.length() > 200) throw new IllegalArgumentException("La descrizione è troppo lunga (al massimo 200 caratteri).");
         Sessione s = inCorso(c, imp, da);
+        // alla cieca non si avvisa: la differenza emerge alla chiusura (ADR 0035). Se si avvisa, la transazione si annulla:
+        // nemmeno la sessione aperta da inCorso resta salvata.
+        if (tipo != MovimentoCassa.Tipo.AGGIUNTA && !imp.isCieca() && !Boolean.TRUE.equals(in.forza())) {
+            BigDecimal attesi = conti(s, vociDi(s.getDal(), null, c, imp), movimentiDi(s)).attesi();
+            if (importo.compareTo(attesi) > 0) throw oltreAttesi(tipo, importo, attesi);
+        }
         movimenti.saveAndFlush(new MovimentoCassa(s.getId(), tipo, importo, descrizione, da, orologio.instant()));
         return dettaglio(s, c, imp, false);
+    }
+
+    private static it.leonexiii.gestionale.condiviso.Avviso oltreAttesi(MovimentoCassa.Tipo tipo, BigDecimal importo, BigDecimal attesi) {
+        String cosa = tipo == MovimentoCassa.Tipo.SPESA ? "la spesa di " : "il versamento di ";
+        String testo = attesi.signum() <= 0
+            ? "Nel cassetto non dovrebbero esserci contanti: " + cosa + Importi.colonna(importo) + " è di troppo."
+            : "Nel cassetto dovrebbero esserci " + Importi.colonna(attesi) + ": " + cosa + Importi.colonna(importo) + " li supera.";
+        return new it.leonexiii.gestionale.condiviso.Avviso(testo + "\nSe lo registri lo stesso, la differenza si vedrà alla chiusura.", "CASSA_OLTRE_ATTESI");
     }
 
     @Transactional

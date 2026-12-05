@@ -8,6 +8,10 @@ import { schermo } from '../lib/schermo.svelte';
 import { sessione } from '../lib/sessione.svelte';
 import Incassi from './Incassi.svelte';
 
+// Orologio fermo a metà giornata: «oggi» dei dati di prova coincide con «oggi» a Roma anche tra le 23 e le 24 UTC
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date('2026-11-18T11:00:00Z'));
+
 /** Incassi › Annullamenti: la vista col permesso, i filtri, la riga con catena e restituzione, il vuoto, il 400, la pillola grigia. Dati inventati. */
 const oggi = iso(new Date());
 const utente = (permessi: Permesso[]): Me => ({ accountId: 'a1', personaId: 'p1', email: 'prova@esempio.test', nome: 'Sara', cognome: 'Prova', ruoli: [], permessi, admin: false, deveCambiarePassword: false });
