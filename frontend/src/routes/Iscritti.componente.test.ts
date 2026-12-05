@@ -111,7 +111,7 @@ describe('Iscritti – un solo pulsante principale', () => {
     await fireEvent.input(screen.getByLabelText('Nome'), { target: { value: 'Carla' } });
     await fireEvent.input(screen.getByLabelText('Cognome'), { target: { value: 'Inventata' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Iscrivi al turno' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Il turno è al completo:');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Il turno è al completo:');
     expect(screen.getByRole('button', { name: 'Iscrivi in soprannumero' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Metti in lista d'attesa" })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Iscrivi al turno' })).toBeNull();

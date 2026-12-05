@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import { conAvvisoAggiornamento } from '../lib/scheda';
   import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
@@ -245,7 +246,7 @@
         {/if}
       </li>
       {#if s.inSospeso && passo?.b.braccialettoId !== s.braccialettoId}
-        <li class="sospesa" role="alert">
+        <li class="sospesa" data-testid="messaggio" use:annunciando={{ testo: `Ricarica di ${euro(s.inSospeso.importo)} in sospeso: forse è già sul braccialetto, ma non è pagata.`, tipo: 'avviso' }}>
           <Icona nome="avviso" />
           <span class="grow small">Ricarica di {euro(s.inSospeso.importo)} in sospeso dal {dataBreve(dataDi(s.inSospeso.creataIl))}: forse è già sul braccialetto ({nCrediti(s.inSospeso.creditiDopo)}), ma non è pagata.</span>
           {#if puoRicaricare}

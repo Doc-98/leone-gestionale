@@ -134,7 +134,7 @@ describe('FoglioAnnulla', () => {
 
   it('il blocco prende il posto del motivo, su due righe con l\'attacco in grassetto; il rosso è spento e le voci non si caricano', async () => {
     apri('PAGAMENTO', { blocco: 'Non si può più annullare: il pagamento è in una cassa già chiusa.\nChiedi a chi può annullare senza limite di tempo: di solito la direzione.' });
-    const msg = screen.getByRole('alert');
+    const msg = screen.getByTestId('messaggio');
     expect(msg.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(msg.querySelector('b')?.textContent).toBe('Non si può più annullare:');
     expect(screen.queryByText('Motivo')).toBeNull();
@@ -156,7 +156,7 @@ describe('FoglioAnnulla', () => {
     render(FoglioAnnulla, { props: { ambito: 'RICEVUTA', titolo: 'Annullare la ricevuta 2026-0042?', chiudi, onannulla, primario: 'Annulla e rifai' } });
     await userEvent.click(await screen.findByRole('button', { name: 'Dati sbagliati' }));
     await userEvent.click(screen.getByRole('button', { name: 'Annulla e rifai' }));
-    const msg = await screen.findByRole('alert');
+    const msg = await screen.findByTestId('messaggio');
     expect(msg.textContent).toContain('Non si può annullare:');
     expect(chiudi).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Dati sbagliati' })).toHaveClass('scelto');

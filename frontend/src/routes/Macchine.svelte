@@ -220,7 +220,7 @@
       <LettoreTelefonoPc />
     {/if}
   </div>
-  {#if msg?.dove === 'banco'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+  {#if msg?.dove === 'banco'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
 
   <div class="corpo">
     <section class="princ" aria-label="Il cliente al banco">
@@ -322,7 +322,7 @@
             {/each}
           </ul>
         {/if}
-        {#if msg?.dove === 'simulatore'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+        {#if msg?.dove === 'simulatore'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
       </details>
     </aside>
   </div>

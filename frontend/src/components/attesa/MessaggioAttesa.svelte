@@ -19,7 +19,7 @@
 </script>
 
 {#if mio}
-  <MessaggioBlocco testo={mio.testo} tipo={mio.tipo} />
+  <MessaggioBlocco testo={mio.testo} tipo={mio.tipo} chiave={mio} />
   {#if mio.tipo === 'err' && soprannumero}
     {@const s = soprannumero}
     <button type="button" class="btn btn-secondary sx" onclick={() => azioni.iscrivi(s.voce, s.turno, dove, true)}>Iscrivi in soprannumero</button>

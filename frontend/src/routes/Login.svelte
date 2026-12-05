@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import Accesso from '../components/Accesso.svelte';
   import Icona from '../components/Icona.svelte';
   import { api, ErroreApi } from '../lib/api';
@@ -58,11 +59,11 @@
   <h1 class="titolo">Accedi</h1>
   <form class="card modulo" onsubmit={entra}>
     {#if errore === 'credenziali'}
-      <div class="avviso-a" role="alert"><Icona nome="avviso" /><span><b>Email o password non corrette.</b>Controlla di scriverle come te le hanno date; se non ricordi la password, guarda qui sotto.</span></div>
+      <div class="avviso-a" data-testid="messaggio" use:annunciando={{ testo: 'Email o password non corrette. Controlla di scriverle come te le hanno date; se non ricordi la password, guarda qui sotto.', tipo: 'err' }}><Icona nome="avviso" /><span><b>Email o password non corrette.</b>Controlla di scriverle come te le hanno date; se non ricordi la password, guarda qui sotto.</span></div>
     {:else if errore === 'server'}
-      <div class="avviso-a" role="alert"><Icona nome="server" /><span><b>Il server non risponde.</b>Controlla che il dispositivo sia collegato alla rete della società; se il problema resta, avvisa chi gestisce il server.</span></div>
+      <div class="avviso-a" data-testid="messaggio" use:annunciando={{ testo: 'Il server non risponde. Controlla che il dispositivo sia collegato alla rete della società; se il problema resta, avvisa chi gestisce il server.', tipo: 'err' }}><Icona nome="server" /><span><b>Il server non risponde.</b>Controlla che il dispositivo sia collegato alla rete della società; se il problema resta, avvisa chi gestisce il server.</span></div>
     {:else if errore}
-      <div class="avviso-a" role="alert"><Icona nome="avviso" /><span>{errore}</span></div>
+      <div class="avviso-a" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}><Icona nome="avviso" /><span>{errore}</span></div>
     {/if}
     <label class="field"><span class="lbl">Email</span>
       <input class="inp" type="email" bind:value={email} autocomplete="username" required /></label>

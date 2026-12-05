@@ -161,7 +161,7 @@ describe('Livelli – la barra di pagina (blocco 7, lotto 2)', () => {
     const { ErroreApi } = await import('../lib/api');
     vi.spyOn(api, 'livelli').mockRejectedValue(new ErroreApi(500, 'Non riesco a caricare i corsi: il server non risponde.\nRiprova: tra un momento.'));
     render(Livelli);
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
   });
 });

@@ -119,7 +119,7 @@
       {/snippet}
     </BarraPagina>
 
-  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
 
   {#if efficace !== 'colonne' && succ}
     <ProssimoTurno turno={succ} {staff} {oggi} {adesso} nota={nota(succ)} messaggio={msg} onchiedi={() => apri(succ, 'prossimo')} />

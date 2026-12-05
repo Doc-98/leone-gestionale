@@ -89,7 +89,7 @@
 
 <section class="page ore">
   <BarraPagina titolo={schermo.stretta ? 'Ore' : 'Ore e compensi'} {periodo} vista={coordinatore ? vistaOre : undefined} azioni={conStaff ? azioniBarra : undefined} />
-  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
 
   {#if efficace === 'mie'}
     {#if mio}

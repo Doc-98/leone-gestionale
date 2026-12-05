@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annuncia } from '../lib/annuncia';
   import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
   import { righeBlocco } from '../lib/blocco';
   import { portaleEffimero as portale } from '../lib/portale';
@@ -36,6 +37,8 @@
   let mancano = $state(untrack(() => secondi));
   let lavoro = $state(false);
   let errore = $state('');
+  /** L'errore del foglio nasce già pieno nel DOM: lo annuncia l'`Annunciatore` (lib/annuncia.ts), non un `role` sul riquadro. */
+  $effect(() => { if (blocco || errore) annuncia(blocco || errore, 'err'); });
   let finestra = $state<HTMLDivElement>();
   let annulla = $state<HTMLButtonElement>();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -117,10 +120,10 @@
       {#each conseguenze as c, i (i)}<li>{c}</li>{/each}
     </ul>
     {#if blocco}
-      <p class="msg err nomargin errore" role="alert">{#each righeBlocco(blocco) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
+      <p class="msg err nomargin errore" data-testid="messaggio">{#each righeBlocco(blocco) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
     {/if}
     {#if errore}
-      <p class="msg err nomargin errore" role="alert">{#each righeBlocco(errore) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
+      <p class="msg err nomargin errore" data-testid="messaggio">{#each righeBlocco(errore) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
     {/if}
     <div class="azioni">
       <button type="button" class="btn btn-secondary" bind:this={annulla} disabled={lavoro} onclick={annullaSeLibero}>Annulla</button>

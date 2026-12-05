@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import ElencoModificabile from '../components/ElencoModificabile.svelte';
   import Foglio from '../components/Foglio.svelte';
   import Fumetto from '../components/Fumetto.svelte';
@@ -230,8 +231,8 @@
     {/if}
   </div>
 
-  {#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+  {#if messaggio}<p class="msg ok" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+  {#if errore}<p class="msg err" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
   {#if caricate && !stagioni.length}
     <section class="card vuota">
       <StatoVuoto testo="Nessuna stagione." />
@@ -332,7 +333,7 @@
         <span class="corta"><span class="t-c muted small">Lascia vuoto l'orario che non cambia.</span></span>
       {/if}
       <label class="field"><span class="lbl">Nome</span><input class="inp" bind:value={nome} maxlength="80" autocomplete="off" placeholder={periodo ? 'Chiusura' : 'Chiusura straordinaria'} /></label>
-      {#if erroreFoglio}<p class="msg err nomargin" role="alert">{erroreFoglio}</p>{/if}
+      {#if erroreFoglio}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreFoglio, tipo: 'err' }}>{erroreFoglio}</p>{/if}
       <div class="azioni-foglio">
         <button type="button" class="btn btn-secondary" onclick={chiudiNuova}>Annulla</button>
         <button type="submit" class="btn btn-accent" disabled={lavoro || !dal || !al || al < dal}><Icona nome="piu" />Aggiungi al calendario</button>
@@ -348,7 +349,7 @@
         <SceltaStagione stagioni={altre} bind:valore={copiaDa} etichetta="Copia dalla stagione" onchange={preparaCopia} />
       </div>
       <p class="nomargin conta" role="status">{copiaNuove === null ? 'Carico…' : copiaNuove.length ? `${quanti(copiaNuove.length, 'chiusura', 'chiusure')} da copiare` : 'Niente di nuovo da copiare'}</p>
-      {#if erroreCopia}<p class="msg err nomargin" role="alert">{erroreCopia}</p>{/if}
+      {#if erroreCopia}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreCopia, tipo: 'err' }}>{erroreCopia}</p>{/if}
       <div class="azioni-foglio">
         <button type="button" class="btn btn-secondary" onclick={() => (copiaAperta = false)}>Annulla</button>
         <button type="button" class="btn btn-accent" disabled={lavoro || !copiaNuove?.length} onclick={copia}><Icona nome="copia" />{copiaNuove?.length ? `Copia ${quanti(copiaNuove.length, 'chiusura', 'chiusure')}` : 'Copia le chiusure'}</button>

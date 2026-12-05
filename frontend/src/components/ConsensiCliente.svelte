@@ -70,7 +70,7 @@
 
 <section class="card blocco">
   <h3>Consensi privacy</h3>
-  {#if esito}<MessaggioBlocco testo={esito.testo} tipo={esito.tipo} righeNormali={esito.tipo === 'avviso' ? 1 : 0} />{/if}
+  {#if esito}<MessaggioBlocco testo={esito.testo} tipo={esito.tipo} chiave={esito} righeNormali={esito.tipo === 'avviso' ? 1 : 0} />{/if}
   <ul class="righe">
     {#each TIPI as t (t.id)}
       {@const c = valido(t.id)}

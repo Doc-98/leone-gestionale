@@ -35,14 +35,14 @@ describe('Scadenze – messaggio nella card giusta', () => {
     expect(sezioni.length).toBe(2);
 
     await fireEvent.click(screen.getByRole('button', { name: 'Manda un promemoria a Anna Prova' }));
-    const primo = await within(sezioni[0] as HTMLElement).findByRole('status');
+    const primo = await within(sezioni[0] as HTMLElement).findByTestId('messaggio');
     expect(primo).toHaveTextContent('Promemoria inviato a anna@esempio.test.');
     expect(document.querySelectorAll('.msg').length).toBe(1);
     expect(document.querySelector('.pagina > .msg')).toBeNull(); // non in cima alla pagina
 
     await fireEvent.click(screen.getByRole('button', { name: 'Manda un promemoria a Bruno Prova' }));
-    await waitFor(() => expect(within(sezioni[1] as HTMLElement).getByRole('status')).toHaveTextContent('bruno@esempio.test'));
-    expect(within(sezioni[0] as HTMLElement).queryByRole('status')).toBeNull();
+    await waitFor(() => expect(within(sezioni[1] as HTMLElement).getByTestId('messaggio')).toHaveTextContent('bruno@esempio.test'));
+    expect(within(sezioni[0] as HTMLElement).queryByTestId('messaggio')).toBeNull();
     expect(document.querySelectorAll('.msg').length).toBe(1);
   });
 
@@ -53,7 +53,7 @@ describe('Scadenze – messaggio nella card giusta', () => {
     await fixture();
     await fireEvent.click(screen.getByRole('button', { name: 'Manda un promemoria a Bruno Prova' }));
     const sezione = document.querySelectorAll('section.gruppo')[1] as HTMLElement;
-    const allarme = await within(sezione).findByRole('alert');
+    const allarme = await within(sezione).findByTestId('messaggio');
     expect(allarme.querySelector('b')?.textContent).toBe('Invio non riuscito:');
     expect(document.querySelectorAll('.msg').length).toBe(1);
   });
@@ -61,7 +61,7 @@ describe('Scadenze – messaggio nella card giusta', () => {
   it('se il caricamento fallisce c\'è un solo messaggio e niente «Carico…»', async () => {
     vi.spyOn(api, 'scadenze').mockRejectedValue(new Error('no'));
     render(Scadenze);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Non riesco a caricare le scadenze.');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Non riesco a caricare le scadenze.');
     expect(screen.queryByText('Carico…')).toBeNull();
     expect(document.querySelectorAll('.msg').length).toBe(1);
   });
@@ -74,7 +74,7 @@ describe('Scadenze – altri messaggi', () => {
     render(Scadenze);
     await fixture();
     await fireEvent.click(screen.getByRole('button', { name: 'Manda un promemoria a Bruno Prova' }));
-    const allarme = await screen.findByRole('alert');
+    const allarme = await screen.findByTestId('messaggio');
     const righe = allarme.querySelectorAll('.riga-b');
     expect(righe.length).toBe(2);
     expect(righe[0]).toHaveTextContent("Bruno Prova non ha un'email nella scheda.");
@@ -104,7 +104,7 @@ describe('Scadenze – altri messaggi', () => {
     render(Scadenze);
     await fixture();
     await fireEvent.click(screen.getByRole('button', { name: 'Manda un promemoria a Anna Prova' }));
-    await screen.findByRole('status');
+    await screen.findByTestId('messaggio');
     await fireEvent.click(within(screen.getByRole('group', { name: 'Come mostrare le scadenze' })).getByRole('button', { name: 'Calendario' }));
     await waitFor(() => expect(document.querySelectorAll('.msg').length).toBe(0));
   });
@@ -117,7 +117,7 @@ describe('Scadenze – altri messaggi', () => {
     render(Scadenze);
     await fixture();
     await fireEvent.click(screen.getByRole('button', { name: 'Manda un promemoria a Anna Prova' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Non riesco a caricare le scadenze.');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Non riesco a caricare le scadenze.');
     expect(screen.queryByText(/Promemoria inviato/)).toBeNull();
   });
 });

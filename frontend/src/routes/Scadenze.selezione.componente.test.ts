@@ -114,7 +114,7 @@ describe('Scadenze – posta non configurata', () => {
     render(Scadenze);
     await screen.findByText(/Posta non configurata/);
     const avviso = document.querySelector('.msg') as HTMLElement;
-    expect(avviso).toHaveAttribute('role', 'status');
+    expect(avviso).not.toHaveAttribute('role');
     expect(avviso).toHaveClass('msg', 'err');
     const righe = avviso.querySelectorAll('.riga-b');
     expect(righe.length).toBe(2);

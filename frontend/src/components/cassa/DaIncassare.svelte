@@ -37,7 +37,7 @@
     <Fumetto tema="i pagamenti da incassare">Bonifici e simili registrati come «da incassare»: si segnano incassati quando i soldi sono sul conto. Dopo 3 giorni di attesa la riga diventa ambra.</Fumetto>
     <span class="grow"></span>
     {#if aperti.length}<span class="m tot">{euroColonna(totale)}</span>{/if}</div>
-  {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} />{/if}
+  {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} chiave={mio} />{/if}
   {#if !aperti.length}
     <div class="card"><StatoVuoto testo="Niente da incassare." /></div>
   {:else}

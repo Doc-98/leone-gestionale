@@ -341,7 +341,7 @@
     </div>
   {/if}
   {#if erroreCarico}<MessaggioBlocco testo={erroreCarico} />{/if}
-  {#if messaggioIn(msg, 'piano')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
+  {#if messaggioIn(msg, 'piano')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
   {#if sovrapposte && !caricamento}
     <p class="muted small nomargin sovr"><Icona nome="avviso" />{quanti(sovrapposte, 'attività si sovrappone', 'attività si sovrappongono')} ad altre sugli stessi spazi.</p>
   {/if}

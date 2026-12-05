@@ -66,7 +66,7 @@ describe('FoglioMovimento', () => {
     const { chiudi } = monta(vi.fn().mockRejectedValue(new ErroreApi(409, 'La cassa è chiusa.\nRiaprila per registrare.')));
     await fireEvent.input(screen.getByLabelText('Importo'), { target: { value: '5' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Registra il movimento' }));
-    const allarme = await screen.findByRole('alert');
+    const allarme = await screen.findByTestId('messaggio');
     expect(screen.getByRole('dialog').contains(allarme)).toBe(true);
     expect(chiudi).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Importo')).toHaveValue('5');
@@ -114,7 +114,7 @@ describe('FoglioBanca', () => {
   it('errore nel foglio; mentre salva «Segno…» e non si chiude', async () => {
     const { chiudi } = monta(vi.fn().mockRejectedValue(new Error('no')));
     await fireEvent.click(screen.getByRole('button', { name: /Segna i contanti versati/ }));
-    expect(screen.getByRole('dialog').contains(await screen.findByRole('alert'))).toBe(true);
+    expect(screen.getByRole('dialog').contains(await screen.findByTestId('messaggio'))).toBe(true);
     expect(chiudi).not.toHaveBeenCalled();
     cleanup();
 
@@ -189,7 +189,7 @@ describe('FoglioRiapri', () => {
     const { chiudi } = monta(vi.fn().mockRejectedValue(new ErroreApi(409, 'Non si può riaprire: ci sono già soldi in banca.')));
     await fireEvent.input(screen.getByLabelText('Motivo'), { target: { value: 'contati sbagliati' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Riapri la cassa' }));
-    expect(screen.getByRole('dialog').contains(await screen.findByRole('alert'))).toBe(true);
+    expect(screen.getByRole('dialog').contains(await screen.findByTestId('messaggio'))).toBe(true);
     expect(screen.getByLabelText('Motivo')).toHaveValue('contati sbagliati');
     expect(chiudi).not.toHaveBeenCalled();
     cleanup();

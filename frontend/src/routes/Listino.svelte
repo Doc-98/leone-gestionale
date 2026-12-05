@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
   import Foglio from '../components/Foglio.svelte';
@@ -303,8 +304,8 @@
   {#if !stagioni.length && !errore}
     <p class="muted nomargin">Nessuna stagione: prima aggiungine una in <a href="#/societa">Dati, stagioni e gruppi</a>.</p>
   {/if}
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if messaggio}<p class="msg ok nomargin" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+  {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
   {#if pagina && vuota}
     <section class="card vuota">
@@ -438,7 +439,7 @@
               {/if}
               {#each b.righe as r (r)}
                 <label class="riga-p"><span class="r">{nomeFrequenza(r, b.tipo)}</span>
-                  <input class="inp m" inputmode="decimal" placeholder="—" bind:value={b.prezzi[chiave(r, c)]} aria-invalid={importoNonValido(b.prezzi[chiave(r, c)] ?? '')} aria-label="{nomeFrequenza(r, b.tipo)}, {c ? nomeGruppo(c) : 'Tutti'}" /></label>
+                  <input class="inp m" inputmode="decimal" placeholder="—" bind:value={b.prezzi[chiave(r, c)]} aria-invalid={importoNonValido(b.prezzi[chiave(r, c)] ?? '')} aria-describedby={prezziErrati && importoNonValido(b.prezzi[chiave(r, c)] ?? '') ? 'prezzi-err' : undefined} aria-label="{nomeFrequenza(r, b.tipo)}, {c ? nomeGruppo(c) : 'Tutti'}" /></label>
               {/each}
             </div>
           {/each}
@@ -451,10 +452,10 @@
         {/if}
       </fieldset>
 
-      {#if prezziErrati}<p class="msg err nomargin" role="alert">Scrivi i prezzi in euro, es. 35 o 35,50</p>{/if}
-      {#if erroreFoglio}<p class="msg err nomargin messaggio-b" role="alert">{#each righeBlocco(erroreFoglio) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>{/if}
+      {#if prezziErrati}<p class="msg err nomargin" id="prezzi-err">Scrivi i prezzi in euro, es. 35 o 35,50</p>{/if}
+      {#if erroreFoglio}<p class="msg err nomargin messaggio-b" data-testid="messaggio" use:annunciando={{ testo: erroreFoglio, tipo: 'err' }}>{#each righeBlocco(erroreFoglio) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>{/if}
       {#if bloccoElimina}
-        <p class="blocco" role="alert">{#each righeBlocco(bloccoElimina) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
+        <p class="blocco" data-testid="messaggio" use:annunciando={{ testo: bloccoElimina, tipo: 'err' }}>{#each righeBlocco(bloccoElimina) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>
       {/if}
 
       {#if modifica}

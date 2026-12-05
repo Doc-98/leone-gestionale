@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
   import BarraSalva from '../components/BarraSalva.svelte';
@@ -227,8 +228,8 @@
   const disponibili = $derived(pagina && ruolo ? pagina.account.filter((a) => a.attivo && !ruolo.persone.some((p) => p.accountId === a.accountId && (p.impiantoId ?? '') === assegna.impiantoId)) : []);
 </script>
 
-{#if messaggio && !cambiato}<p class="msg ok" role="status">{messaggio}</p>{/if}
-{#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+{#if messaggio && !cambiato}<p class="msg ok" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+{#if errore}<p class="msg err" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
 {#if pagina && ruolo && bozza}
   <div class="due-c" id="imp-ruoli">
@@ -348,7 +349,7 @@
         <label class="field"><span class="lbl">Dove</span>
           <select class="inp" bind:value={assegna.impiantoId}><option value="">In tutti gli impianti</option>{#each pagina.impianti as i (i.id)}<option value={i.id}>Solo {i.nome}</option>{/each}</select></label>
       {/if}
-      {#if erroreFoglio}<p class="msg err nomargin" role="alert">{#each righeBlocco(erroreFoglio) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>{/if}
+      {#if erroreFoglio}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreFoglio, tipo: 'err' }}>{#each righeBlocco(erroreFoglio) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>{/if}
       <div class="azioni-foglio">
         <button type="button" class="btn btn-secondary" onclick={() => (fogliaPersona = false)}>Annulla</button>
         <button type="submit" class="btn btn-accent" disabled={!assegna.accountId || inCorso}><Icona nome="piu" />Dai il ruolo</button>

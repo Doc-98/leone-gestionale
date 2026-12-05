@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
   import Avatar from '../components/Avatar.svelte';
@@ -216,8 +217,8 @@
   const titoloFoglio = $derived(foglio?.tipo === 'nuovo' ? 'Nuovo account' : foglio?.tipo === 'password' ? `Nuova password per ${nomeCompleto(foglio.a)}` : foglio?.tipo === 'ruolo' ? `Dai un ruolo a ${nomeCompleto(foglio.a)}` : '');
 </script>
 
-{#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-{#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+{#if messaggio}<p class="msg ok" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+{#if errore}<p class="msg err" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
 {#if dettaglio}
   {@const a = dettaglio}
@@ -328,7 +329,7 @@
 {/snippet}
 
 {#snippet erroreDelFoglio()}
-  {#if erroreFoglio}<p class="msg err nomargin" role="alert">{#each righeBlocco(erroreFoglio) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>{/if}
+  {#if erroreFoglio}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreFoglio, tipo: 'err' }}>{#each righeBlocco(erroreFoglio) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}{' '}</span>{/each}</p>{/if}
 {/snippet}
 
 {#if foglio}

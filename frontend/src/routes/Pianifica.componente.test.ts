@@ -116,7 +116,7 @@ describe('Pianificazione – un solo messaggio', () => {
     render(Pianifica);
     await fireEvent.click(await screen.findByRole('button', { name: /^Assegna il turno di/ }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Assegna a Luca Bianchi' }));
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore.closest('.pann')).not.toBeNull();
     expect(errore.querySelectorAll('b')).toHaveLength(2);
     expect(document.querySelectorAll('.msg')).toHaveLength(1);
@@ -128,7 +128,7 @@ describe('Pianificazione – un solo messaggio', () => {
     render(Pianifica);
     await fireEvent.click(await screen.findByRole('button', { name: /^Assegna il turno di/ }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Assegna a Luca Bianchi' }));
-    const barra = await screen.findByRole('alert');
+    const barra = await screen.findByTestId('messaggio');
     expect(within(barra).getByRole('button', { name: 'Lascia stare' })).toHaveClass('btn-sm');
     expect(within(barra).getByRole('button', { name: 'Assegna comunque' })).toHaveClass('btn-sm');
     expect(barra.querySelectorAll('b')).toHaveLength(2);
@@ -213,7 +213,7 @@ describe('Pianificazione – conferma dell\'accavallamento', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Per persona' }));
     await fireEvent.click(await screen.findByRole('button', { name: /^Scoperto:/ }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Assegna qui: Luca Bianchi' }));
-    const barra = await screen.findByRole('alert');
+    const barra = await screen.findByTestId('messaggio');
     expect(barra.querySelectorAll('b')).toHaveLength(2);
     await fireEvent.click(within(barra).getByRole('button', { name: 'Assegna comunque' }));
     await waitFor(() => expect(mod).toHaveBeenCalledTimes(2));
@@ -226,10 +226,10 @@ describe('Pianificazione – conferma dell\'accavallamento', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Per persona' }));
     await fireEvent.click(await screen.findByRole('button', { name: /^Scoperto:/ }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Assegna qui: Luca Bianchi' }));
-    await screen.findByRole('alert');
+    await screen.findByTestId('messaggio');
     expect(document.querySelectorAll('.msg')).toHaveLength(1);
     await fireEvent.click(screen.getByRole('button', { name: 'Pianta' }));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('messaggio')).toBeNull());
   });
 });
 
@@ -339,7 +339,7 @@ describe('Pianificazione – pannello e salvataggio', () => {
     await fireEvent.click(document.querySelectorAll('.blk')[1] as HTMLElement);
     expect(screen.getByRole('heading', { level: 2, name: /^Assegna il turno di/ })).toBeInTheDocument();
     fallisci(new ErroreApi(400, 'Non si può assegnare: Luca è in ferie.\nPuoi scegliere un altro: chi è libero.'));
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore.closest('.pann')).not.toBeNull();
     // finito il salvataggio, un altro turno si apre
     await fireEvent.click(document.querySelectorAll('.blk')[1] as HTMLElement);

@@ -82,7 +82,7 @@ describe('Turni – il foglio «Chiedi un cambio»', () => {
     finisci();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // il messaggio è nella card del prossimo turno (da dove si era aperto), uno solo in tutta la pagina
-    const stato = screen.getByRole('status');
+    const stato = screen.getByTestId('messaggio');
     expect(stato).toHaveTextContent('Richiesta pubblicata: la vede chi è libero in quell\'orario.');
     expect(stato.closest('.prossimo')).not.toBeNull();
     expect(document.querySelectorAll('p.msg')).toHaveLength(1);
@@ -94,7 +94,7 @@ describe('Turni – il foglio «Chiedi un cambio»', () => {
     await fireEvent.click(within(foglio).getByRole('button', { name: /Sostituzione/ }));
     await fireEvent.input(within(foglio).getByLabelText('Messaggio (facoltativo)'), { target: { value: 'ho un esame' } });
     await fireEvent.click(within(foglio).getByRole('button', { name: 'Chiedi a tutti' }));
-    const errore = await within(foglio).findByRole('alert');
+    const errore = await within(foglio).findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(within(foglio).getByLabelText('Messaggio (facoltativo)')).toHaveValue('ho un esame');
@@ -111,7 +111,7 @@ describe('Turni – il foglio «Chiedi un cambio»', () => {
     await fireEvent.click(within(foglio).getByRole('button', { name: /Cambio orario/ }));
     await fireEvent.click(within(foglio).getByRole('button', { name: 'Chiedi il cambio orario' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const stato = screen.getByRole('status');
+    const stato = screen.getByTestId('messaggio');
     expect(stato).toHaveTextContent('Richiesta inviata: ora la deve approvare il coordinatore.');
     expect(stato.closest('[role=listitem]')).toHaveTextContent('09:30–13:15');
   });
@@ -136,7 +136,7 @@ describe('Turni – la pagina', () => {
   it('un errore di caricamento è un messaggio di blocco sotto la barra', async () => {
     vi.spyOn(api, 'turniMiei').mockRejectedValue(new ErroreApi(500, 'Non riesco a caricare i turni.'));
     render(Turni);
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore).toHaveTextContent('Non riesco a caricare i turni.');
   });
 
@@ -154,10 +154,10 @@ describe('Turni – i messaggi delle card', () => {
     const foglio = await apriFoglio();
     await fireEvent.click(within(foglio).getByRole('button', { name: /Sostituzione/ }));
     await fireEvent.click(within(foglio).getByRole('button', { name: 'Chiedi a tutti' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Richiesta pubblicata'));
+    await waitFor(() => expect(screen.getByTestId('messaggio')).toHaveTextContent('Richiesta pubblicata'));
     // il periodo cambia: il messaggio va via
     await fireEvent.click(screen.getByRole('button', { name: /successiv|avanti|Settimana dopo|Periodo successivo/i }));
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('messaggio')).toBeNull());
   });
 
   it('cambiando vista (Sett./Mese) il messaggio di una riga se ne va', async () => {
@@ -168,8 +168,8 @@ describe('Turni – i messaggi delle card', () => {
     const foglio = await screen.findByRole('dialog');
     await fireEvent.click(within(foglio).getByRole('button', { name: /Cambio orario/ }));
     await fireEvent.click(within(foglio).getByRole('button', { name: 'Chiedi il cambio orario' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Richiesta inviata'));
+    await waitFor(() => expect(screen.getByTestId('messaggio')).toHaveTextContent('Richiesta inviata'));
     await fireEvent.click(screen.getByRole('button', { name: /^(Il mese|Mese)$/ }));
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('messaggio')).toBeNull());
   });
 });

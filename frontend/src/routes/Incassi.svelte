@@ -206,7 +206,7 @@
       </div>
     </div>
   {/if}
-  {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+  {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
 
   {#if vista === 'annullamenti'}
     <ElencoAnnullamenti {da} {a} {oggi} bind:operatore={filtroOperatore} bind:tipo={filtroTipo} bind:quante={quanteAnnullamenti} />

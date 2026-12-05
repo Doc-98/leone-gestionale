@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mansione, Me, PostazioneGestione, Tariffa } from '../lib/api';
 import { sessione } from '../lib/sessione.svelte';
 import Postazioni from './Postazioni.svelte';
+import { provaValidazioneATasto } from '../prova/validazione';
 
 /** La pagina con un `fetch` finto che segue il contratto (ADR 0030). Dati inventati. */
 type Chiamata = { metodo: string; url: string; corpo: any };
@@ -151,6 +152,16 @@ describe('Mansioni e tariffe – pagina', () => {
     expect(within(f).getByRole('button', { name: "Aggiungi un'eccezione" })).toBeInTheDocument();
     expect(within(f).queryByRole('button', { name: /Elimina/ })).toBeNull();
     expect(within(f).getByRole('button', { name: /^Correggi la tariffa di/ })).toBeInTheDocument();
+  });
+
+  it('la tariffa sbagliata non è annunciata: messaggio senza role e aria-describedby sul campo, solo mentre il messaggio c\'è', async () => {
+    const u = userEvent.setup();
+    render(Postazioni);
+    await pronta();
+    await u.click(screen.getByRole('button', { name: /^Tariffa di «Assistente spogliatoio»/ }));
+    const f = screen.getByRole('dialog', { name: 'Assistente spogliatoio' });
+    await u.click(within(f).getByRole('button', { name: /^Correggi la tariffa di/ }));
+    await provaValidazioneATasto(await within(f).findByLabelText("€ all'ora"), 'abc', '9,50', /^Scrivi la tariffa in euro/);
   });
 
   it('il foglio della mansione mostra i coordinatori come elenco e il cestino «Elimina la mansione»', async () => {

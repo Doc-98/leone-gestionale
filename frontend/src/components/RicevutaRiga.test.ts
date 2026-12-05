@@ -78,7 +78,7 @@ describe('RicevutaRiga – annullare', () => {
     const { foglio, cambiata } = await apriIlFoglio();
     await fireEvent.click(await within(foglio).findByRole('button', { name: 'Intestata alla persona sbagliata' }));
     await fireEvent.click(within(foglio).getByRole('button', { name: 'Annulla e rifai' }));
-    expect(await within(foglio).findByRole('alert')).toHaveTextContent('Manca il motivo');
+    expect(await within(foglio).findByTestId('messaggio')).toHaveTextContent('Manca il motivo');
     expect(cambiata).not.toHaveBeenCalled();
   });
 

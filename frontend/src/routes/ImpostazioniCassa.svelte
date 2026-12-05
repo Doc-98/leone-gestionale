@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import BarraSalva from '../components/BarraSalva.svelte';
   import ElencoModificabile from '../components/ElencoModificabile.svelte';
   import Foglio from '../components/Foglio.svelte';
@@ -221,8 +222,8 @@
 </script>
 
 <div class="pagina">
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if messaggio}<p class="msg ok nomargin" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+  {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
   {#if bozza && pagina}
     <div class="colonne">
@@ -263,8 +264,8 @@
             {@render spiega(bozza.fondo === 'FISSO'
               ? { corta: 'Resta nel cassetto alla chiusura.', tema: 'il fondo', lunga: 'Alla chiusura resta nel cassetto, il resto si versa.' }
               : { corta: 'Il primo giorno e alla chiusura.', tema: 'il fondo', lunga: 'Il primo giorno, e quello proposto da lasciare alla chiusura.' })}</span>
-            <span class="ctl"><input class="inp m corto" inputmode="decimal" bind:value={bozza.importoFondo} disabled={!puo} aria-label="Importo del fondo" aria-invalid={fondoN == null || fondoN < 0} /><span class="unita">€</span></span>
-            {#if fondoN == null || fondoN < 0}<span class="msg err" role="alert">Scrivi il fondo in euro, es. 100 o 100,50</span>{/if}</div>
+            <span class="ctl"><input class="inp m corto" inputmode="decimal" bind:value={bozza.importoFondo} disabled={!puo} aria-label="Importo del fondo" aria-invalid={fondoN == null || fondoN < 0} aria-describedby={(fondoN == null || fondoN < 0) ? 'fondo-err' : undefined} /><span class="unita">€</span></span>
+            {#if fondoN == null || fondoN < 0}<span class="msg err" id="fondo-err">Scrivi il fondo in euro, es. 100 o 100,50</span>{/if}</div>
         </section>
 
         <section class="card sez" id="imp-chiusura" aria-label="La chiusura">
@@ -285,8 +286,8 @@
             <span class="ctl"><button type="button" class="switch tap44" role="switch" aria-checked={bozza.cieca} aria-label="Conta alla cieca" disabled={!puo} onclick={() => (bozza!.cieca = !bozza!.cieca)}><span></span></button></span></div>
           <div class="riga-imp"><span class="t"><b>Differenza tollerata</b>
             {@render spiega({ corta: 'Fino a qui si chiude e basta.', tema: 'la differenza tollerata', lunga: 'Fino a questa cifra, in più o in meno, si chiude e basta. Oltre: si propone di ricontare, la nota diventa obbligatoria e la chiusura può andare controllata. 0 = ogni differenza.' })}</span>
-            <span class="ctl"><input class="inp m corto" inputmode="decimal" bind:value={bozza.tolleranza} disabled={!puo} aria-label="Differenza tollerata" aria-invalid={tolleranzaN == null || tolleranzaN < 0} /><span class="unita">€</span></span>
-            {#if tolleranzaN == null || tolleranzaN < 0}<span class="msg err" role="alert">Scrivi la differenza in euro, es. 2 o 0,50 (0 = ogni differenza)</span>{/if}</div>
+            <span class="ctl"><input class="inp m corto" inputmode="decimal" bind:value={bozza.tolleranza} disabled={!puo} aria-label="Differenza tollerata" aria-invalid={tolleranzaN == null || tolleranzaN < 0} aria-describedby={(tolleranzaN == null || tolleranzaN < 0) ? 'tolleranza-err' : undefined} /><span class="unita">€</span></span>
+            {#if tolleranzaN == null || tolleranzaN < 0}<span class="msg err" id="tolleranza-err">Scrivi la differenza in euro, es. 2 o 0,50 (0 = ogni differenza)</span>{/if}</div>
           {@render scelte('Chiusure da controllare', { corta: 'Le segna chi annulla i pagamenti.', tema: 'il controllo delle chiusure', lunga: 'Chi può annullare i pagamenti le segna come controllate (non chi le ha chiuse); sul riepilogo stampato compare chi e quando.' },
             seg(bozza.controllo, CONTROLLI, (v) => (bozza!.controllo = v)))}
           <div class="riga-imp"><span class="t"><b>Riscontro con il POS</b>
@@ -376,7 +377,7 @@
         <Fumetto tema="la cassa principale">{aperta?.principale ? 'È la principale: prende i pagamenti dei computer che non hanno scelto la loro cassa. Per cambiarla, rendi principale un\'altra cassa.' : 'La principale prende i pagamenti dei computer che non hanno scelto la loro cassa. Ce n\'è una sola: scegliendo questa, la principale di ora diventa una cassa come le altre.'}</Fumetto></span>
         <button type="button" class="switch tap44" role="switch" aria-checked={bozzaC.principale} aria-label="Cassa principale" disabled={!!aperta?.principale} onclick={scegliPrincipale}><span></span></button></div>
 
-      {#if erroreFoglio}<p class="msg err nomargin" role="alert">{erroreFoglio}</p>{/if}
+      {#if erroreFoglio}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreFoglio, tipo: 'err' }}>{erroreFoglio}</p>{/if}
 
       <div class="azioni-foglio">
         <button type="button" class="btn btn-secondary" onclick={chiudi}>Annulla</button>

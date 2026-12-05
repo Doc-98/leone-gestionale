@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import Icona from '../components/Icona.svelte';
   import { api, messaggioErrore } from '../lib/api';
   import { forzaPassword, requisitiPassword } from '../lib/password';
@@ -62,7 +63,7 @@
         {r.testo}<span class="sr">{r.ok ? ': fatto' : ': manca'}</span></li>
     {/each}
   </ul>
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
   <div class="azioni">
     {#if obbligatorio}<button type="button" class="btn btn-secondary" onclick={() => sessione.esci()}><Icona nome="esci" />Esci</button>{/if}
     <button class="btn btn-primary grow" disabled={inCorso || !pronta}>{inCorso ? 'Salvo…' : obbligatorio ? 'Salva e continua' : 'Salva la nuova password'}</button>

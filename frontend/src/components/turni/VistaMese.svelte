@@ -71,7 +71,7 @@
       <span class="dove"><span class="segno-area"></span><b>{t.postazione}</b></span>
       <span class="muted small">{nomiCon(con)}</span>
       {#if n}<span class="nota">{n}</span>{/if}
-      {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} />{/if}
+      {#if mio}<MessaggioBlocco testo={mio.testo} tipo={mio.tipo} chiave={mio} />{/if}
       {#if modificabile(t, oggi)}
         <button type="button" class="btn btn-secondary btn-sm sx" aria-haspopup="dialog" aria-label={`Chiedi un cambio · ${giornoEsteso(t.data)}, ${orario(t)}`} onclick={() => onchiedi(t, dove)}><Icona nome="scambio" />Chiedi un cambio…</button>
       {/if}

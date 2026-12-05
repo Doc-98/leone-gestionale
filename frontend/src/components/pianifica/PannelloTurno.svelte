@@ -185,7 +185,7 @@
     <AvvisoConferma testo={avviso.testo} conferma="Assegna comunque" {lavoro} onconferma={avviso.riprova} onlascia={() => (avviso = null)} />
   {/if}
   <span class="muted small riga-corta">{riservataBreve(postazione) ? `${riservataBreve(postazione)} · prima` : 'Prima'} chi è libero, dal meno carico<Fumetto tema="chi può fare il turno">La barretta sono le ore della settimana: più è piena, più la persona è carica.</Fumetto></span>
-  {#if msg && !avviso}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+  {#if msg && !avviso}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
 
   {/if}
   {#if !eliminata}

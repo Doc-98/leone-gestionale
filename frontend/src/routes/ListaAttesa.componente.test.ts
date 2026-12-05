@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ErroreApi, type Me, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../lib/api';
 import { sessione } from '../lib/sessione.svelte';
 import ListaAttesa from './ListaAttesa.svelte';
+import { annunciCorrenti } from '../lib/annuncia';
 
 /** Liste d'attesa: «Iscrivi in soprannumero» nella scheda del turno, un solo messaggio, riquadri comuni, stati vuoti. Dati inventati. */
 const utente: Me = { accountId: 'a1', personaId: 'p1', email: 'prova@esempio.test', nome: 'Sara', cognome: 'Prova', ruoli: [], permessi: ['CLIENTI'], admin: false, deveCambiarePassword: false };
@@ -34,7 +35,7 @@ describe('Liste d\'attesa – messaggio nella scheda del turno', () => {
     vi.spyOn(api, 'iscriviDaAttesa').mockRejectedValue(new ErroreApi(409, 'Il turno è al completo: chi si iscrive va in soprannumero.', false, 'TURNO_PIENO'));
     render(ListaAttesa);
     await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi Bruno Prova' }));
-    const allarme = await screen.findByRole('alert');
+    const allarme = await screen.findByTestId('messaggio');
     const scheda = allarme.closest('article') as HTMLElement;
     expect(scheda.textContent).toContain('Acquagym');
     expect(scheda.querySelector('button.btn-secondary:not(.btn-sm)')?.textContent).toBe('Iscrivi in soprannumero');
@@ -49,11 +50,12 @@ describe('Liste d\'attesa – messaggio nella scheda del turno', () => {
     iscrivi.mockResolvedValueOnce({} as never);
     render(ListaAttesa);
     await fireEvent.click(await screen.findByRole('button', { name: 'Iscrivi Bruno Prova' }));
-    await screen.findByRole('alert');
+    await screen.findByTestId('messaggio');
     await fireEvent.click(screen.getByRole('button', { name: 'Iscrivi Anna Prova' }));
     await waitFor(() => expect(document.querySelector('.msg.ok')).not.toBeNull());
     expect(document.querySelector('.msg.ok')?.closest('article')?.textContent).toContain('Scuola nuoto');
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.querySelector('.msg.err')).toBeNull();
+    await waitFor(() => expect(annunciCorrenti().status).toContain('Scuola nuoto')); // l'esito va nella regione cortese
     expect(screen.queryByText('Iscrivi in soprannumero')).toBeNull();
     expect(document.querySelectorAll('.msg').length).toBe(1);
   });
@@ -162,7 +164,7 @@ describe('Liste d\'attesa – stati vuoti e caricamento', () => {
   it('se il caricamento fallisce c\'è un solo messaggio', async () => {
     vi.spyOn(api, 'paginaAttesa').mockRejectedValue(new Error('no'));
     render(ListaAttesa);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Non riesco a caricare le liste d\'attesa.');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Non riesco a caricare le liste d\'attesa.');
     expect(document.querySelectorAll('.msg').length).toBe(1);
     expect(screen.queryByText('Carico…')).toBeNull();
   });

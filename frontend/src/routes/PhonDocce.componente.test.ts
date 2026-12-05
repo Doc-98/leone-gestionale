@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Dispositivo, Me, RegoleBorsellino, Servizio, StatoCreditiBraccialetto } from '../lib/api';
 import { sessione } from '../lib/sessione.svelte';
 import PhonDocce from './PhonDocce.svelte';
+import { provaValidazioneATasto } from '../prova/validazione';
 
 /** La pagina con un `fetch` finto che segue il contratto: eliminazione sempre riuscita, macchine senza servizio, barra. */
 type Chiamata = { metodo: string; url: string; corpo: any };
@@ -101,7 +102,7 @@ describe('Macchine e crediti – eliminazione e messaggio dopo', () => {
     await attendi();
     await userEvent.click(screen.getByRole('button', { name: 'Elimina «Docce»' }));
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
-    const blocco = await screen.findByRole('alert');
+    const blocco = await screen.findByTestId('messaggio');
     expect(within(blocco).getByText('Non si può eliminare:').tagName).toBe('B');
     expect(blocco.textContent).toContain('Chiudila:');
     expect(screen.getByText('Docce')).toBeTruthy();
@@ -149,5 +150,14 @@ describe('Macchine e crediti – riga e barra', () => {
     const { container } = render(PhonDocce);
     await attendi();
     expect(container.querySelector('.mini-btn, .x-btn, .seg-s, table')).toBeNull();
+  });
+
+  it('i campi con validazione a ogni tasto non annunciano: messaggio senza role e aria-describedby sul campo', async () => {
+    render(PhonDocce);
+    await attendi();
+    expect(screen.getByLabelText('Un credito vale')).not.toHaveAttribute('aria-describedby');
+    await provaValidazioneATasto(screen.getByLabelText('Un credito vale'), 'abc', '0,25', /^Scrivi quanto vale un credito/);
+    await provaValidazioneATasto(screen.getByLabelText('Ricarica minima'), 'abc', '5', /^Scrivi la ricarica minima/);
+    await provaValidazioneATasto(screen.getByLabelText('Cauzione'), 'abc', '5', /^Scrivi la cauzione/);
   });
 });

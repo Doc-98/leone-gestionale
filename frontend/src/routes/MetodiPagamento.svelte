@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import { api, ErroreApi, messaggioErrore, type DatiSocieta, type MetodoPagamento, type PagamentiFamiglia } from '../lib/api';
   import { sessione } from '../lib/sessione.svelte';
   import { tipoMetodo, comeIncassa, type TipoMetodo } from '../lib/pagamenti';
@@ -185,8 +186,8 @@
 </script>
 
 <div class="pagina">
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if messaggio}<p class="msg ok nomargin" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+  {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
   <section class="card sez" aria-label="Metodi di pagamento">
     <div class="sez-t"><h2>Metodi</h2>
@@ -264,7 +265,7 @@
         {/if}
       {/if}
 
-      {#if erroreFoglio}<p class="msg err nomargin" role="alert">{erroreFoglio}</p>{/if}
+      {#if erroreFoglio}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreFoglio, tipo: 'err' }}>{erroreFoglio}</p>{/if}
 
       {#if !aperto?.borsellino}
         <div class="azioni-foglio">

@@ -86,7 +86,7 @@ describe('Settimana tipo – genera un mese', () => {
     await fireEvent.click(await screen.findByRole('button', { name: /^Genera \d+ turni/ }));
     await waitFor(() => expect(screen.getByText(/Attenzione:/)).toBeInTheDocument());
     expect(document.querySelectorAll('.msg')).toHaveLength(1);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('messaggio')).not.toHaveAttribute('role'); // un avviso, non un allarme
   });
 });
 
@@ -143,7 +143,7 @@ describe('Settimana tipo – «Nuova settimana tipo…» si apre in un foglio', 
     vi.spyOn(api, 'creaModello').mockRejectedValue(new ErroreApi(400, 'Non si può creare: il nome c\'è già.\nPuoi scegliere un altro nome: ad esempio con l\'anno.'));
     const f = await apri();
     await fireEvent.click(within(f).getByRole('button', { name: 'Crea la settimana tipo' }));
-    const errore = await within(f).findByRole('alert');
+    const errore = await within(f).findByTestId('messaggio');
     expect(errore.querySelectorAll('b')).toHaveLength(2);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await fireEvent.keyDown(window, { key: 'Escape' });

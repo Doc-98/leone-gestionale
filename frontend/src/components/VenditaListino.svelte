@@ -170,9 +170,9 @@
     </div>
     <div class="due date">
       <label class="field"><span class="lbl">Importo (€)</span>
-        <input class="inp m" inputmode="decimal" bind:value={importo} disabled={!puoCambiare} aria-invalid={importoErrato}
+        <input class="inp m" inputmode="decimal" bind:value={importo} disabled={!puoCambiare} aria-invalid={importoErrato} aria-describedby={importoErrato ? 'vendita-importo-err' : undefined}
                title={puoCambiare ? '' : 'Per cambiarlo serve il permesso «Cambiare l\'importo proposto»'} /></label>
-      {#if importoErrato}<span class="msg err" role="alert">Scrivi l'importo in euro, es. 35 o 35,50</span>{/if}
+      {#if importoErrato}<span class="msg err" id="vendita-importo-err">Scrivi l'importo in euro, es. 35 o 35,50</span>{/if}
       {#if offerta?.tipo !== 'ALTRO'}<label class="field"><span class="lbl">Fino al</span><input class="inp" type="date" bind:value={al} min={dal} /></label>{/if}
     </div>
     {#if cambiato}

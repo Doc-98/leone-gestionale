@@ -126,7 +126,7 @@ describe('ElencoModificabile – cestinoApre: il testo restituito da onelimina',
   it('senza testo restituito (finestra aperta) non compare nessun messaggio', async () => {
     monta({ onelimina: vi.fn(() => undefined) });
     await userEvent.click(screen.getByRole('button', { name: 'Elimina «Agonisti»…' }));
-    await waitFor(() => expect(within(riDi('Agonisti')).queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(within(riDi('Agonisti')).queryByTestId('messaggio')).toBeNull());
   });
 
   it('anche per le altre righe un testo restituito compare sotto la riga, come oggi', async () => {

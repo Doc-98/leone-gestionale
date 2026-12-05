@@ -114,7 +114,7 @@ describe('Richieste – un solo messaggio', () => {
     vi.spyOn(api, 'senzaSostituto').mockRejectedValue(new ErroreApi(400, 'Non si può lasciare scoperto: il turno è già passato.\nPuoi annullarlo: dalla pianificazione.'));
     render(Approva);
     await fireEvent.click(await screen.findByRole('button', { name: 'Lascia scoperto' }));
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore.closest('.dettaglio')).not.toBeNull();
     expect(errore.querySelectorAll('b')).toHaveLength(2);
   });

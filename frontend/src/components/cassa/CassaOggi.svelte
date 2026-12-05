@@ -219,7 +219,7 @@
     <p class="avviso-c" role="status"><Icona nome="attesa" /><span>«{a.cassa}» è aperta {quando(a.apertaIl)}{a.apertaDa ? ` da ${a.apertaDa}` : ''}.</span></p>
   {/each}
 
-  {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{:else if erroreVisto}<MessaggioBlocco testo={erroreVisto} />{/if}
+  {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{:else if erroreVisto}<MessaggioBlocco testo={erroreVisto} />{/if}
 
   {#if fatta}
     {@const e = esitoDifferenza(fatta.differenza ?? 0)}

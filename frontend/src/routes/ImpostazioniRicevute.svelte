@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import BarraSalva from '../components/BarraSalva.svelte';
   import ElencoModificabile from '../components/ElencoModificabile.svelte';
   import ErroreCampo from '../components/ErroreCampo.svelte';
@@ -240,8 +241,8 @@
 </script>
 
 <div class="pagina">
-  {#if messaggio}<p class="msg ok nomargin" role="status">{messaggio}</p>{/if}
-  {#if errore}<p class="msg err nomargin" role="alert">{errore}</p>{/if}
+  {#if messaggio}<p class="msg ok nomargin" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+  {#if errore}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
   {#if bozza && pagina}
     <div class="colonne">
@@ -284,9 +285,9 @@
           <div class="riga-imp"><span class="t"><b>Marca da bollo</b>
             {@render spiega({ corta: 'Sopra la soglia, il riquadro per la marca.', tema: 'la marca da bollo', lunga: 'Sopra la soglia la ricevuta ha il riquadro per la marca.' })}</span>
             <span class="ctl"><button type="button" class="switch tap44" role="switch" aria-checked={bozza.bollo} aria-label="Marca da bollo" disabled={!puo} onclick={() => (bozza!.bollo = !bozza!.bollo)}><span></span></button>
-              <span class="pezzo"><span class="unita">sopra</span><input class="inp m corto" type="text" inputmode="decimal" bind:value={bozza.bolloSoglia} aria-invalid={!!erroreBollo} disabled={!puo || !bozza.bollo} aria-label="Soglia della marca da bollo in euro" /><span class="unita">€</span></span>
-              <span class="pezzo"><span class="unita">da</span><input class="inp m corto" type="text" inputmode="decimal" bind:value={bozza.bolloImporto} aria-invalid={!!erroreBollo} disabled={!puo || !bozza.bollo} aria-label="Importo della marca da bollo in euro" /><span class="unita">€</span></span></span>
-            {#if erroreBollo}<span class="msg err" role="alert">{erroreBollo}</span>{/if}</div>
+              <span class="pezzo"><span class="unita">sopra</span><input class="inp m corto" type="text" inputmode="decimal" bind:value={bozza.bolloSoglia} aria-invalid={!!erroreBollo} aria-describedby={erroreBollo ? 'err-bollo' : undefined} disabled={!puo || !bozza.bollo} aria-label="Soglia della marca da bollo in euro" /><span class="unita">€</span></span>
+              <span class="pezzo"><span class="unita">da</span><input class="inp m corto" type="text" inputmode="decimal" bind:value={bozza.bolloImporto} aria-invalid={!!erroreBollo} aria-describedby={erroreBollo ? 'err-bollo' : undefined} disabled={!puo || !bozza.bollo} aria-label="Importo della marca da bollo in euro" /><span class="unita">€</span></span></span>
+            {#if erroreBollo}<span class="msg err" id="err-bollo">{erroreBollo}</span>{/if}</div>
           <div class="riga-imp colonna-imp"><span class="t"><b>Dicitura in fondo</b>
             {@render spiega({ corta: 'Il testo per le detrazioni o per l\'ente.', tema: 'la dicitura', lunga: `Il testo per le detrazioni o per l'ente. Con {beneficiario} e {nascita} si inseriscono nome e data di nascita di chi frequenta.` })}</span>
             <textarea class="inp dicitura" rows="3" maxlength="1000" value={bozza.dicitura ?? ''} disabled={!puo} aria-label="Dicitura in fondo alla ricevuta"
@@ -405,7 +406,7 @@
 
       <div class="riga-c"><span class="lbl">La prossima sarà</span><span class="esempio m">{anteprima(bozzaS, aperta ?? undefined)}</span></div>
 
-      {#if erroreFoglio}<p class="msg err nomargin" role="alert">{erroreFoglio}</p>{/if}
+      {#if erroreFoglio}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreFoglio, tipo: 'err' }}>{erroreFoglio}</p>{/if}
 
       <div class="azioni-foglio">
         <button type="button" class="btn btn-secondary" onclick={chiudi}>Annulla</button>

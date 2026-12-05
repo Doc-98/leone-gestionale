@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import BarraSalva from '../components/BarraSalva.svelte';
   import Conferma from '../components/Conferma.svelte';
   import Fumetto from '../components/Fumetto.svelte';
@@ -249,8 +250,8 @@
     {@render manda()}</div>
 {/if}
 {#if pagina && !modificabile}<p class="muted small corta"><span class="t-c">Per cambiarli serve il permesso «Promemoria email».</span><Fumetto tema="la sola lettura">Puoi leggere i promemoria e le ultime email; per cambiarli o mandarli serve il permesso «Promemoria email».</Fumetto></p>{/if}
-{#if messaggio}<p class="msg ok" role="status">{messaggio}</p>{/if}
-{#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
+{#if messaggio}<p class="msg ok" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
+{#if errore}<p class="msg err" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
 
 {#if pagina}
   <div class="colonne-p">

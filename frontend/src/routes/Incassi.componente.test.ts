@@ -53,7 +53,7 @@ describe('Incassi – messaggio nella card giusta', () => {
     vi.spyOn(api, 'incassa').mockRejectedValue(new Error('no'));
     render(Incassi);
     await fireEvent.click(await screen.findByRole('button', { name: /Segna incassato/ }));
-    const allarme = await screen.findByRole('alert');
+    const allarme = await screen.findByTestId('messaggio');
     expect(allarme.closest('section')).toBe(cardDaIncassare());
     expect(document.querySelectorAll('.msg').length).toBe(1);
   });
@@ -62,7 +62,7 @@ describe('Incassi – messaggio nella card giusta', () => {
     prepara('periodo', []);
     vi.spyOn(api, 'incassi').mockRejectedValue(new Error('no'));
     render(Incassi);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Non riesco a caricare gli incassi.');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Non riesco a caricare gli incassi.');
     expect(document.querySelectorAll('.msg').length).toBe(1);
   });
 });

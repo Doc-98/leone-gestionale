@@ -39,7 +39,7 @@ describe('Clienti – Nuovo cliente', () => {
     await fireEvent.input(within(dialogo).getByLabelText('Nome'), { target: { value: 'Elia' } });
     await fireEvent.input(within(dialogo).getByLabelText('Cognome'), { target: { value: 'Prova' } });
     await fireEvent.click(within(dialogo).getByRole('button', { name: 'Crea il cliente' }));
-    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+    expect(await within(screen.getByRole('dialog')).findByTestId('messaggio')).toBeInTheDocument();
     expect(within(screen.getByRole('dialog')).getByLabelText('Nome')).toHaveValue('Elia');
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Crea il cliente' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cassa, Me } from '../lib/api';
+import { annunciCorrenti } from '../lib/annuncia';
 import { sessione } from '../lib/sessione.svelte';
 import ImpostazioniCassa from './ImpostazioniCassa.svelte';
 
@@ -58,5 +59,26 @@ describe('Casse – eliminazione', () => {
     await u.click(screen.getByRole('button', { name: /^Elimina\?/ }));
     expect(await screen.findByText(/è aperta\./)).toBeInTheDocument();
     await waitFor(() => expect(chiamate.some((c) => c.metodo === 'DELETE')).toBe(false));
+  });
+});
+
+describe('Casse – validazione a ogni tasto', () => {
+  it('un fondo sbagliato non è annunciato: il campo lo cita con aria-describedby, e con un fondo giusto non c\'è né messaggio né riferimento', async () => {
+    const u = userEvent.setup();
+    render(ImpostazioniCassa);
+    const campo = await screen.findByLabelText('Importo del fondo');
+    expect(campo).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(/^Scrivi il fondo in euro/)).toBeNull();
+    await u.clear(campo);
+    await u.type(campo, 'abc');
+    const msg = await screen.findByText(/^Scrivi il fondo in euro/);
+    expect(msg).not.toHaveAttribute('role');
+    expect(msg.id).not.toBe('');
+    expect(campo).toHaveAttribute('aria-describedby', msg.id);
+    expect(annunciCorrenti().alert).not.toContain('Scrivi il fondo');
+    await u.clear(campo);
+    await u.type(campo, '100');
+    expect(screen.queryByText(/^Scrivi il fondo in euro/)).toBeNull();
+    expect(campo).not.toHaveAttribute('aria-describedby');
   });
 });

@@ -164,7 +164,7 @@ describe('PannelloTurno – errore dentro', () => {
     vi.spyOn(api, 'modificaTurno').mockRejectedValue(new ErroreApi(400, 'Non si può assegnare: Luca è in ferie.\nPuoi scegliere un altro: chi è libero.'));
     montaConChiudi(scoperto());
     await fireEvent.click(screen.getByRole('button', { name: 'Assegna a Luca Bianchi' }));
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(within(errore).getAllByText(/./, { selector: '.riga-b' })).toHaveLength(2);
     expect(errore.querySelectorAll('b')).toHaveLength(2);
   });

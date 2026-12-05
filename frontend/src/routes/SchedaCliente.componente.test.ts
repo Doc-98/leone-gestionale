@@ -81,9 +81,9 @@ describe('SchedaCliente – il messaggio sta nella card dove si è toccato', () 
     vi.spyOn(api, 'annullaVoce').mockRejectedValue(new ErroreApi(409, 'Non si può annullare: il certificato è già stato usato.\nRevocalo: dal tornello.'));
     render(SchedaCliente, { props: { personaId: 'p1' } });
     const foglio = await annullaIlCertificato();
-    const msg = await within(foglio).findByRole('alert');
+    const msg = await within(foglio).findByTestId('messaggio');
     expect(foglio).toBeInTheDocument();
-    expect(within(card('Certificato medico')).queryByRole('alert')).toBeNull();
+    expect(within(card('Certificato medico')).queryByTestId('messaggio')).toBeNull();
     expect(msg.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(msg.querySelector('b')).toHaveTextContent('Non si può annullare:');
   });
@@ -95,11 +95,11 @@ describe('SchedaCliente – il messaggio sta nella card dove si è toccato', () 
     await annullaIlCertificato();
     const msg = await within(card('Certificato medico')).findByText(/Non riesco ad aggiornare la scheda/);
     const riquadro = msg.closest('p') as HTMLElement;
-    expect(riquadro).toHaveAttribute('role', 'status'); // non è un errore: l'azione è riuscita
+    expect(riquadro).not.toHaveAttribute('role'); // non è un errore: l'azione è riuscita
     expect(riquadro.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(riquadro.querySelector('.riga-b')).toHaveTextContent('Certificato annullato.');
     expect(riquadro.querySelectorAll('b')).toHaveLength(1); // il grassetto solo sull'avviso
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('messaggio')).not.toHaveAttribute('role'); // non è un errore: l'azione è riuscita
     expect(screen.queryByText(/Il server non risponde/)).toBeNull();
     expect(leggi).toHaveBeenCalledTimes(2);
   });
@@ -107,7 +107,7 @@ describe('SchedaCliente – il messaggio sta nella card dove si è toccato', () 
   it('una scheda che non si apre mostra l\'errore in una card, non una riga nuda', async () => {
     vi.spyOn(api, 'schedaCliente').mockRejectedValue(new ErroreApi(404, 'Persona non trovata: la scheda non esiste.\nTorna ai clienti: e cerca di nuovo.'));
     render(SchedaCliente, { props: { personaId: 'p1' } });
-    const msg = await screen.findByRole('alert');
+    const msg = await screen.findByTestId('messaggio');
     expect(msg.closest('section')).not.toBeNull();
     expect(msg.querySelector('b')).toHaveTextContent('Persona non trovata:');
   });

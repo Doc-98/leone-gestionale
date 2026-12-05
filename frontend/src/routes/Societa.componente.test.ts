@@ -5,6 +5,7 @@ import type { DatiSocieta, GruppoClienti, Me, Stagione } from '../lib/api';
 import { iso } from '../lib/date';
 import { sessione } from '../lib/sessione.svelte';
 import Societa from './Societa.svelte';
+import { provaValidazioneATasto } from '../prova/validazione';
 
 /** La pagina con un `fetch` finto che segue il contratto: gruppi in ordine, eliminazione pesante, 409 a due righe. */
 type Chiamata = { metodo: string; url: string; corpo: any };
@@ -152,7 +153,7 @@ describe('Dati, stagioni e gruppi – gruppi', () => {
     await attese();
     await userEvent.click(screen.getByRole('button', { name: 'Elimina «Soci»' }));
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
-    const msg = await screen.findByRole('alert');
+    const msg = await screen.findByTestId('messaggio');
     expect(msg).toHaveTextContent('Non si può eliminare così: «Soci» ha 3 persone.');
     expect([...msg.querySelectorAll('b')].map((b) => b.textContent)).toEqual(['Non si può eliminare così:', 'Usa di nuovo il cestino:']);
   });
@@ -233,12 +234,18 @@ describe('Dati, stagioni e gruppi – gruppi', () => {
     render(Societa);
     await attese();
     await userEvent.click(screen.getByRole('button', { name: 'Elimina «Agonisti»…' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ora è vuoto: tocca di nuovo per eliminarlo.');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Ora è vuoto: tocca di nuovo per eliminarlo.');
     expect(chiamate.some((c) => c.metodo === 'DELETE')).toBe(false);
   });
 });
 
 describe('Dati, stagioni e gruppi – stagioni', () => {
+  it('la quota sbagliata non è annunciata: messaggio senza role e aria-describedby sul campo', async () => {
+    render(Societa);
+    await attese();
+    await provaValidazioneATasto(await screen.findByLabelText('Quota associativa'), 'abc', '35', /^Scrivi la quota in euro/);
+  });
+
   it('le pillole usano le classi dello stato: in corso verde, finita grigia, futura azzurra', async () => {
     render(Societa);
     await attese();
@@ -252,7 +259,7 @@ describe('Dati, stagioni e gruppi – stagioni', () => {
     await attese();
     await userEvent.click(await screen.findByRole('button', { name: 'Elimina la stagione In corso' }));
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
-    const msg = await screen.findByRole('alert');
+    const msg = await screen.findByTestId('messaggio');
     expect(msg).toHaveTextContent('Non si può eliminare: la stagione In corso ha 12 offerte nel listino.');
     expect([...msg.querySelectorAll('b')].map((b) => b.textContent)).toEqual(['Non si può eliminare:', 'Svuota prima il listino:']);
     expect(chiamate.some((c) => c.metodo === 'DELETE')).toBe(false);
@@ -266,7 +273,7 @@ describe('Dati, stagioni e gruppi – stagioni', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Elimina la stagione Prossima' }));
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
     await waitFor(() => expect(chiamata('DELETE', '/api/stagioni/s3')).toHaveLength(1));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Svuota prima il listino');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Svuota prima il listino');
   });
 
   it('senza classi vecchie: niente mini-btn e niente frase «Una stagione si elimina solo se…»', async () => {

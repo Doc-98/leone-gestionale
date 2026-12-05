@@ -31,6 +31,7 @@
   import Clienti from './routes/Clienti.svelte';
   import Regole from './routes/Regole.svelte';
   import Segnalazioni from './components/Segnalazioni.svelte';
+  import Annunciatore from './components/Annunciatore.svelte';
   import BarraBasso from './components/BarraBasso.svelte';
   import AltroBasso from './components/AltroBasso.svelte';
   import PersonalizzaBarra from './components/PersonalizzaBarra.svelte';
@@ -582,6 +583,9 @@
     {/if}
   </div>
 {/if}
+
+<!-- Le regioni live dei messaggi: una volta sola, sempre nel DOM e vuote (lib/annuncia.ts). -->
+<Annunciatore />
 
 <style>
   /* Sotto i 1024 px il contenuto prende tutta la larghezza (con il margine laterale del design system); le pagine non larghe

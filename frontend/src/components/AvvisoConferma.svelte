@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import Icona from './Icona.svelte';
   import { righeBlocco } from '../lib/blocco';
 
@@ -20,7 +21,7 @@
   } = $props();
 </script>
 
-<div class="avviso-conferma" role="alert">
+<div class="avviso-conferma" data-testid="messaggio" use:annunciando={{ testo, tipo: 'err' }}>
   <span class="testo"><Icona nome="avviso" /><span class="righe">{#each righeBlocco(testo) as r, k (k)}<span class="riga-b">{#if r.attacco}<b>{r.attacco}</b>{' '}{/if}{r.resto}</span>{/each}</span></span>
   <span class="azioni">
     <button type="button" class="btn btn-secondary btn-sm" disabled={lavoro} onclick={onlascia}>Lascia stare</button>

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ElencoModificabile from './ElencoModificabile.svelte';
+import { annunciCorrenti } from '../lib/annuncia';
 
 afterEach(cleanup);
 
@@ -157,8 +158,12 @@ describe('ElencoModificabile – cestino a due tocchi', () => {
     monta({ onelimina: vi.fn().mockResolvedValue('Satispay ha ancora 2 pagamenti da incassare') });
     await userEvent.click(screen.getByRole('button', { name: 'Elimina «Satispay»' }));
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
-    const avviso = await screen.findByRole('alert');
+    const avviso = await screen.findByTestId('messaggio');
     expect(avviso).toHaveTextContent('Satispay ha ancora 2 pagamenti da incassare');
+    expect(avviso).not.toHaveAttribute('role');
+    await vi.waitFor(() => expect(annunciCorrenti().alert).toBe('Satispay ha ancora 2 pagamenti da incassare'));
+    // la regione dello spostamento è un'altra: l'errore non viene letto due volte
+    expect(screen.getByRole('status')).not.toHaveTextContent('Satispay ha ancora');
     expect(screen.getByLabelText('Sposta «Satispay»')).toBeTruthy();
   });
 
@@ -166,7 +171,7 @@ describe('ElencoModificabile – cestino a due tocchi', () => {
     monta({ onelimina: vi.fn().mockResolvedValue("Non si può eliminare: 120 turni nello storico usano Postazione 3.\nPuoi spegnerla: quei turni restano com'erano.") });
     await userEvent.click(screen.getByRole('button', { name: 'Elimina «Satispay»' }));
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
-    const avviso = await screen.findByRole('alert');
+    const avviso = await screen.findByTestId('messaggio');
     const grassetti = [...avviso.querySelectorAll('b')].map((b) => b.textContent);
     expect(grassetti).toEqual(['Non si può eliminare:', 'Puoi spegnerla:']);
     expect(avviso.querySelectorAll('.riga-b')).toHaveLength(2);
@@ -177,7 +182,7 @@ describe('ElencoModificabile – cestino a due tocchi', () => {
     monta({ onelimina: vi.fn().mockResolvedValue('Satispay ha ancora 2 pagamenti da incassare') });
     await userEvent.click(screen.getByRole('button', { name: 'Elimina «Satispay»' }));
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
-    const avviso = await screen.findByRole('alert');
+    const avviso = await screen.findByTestId('messaggio');
     expect(avviso.querySelector('b')).toBeNull();
   });
 
@@ -193,10 +198,10 @@ describe('ElencoModificabile – cestino a due tocchi', () => {
     monta({ onelimina: vi.fn().mockResolvedValue('Satispay ha ancora 2 pagamenti da incassare') });
     await userEvent.click(screen.getByRole('button', { name: 'Elimina «Satispay»' }));
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
-    await screen.findByRole('alert');
+    await screen.findByTestId('messaggio');
     screen.getByLabelText('Sposta «Contanti»').focus();
     await userEvent.keyboard('{ArrowDown}');
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByTestId('messaggio')).toBeNull();
   });
 
   it('dopo un\'eliminazione riuscita il fuoco va alla maniglia della riga dopo, o prima se era l\'ultima, o ad «Aggiungi»', async () => {
@@ -325,7 +330,7 @@ describe('ElencoModificabile – cestinoApre', () => {
   it('un testo restituito da onelimina compare sotto la riga', async () => {
     monta({ cestinoApre: () => true, onelimina: vi.fn(async () => 'Non si può eliminare: ha persone.\nUsa la finestra.') });
     await userEvent.click(screen.getByLabelText('Elimina «Contanti»…'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Non si può eliminare: ha persone.');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Non si può eliminare: ha persone.');
   });
 });
 

@@ -42,7 +42,7 @@ describe('EccezioneForm – senza turno ricorrente', () => {
     const aggiungi = vi.spyOn(api, 'aggiungiEccezione');
     nelFoglio(EccezioneForm as never, { occorrenza: { ...occorrenza, lezioneId: null }, fatto: () => {} }, 'Salta o sposta · Delfini', chiudi);
     await fireEvent.click(screen.getByRole('button', { name: 'Segna come non tenuta' }));
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(aggiungi).not.toHaveBeenCalled();
     expect(chiudi).not.toHaveBeenCalled();
@@ -100,7 +100,7 @@ describe('Moduli della Piscina – tutti in un ModuloFoglio', () => {
     nelFoglio(EventoForm as never, { evento: null, impiantoId: 'i1', spazi, personale: [], fatto: () => {}, annullato: () => {} }, 'Nuovo evento', chiudi);
     await fireEvent.input(document.querySelector('#evento-titolo')!, { target: { value: 'Gara di prova' } });
     await fireEvent.submit(document.querySelector('form')!);
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(errore.querySelector('b')).toHaveTextContent('Lo spazio è occupato:');
     expect((document.querySelector('#evento-titolo') as HTMLInputElement).value).toBe('Gara di prova');
@@ -112,7 +112,7 @@ describe('Moduli della Piscina – tutti in un ModuloFoglio', () => {
     const aggiungi = vi.spyOn(api, 'aggiungiLezione');
     nelFoglio(LezioneForm as never, { corso: null, corsi: [], lezione: null, spazi, personale: [], fatto: () => {} }, 'Nuovo turno');
     await fireEvent.submit(document.querySelector('form')!);
-    const errore = await screen.findByRole('alert');
+    const errore = await screen.findByTestId('messaggio');
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(aggiungi).not.toHaveBeenCalled();
   });

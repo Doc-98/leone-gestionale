@@ -92,7 +92,7 @@ describe('Tornello – messaggio', () => {
     const campo = await screen.findByLabelText('Codice del braccialetto');
     await fireEvent.input(campo, { target: { value: 'x' } });
     await fireEvent.submit(campo.closest('form') as HTMLFormElement);
-    const allarme = await screen.findByRole('alert');
+    const allarme = await screen.findByTestId('messaggio');
     expect(allarme).toHaveTextContent('Codice non valido.');
     expect(allarme.closest('form')).not.toBeNull();
     expect(document.querySelectorAll('.msg').length).toBe(1);

@@ -139,7 +139,7 @@
   <GuidaScelta testo={`Ora tocca la postazione per ${nome1(inMano.persona.nome)}.`} onannulla={() => (inMano = null)} />
 {/if}
 {#if avviso}<AvvisoConferma testo={avviso.testo} conferma="Assegna comunque" {lavoro} onconferma={avviso.conferma} onlascia={() => (avviso = null)} />{/if}
-{#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+{#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
 
 <div class="colonne-p">
   <div class="princ card pianta">

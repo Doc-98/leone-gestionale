@@ -74,7 +74,7 @@
   </button>
   {#if aperta}
     <div class="dett">
-      {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} />{/if}
+      {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
       <span class="small muted">Dal {dataBreve(dataDi(s.dal))} alle {oraDi(s.dal)}{s.esplicita && s.apertaDa ? ` · aperta da ${s.apertaDa} alle ${oraDi(s.apertaIl!)}` : ''}</span>
       <div class="fatti">
         <span class="fatto">Fondo · lasciato<b class="m">{euro(s.fondo)} · {euro(s.lasciato ?? 0)}</b></span>

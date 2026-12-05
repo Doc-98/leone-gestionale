@@ -105,7 +105,7 @@ describe('un foglio che sta salvando', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
     expect(chiudi).not.toHaveBeenCalled();
     fallisci(new Error('Non si può terminare: prova.\nRiprova: tra poco.'));
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await screen.findByTestId('messaggio')).toBeInTheDocument();
     await fireEvent.keyDown(window, { key: 'Escape' });
     expect(chiudi).toHaveBeenCalledTimes(1);
   });
@@ -150,7 +150,7 @@ describe('FoglioAssegnaBraccialetto', () => {
     expect(screen.getByRole('button', { name: 'Leggi con NFC' })).toBeEnabled();
     nfc.leggi.mockRejectedValueOnce(new Error('no'));
     await fireEvent.click(screen.getByRole('button', { name: 'Leggi con NFC' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("L'NFC non parte");
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent("L'NFC non parte");
   });
 });
 

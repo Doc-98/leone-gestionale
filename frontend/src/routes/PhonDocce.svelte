@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { annunciando } from '../lib/annuncia';
   import BarraSalva from '../components/BarraSalva.svelte';
   import Icona from '../components/Icona.svelte';
   import Conferma from '../components/Conferma.svelte';
@@ -321,8 +322,8 @@
   <span class="corta"><span class="t-c">{corta}</span><Fumetto {tema}>{lunga}</Fumetto></span>
 {/snippet}
 
-{#if errore}<p class="msg err" role="alert">{errore}</p>{/if}
-{#if messaggio && !sporco}<p class="msg ok" role="status">{messaggio}</p>{/if}
+{#if errore}<p class="msg err" data-testid="messaggio" use:annunciando={{ testo: errore, tipo: 'err' }}>{errore}</p>{/if}
+{#if messaggio && !sporco}<p class="msg ok" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
 
 {#if regole}
   <div class="colonne-p">
@@ -347,11 +348,11 @@
       <section class="card sez" id="imp-crediti" aria-label="Crediti e servizi">
         <div class="sez-t"><h2 class="grow">Crediti e servizi</h2></div>
         <div class="riga-imp"><span class="t"><b>Un credito vale</b>{@render spiega('Si comprano al banco.', 'il credito', 'I crediti si comprano al banco o alla cassa automatica.')}</span>
-          <span class="ctl"><input class="inp num" type="text" inputmode="decimal" bind:value={testi.valoreCredito} aria-invalid={!!erroreCredito} aria-label="Un credito vale" /><span class="unita">€</span></span>
-          {#if erroreCredito}<span class="msg err" role="alert">{erroreCredito}</span>{/if}</div>
+          <span class="ctl"><input class="inp num" type="text" inputmode="decimal" bind:value={testi.valoreCredito} aria-invalid={!!erroreCredito} aria-describedby={erroreCredito ? 'err-credito' : undefined} aria-label="Un credito vale" /><span class="unita">€</span></span>
+          {#if erroreCredito}<span class="msg err" id="err-credito">{erroreCredito}</span>{/if}</div>
         <div class="riga-imp"><span class="t"><b>Ricarica minima</b>{#if ricaricaCrediti}{@render spiega(nCrediti(ricaricaCrediti), 'la ricarica minima', testoUsi)}{/if}</span>
-          <span class="ctl"><input class="inp num" type="text" inputmode="decimal" bind:value={testi.ricaricaMinima} aria-invalid={!!erroreMinima} aria-label="Ricarica minima" /><span class="unita">€</span></span>
-          {#if erroreMinima}<span class="msg err" role="alert">{erroreMinima}</span>{/if}</div>
+          <span class="ctl"><input class="inp num" type="text" inputmode="decimal" bind:value={testi.ricaricaMinima} aria-invalid={!!erroreMinima} aria-describedby={erroreMinima ? 'err-minima' : undefined} aria-label="Ricarica minima" /><span class="unita">€</span></span>
+          {#if erroreMinima}<span class="msg err" id="err-minima">{erroreMinima}</span>{/if}</div>
         <div class="elenco" id="imp-servizi">
           <ElencoModificabile
             elementi={servizi}
@@ -384,8 +385,8 @@
       <section class="card sez" id="imp-braccialetto" aria-label="Braccialetto">
         <div class="sez-t"><h2 class="grow">Braccialetto</h2></div>
         <div class="riga-imp"><span class="t"><b>Cauzione alla consegna</b><span>0 = nessuna cauzione.</span></span>
-          <span class="ctl"><input class="inp num" type="text" inputmode="decimal" bind:value={testi.cauzione} aria-invalid={!!erroreCauzione} aria-label="Cauzione" /><span class="unita">€</span></span>
-          {#if erroreCauzione}<span class="msg err" role="alert">{erroreCauzione}</span>{/if}</div>
+          <span class="ctl"><input class="inp num" type="text" inputmode="decimal" bind:value={testi.cauzione} aria-invalid={!!erroreCauzione} aria-describedby={erroreCauzione ? 'err-cauzione' : undefined} aria-label="Cauzione" /><span class="unita">€</span></span>
+          {#if erroreCauzione}<span class="msg err" id="err-cauzione">{erroreCauzione}</span>{/if}</div>
         <div class="riga-imp"><span class="t"><b>Alla riconsegna</b>{@render spiega('Cauzione e crediti tornano.', 'la riconsegna', 'Alla riconsegna, la cauzione e i crediti tornano alla persona nel modo scelto qui.')}</span>
           <span class="ctl"><span class="seg" style:--n={3} use:impila role="group" aria-label="Alla riconsegna">
             {#each [['DENARO', 'In denaro'], ['BORSELLINO', 'Nel borsellino'], ['A_SCELTA', 'A scelta']] as [v, t] (v)}<button type="button" aria-pressed={regole.cauzioneRiconsegna === v} onclick={() => (regole!.cauzioneRiconsegna = v as RegoleBorsellino['cauzioneRiconsegna'])}>{t}</button>{/each}
@@ -475,7 +476,7 @@
         <input class="inp m corto" type="text" inputmode="numeric" bind:value={bozzaS.minuti} placeholder="—" aria-labelledby="lbl-s-minuti" aria-invalid={!!erroriS.minuti} aria-describedby={erroriS.minuti ? 'err-s-minuti' : undefined} />
         {#if erroriS.minuti}<ErroreCampo id="err-s-minuti">{erroriS.minuti}</ErroreCampo>{/if}</div>
 
-      {#if erroreFoglioS}<p class="msg err nomargin" role="alert">{erroreFoglioS}</p>{/if}
+      {#if erroreFoglioS}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreFoglioS, tipo: 'err' }}>{erroreFoglioS}</p>{/if}
 
       <div class="azioni-foglio">
         <button type="button" class="btn btn-secondary" onclick={chiudiServizio}>Annulla</button>
@@ -526,7 +527,7 @@
         </div>
       {/if}
 
-      {#if erroreFoglioM}<p class="msg err nomargin" role="alert">{erroreFoglioM}</p>{/if}
+      {#if erroreFoglioM}<p class="msg err nomargin" data-testid="messaggio" use:annunciando={{ testo: erroreFoglioM, tipo: 'err' }}>{erroreFoglioM}</p>{/if}
 
       <div class="azioni-foglio">
         <button type="button" class="btn btn-secondary" onclick={chiudiMacchina}>Annulla</button>

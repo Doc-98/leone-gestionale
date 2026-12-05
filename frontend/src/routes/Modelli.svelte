@@ -268,12 +268,12 @@
     </div>
   {/if}
 
-  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+  {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
 
   {#if scelto}
     <div class="colonne-p">
       <div class="princ">
-        {#if messaggioIn(msg, 'griglia')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} />{/if}
+        {#if messaggioIn(msg, 'griglia')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
         <span class="muted small riga-corta"><span class="testo-st">{riepilogoSettimanaTipo(scelto.righe.length, oreSett, senzaNessuno, schermo.stretta)}</span><Fumetto tema="la settimana tipo">Una postazione è una persona alla volta: per averne di più, aggiungi una postazione. Chi è indicato viene messo nei turni generati; gli altri restano scoperti.</Fumetto></span>
         {#if !schermo.larga}
           <button class="btn btn-secondary" type="button" onclick={() => (generaTel = true)}>Genera un mese…</button>
@@ -378,7 +378,7 @@
     {#if prev.scoperti}<span class="warn"><b>{resterannoScoperti(prev.scoperti)}</b></span>{/if}
     <span class="muted">{prev.chiusure.length ? `Saltati dal calendario: ${prev.chiusure.join(', ')}.` : 'Nessuna chiusura in questo mese.'}</span>
   </div>
-  {#if messaggioIn(msg, 'genera')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
+  {#if messaggioIn(msg, 'genera')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} righeNormali={msg!.tipo === 'avviso' ? 1 : 0} />{/if}
   {#if generato}<a class="btn btn-secondary btn-sm sx" href="#/pianifica"><Icona nome="freccia" />Apri la pianificazione</a>{/if}
   <button class="btn btn-primary" type="button" disabled={lavoro || !prev.nuovi} onclick={genera}>{prev.nuovi ? `Genera ${quanti(prev.nuovi, 'turno', 'turni')}` : 'Niente da generare'}</button>
 {/snippet}

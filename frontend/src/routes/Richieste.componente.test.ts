@@ -146,7 +146,7 @@ describe('Le mie richieste – messaggio nella card', () => {
     vi.spyOn(api, 'accetta').mockRejectedValue(new ErroreApi(409, 'Non puoi coprirlo: hai già un turno in quell\'orario.\nScegline un altro.'));
     render(Richieste);
     await fireEvent.click(await screen.findByRole('button', { name: 'Lo copro io' }));
-    const msg = await screen.findByRole('alert');
+    const msg = await screen.findByTestId('messaggio');
     expect(msg.closest('article')).toHaveTextContent('Marta Ricci');
     expect(msg.querySelectorAll('.riga-b')).toHaveLength(2);
     expect(msg.querySelector('b')?.textContent).toContain('Non puoi coprirlo');
@@ -174,7 +174,7 @@ describe('Le mie richieste – messaggio nella card', () => {
   it('se le richieste non si caricano resta solo il messaggio, senza elenchi vuoti', async () => {
     vi.spyOn(api, 'richiesteMie').mockRejectedValue(new Error('giù'));
     render(Richieste);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Non riesco a caricare le richieste.');
+    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Non riesco a caricare le richieste.');
     expect(screen.queryByText('Nessuna richiesta.')).toBeNull();
   });
 });
@@ -285,9 +285,9 @@ describe('Le mie richieste – correzioni della revisione', () => {
     await fireEvent.click(await screen.findByRole('tab', { name: /Da coprire/ }));
     await fireEvent.click(await screen.findByRole('button', { name: /sei libero|mar|ven|gio|sab|lun|mer|dom/i }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Lo copro io' }));
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await screen.findByTestId('messaggio')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('tab', { name: /Le mie/ }));
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByTestId('messaggio')).toBeNull();
   });
 
   it('azione riuscita ma ricaricamento fallito: l\'esito resta, con l\'errore come avviso su un\'altra riga', async () => {
