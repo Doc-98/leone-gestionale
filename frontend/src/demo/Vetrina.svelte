@@ -6,7 +6,7 @@
   import { tema as temaPreferenza, CHIAVE_TEMA } from '../lib/tema.svelte';
   import Marchio from '../components/Marchio.svelte';
   import Icona from '../components/Icona.svelte';
-  import { NOMI_APP, VERSIONI, misuraCornice, scala, versione, type App, type Versione } from './versioni';
+  import { NOMI_APP, STATI, VERSIONI, apribile, misuraCornice, scala, versione, type App, type Versione } from './versioni';
 
   /** Account demo per l'accesso rapido (password di tutti: demo1234, vedi db/demo). */
   const ACCOUNT: Record<App, { email: string; nome: string }[]> = {
@@ -67,7 +67,7 @@
   }
 
   function apri(v: Versione) {
-    if (!v.pronta) return;
+    if (!apribile(v)) return;
     scelta = v;
     qr = null;
     msg = '';
@@ -130,13 +130,16 @@
         <h2>{NOMI_APP[app]}</h2>
         <div class="schede">
           {#each VERSIONI.filter((v) => v.app === app) as v (v.id)}
-            <button type="button" class="scheda" disabled={!v.pronta} onclick={() => apri(v)}>
+            <button type="button" class="scheda" disabled={!apribile(v)} onclick={() => apri(v)}>
               <span class="disegno {v.dispositivo}" aria-hidden="true"><i></i></span>
               <span class="s-testo">
                 <b>{v.nome}</b>
                 <span>{v.descrizione}</span>
               </span>
-              {#if v.pronta}<span class="s-apri">Apri <Icona nome="dx" /></span>{:else}<span class="pill in-arrivo">in arrivo</span>{/if}
+              <span class="s-stato">
+                <span class="pill {STATI[v.stato].tag}">{STATI[v.stato].etichetta}</span>
+                {#if apribile(v)}<span class="s-apri">Apri <Icona nome="dx" /></span>{/if}
+              </span>
             </button>
           {/each}
         </div>
@@ -152,7 +155,7 @@
       <label class="sel-versione">
         <span class="sr">Versione</span>
         <select class="inp" value={scelta.id} onchange={(e) => { const v = VERSIONI.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (v) apri(v); }}>
-          {#each VERSIONI as v (v.id)}<option value={v.id} disabled={!v.pronta}>{NOMI_APP[v.app]} · {v.nome}{v.pronta ? '' : ' (in arrivo)'}</option>{/each}
+          {#each VERSIONI as v (v.id)}<option value={v.id} disabled={!apribile(v)}>{NOMI_APP[v.app]} · {v.nome}{apribile(v) ? '' : ` (${STATI[v.stato].etichetta.toLowerCase()})`}</option>{/each}
         </select>
       </label>
       <nav class="scelte" aria-label="Versione">
@@ -161,7 +164,7 @@
             <span class="sc-nome">{NOMI_APP[app]}</span>
             <span class="seg sc-seg" style="grid-template-columns: repeat({VERSIONI.filter((v) => v.app === app).length}, auto)">
               {#each VERSIONI.filter((v) => v.app === app) as v (v.id)}
-                <button type="button" aria-pressed={scelta.id === v.id} disabled={!v.pronta} title={v.pronta ? '' : 'In arrivo'} onclick={() => apri(v)}>{v.nome}</button>
+                <button type="button" aria-pressed={scelta.id === v.id} disabled={!apribile(v)} title={apribile(v) ? '' : STATI[v.stato].etichetta} onclick={() => apri(v)}>{v.nome}</button>
               {/each}
             </span>
           </span>
@@ -228,13 +231,13 @@
     padding: var(--space-16); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink);
     font: inherit; text-align: left; cursor: pointer; }
   .scheda:hover:not(:disabled) { border-color: var(--cloro); box-shadow: var(--shadow-seg); }
-  /* una scheda spenta (in arrivo) è a metà opacità, come ogni cosa spenta dell'interfaccia */
+  /* una scheda spenta (da fare) è a metà opacità, come ogni cosa spenta dell'interfaccia */
   .scheda:disabled { cursor: default; opacity: 0.5; }
   .s-testo { display: flex; flex-direction: column; gap: var(--space-4); font-size: var(--text-md); color: var(--muted); }
   .s-testo b { font-size: var(--text-xl); color: var(--ink); }
-  .s-apri { grid-column: 2; justify-self: end; display: inline-flex; align-items: center; gap: var(--space-4); font-weight: 700; color: var(--cloro); }
+  .s-stato { grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); flex-wrap: wrap; }
+  .s-apri { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-4); font-weight: 700; color: var(--cloro); }
   .s-apri :global(.ic) { width: 18px; height: 18px; }
-  .in-arrivo { grid-column: 2; justify-self: end; }
   .disegno { grid-row: span 2; display: grid; place-items: center; height: 96px; }
   /* il disegno del dispositivo: le misure sono quelle della forma, i colori del design system */
   .disegno i { display: block; border: 3px solid var(--ink); border-radius: var(--radius-sm); background: var(--cloro); }

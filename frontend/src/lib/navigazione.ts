@@ -14,9 +14,13 @@ export function scorrimentoPerVedere(el: { top: number; bottom: number }, vista:
   return el.bottom - vista.bottom;
 }
 
-/** Porta in vista `el` dentro `contenitore` (solo in verticale). */
-export function portaInVista(el: HTMLElement, contenitore: HTMLElement) {
-  const d = scorrimentoPerVedere(el.getBoundingClientRect(), contenitore.getBoundingClientRect());
+/**
+ * Porta in vista `el` dentro `contenitore` (solo in verticale). `riservaAlto` è lo spazio in cima occupato da qualcosa che
+ * resta fermo (l'intestazione di gruppo `sticky`): la voce non deve finirci sotto.
+ */
+export function portaInVista(el: HTMLElement, contenitore: HTMLElement, riservaAlto = 0) {
+  const vista = contenitore.getBoundingClientRect();
+  const d = scorrimentoPerVedere(el.getBoundingClientRect(), { top: vista.top + riservaAlto, bottom: vista.bottom });
   if (d) contenitore.scrollTop += d;
 }
 
