@@ -117,9 +117,10 @@ class GestionePianoService {
         accesso.richiediGestione(u, in.impiantoId());
         List<UUID> parco = elenco(in.istruttori(), in.istruttoreId());
         parco.forEach(p -> controllaIstruttore(p, in.impiantoId()));
+        List<Corso> dellImpianto = corsi.bloccaDelImpianto(in.impiantoId());
         Corso c = new Corso(in.impiantoId());
         c.modifica(in.nome(), in.tipo(), in.livello(), in.etaDa(), in.etaA(), parco, in.note(), in.attivo() == null || in.attivo(), in.colore());
-        livelloSuccessivo(c, in.livelloSuccessivoId());
+        livelloSuccessivo(c, in.livelloSuccessivoId(), dellImpianto);
         corsi.saveAndFlush(c);
         return dto(c, List.of(), nomi(List.of(c), List.of()), Numeri.NESSUNO);
     }
@@ -127,10 +128,12 @@ class GestionePianoService {
     @Transactional
     CorsoDto modificaCorso(Utente u, UUID id, CorsoInput in) {
         Corso c = corso(u, id);
+        // prima di ogni UPDATE: i corsi dell'impianto si bloccano sempre in ordine di nome (niente deadlock tra salvataggi)
+        List<Corso> dellImpianto = corsi.bloccaDelImpianto(c.getImpiantoId());
         List<UUID> parco = elenco(in.istruttori(), in.istruttoreId());
         parco.forEach(p -> controllaIstruttore(p, c.getImpiantoId()));
         c.modifica(in.nome(), in.tipo(), in.livello(), in.etaDa(), in.etaA(), parco, in.note(), in.attivo() == null ? c.isAttivo() : in.attivo(), in.colore());
-        livelloSuccessivo(c, in.livelloSuccessivoId());
+        livelloSuccessivo(c, in.livelloSuccessivoId(), dellImpianto);
         corsi.flush();
         List<Lezione> sue = lezioni.deiCorsi(List.of(id));
         return dto(c, sue, nomi(List.of(c), sue), numeri(sue));
@@ -358,17 +361,14 @@ class GestionePianoService {
         }
     }
 
-    /** Il livello successivo è un corso dello stesso impianto, e la catena dei livelli non torna su sé stessa. */
-    private void livelloSuccessivo(Corso c, UUID successivoId) {
-        if (successivoId == null) {
-            c.livelloSuccessivo(null);
-            return;
-        }
-        Corso dopo = corsi.findById(successivoId).orElseThrow(() -> new IllegalArgumentException("Non si può scegliere il livello successivo: il corso non esiste più.\nScegli un altro corso: oppure nessuno."));
-        if (!dopo.getImpiantoId().equals(c.getImpiantoId())) throw new IllegalArgumentException("Non si può scegliere il livello successivo: è di un altro impianto.\nScegli un corso dello stesso impianto: oppure nessuno.");
-        Set<UUID> visti = new java.util.HashSet<>();
-        for (Corso x = dopo; x != null && visti.add(x.getId()); x = x.getLivelloSuccessivoId() == null ? null : corsi.findById(x.getLivelloSuccessivoId()).orElse(null))
-            if (x.getId().equals(c.getId())) throw new IllegalArgumentException("Non si può scegliere questo livello successivo: i livelli girerebbero in tondo.\nScegli un altro corso: «" + dopo.getNome() + "» porta già a «" + c.getNome() + "».");
+    /**
+     * Il livello successivo è un corso dello stesso impianto, e i collegamenti non girano in tondo (409). I corsi dell'impianto
+     * (passati qui) sono già bloccati prima di ogni UPDATE: due salvataggi insieme non possono creare un giro.
+     */
+    private void livelloSuccessivo(Corso c, UUID successivoId, List<Corso> dellImpianto) {
+        Map<UUID, UUID> cambi = new java.util.HashMap<>();
+        cambi.put(c.getId(), successivoId);
+        ControlloLivelli.controlla(dellImpianto, Map.of(c.getId(), c.getNome()), cambi);
         c.livelloSuccessivo(successivoId);
     }
 
