@@ -39,6 +39,7 @@ class CampagneF1SpecificaTest extends ProvaApi {
 
     static final String IMPIANTO = "00000000-0000-0000-0000-0000000000b1";
     static final String CORSIA_4 = "00000000-0000-0000-0000-000000000104";
+    static final String VASCA_PICCOLA = "00000000-0000-0000-0000-0000000000c2";
     static final String CORSIA_5 = "00000000-0000-0000-0000-000000000105";
     static final String SEDE = "00000000-0000-0000-0000-0000000000a1";
     static final String DISCIPLINA = "00000000-0000-0000-0000-0000000000d1";
@@ -136,6 +137,9 @@ class CampagneF1SpecificaTest extends ProvaApi {
 
     private record Stag(String id, LocalDate dal, LocalDate al) {}
 
+    /** CAMBIATO (backend): l'ultima stagione creata; i turni di prova valgono solo dentro di lei, così non toccano gli altri test. */
+    private static Stag ULTIMA;
+
     /** Una stagione nuova in un anno lontano: 364 giorni, cioe 52 settimane esatte. */
     private Stag stagione() throws Exception {
         for (int i = 0; i < 60; i++) {
@@ -145,7 +149,7 @@ class CampagneF1SpecificaTest extends ProvaApi {
             LocalDate dal = LocalDate.of(anno, 9, 1), al = dal.plusDays(363);
             if (dal.getDayOfWeek() == java.time.DayOfWeek.WEDNESDAY) continue;
             var r = admin.post("/api/stagioni", "{\"nome\":\"Prova " + anno + "-" + sfx() + "\",\"dal\":\"" + dal + "\",\"al\":\"" + al + "\",\"quota\":35}");
-            if (r.statusCode() == 201) return new Stag((String) json(r).get("id"), dal, al);
+            if (r.statusCode() == 201) return ULTIMA = new Stag((String) json(r).get("id"), dal, al);
             assertThat(r.statusCode()).as(r.body()).isEqualTo(409);
         }
         throw new AssertionError("Nessun anno libero per una stagione di prova");
@@ -167,7 +171,7 @@ class CampagneF1SpecificaTest extends ProvaApi {
         String fine = LocalTime.parse(inizio).plusMinutes(10).toString();
         int n = ORARIO.getAndIncrement();
         var r = crea(coord, "/api/corsi/" + corso + "/lezioni", "{\"giornoSettimana\":" + giorno + ",\"inizio\":\"" + inizio + "\",\"fine\":\"" + fine
-            + "\",\"validaDal\":\"2026-01-04\",\"spazi\":[\"" + (n % 2 == 0 ? CORSIA_4 : CORSIA_5) + "\"]" + (posti == null ? "" : ",\"posti\":" + posti) + "}");
+            + "\",\"validaDal\":\"" + (ULTIMA == null ? "2026-01-04" : ULTIMA.dal().toString()) + "\"" + (ULTIMA == null ? "" : ",\"validaAl\":\"" + ULTIMA.al() + "\"") + ",\"spazi\":[\"" + VASCA_PICCOLA /* CAMBIATO (backend): una vasca che gli altri test non toccano (le fasce della vasca grande restano loro) */ + "\"]" + (posti == null ? "" : ",\"posti\":" + posti) + "}");
         return (String) mappa(r.get("valore")).get("id");
     }
 

@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class CampagneRevisioneTest extends ProvaApi {
 
     static final String IMPIANTO = "00000000-0000-0000-0000-0000000000b1";
-    static final String CORSIA_4 = "00000000-0000-0000-0000-000000000104";
+    static final String CORSIA_4 = "00000000-0000-0000-0000-0000000000c2"; // la vasca piccola: le fasce della grande restano agli altri test
     static final Random CASO = new Random();
     static int ora = 0;
 
@@ -40,21 +40,21 @@ class CampagneRevisioneTest extends ProvaApi {
         String p1 = creaId(admin, "/api/stagioni/" + stagione + "/periodi", "{\"nome\":\"1° periodo\",\"dal\":\"" + dal + "\",\"al\":\"" + dal.plusDays(99) + "\"}");
         String p2 = creaId(admin, "/api/stagioni/" + stagione + "/periodi", "{\"nome\":\"2° periodo\",\"dal\":\"" + dal.plusDays(110) + "\",\"al\":\"" + dal.plusDays(200) + "\"}");
         String corso = creaId(coord, "/api/corsi", "{\"impiantoId\":\"" + IMPIANTO + "\",\"nome\":\"Rev corso " + sfx() + "\",\"tipo\":\"SCUOLA_NUOTO\"}");
-        String turno = nuovoTurno(coord, corso, dal.getDayOfWeek().getValue(), posti);
+        String turno = nuovoTurno(coord, corso, dal.getDayOfWeek().getValue(), posti, dal);
         return new Scena(admin, coord, segr, stagione, dal, dal.plusDays(99), p1, p2, corso, turno);
     }
 
     /** Un turno di sera (dopo le 21:15 non ci sono fasce con assetto): ogni turno ha il suo orario. */
-    private String nuovoTurno(ClientApi coord, String corso, int giorno, Integer posti) throws Exception {
-        return nuovoTurno(coord, corso, giorno, posti, "2026-01-04");
+    private String nuovoTurno(ClientApi coord, String corso, int giorno, Integer posti, LocalDate dal) throws Exception {
+        return nuovoTurno(coord, corso, giorno, posti, dal.toString(), dal.plusDays(363).toString());
     }
 
-    private String nuovoTurno(ClientApi coord, String corso, int giorno, Integer posti, String validaDal) throws Exception {
+    private String nuovoTurno(ClientApi coord, String corso, int giorno, Integer posti, String validaDal, String validaAl) throws Exception {
         int n = ora++;
         String inizio = String.format("%02d:%02d", 22 + (n / 12) % 2, (n % 12) * 5);
         String fine = String.format("%02d:%02d", 22 + (n / 12) % 2, (n % 12) * 5 + 4);
         var r = crea(coord, "/api/corsi/" + corso + "/lezioni", "{\"giornoSettimana\":" + giorno + ",\"inizio\":\"" + inizio + "\",\"fine\":\"" + fine
-            + "\",\"validaDal\":\"" + validaDal + "\",\"spazi\":[\"" + CORSIA_4 + "\"]" + (posti == null ? "" : ",\"posti\":" + posti) + "}");
+            + "\",\"validaDal\":\"" + validaDal + "\",\"validaAl\":\"" + validaAl + "\",\"spazi\":[\"" + CORSIA_4 + "\"]" + (posti == null ? "" : ",\"posti\":" + posti) + "}");
         return (String) mappa(r.get("valore")).get("id");
     }
 
@@ -143,7 +143,7 @@ class CampagneRevisioneTest extends ProvaApi {
         String campagna = campagnaAperta(s);
         prepara(s, campagna, isc);
         // un turno non ancora iniziato (valido dal primo giorno del periodo), scelto in una risposta: finisce nelle preferenze
-        String futuro = nuovoTurno(s.coord(), s.corso(), s.dal().getDayOfWeek().getValue(), 5, s.dal().toString());
+        String futuro = nuovoTurno(s.coord(), s.corso(), s.dal().getDayOfWeek().getValue(), 5, s.dal());
         String richiesta = (String) elenco(lista(s.coord().get("/api/campagne/" + campagna + "/richieste"))).getFirst().get("id");
         var risposta = s.segr().post("/api/campagne/richieste/" + richiesta + "/risposta", "{\"esito\":\"CONFERMA\",\"canale\":\"SPORTELLO\",\"turni\":[\"" + futuro + "\"]}");
         assertThat(risposta.statusCode()).as(risposta.body()).isEqualTo(200);
@@ -153,7 +153,7 @@ class CampagneRevisioneTest extends ProvaApi {
         assertThat(righe).hasSize(2);
         assertThat(righe[0]).startsWith("Non si può eliminare:").contains("campagna");
         // un turno senza richieste si elimina
-        String libero = nuovoTurno(s.coord(), s.corso(), s.dal().getDayOfWeek().getValue(), 5, s.dal().toString());
+        String libero = nuovoTurno(s.coord(), s.corso(), s.dal().getDayOfWeek().getValue(), 5, s.dal());
         assertThat(s.coord().delete("/api/lezioni/" + libero).statusCode()).isIn(200, 204);
     }
 }
