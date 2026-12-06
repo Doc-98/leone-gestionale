@@ -1,0 +1,144 @@
+package it.leonexiii.gestionale.pianovasca;
+
+import it.leonexiii.gestionale.identita.Utente;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * API pubblica del modulo per le campagne di iscrizione (ADR 0026): turni di un corso con i posti, esiti di fine stagione,
+ * livello successivo, passaggi di livello in attesa, e le azioni che cambiano le iscrizioni e le liste d'attesa.
+ *
+ * È solo una facciata: le regole (posti, soprannumero, uscita dalla lista d'attesa, passaggi) restano in
+ * {@code IscrizioniService} e {@code AttesaService}. Le azioni chiedono l'utente e i permessi sono quelli di sempre
+ * («Iscrizioni» nell'impianto del corso); le letture non li controllano, li controlla il modulo che le usa.
+ *
+ * Attenzione: se un'azione lancia un'eccezione (es. {@code Conflitto} «turno pieno») la transazione del chiamante è già
+ * segnata da annullare: chi la intercetta e prosegue riceve poi {@code UnexpectedRollbackException} al commit.
+ * Controlla prima (posti, {@link #turniDelCorso}) o usa una transazione separata.
+ */
+@Service
+public class Iscrizioni {
+
+    /** L'esito di fine stagione: passa al livello successivo o continua nello stesso (mai «bocciato»). */
+    public enum Esito { PASSA, CONTINUA }
+
+    /**
+     * Un turno valido nel periodo, con i posti (null = senza limite). {@code iscritti} sono le persone iscritte nel giorno
+     * chiesto, {@code occupati} quanti sono, {@code liberi} i posti meno gli occupati (negativo se in soprannumero).
+     */
+    public record Turno(UUID lezioneId, UUID corsoId, int giornoSettimana, LocalTime inizio, LocalTime fine, LocalDate validaDal,
+                        LocalDate validaAl, Integer posti, List<UUID> iscritti, int occupati, Integer liberi) {}
+
+    public record EsitoDato(UUID personaId, UUID corsoId, Esito esito) {}
+
+    /** Un passaggio di livello durante l'anno ancora in attesa di un posto nel corso nuovo. */
+    public record PassaggioInAttesa(UUID passaggioId, UUID personaId, UUID iscrizioneId, UUID daCorsoId, UUID aCorsoId) {}
+
+    public record IscrizioneFatta(UUID iscrizioneId, UUID lezioneId, UUID personaId, LocalDate dal) {}
+
+    public record VoceInAttesa(UUID attesaId, UUID lezioneId, UUID personaId, int posizione) {}
+
+    private final LezioneRepository lezioni;
+    private final CorsoRepository corsi;
+    private final IscrizioneRepository iscrizioni;
+    private final EsitoLivelloRepository esiti;
+    private final PassaggioLivelloRepository passaggi;
+    private final IscrizioniService iscrizioniService;
+    private final AttesaService attesaService;
+
+    Iscrizioni(LezioneRepository lezioni, CorsoRepository corsi, IscrizioneRepository iscrizioni, EsitoLivelloRepository esiti,
+               PassaggioLivelloRepository passaggi, IscrizioniService iscrizioniService, AttesaService attesaService) {
+        this.lezioni = lezioni;
+        this.corsi = corsi;
+        this.iscrizioni = iscrizioni;
+        this.esiti = esiti;
+        this.passaggi = passaggi;
+        this.iscrizioniService = iscrizioniService;
+        this.attesaService = attesaService;
+    }
+
+    /**
+     * I turni del corso validi in almeno un giorno del periodo {@code dal}..{@code al}, con gli iscritti nel {@code giorno}
+     * e i posti: in ordine di giorno della settimana e ora. Un corso spento non ha turni. Le date saltate di un turno sono
+     * eccezioni di un singolo giorno (il turno resta valido e i posti non cambiano): non si scartano.
+     */
+    @Transactional(readOnly = true)
+    public List<Turno> turniDelCorso(UUID corsoId, LocalDate dal, LocalDate al, LocalDate giorno) {
+        List<Lezione> validi = lezioni.deiCorsi(List.of(corsoId)).stream().filter(l -> l.getCorso().isAttivo())
+            .filter(l -> !l.getValidaDal().isAfter(al) && (l.getValidaAl() == null || !l.getValidaAl().isBefore(dal))).toList();
+        if (validi.isEmpty()) return List.of();
+        Map<UUID, List<UUID>> presenti = iscrizioni.nelPeriodo(validi.stream().map(Lezione::getId).toList(), giorno, giorno).stream()
+            .collect(Collectors.groupingBy(Iscrizione::getLezioneId, Collectors.mapping(Iscrizione::getPersonaId, Collectors.toList())));
+        return validi.stream().map(l -> {
+                List<UUID> iscritti = presenti.getOrDefault(l.getId(), List.of());
+                Integer posti = l.getPosti();
+                return new Turno(l.getId(), l.getCorso().getId(), l.getGiornoSettimana(), l.getInizio(), l.getFine(), l.getValidaDal(), l.getValidaAl(),
+                    posti, iscritti, iscritti.size(), posti == null ? null : posti - iscritti.size());
+            })
+            .sorted(Comparator.comparingInt(Turno::giornoSettimana).thenComparing(Turno::inizio)).toList();
+    }
+
+    /** Gli esiti di fine stagione dati nei corsi indicati. */
+    @Transactional(readOnly = true)
+    public List<EsitoDato> esiti(UUID stagioneId, Collection<UUID> corsiIds) {
+        if (corsiIds.isEmpty()) return List.of();
+        return esiti.findByStagioneIdAndCorsoIdIn(stagioneId, corsiIds).stream()
+            .map(e -> new EsitoDato(e.getPersonaId(), e.getCorsoId(), Esito.valueOf(e.getEsito().name()))).toList();
+    }
+
+    /** Per ogni corso indicato che ne ha uno, il corso del livello successivo. */
+    @Transactional(readOnly = true)
+    public Map<UUID, UUID> livelliSuccessivi(Collection<UUID> corsiIds) {
+        Map<UUID, UUID> out = new HashMap<>();
+        if (corsiIds.isEmpty()) return out;
+        corsi.findAllById(corsiIds).forEach(c -> {
+            if (c.getLivelloSuccessivoId() != null) out.put(c.getId(), c.getLivelloSuccessivoId());
+        });
+        return out;
+    }
+
+    /** I passaggi di livello ancora in attesa di posto, per le persone indicate. */
+    @Transactional(readOnly = true)
+    public List<PassaggioInAttesa> passaggiInAttesa(Collection<UUID> personeIds) {
+        if (personeIds.isEmpty()) return List.of();
+        List<UUID> sue = iscrizioni.findByPersonaIdIn(personeIds).stream().map(Iscrizione::getId).toList();
+        if (sue.isEmpty()) return List.of();
+        return passaggi.aperti(sue).stream()
+            .map(p -> new PassaggioInAttesa(p.getId(), p.getPersonaId(), p.getIscrizioneId(), p.getDaCorsoId(), p.getACorsoId())).toList();
+    }
+
+    /**
+     * Iscrive la persona al turno dal giorno indicato (oggi se manca). Se i posti sono finiti serve {@code soprannumero}
+     * confermato, altrimenti 409 «turno pieno»; la persona esce dalla lista d'attesa del turno e chiude un passaggio di livello.
+     */
+    @Transactional
+    public IscrizioneFatta iscrivi(Utente u, UUID lezioneId, UUID personaId, LocalDate dal, boolean soprannumero) {
+        var i = iscrizioniService.iscrivi(u, lezioneId, new IscrizioniService.NuovaIscrizione(personaId, null, dal, soprannumero));
+        return new IscrizioneFatta(i.iscrizioneId(), lezioneId, i.personaId(), i.dal());
+    }
+
+    /** Toglie un'iscrizione non ancora iniziata (il posto si libera); se è già iniziata 409. */
+    @Transactional
+    public void togliIscrizioneNonIniziata(Utente u, UUID iscrizioneId) {
+        iscrizioniService.togliNonIniziata(u, iscrizioneId);
+    }
+
+    /**
+     * Mette la persona in lista d'attesa del turno, in coda per ordine di arrivo. Mancano ancora (arrivano con lo schema
+     * della fase 1) la richiesta di origine, «aspetta fino al» e l'ordine di graduatoria.
+     */
+    @Transactional
+    public VoceInAttesa aggiungiInAttesa(Utente u, UUID personaId, UUID lezioneId, String nota) {
+        var v = attesaService.aggiungi(u, lezioneId, new AttesaService.NuovaAttesa(personaId, null, nota));
+        return new VoceInAttesa(v.id(), lezioneId, v.personaId(), v.posizione());
+    }
+}
