@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
 import { aggiungiGiorni, iso } from '../lib/date';
 import { schermo } from '../lib/schermo.svelte';
 import { sessione } from '../lib/sessione.svelte';
@@ -254,6 +255,31 @@ describe('Riconferme', () => {
     });
     expect(prepara_).toBeTruthy();
     await waitFor(() => expect(location.hash).toBe('#/campagne/c1/riconferme?coda=daInviare'));
+  });
+
+  it('nell\'anteprima le righe stanno in gruppi per corso, chiusi di base, che si aprono dal titolo', async () => {
+    location.hash = '#/campagne/c1/riconferme?prepara=1';
+    const r = (id: string, nome: string, extra: object = {}) => ({
+      iscrizioneId: id, personaId: `p-${id}`, nome, cognome: 'Prova', eta: 8, daCorsoId: 'k1', daCorso: 'Delfino Giallo',
+      daTurno: null, esito: 'PASSA', corsoPropostoId: 'k2', corsoProposto: 'Delfino Verde', turnoPropostoId: null, avvisi: ['PASSAGGIO'], preparabile: true, ...extra,
+    });
+    prepara({
+      'GET /api/campagne/c1/riconferme/anteprima': () => ({
+        dataRiferimento: '2027-06-01',
+        righe: [r('i1', 'Dario'), r('i2', 'Greta', { daCorsoId: 'k2', daCorso: 'Delfino Verde' })],
+        quanti: { righe: 2, preparabili: 2, senzaEsito: 0, senzaLivelloSuccessivo: 0, fuoriCampagna: 0, passaggi: 2, giaPreparate: 0 },
+      }),
+    });
+    render(Riconferme);
+    expect((await screen.findByRole('button', { name: /Delfino Giallo · 1/ })).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /Delfino Verde · 1/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById('corso-k1')!.hidden).toBe(true);
+    expect(document.getElementById('corso-k2')!.hidden).toBe(true);
+    screen.getByRole('button', { name: /Delfino Giallo · 1/ }).click();
+    await tick();
+    expect(screen.getByRole('button', { name: /Delfino Giallo · 1/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById('corso-k1')!.hidden).toBe(false);
+    expect(document.getElementById('corso-k2')!.hidden).toBe(true);
   });
 
   it('un 409 PERIODO_INIZIATO dell\'anteprima si mostra come messaggio a due righe', async () => {

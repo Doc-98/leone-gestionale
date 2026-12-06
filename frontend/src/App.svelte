@@ -79,6 +79,8 @@
     /** Nome nella barra in basso (corto: con cinque celle su 320 px non va a capo); senza, la voce non può starci (le impostazioni). */
     breve?: string;
     titolo: string;
+    /** Titolo corto sotto i 480 px, dove quello intero andrebbe in ellissi. */
+    titoloBreve?: string;
     gruppo: 'Il mio lavoro' | 'Piscina' | 'Accessi' | 'Gestione' | 'Impostazioni' | 'Account';
     /** Le impostazioni stanno tutte sotto un'unica voce, divise per area (con una riga di spiegazione per l'elenco). */
     area?: AreaImpostazioni;
@@ -118,7 +120,7 @@
     // ── Impostazioni: tutte sotto una voce, per area (ADR 0024) ──
     { id: 'societa', nome: 'Dati, stagioni e gruppi', titolo: 'Dati, stagioni e gruppi', gruppo: 'Impostazioni', area: 'La società', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'societa',
       spiega: 'Chi siamo, stagioni e gruppi', dettaglio: 'Chi è la società (compare su ricevute ed email), le sue stagioni con la quota associativa e i gruppi di clienti.' },
-    { id: 'campagne-impostazioni', nome: 'Campagne di iscrizione', titolo: 'Campagne di iscrizione', gruppo: 'Impostazioni', area: 'La società', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'campagne',
+    { id: 'campagne-impostazioni', nome: 'Campagne di iscrizione', titolo: 'Campagne di iscrizione', titoloBreve: 'Campagne', gruppo: 'Impostazioni', area: 'La società', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'campagne',
       spiega: 'Durate, scadenze, criteri, testi', dettaglio: 'Quanto tempo hanno le famiglie per rispondere, se le proposte scadono da sole, i criteri della graduatoria e i testi delle email delle campagne di iscrizione.' },
     { id: 'calendario', nome: 'Calendario della stagione', titolo: 'Calendario della stagione', gruppo: 'Impostazioni', area: 'La società', permessi: ['IMPOSTAZIONI', 'PIANO_MODIFICA'], larga: true, icona: 'calendario',
       spiega: 'Giorni di chiusura', dettaglio: 'Giorni di chiusura e a orario ridotto: niente turni dello staff né lezioni in quei giorni.' },
@@ -548,7 +550,7 @@
           <header class="testa">
             <div>
               <div class="briciole lbl">Impostazioni · {corrente.area}</div>
-              <h1 class="page-title">{corrente.titolo}</h1>
+              <h1 class="page-title">{schermo.stretta ? (corrente.titoloBreve ?? corrente.titolo) : corrente.titolo}</h1>
               {#if corrente.spiega}<p class="muted nomargin spiega">{corrente.spiega}{#if corrente.dettaglio}<Fumetto tema="questa pagina">{corrente.dettaglio}</Fumetto>{/if}</p>{/if}
             </div>
           </header>
@@ -573,7 +575,7 @@
       {:else}
         {#if !corrente.barra}
           <!-- la testata a tre righe anche per le impostazioni: avatar, «Torna alle impostazioni» come pulsante-icona e il fumetto accanto al titolo -->
-          <BarraPagina titolo={corrente.titolo} indietro={inImpostazioni ? { etichetta: 'Torna alle impostazioni', href: '#/impostazioni' } : undefined}>
+          <BarraPagina titolo={schermo.stretta ? (corrente.titoloBreve ?? corrente.titolo) : corrente.titolo} indietro={inImpostazioni ? { etichetta: 'Torna alle impostazioni', href: '#/impostazioni' } : undefined}>
             {#snippet dopoTitolo()}{#if inImpostazioni && corrente.dettaglio}<Fumetto tema="questa pagina">{corrente.dettaglio}</Fumetto>{/if}{/snippet}
           </BarraPagina>
         {/if}

@@ -206,7 +206,7 @@
         <div class="riga-imp colonna">
           <span class="t"><b>{t.titolo}</b><span>{t.quando}</span></span>
           <label class="field"><span class="muted small">Oggetto</span><input class="inp" bind:value={bozza.testi[t.chiave].oggetto} disabled={!puo} maxlength="200" autocomplete="off" aria-label="Oggetto: {t.titolo}" aria-invalid={!bozza.testi[t.chiave].oggetto.trim()} /></label>
-          <label class="field"><span class="muted small">Testo</span><textarea class="inp testo" rows="6" bind:value={bozza.testi[t.chiave].testo} disabled={!puo} aria-label="Testo: {t.titolo}" aria-invalid={!bozza.testi[t.chiave].testo.trim()}></textarea></label>
+          <label class="field"><span class="muted small">Testo</span><textarea class="inp testo" rows="8" bind:value={bozza.testi[t.chiave].testo} disabled={!puo} aria-label="Testo: {t.titolo}" aria-invalid={!bozza.testi[t.chiave].testo.trim()}></textarea></label>
           <span class="muted small">Segnaposto: {SEGNAPOSTO.map(([, s]) => s).join(' ')}</span>
         </div>
       {/each}
@@ -228,9 +228,14 @@
   .crit { display: inline-flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
   .arrivo { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-10) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-sunken); }
   .aggiunta { display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-12); border: 1px dashed var(--line-dashed); border-radius: var(--radius-md); }
-  .aggiunta select.inp { appearance: auto; height: 40px; }
+  .aggiunta select.inp { appearance: auto; }
   .azioni-a { display: flex; justify-content: flex-end; gap: var(--space-8); }
   .prefisso { width: 120px; text-align: center; }
+  /* i segmentati di questa pagina hanno il pulsante alto 44 px davvero */
+  .ctl :global(.seg button), .aggiunta :global(.seg button) { min-height: 44px; }
+  .aggiunta select.inp { height: 44px; }
   .colonna { flex-direction: column; align-items: stretch; }
-  .testo { min-height: 120px; resize: vertical; font: inherit; }
+  /* la colonna non allarga il titolo (il `flex-basis` di 240 px della riga diventerebbe un'altezza) */
+  .colonna > :global(.t) { flex: 0 0 auto; }
+  .testo { min-height: 160px; resize: vertical; font: inherit; }
 </style>

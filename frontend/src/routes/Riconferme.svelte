@@ -272,7 +272,7 @@
   {:else}
     <div class="colonne-p">
       <div class="princ">
-        <div class="riep" role="group" aria-label="Filtra per stato">
+        <div class="riep cinque" role="group" aria-label="Filtra per stato">
           {#each TILE as t (t)}
             <button type="button" class="tile" class:scelto={codaAttiva === t} aria-pressed={codaAttiva === t} onclick={() => vai(hash({ coda: t, richiesta: null }))}>
               <span class="lbl">{NOME_CODA[t]}</span><span class="v">{conti[t]}</span><span class="n">{note[t]}</span>
@@ -386,5 +386,4 @@
     .az :global(.btn) { flex: 1 1 auto; }
     .scelta-corso { width: 100%; }
   }
-  @media (max-width: 1023px) { .riep { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

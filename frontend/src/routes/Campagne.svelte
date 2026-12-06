@@ -213,7 +213,7 @@
           <div class="testa">
             <h2>{c.nome}</h2>
             <span class={classeStato(c.stato)}>{NOME_STATO_CAMPAGNA[c.stato]}</span>
-            <span class="muted small riga-dati">{periodoRighe} · {quanti(c.corsi.length, 'corso', 'corsi')} · codici {c.prefisso}-</span>
+            <span class="muted small riga-dati">{periodoRighe} · {quanti(c.corsi.length, 'corso', 'corsi')} · codici {c.prefisso}</span>
             <span class="grow"></span>
             {#if vociCampagna.length}<MenuAltro voci={vociCampagna} etichetta="Altre azioni della campagna" />{/if}
           </div>
@@ -257,12 +257,12 @@
 
         {#if co}
           {@const prossima = c.prossimaScadenza}
-          <div class="riep">
+          <div class="riep cinque">
             <a class="tile" href={indirizzoRiconferme(c.id, { coda: 'tutte' })}><span class="lbl">Riconferme</span><span class="v">{co.accettate + co.iscritte} / {co.totale}</span><span class="n">confermate · {co.iscritte} già iscritte</span></a>
             <a class="tile" class:t-warn={co.proposte > 0} href={indirizzoRiconferme(c.id, { coda: 'aspettano' })}><span class="lbl">Aspettano risposta</span><span class="v">{co.proposte}</span>
               <span class="n">{prossima ? `${c.quantiAllaProssimaScadenza} scadono ${giornoScadenza(prossima, oggi)}` : 'nessuna scadenza'}</span></a>
             <a class="tile" class:t-warn={co.daProporre > 0} href={indirizzoRiconferme(c.id, { coda: 'daInviare' })}><span class="lbl">Da inviare</span><span class="v">{co.daProporre}</span>
-              <span class="n">{co.daChiamare ? `${co.daChiamare} senza email: da chiamare` : 'proposte non ancora partite'}</span></a>
+              <span class="n">{co.daChiamare ? `${co.daChiamare} da chiamare` : 'da inviare'}</span></a>
             <a class="tile" class:t-warn={co.scadute > 0} href={indirizzoRiconferme(c.id, { coda: 'scadute' })}><span class="lbl">Scadute</span><span class="v">{co.scadute}</span><span class="n">ripristinabili</span></a>
             <div class="tile spento" aria-disabled="true" title="Arriva con le prossime versioni"><span class="lbl">Richieste nuove</span><span class="v">—</span><span class="n">{c.raccoltaDal ? `dal ${dataBreve(c.raccoltaDal).slice(0, 5)}` : 'da fissare'}</span></div>
           </div>
@@ -288,7 +288,7 @@
           <div class="lbl">Per confermare</div>
           <div class="small">Senza pagare · scadenza automatica {c.scadenzaAutomatica ? 'accesa' : 'spenta'}</div>
           <div class="lbl">Chiusura delle precedenze</div>
-          <div class="small m">{c.chiusuraPrecedenze ? dataBreve(c.chiusuraPrecedenze) : 'da fissare'}</div>
+          <div class="small" class:m={!!c.chiusuraPrecedenze}>{c.chiusuraPrecedenze ? dataBreve(c.chiusuraPrecedenze) : 'da fissare'}</div>
           {#if c.azioni.modifica}
             <div class="azioni-p"><button type="button" class="btn btn-sm btn-secondary" onclick={() => (foglio = { tipo: 'campagna' })}><Icona nome="matita" />Modifica le impostazioni…</button></div>
           {/if}
@@ -356,6 +356,9 @@
   .msg-c { padding: 0 var(--space-16) var(--space-14); }
 
   .tile.spento { opacity: 0.6; cursor: default; }
+  /* la tabella dei corsi sta nella card: il primo e l'ultimo campo hanno il respiro dei bordi */
+  .corsi-c :global(.piatta th:first-child), .corsi-c :global(.piatta td:first-child) { padding-left: var(--space-16); }
+  .corsi-c :global(.piatta th:last-child), .corsi-c :global(.piatta td:last-child) { padding-right: var(--space-16); }
   .corso-c { display: inline-flex; align-items: center; gap: var(--space-8); }
   .pallino { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
   .esaurito { color: var(--warn); }
@@ -374,7 +377,7 @@
     .fase-tel { display: block; padding-bottom: var(--space-10); }
     .adesso { flex-direction: column; align-items: stretch; }
     .adesso :global(.btn) { width: 100%; }
-    .riep { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .frase { flex: 0 0 auto; }
     .riga-dati { white-space: normal; flex-basis: 100%; order: 3; }
   }
 </style>

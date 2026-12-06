@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icona from '../Icona.svelte';
   import StatoVuoto from '../StatoVuoto.svelte';
   import { api, messaggioErrore, type Anteprima, type Campagna, type EsitoPreparazione, type RigaAnteprima } from '../../lib/api';
   import { eta } from '../../lib/attesa';
@@ -23,6 +24,9 @@
   let caricataKo = $state(false);
   /** Il corso scelto a mano per una riga (iscrizione → corso). */
   let scelte = $state<Record<string, string>>({});
+  /** I corsi aperti: di base tutti chiusi (le righe possono essere centinaia). */
+  let aperti = $state<Set<string>>(new Set());
+  const alterna = (id: string) => { const n = new Set(aperti); if (n.has(id)) n.delete(id); else n.add(id); aperti = n; };
 
   $effect(() => {
     const id = campagna.id;
@@ -82,8 +86,16 @@
       <div class="avvisi" role="list" aria-label="Da guardare prima di preparare">{#each avvisi as a (a)}<span class="pill warn" role="listitem">{a}</span>{/each}</div>
     {/if}
     {#each perCorso as g (g.corsoId)}
-      <div class="lbl corso-t">{g.nome} · {g.righe.length}</div>
-      <ul class="righe">
+      {@const aperto = aperti.has(g.corsoId)}
+      {@const daGuardare = g.righe.filter((x) => conTendina(x)).length}
+      <h3 class="corso-h">
+        <button type="button" class="corso-t" aria-expanded={aperto} aria-controls="corso-{g.corsoId}" onclick={() => alterna(g.corsoId)}>
+          <Icona nome={aperto ? 'su' : 'giu'} />
+          <span class="lbl">{g.nome} · {g.righe.length}</span>
+          {#if daGuardare}<span class="pill warn">{daGuardare} da guardare</span>{/if}
+        </button>
+      </h3>
+      <ul class="righe" id="corso-{g.corsoId}" hidden={!aperto}>
         {#each g.righe as r (r.iscrizioneId)}
           <li class="riga" class:esclusa={!inclusa(r) && !conTendina(r)}>
             <div class="chi">
@@ -117,8 +129,12 @@
   .testa h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 800; white-space: nowrap; }
   .grow { flex: 1 1 auto; }
   .avvisi { display: flex; flex-wrap: wrap; gap: var(--space-8); padding: 0 var(--space-16) var(--space-12); }
-  .corso-t { padding: var(--space-10) var(--space-16) var(--space-4); border-top: 1px solid var(--line-soft); }
+  .corso-h { margin: 0; border-top: 1px solid var(--line-soft); font: inherit; }
+  .corso-t { display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: 48px; padding: var(--space-6) var(--space-16); border: none; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+  .corso-t:hover { background: var(--surface-sunken); }
+  .corso-t :global(.ic) { width: 16px; height: 16px; flex-shrink: 0; color: var(--muted); }
   .righe { list-style: none; margin: 0; padding: 0; }
+  .righe[hidden] { display: none; }
   .riga { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); padding: var(--space-8) var(--space-16); min-height: 56px; border-top: 1px solid var(--line-soft); }
   .riga.esclusa { opacity: 0.6; }
   .chi { display: flex; flex-direction: column; flex: 1 1 220px; min-width: 0; }

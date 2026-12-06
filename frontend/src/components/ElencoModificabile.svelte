@@ -341,12 +341,14 @@
   .r { display: flex; align-items: center; gap: var(--space-8); min-height: 56px; padding: var(--space-6) 0; }
   .contenuto { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
   /* riga spenta: a farla tenue è la pagina, solo sul nome (i tag restano al contrasto pieno); i controlli restano pieni */
-  .ctl { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); width: calc(50px + var(--space-8) + 40px); flex-shrink: 0; }
-  .ctl.solo-cestino { width: 40px; }
+  .ctl { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); width: calc(50px + var(--space-8) + 44px); flex-shrink: 0; }
+  .ctl.solo-cestino { width: 44px; }
+  /* maniglia e cestino: 44 px veri (non solo l'area invisibile) */
+  .r :global(.azione) { width: 44px; height: 44px; }
   .sotto-riga { padding: 0 0 var(--space-8); min-width: 0; }
-  .sotto-riga.con-maniglia { padding-left: calc(40px + var(--space-8)); }
+  .sotto-riga.con-maniglia { padding-left: calc(44px + var(--space-8)); }
   .ctl:has(:global(.azione.armata)) .switch { display: none; }
-  .posto-azione { width: 40px; height: 40px; flex-shrink: 0; }
+  .posto-azione { width: 44px; height: 44px; flex-shrink: 0; }
   .ctl :global(.azione.danger:hover:not(:disabled)) { background: var(--ferma-bg); color: var(--ferma-fg); }
   .apri { background: none; border: none; padding: var(--space-6) 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm); }
   .apri:hover { color: var(--cloro-ink); }

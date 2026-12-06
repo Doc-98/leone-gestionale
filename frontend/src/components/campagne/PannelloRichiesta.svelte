@@ -45,8 +45,8 @@
 
 <div class="pannello">
   <div class="intesta">
+    <!-- il nome sta già nel titolo del pannello o del foglio: qui solo età ed esito -->
     <div class="nomi">
-      <b class="nome">{chi}</b>
       <span class="muted small">{[richiesta.esito ? `Esito ${richiesta.daCorso ?? richiesta.corso}: ${richiesta.esito === 'PASSA' ? 'passa' : 'continua'}` : '', eta(richiesta.eta)].filter(Boolean).join(' · ')}</span>
     </div>
     {#if voci.length}<MenuAltro {voci} etichetta="Altre azioni su {chi}" />{/if}
@@ -72,7 +72,7 @@
 
   <div class="lbl">Proposta</div>
   {#if p}
-    <div class="small"><b>{richiesta.corso}</b>{#if p.turni.length} · {p.turni.map((t) => turnoSettimanale(t.giornoSettimana, t.inizio, t.fine, true)).join(', ')}{:else} · turno da assegnare{/if}{#if richiesta.stessoTurno} · stesso orario{/if}</div>
+    <div class="small"><b>{richiesta.corso}</b>{#if p.turni.length}{' · '}{p.turni.map((t) => turnoSettimanale(t.giornoSettimana, t.inizio, t.fine, true)).join(', ')}{:else}{' · turno da assegnare'}{/if}{#if richiesta.stessoTurno}{' · stesso orario'}{/if}</div>
     {#if rigaProposta}<div class="muted small">{rigaProposta}</div>{/if}
   {:else}
     <span class="muted small">Non ancora proposta.</span>
@@ -99,7 +99,6 @@
   .pannello { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
   .intesta { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-8); }
   .nomi { display: flex; flex-direction: column; min-width: 0; }
-  .nome { font-family: var(--font-display); font-size: var(--text-lg); overflow-wrap: anywhere; }
   .tags { display: flex; flex-wrap: wrap; gap: var(--space-6); }
   .nomargin { margin: 0; }
   .tutore { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-6) 0; border-top: 1px solid var(--line-soft); overflow-wrap: anywhere; }

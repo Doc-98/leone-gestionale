@@ -9,7 +9,6 @@
   } from '../../lib/api';
   import { haPosto, testoPeriodo, testoPosti, testoRate } from '../../lib/campagne';
   import { dataAgenda, iso, turnoSettimanale } from '../../lib/date';
-  import { impila } from '../../lib/impila';
   import { euro, importoNonValido, numeroDa, perCampo } from '../../lib/numeri';
   import { sessione } from '../../lib/sessione.svelte';
 
@@ -188,7 +187,7 @@
   >
     <p class="sotto-titolo muted small">{sottotitolo}</p>
 
-    <div class="seg" style:--n="2" use:impila role="group" aria-label="Risposta">
+    <div class="seg" style:--n="2" role="group" aria-label="Risposta">
       <button type="button" aria-pressed={esito === 'CONFERMA'} onclick={() => { esito = 'CONFERMA'; avviso = ''; }}>{accettata ? 'Iscrivi' : 'Conferma'}</button>
       <button type="button" aria-pressed={esito === 'RINUNCIA'} onclick={() => { esito = 'RINUNCIA'; avviso = ''; }}>Rinuncia</button>
     </div>

@@ -72,7 +72,7 @@ describe('Campagne', () => {
     expect(nuove.textContent).toContain('Richieste nuove');
     expect(nuove).toHaveAttribute('aria-disabled', 'true');
     expect(nuove.tagName).not.toBe('A');
-    expect(screen.getByText('2 senza email: da chiamare')).toBeTruthy();
+    expect(screen.getByText('2 da chiamare')).toBeTruthy();
   });
 
   it('la tabella dei corsi ha le colonne del mockup e i posti liberi', async () => {
