@@ -33,16 +33,28 @@ public class Societa {
         }
     }
 
+    /** Un periodo della stagione (ADR 0026): dentro la stagione, senza accavallarsi con gli altri. */
+    public record Periodo(UUID id, UUID stagioneId, String nome, LocalDate dal, LocalDate al) {}
+
+    /** Un periodo con quante campagne lo usano e se si può eliminare (se no, perché: due righe). */
+    public record PeriodoConUsi(Periodo periodo, int campagne, boolean eliminabile, String motivoBlocco) {}
+
+    public record NuovoPeriodo(String nome, LocalDate dal, LocalDate al) {}
+
     public record NuovaStagione(String nome, LocalDate dal, LocalDate al, BigDecimal quota, Boolean quotaRimborsabile) {}
 
     private final DatiSocietaRepository dati;
     private final StagioneRepository stagioni;
     private final List<UsiStagione> usi;
+    private final PeriodoRepository periodi;
+    private final List<UsiPeriodo> usiPeriodi;
 
-    Societa(DatiSocietaRepository dati, StagioneRepository stagioni, List<UsiStagione> usi) {
+    Societa(DatiSocietaRepository dati, StagioneRepository stagioni, List<UsiStagione> usi, PeriodoRepository periodi, List<UsiPeriodo> usiPeriodi) {
         this.dati = dati;
         this.stagioni = stagioni;
         this.usi = usi;
+        this.periodi = periodi;
+        this.usiPeriodi = usiPeriodi;
     }
 
     @Transactional(readOnly = true)
@@ -123,6 +135,10 @@ public class Societa {
             }
         }
         s.modifica(in);
+        for (PeriodoStagione p : periodi.findByStagioneIdOrderByDal(id))
+            if (p.getDal().isBefore(s.getDal()) || p.getAl().isAfter(s.getAl()))
+                throw new Conflitto("Non si può cambiare la stagione: il periodo «" + p.dto().nome() + "» resterebbe fuori dalle nuove date.\n"
+                    + "Cambia prima le date del periodo: oppure scegli date che lo comprendono.", "PERIODI_FUORI_STAGIONE");
         stagioni.flush();
         return s.dto();
     }
@@ -136,8 +152,93 @@ public class Societa {
         StagioneSportiva s = stagioni.findById(id).orElseThrow(() -> new NonTrovato("Stagione non trovata."));
         Optional<String> blocco = motivoBlocco(s.dto());
         if (blocco.isPresent()) throw new Conflitto(blocco.get());
+        // i periodi sono impostazioni della stagione: se ne vanno con lei (una campagna che li usa blocca già la stagione)
+        periodi.deleteAll(periodi.findByStagioneIdOrderByDal(id));
+        periodi.flush();
         stagioni.delete(s);
         stagioni.flush();
+    }
+
+    // ── Periodi della stagione ─────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<Periodo> periodi(UUID stagioneId) {
+        return periodi.findByStagioneIdOrderByDal(stagioneId).stream().map(PeriodoStagione::dto).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Periodo> periodo(UUID id) {
+        return id == null ? Optional.empty() : periodi.findById(id).map(PeriodoStagione::dto);
+    }
+
+    /** I periodi della stagione con l'uso che ne fanno le campagne. */
+    @Transactional(readOnly = true)
+    public List<PeriodoConUsi> periodiConUsi(UUID stagioneId) {
+        stagioneSola(stagioneId);
+        return periodi(stagioneId).stream().map(this::conUsi).toList();
+    }
+
+    public PeriodoConUsi conUsi(Periodo p) {
+        int campagne = usiPeriodi.stream().mapToInt(u -> u.campagne(p.id())).sum();
+        String blocco = campagne == 0 ? null : "Non si può eliminare: il periodo «" + p.nome() + "» è usato da "
+            + (campagne == 1 ? "1 campagna di iscrizione" : campagne + " campagne di iscrizione") + ".\nResta com'è: un periodo già usato non si elimina.";
+        return new PeriodoConUsi(p, campagne, campagne == 0, blocco);
+    }
+
+    @Transactional
+    public PeriodoConUsi creaPeriodo(UUID stagioneId, NuovoPeriodo in) {
+        Stagione s = stagioneSola(stagioneId);
+        controllaPeriodo(s, in, null);
+        PeriodoStagione p = new PeriodoStagione(stagioneId);
+        p.modifica(in.nome().strip(), in.dal(), in.al());
+        return conUsi(periodi.saveAndFlush(p).dto());
+    }
+
+    @Transactional
+    public PeriodoConUsi modificaPeriodo(UUID stagioneId, UUID periodoId, NuovoPeriodo in) {
+        Stagione s = stagioneSola(stagioneId);
+        PeriodoStagione p = periodoDi(stagioneId, periodoId);
+        controllaPeriodo(s, in, periodoId);
+        boolean cambiaDate = !in.dal().equals(p.getDal()) || !in.al().equals(p.getAl());
+        if (cambiaDate && usiPeriodi.stream().mapToInt(u -> u.campagneAperteOChiuse(periodoId)).sum() > 0)
+            throw new Conflitto("Non si possono cambiare le date: una campagna già aperta usa il periodo «" + p.dto().nome() + "».\n"
+                + "Il nome si può cambiare: per le date serve un altro periodo.", "PERIODO_USATO");
+        p.modifica(in.nome().strip(), in.dal(), in.al());
+        periodi.flush();
+        return conUsi(p.dto());
+    }
+
+    @Transactional
+    public void eliminaPeriodo(UUID stagioneId, UUID periodoId) {
+        stagioneSola(stagioneId);
+        PeriodoStagione p = periodoDi(stagioneId, periodoId);
+        PeriodoConUsi u = conUsi(p.dto());
+        if (!u.eliminabile()) throw new Conflitto(u.motivoBlocco(), "PERIODO_USATO");
+        periodi.delete(p);
+        periodi.flush();
+    }
+
+    private Stagione stagioneSola(UUID id) {
+        return stagione(id).orElseThrow(() -> new NonTrovato("Non si trova la stagione: forse è stata eliminata.\nAggiorna la pagina: poi scegli di nuovo la stagione."));
+    }
+
+    private PeriodoStagione periodoDi(UUID stagioneId, UUID periodoId) {
+        return periodi.findById(periodoId).filter(p -> p.getStagioneId().equals(stagioneId))
+            .orElseThrow(() -> new NonTrovato("Non si trova il periodo: forse è stato eliminato.\nAggiorna la pagina: l'elenco è già cambiato."));
+    }
+
+    private void controllaPeriodo(Stagione s, NuovoPeriodo in, UUID escludi) {
+        if (in == null || in.nome() == null || in.nome().isBlank() || in.nome().strip().length() > 60)
+            throw new IllegalArgumentException("Non si può salvare il periodo: manca il nome, o è più lungo di 60 caratteri.\nScrivi un nome breve (es. «1° periodo»): poi salva di nuovo.");
+        if (in.dal() == null || in.al() == null || in.dal().isAfter(in.al()))
+            throw new IllegalArgumentException("Non si può salvare il periodo: la fine è prima dell'inizio.\nControlla le date: l'ultimo giorno è uguale o dopo il primo.");
+        if (in.dal().isBefore(s.dal()) || in.al().isAfter(s.al()))
+            throw new IllegalArgumentException("Non si può salvare il periodo: esce dalla stagione " + s.nome() + ".\nScegli date comprese tra il " + s.dal() + " e il " + s.al() + ".");
+        for (PeriodoStagione x : periodi.findByStagioneIdOrderByDal(s.id())) {
+            if (x.getId().equals(escludi)) continue;
+            if (!in.dal().isAfter(x.getAl()) && !in.al().isBefore(x.getDal()))
+                throw new Conflitto("Non si può salvare il periodo: si accavalla con «" + x.dto().nome() + "».\nCambia le date: due periodi della stessa stagione non si accavallano.", "PERIODI_ACCAVALLATI");
+        }
     }
 
     /** Perché la stagione non si elimina adesso (due righe: cosa la usa, cosa fare), o vuoto se si può. */

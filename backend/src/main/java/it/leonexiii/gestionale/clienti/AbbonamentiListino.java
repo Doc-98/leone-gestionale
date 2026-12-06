@@ -31,9 +31,18 @@ public class AbbonamentiListino {
     /**
      * Una vendita dal listino. {@code importo} solo se diverso dal proposto (con {@code motivoImporto}); {@code corsoId} solo
      * se l'offerta vale per più corsi; {@code volteASettimana} per i corsi; {@code al} se diverso dalla fine proposta.
+     * {@code importoProposto}: l'importo che il chiamante propone al posto di quello del listino (es. in proporzione ai mesi di
+     * un periodo): la scheda lo tratta come il proposto, quindi senza permessi in più; un importo diverso da questo vuole
+     * «Cambiare l'importo proposto» e il motivo, come sempre. Null = il proposto del listino.
      */
     public record Vendita(UUID offertaId, UUID corsoId, Integer volteASettimana, LocalDate dal, LocalDate al, BigDecimal importo,
-                          String motivoImporto, String note) {}
+                          String motivoImporto, String note, BigDecimal importoProposto) {
+        /** Una vendita all'importo proposto dal listino. */
+        public Vendita(UUID offertaId, UUID corsoId, Integer volteASettimana, LocalDate dal, LocalDate al, BigDecimal importo,
+                       String motivoImporto, String note) {
+            this(offertaId, corsoId, volteASettimana, dal, al, importo, motivoImporto, note, null);
+        }
+    }
 
     /** Quanto non è più dovuto (rate annullate) e il rimborso accreditato, se c'è. */
     public record EsitoRecesso(BigDecimal annullato, Listino.Rimborso rimborso) {}
@@ -63,7 +72,7 @@ public class AbbonamentiListino {
         richiedi(u, impiantoId);
         if (v.offertaId() == null) throw new IllegalArgumentException("Non si può vendere: manca l'offerta del listino.\nScegli l'offerta: poi vendi di nuovo.");
         return schede.nuovoAbbonamento(u, personaId, new SchedaClientiService.NuovoAbbonamento(null, v.corsoId(), v.volteASettimana(), null, v.dal(),
-            v.al(), v.importo(), v.note(), v.offertaId(), v.motivoImporto()));
+            v.al(), v.importo(), v.note(), v.offertaId(), v.motivoImporto()), v.importoProposto());
     }
 
     /** Il rimborso proposto se si recede in quella data (oggi se manca); vuoto se l'abbonamento non viene dal listino o la regola è spenta. */

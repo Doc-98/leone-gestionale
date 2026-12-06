@@ -33,7 +33,7 @@ class IscrizioniService {
                        LocalDate dal, LocalDate al, Boolean presente) {}
 
     record ElencoIscritti(UUID lezioneId, UUID corsoId, String corso, int giornoSettimana, LocalTime inizio, LocalTime fine,
-                          LocalDate data, boolean siTiene, Integer posti, List<IscrittoDto> iscritti,
+                          LocalDate data, boolean siTiene, Integer posti, int postiTenuti, List<IscrittoDto> iscritti,
                           boolean puoSegnarePresenze, boolean puoIscrivere) {}
 
     record NuovaPersona(String nome, String cognome, LocalDate dataNascita) {}
@@ -60,9 +60,11 @@ class IscrizioniService {
     private final AttesaEventoRepository eventiAttesa;
     private final java.time.Clock orologio;
     private final Passaggi passaggi;
+    private final List<PostiTenuti> postiTenuti;
 
     IscrizioniService(LezioneRepository lezioni, IscrizioneRepository iscrizioni, PresenzaRepository presenze, Persone persone, AccessoPiano accesso,
-                      AttesaRepository attese, AttesaEventoRepository eventiAttesa, java.time.Clock orologio, Passaggi passaggi) {
+                      AttesaRepository attese, AttesaEventoRepository eventiAttesa, java.time.Clock orologio, Passaggi passaggi, List<PostiTenuti> postiTenuti) {
+        this.postiTenuti = postiTenuti;
         this.passaggi = passaggi;
         this.attese = attese;
         this.eventiAttesa = eventiAttesa;
@@ -98,16 +100,23 @@ class IscrizioniService {
         boolean siTiene = siTiene(l, giorno);
         boolean segna = siTiene && !giorno.isAfter(LocalDate.now(FUSO)) && (istruttore || coordinatore);
         return new ElencoIscritti(l.getId(), l.getCorso().getId(), l.getCorso().getNome(), l.getGiornoSettimana(), l.getInizio(), l.getFine(),
-            giorno, siTiene, l.getPosti(), elenco, segna, iscrive);
+            giorno, siTiene, l.getPosti(), tenutiDa(lezioneId, giorno, attive.stream().map(Iscrizione::getPersonaId).collect(Collectors.toSet())).size(),
+            elenco, segna, iscrive);
     }
 
     @Transactional
     IscrittoDto iscrivi(Utente u, UUID lezioneId, NuovaIscrizione in) {
+        return iscrivi(u, lezioneId, in, null);
+    }
+
+    /** Come sopra, con l'ultimo giorno di frequenza già dato alla creazione (non resta mai, nemmeno per un attimo, senza fine). */
+    @Transactional
+    IscrittoDto iscrivi(Utente u, UUID lezioneId, NuovaIscrizione in, LocalDate al) {
         Lezione l = lezione(lezioneId);
         if (!accesso.gestisceIscrizioni(u, impianto(l))) throw new AccessDeniedException("Non puoi iscrivere: ti manca il permesso «Iscrizioni».\nChiedi a chi gestisce i ruoli: può dartelo.");
         LocalDate dal = in.dal() != null ? in.dal() : LocalDate.now(FUSO);
         if (l.getValidaAl() != null && dal.isAfter(l.getValidaAl())) throw new IllegalArgumentException("Non si può iscrivere da quella data: il turno finisce prima.\nScegli una data in cui il turno è ancora in corso: oppure un altro turno.");
-        controllaPosti(l, dal, in.forza());
+        controllaPosti(l, dal, al, in.forza(), in.personaId());
         Persone.PersonaScheda p;
         if (in.personaId() != null) {
             p = persone.schede(List.of(in.personaId())).get(in.personaId());
@@ -115,7 +124,9 @@ class IscrizioniService {
         } else if (in.nuovaPersona() != null) {
             p = persone.crea(in.nuovaPersona().nome(), in.nuovaPersona().cognome(), in.nuovaPersona().dataNascita());
         } else throw new IllegalArgumentException("Non si può iscrivere: manca la persona.\nScegli chi iscrivere: oppure inserisci nome, cognome e data di nascita.");
-        Iscrizione i = iscrizioni.saveAndFlush(new Iscrizione(lezioneId, p.id(), dal));
+        Iscrizione nuova = new Iscrizione(lezioneId, p.id(), dal);
+        if (al != null) nuova.termina(al);
+        Iscrizione i = iscrizioni.saveAndFlush(nuova);
         chiudiAttesa(u, lezioneId, p.id(), dal);
         Integer eta = p.dataNascita() == null ? null : Period.between(p.dataNascita(), dal).getYears();
         return new IscrittoDto(i.getId(), p.id(), p.nome(), p.cognome(), p.dataNascita(), eta, i.getDal(), null, null);
@@ -156,7 +167,7 @@ class IscrizioniService {
         LocalDate dal = in.dal() != null ? in.dal() : LocalDate.now(FUSO);
         if (vecchia.getAl() != null && vecchia.getAl().isBefore(dal)) throw new IllegalArgumentException("Non si può cambiare turno da quella data: l'iscrizione attuale finisce prima.\nScegli una data in cui l'iscrizione è ancora in corso.");
         if (a.getValidaAl() != null && dal.isAfter(a.getValidaAl())) throw new IllegalArgumentException("Non si può cambiare turno da quella data: il nuovo turno finisce prima.\nScegli una data in cui il nuovo turno è ancora in corso: oppure un altro turno.");
-        controllaPosti(a, dal, in.forza());
+        controllaPosti(a, dal, vecchia.getAl(), in.forza(), vecchia.getPersonaId());
         LocalDate fine = vecchia.getAl();
         // non ancora iniziata: si sostituisce; altrimenti l'ultimo giorno nel vecchio turno è il giorno prima
         if (!dal.isAfter(vecchia.getDal())) iscrizioni.delete(vecchia);
@@ -172,13 +183,45 @@ class IscrizioniService {
         return new CambioFatto(dto, da.getCorso().getNome(), a.getCorso().getNome(), !da.getCorso().getId().equals(a.getCorso().getId()));
     }
 
-    /** Oltre i posti si iscrive solo confermando il soprannumero (la lista d'attesa è l'alternativa). */
-    private void controllaPosti(Lezione l, LocalDate dal, Boolean forza) {
+    /** Chi ha il posto tenuto da una campagna (ADR 0026) e non è già tra gli iscritti del giorno. */
+    private Set<UUID> tenutiDa(UUID lezioneId, LocalDate giorno, Set<UUID> iscritti) {
+        Set<UUID> out = new java.util.HashSet<>();
+        for (PostiTenuti t : postiTenuti) out.addAll(t.tenuti(List.of(lezioneId), giorno).getOrDefault(lezioneId, Set.of()));
+        out.removeAll(iscritti);
+        return out;
+    }
+
+    /**
+     * Oltre i posti si iscrive solo confermando il soprannumero (la lista d'attesa è l'alternativa). Gli occupati sono gli
+     * iscritti del giorno e chi ha il posto tenuto da una campagna, contati una volta; la persona che si iscrive non conta mai
+     * contro di sé (può essere proprio lei ad avere il posto tenuto).
+     */
+    private void controllaPosti(Lezione l, LocalDate dal, LocalDate al, Boolean forza, UUID persona) {
+        // un solo iscritto alla volta occupa l'ultimo posto: il lock sulla riga del turno (le azioni delle campagne prendono lo stesso)
+        lezioni.bloccate(List.of(l.getId()));
         if (l.getPosti() == null || Boolean.TRUE.equals(forza)) return;
-        long occupati = iscrizioni.findByLezioneIdOrderByDal(l.getId()).stream().filter(i -> i.attivaIl(dal)).count();
-        if (occupati >= l.getPosti())
-            throw new Conflitto("Il turno è al completo: " + occupati + (occupati == 1 ? " iscritto" : " iscritti") + " su " + l.getPosti() + ".\n"
-                + "Iscrivi lo stesso: usa il soprannumero, oppure metti la persona in lista d'attesa.", "TURNO_PIENO");
+        List<Iscrizione> tutte = iscrizioni.findByLezioneIdOrderByDal(l.getId());
+        // si controlla il primo giorno e il primo giorno di ogni periodo di campagna che cade dentro l'iscrizione (anche senza fine)
+        List<LocalDate> giorni = new java.util.ArrayList<>(List.of(dal));
+        for (PostiTenuti t : postiTenuti)
+            for (LocalDate inizio : t.iniziFuturi(List.of(l.getId()), dal)) if ((al == null || !inizio.isAfter(al)) && !giorni.contains(inizio)) giorni.add(inizio);
+        for (LocalDate g : giorni) {
+            Set<UUID> occupanti = tutte.stream().filter(i -> i.attivaIl(g)).map(Iscrizione::getPersonaId).collect(Collectors.toCollection(java.util.HashSet::new));
+            int iscritti = occupanti.size() - (persona != null && occupanti.contains(persona) ? 1 : 0);
+            occupanti.addAll(tenutiDa(l.getId(), g, occupanti));
+            if (persona != null) occupanti.remove(persona);
+            long occupati = occupanti.size();
+            boolean contaTenuti = occupati > iscritti;
+            if (occupati >= l.getPosti())
+                throw new Conflitto("Il turno è al completo" + (g.equals(dal) ? "" : " dal " + g.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))) + ": " + occupati
+                    + (contaTenuti ? " posti occupati (iscritti e posti tenuti)" : occupati == 1 ? " iscritto" : " iscritti") + " su " + l.getPosti() + ".\n"
+                    + "Iscrivi lo stesso: usa il soprannumero, oppure metti la persona in lista d'attesa.", "TURNO_PIENO");
+        }
+    }
+
+    /** Prende il lock sulle righe dei turni, in ordine di id (stesso ordine per tutti: niente stalli). */
+    void blocca(java.util.Collection<UUID> ids) {
+        if (!ids.isEmpty()) lezioni.bloccate(ids.stream().distinct().sorted().toList());
     }
 
     /** Chi viene iscritto esce dalla lista d'attesa di quel turno. */

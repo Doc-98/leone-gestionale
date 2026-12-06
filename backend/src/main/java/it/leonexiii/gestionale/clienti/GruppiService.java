@@ -24,20 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
 class GruppiService {
 
     /**
-     * «ordine»: la posizione nell'elenco (1, 2, 3…), anche ordine delle precedenze; «precedenza»: 1 = la più forte, null =
-     * nessuna. «eliminabile», «motivoBlocco» e «eliminazionePesante» (ha persone o prezzi nel listino: si elimina con la
+     * «ordine»: la posizione nell'elenco (1, 2, 3…), che non dà più precedenza (la precedenza sta nei criteri delle campagne);
+     * «giorniPerRispondere»: giorni in più per rispondere a una proposta, null = quelli di base. «eliminabile», «motivoBlocco» e «eliminazionePesante» (ha persone o prezzi nel listino: si elimina con la
      * finestra delle conseguenze) li ha solo chi gestisce le impostazioni, gli altri li ricevono vuoti.
      */
     record GruppoDto(UUID id, String nome, String descrizione, boolean attivo, long persone,
-                     Integer precedenza, Integer giorniPerPagare, boolean dichiarabile, String fraseDichiarazione, long daVerificare,
+                     Integer giorniPerRispondere, boolean dichiarabile, String fraseDichiarazione, long daVerificare,
                      int ordine, Boolean eliminabile, String motivoBlocco, Boolean eliminazionePesante) {}
 
     /**
-     * Senza i campi dei vantaggi (vecchi client) restano come sono. conPrecedenza: accesa o spenta, le precedenze di tutti
-     * si ricalcolano dall'ordine dell'elenco (la precedenza è la posizione tra i gruppi che ne hanno una).
+     * Senza i campi dei vantaggi (l'interruttore della riga) restano come sono. I vecchi nomi {@code conPrecedenza} e
+     * {@code giorniPerPagare} in ingresso si ignorano.
      */
-    record NuovoGruppo(String nome, String descrizione, Boolean attivo,
-                       Boolean conPrecedenza, Integer giorniPerPagare, Boolean dichiarabile, String fraseDichiarazione) {}
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    record NuovoGruppo(String nome, String descrizione, Boolean attivo, Integer giorniPerRispondere, Boolean dichiarabile, String fraseDichiarazione) {}
 
     /** L'ordine voluto dei gruppi: gli id di tutti, uno per uno. */
     record Ordine(List<UUID> ids) {}
@@ -83,7 +83,7 @@ class GruppiService {
             Boolean eliminabile = conBlocchi ? true : null;
             Boolean pesante = conBlocchi ? persone > 0 || listino.prezziDelGruppo(g.getId()).prezzi() > 0 : null;
             return new GruppoDto(g.getId(), g.getNome(), g.getDescrizione(), g.isAttivo(), persone,
-                g.getPrecedenza(), g.getGiorniPerPagare(), g.isDichiarabile(), g.getFraseDichiarazione(), daVerificare.getOrDefault(g.getId(), 0L),
+                g.getGiorniPerRispondere(), g.isDichiarabile(), g.getFraseDichiarazione(), daVerificare.getOrDefault(g.getId(), 0L),
                 g.getOrdine(), eliminabile, null, pesante);
         }).toList();
     }
@@ -95,9 +95,7 @@ class GruppiService {
         nuovo.modifica(in.nome(), in.descrizione(), in.attivo() == null || in.attivo()); // un gruppo può nascere spento
         applicaVantaggi(nuovo, in);
         nuovo.ordina(gruppi.findAll().stream().mapToInt(GruppoClienti::getOrdine).max().orElse(0) + 1);
-        if (Boolean.TRUE.equals(in.conPrecedenza())) nuovo.precedenza(1); // il numero vero lo dà il ricalcolo
         GruppoClienti g = gruppi.saveAndFlush(nuovo); // con l'id già assegnato è un merge: si lavora sull'istanza gestita
-        if (Boolean.TRUE.equals(in.conPrecedenza())) ricalcolaPrecedenze();
         return g.getId();
     }
 
@@ -106,14 +104,10 @@ class GruppiService {
         GruppoClienti g = gruppo(id);
         g.modifica(in.nome(), in.descrizione(), in.attivo() == null || in.attivo());
         applicaVantaggi(g, in);
-        if (in.conPrecedenza() != null && in.conPrecedenza() != (g.getPrecedenza() != null)) {
-            g.precedenza(in.conPrecedenza() ? 1 : null); // il numero vero lo dà il ricalcolo
-            ricalcolaPrecedenze();
-        }
         gruppi.flush();
     }
 
-    /** Il nuovo ordine dell'elenco (e quindi delle precedenze): vanno elencati tutti i gruppi, una volta sola. */
+    /** Il nuovo ordine dell'elenco (che non dà più precedenza): vanno elencati tutti i gruppi, una volta sola. */
     @Transactional
     List<GruppoDto> ordina(Ordine in) {
         List<GruppoClienti> tutti = gruppi.findAll();
@@ -124,22 +118,14 @@ class GruppiService {
         Map<UUID, GruppoClienti> perId = new HashMap<>();
         tutti.forEach(g -> perId.put(g.getId(), g));
         for (int i = 0; i < ids.size(); i++) perId.get(ids.get(i)).ordina(i + 1);
-        ricalcolaPrecedenze();
         gruppi.flush();
         return elenco(true);
-    }
-
-    /** La precedenza di un gruppo è la sua posizione tra i gruppi che ne hanno una, nell'ordine dell'elenco. */
-    private void ricalcolaPrecedenze() {
-        int n = 0;
-        for (GruppoClienti g : gruppi.findAllByOrderByOrdineAscNomeAsc()) g.precedenza(g.getPrecedenza() == null ? null : ++n);
     }
 
     /** Dopo un'eliminazione: le posizioni dell'elenco tornano 1, 2, 3… senza buchi, e le precedenze di conseguenza. */
     private void ricompattaOrdine() {
         int n = 0;
         for (GruppoClienti g : gruppi.findAllByOrderByOrdineAscNomeAsc()) g.ordina(++n);
-        ricalcolaPrecedenze();
     }
 
     /** Cosa succede eliminando il gruppo: le conseguenze, con i numeri veri (la finestra le mostra prima di confermare). */
@@ -235,8 +221,10 @@ class GruppiService {
     }
 
     private static void applicaVantaggi(GruppoClienti g, NuovoGruppo in) {
-        if (in.giorniPerPagare() == null && in.dichiarabile() == null && in.fraseDichiarazione() == null && in.conPrecedenza() == null) return;
-        g.vantaggi(in.giorniPerPagare(), Boolean.TRUE.equals(in.dichiarabile()), in.fraseDichiarazione());
+        // l'interruttore «attivo» di una riga manda solo nome, descrizione e attivo: i vantaggi restano com'erano.
+        // Una modifica completa senza giorni (né dichiarazione) li toglie.
+        if (in.attivo() != null && in.giorniPerRispondere() == null && in.dichiarabile() == null && in.fraseDichiarazione() == null) return;
+        g.vantaggi(in.giorniPerRispondere(), Boolean.TRUE.equals(in.dichiarabile()), in.fraseDichiarazione());
     }
 
     @Transactional(readOnly = true)

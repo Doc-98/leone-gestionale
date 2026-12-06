@@ -1,0 +1,564 @@
+package it.leonexiii.gestionale.campagne;
+
+import it.leonexiii.gestionale.clienti.AbbonamentiListino;
+import it.leonexiii.gestionale.clienti.Clienti;
+import it.leonexiii.gestionale.condiviso.Conflitto;
+import it.leonexiii.gestionale.condiviso.NonTrovato;
+import it.leonexiii.gestionale.identita.Autorizzazioni;
+import it.leonexiii.gestionale.identita.Permesso;
+import it.leonexiii.gestionale.identita.Persone;
+import it.leonexiii.gestionale.identita.Utente;
+import it.leonexiii.gestionale.listino.Listino;
+import it.leonexiii.gestionale.notifiche.Posta;
+import it.leonexiii.gestionale.pianovasca.Iscrizioni;
+import it.leonexiii.gestionale.societa.Societa;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Le azioni sulle richieste (ADR 0026, §7): invio delle proposte, avviso, risposta della famiglia registrata dalla segreteria,
+ * iscrizione, ripristino, scadenza a mano, cambio del corso, note e annullo. Ogni azione blocca prima la campagna, poi rilegge la
+ * richiesta e conta i posti: due persone sull'ultimo posto si mettono in fila. Una che fallisce non salva niente.
+ */
+@Service
+class AzioniService {
+
+    private static final DateTimeFormatter DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private final Contesto ctx;
+    private final RichiesteCampagneService vista;
+    private final RichiesteCampagnaRepository richieste;
+    private final PropostaRepository proposte;
+    private final Storico storico;
+    private final Iscrizioni iscrizioni;
+    private final AbbonamentiListino abbonamenti;
+    private final Listino listino;
+    private final Clienti clienti;
+    private final Persone persone;
+    private final Posta posta;
+    private final Societa societa;
+    private final Autorizzazioni autorizzazioni;
+    private final Clock orologio;
+    private final TransactionTemplate transazione;
+
+    AzioniService(Contesto ctx, RichiesteCampagneService vista, RichiesteCampagnaRepository richieste, PropostaRepository proposte, Storico storico, Iscrizioni iscrizioni,
+                  AbbonamentiListino abbonamenti, Listino listino, Clienti clienti, Persone persone, Posta posta, Societa societa,
+                  Autorizzazioni autorizzazioni, Clock orologio, TransactionTemplate transazione) {
+        this.transazione = transazione;
+        this.ctx = ctx;
+        this.vista = vista;
+        this.richieste = richieste;
+        this.proposte = proposte;
+        this.storico = storico;
+        this.iscrizioni = iscrizioni;
+        this.abbonamenti = abbonamenti;
+        this.listino = listino;
+        this.clienti = clienti;
+        this.persone = persone;
+        this.posta = posta;
+        this.societa = societa;
+        this.autorizzazioni = autorizzazioni;
+        this.orologio = orologio;
+    }
+
+    /** La richiesta, la sua campagna (bloccata) e le date. */
+    private record K(Campagna c, Richiesta r, Contesto.Finestra f) {}
+
+    /** Blocca la campagna, poi rilegge la richiesta: lo stato che si vede è quello vero. {@code ancheInBozza}: nota e annullo valgono pure in bozza. */
+    private K apri(Utente u, UUID richiestaId, boolean ancheInBozza) {
+        UUID campagnaId = richieste.campagnaDi(richiestaId).orElseThrow(() -> new NonTrovato("Non si trova la richiesta: forse è stata tolta.\nAggiorna la pagina: l'elenco è già cambiato."));
+        Campagna c = ctx.bloccata(campagnaId);
+        Richiesta r = vista.trova(richiestaId);
+        ctx.richiediIscrizioni(u, c.getImpiantoId());
+        if (!(ancheInBozza && c.getStato() != StatoCampagna.CHIUSA)) ctx.richiediAperta(c);
+        Contesto.Finestra f = ctx.finestra(c);
+        // le azioni che occupano un posto lo fanno uno alla volta, come l'iscrizione dalla scheda: lock sui turni del corso
+        if (!ancheInBozza) ctx.bloccaCorso(r.getCorsoId(), f);
+        return new K(c, r, f);
+    }
+
+    private Proposta corrente(Richiesta r) {
+        return proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().findFirst().orElseThrow(() -> new IllegalStateException("La richiesta non ha proposte."));
+    }
+
+    private Dto.Richiesta esito(Utente u, K k) {
+        return vista.dettaglio(u, k.r().getId());
+    }
+
+    // ── Invio ───────────────────────────────────────────────────────────────
+
+    /** Un'email da spedire dopo il commit: le richieste sono già in «proposta», la posta parte solo se il salvataggio è andato. */
+    private record DaInviare(UUID richiestaId, UUID personaId, String destinatari, String oggetto, String testo, String nome) {}
+
+    private record InvioPreparato(List<DaInviare> email, int aVoce, List<Dto.DaChiamare> daChiamare) {}
+
+    /**
+     * Invia le proposte. Le modifiche (richieste in «proposta», eventi) si salvano in una transazione; le email partono dopo il
+     * commit, una per una: se il salvataggio fallisce non parte niente, e un'email che non parte non annulla il resto (la richiesta
+     * resta «proposta» con una nota e finisce nell'elenco di chi va chiamato).
+     */
+    Dto.EsitoInvio invio(Utente u, UUID campagnaId, Dto.InvioInput in) {
+        InvioPreparato fase = transazione.execute(st -> preparaInvio(u, campagnaId, in));
+        int inviate = 0, nonInviate = 0;
+        List<Dto.DaChiamare> daChiamare = new ArrayList<>(fase.daChiamare());
+        List<DaInviare> fallite = new ArrayList<>();
+        for (DaInviare d : fase.email()) {
+            Posta.Esito e = posta.invia(d.personaId(), d.destinatari(), d.oggetto(), d.testo(), u.personaId());
+            if (e.stato() == Posta.Stato.INVIATA) inviate++;
+            else if (e.stato() == Posta.Stato.NON_INVIATA) nonInviate++;
+            else {
+                fallite.add(d);
+                daChiamare.add(new Dto.DaChiamare(d.richiestaId(), d.nome()));
+            }
+        }
+        if (!fallite.isEmpty())
+            transazione.executeWithoutResult(st -> fallite.forEach(d -> storico.scrivi(d.richiestaId(), TipoEvento.NOTA, u, null, Canale.EMAIL,
+                "L'email non è partita: avvisa la famiglia a voce o per telefono.", false)));
+        return new Dto.EsitoInvio(inviate, fase.aVoce(), nonInviate, daChiamare);
+    }
+
+    private InvioPreparato preparaInvio(Utente u, UUID campagnaId, Dto.InvioInput in) {
+        Campagna c = ctx.bloccata(campagnaId);
+        ctx.richiediIscrizioni(u, c.getImpiantoId());
+        ctx.richiediAperta(c);
+        LocalDate oggi = ctx.oggi();
+        if (in == null || in.richieste() == null || in.richieste().isEmpty())
+            throw new IllegalArgumentException("Non si possono inviare le proposte: non hai scelto nessuna richiesta.\nSpunta almeno una richiesta da proporre: poi invia di nuovo.");
+        boolean email = "EMAIL".equals(in.modo());
+        if (!email && !"A_VOCE".equals(in.modo()))
+            throw new IllegalArgumentException("Non si possono inviare le proposte: manca il modo.\nScegli «email» oppure «a voce»: poi invia di nuovo.");
+        if (in.scadeIl() != null && in.scadeIl().isBefore(oggi))
+            throw new IllegalArgumentException("Non si possono inviare le proposte: la scadenza è già passata.\nScegli una scadenza da oggi in poi: poi invia di nuovo.");
+        if (email && (in.oggetto() == null || in.oggetto().isBlank() || in.testo() == null || in.testo().isBlank()))
+            throw new IllegalArgumentException("Non si può inviare l'email: l'oggetto o il testo è vuoto.\nScrivili entrambi: poi invia di nuovo.");
+        Canale canale = in.canale();
+        if (!email) {
+            if (canale != Canale.TELEFONO && canale != Canale.SPORTELLO)
+                throw new IllegalArgumentException("Non si può registrare l'avviso a voce: manca il canale.\nScegli «telefono» o «sportello»: poi registra di nuovo.");
+            giornoValido(in.giorno(), oggi);
+        }
+        List<Richiesta> rs = new ArrayList<>();
+        for (UUID id : new LinkedHashSet<>(in.richieste())) {
+            Richiesta r = richieste.findById(id).orElse(null);
+            if (r == null || !r.getCampagnaId().equals(c.getId()))
+                throw new IllegalArgumentException("Non si possono inviare le proposte: una richiesta non è di questa campagna.\nAggiorna l'elenco: poi scegli di nuovo le richieste.");
+            r.getStato().controllaPassaggio(StatoRichiesta.PROPOSTA, "inviare la proposta");
+            if (r.getStato() != StatoRichiesta.DA_PROPORRE)
+                throw new Conflitto("Non si può inviare la proposta: la richiesta è " + r.getStato().testo() + ".\nInvia solo richieste «da proporre»: aggiorna l'elenco.", "STATO_NON_VALIDO");
+            rs.add(r);
+        }
+        Map<UUID, Persone.PersonaScheda> schede = persone.schede(rs.stream().map(Richiesta::getPersonaId).collect(Collectors.toSet()));
+        Map<UUID, List<String>> dest = email ? persone.destinatari(schede.keySet()) : Map.of();
+        Map<UUID, Iscrizioni.CorsoBreve> corsi = iscrizioni.corsi(rs.stream().map(Richiesta::getCorsoId).collect(Collectors.toSet())).stream().collect(Collectors.toMap(Iscrizioni.CorsoBreve::id, x -> x));
+        int aVoce = 0;
+        List<Dto.DaChiamare> daChiamare = new ArrayList<>();
+        List<DaInviare> daSpedire = new ArrayList<>();
+        for (Richiesta r : rs) {
+            Proposta p = corrente(r);
+            Persone.PersonaScheda persona = schede.get(r.getPersonaId());
+            LocalDate scade = in.scadeIl() != null ? in.scadeIl() : scadenzaDiBase(c, r, oggi);
+            if (email) {
+                List<String> a = dest.getOrDefault(r.getPersonaId(), List.of());
+                String testo = segnaposto(in.testo(), persona, corsi.get(r.getCorsoId()), p, scade, ctx);
+                String oggetto = segnaposto(in.oggetto(), persona, corsi.get(r.getCorsoId()), p, scade, ctx);
+                if (!a.isEmpty()) {
+                    p.apri(scade, orologio.instant());
+                    r.passaA(StatoRichiesta.PROPOSTA, "inviare la proposta");
+                    storico.scrivi(r.getId(), TipoEvento.INVIATA, u, oggi, Canale.EMAIL, null, false);
+                    daSpedire.add(new DaInviare(r.getId(), r.getPersonaId(), String.join(", ", a), oggetto, testo, persona.nomeCompleto()));
+                } else {
+                    // senza indirizzo non c'è niente da spedire: resta da chiamare; il tentativo si registra nel registro delle email
+                    posta.invia(r.getPersonaId(), null, oggetto, testo, u.personaId());
+                    daChiamare.add(new Dto.DaChiamare(r.getId(), persona.nomeCompleto()));
+                }
+            } else {
+                p.apri(scade, orologio.instant());
+                p.avvisata(orologio.instant(), "A_VOCE");
+                r.passaA(StatoRichiesta.PROPOSTA, "inviare la proposta");
+                storico.scrivi(r.getId(), TipoEvento.AVVISATA, u, in.giorno() != null ? in.giorno() : oggi, canale, null, false);
+                aVoce++;
+            }
+        }
+        proposte.flush();
+        return new InvioPreparato(daSpedire, aVoce, daChiamare);
+    }
+
+    /** Oggi più la durata della campagna per il tipo, allungata dai «giorni per rispondere» del gruppo (vale il più lungo, non si sommano). */
+    private LocalDate scadenzaDiBase(Campagna c, Richiesta r, LocalDate oggi) {
+        int base = r.getTipo() == TipoRichiesta.RICONFERMA ? c.getDurataRiconferma() : c.getDurataNuova();
+        Integer gruppo = clienti.vantaggi(r.getPersonaId(), oggi).giorniPerRispondere();
+        return oggi.plusDays(gruppo != null && gruppo > base ? gruppo : base);
+    }
+
+    private static void giornoValido(LocalDate giorno, LocalDate oggi) {
+        if (giorno != null && giorno.isAfter(oggi))
+            throw new IllegalArgumentException("Non si può registrare: il giorno indicato non è ancora arrivato.\nScegli oggi o un giorno passato: poi registra di nuovo.");
+    }
+
+    /** {nome} {corso} {turno} {scadenza} {societa}. */
+    private String segnaposto(String modello, Persone.PersonaScheda p, Iscrizioni.CorsoBreve corso, Proposta proposta, LocalDate scade, Contesto contesto) {
+        String turno = "turno da assegnare";
+        if (!proposta.getTurni().isEmpty()) {
+            var t = iscrizioni.turniPerId(proposta.getTurni(), contesto.oggi()).stream().findFirst().orElse(null);
+            if (t != null) turno = DayOfWeek.of(t.giornoSettimana()).getDisplayName(TextStyle.FULL, Locale.ITALIAN) + " alle " + t.inizio();
+        }
+        return modello.replace("{nome}", p.nome()).replace("{corso}", corso == null ? "" : corso.nome()).replace("{turno}", turno)
+            .replace("{scadenza}", scade.format(DATA)).replace("{societa}", societa.nome());
+    }
+
+    // ── Avvisata ────────────────────────────────────────────────────────────
+
+    @Transactional
+    Dto.Richiesta avvisata(Utente u, UUID id, Dto.AvvisataInput in) {
+        K k = apri(u, id, false);
+        LocalDate oggi = k.f().oggi();
+        if (in == null || in.canale() == null || in.canale() == Canale.APP || in.canale() == Canale.MODULO)
+            throw new IllegalArgumentException("Non si può registrare l'avviso: manca il canale.\nScegli «telefono», «sportello» o «email»: poi registra di nuovo.");
+        giornoValido(in.giorno(), oggi);
+        String nota = nota(in.nota());
+        if (in.scadeIl() != null && in.scadeIl().isBefore(oggi))
+            throw new IllegalArgumentException("Non si può registrare l'avviso: la scadenza è già passata.\nScegli una scadenza da oggi in poi: poi registra di nuovo.");
+        Richiesta r = k.r();
+        Proposta p = corrente(r);
+        String come = in.canale() == Canale.EMAIL ? "EMAIL" : "A_VOCE";
+        if (r.getStato() == StatoRichiesta.DA_PROPORRE) {
+            p.apri(in.scadeIl() != null ? in.scadeIl() : scadenzaDiBase(k.c(), r, oggi), orologio.instant());
+            r.passaA(StatoRichiesta.PROPOSTA, "segnare l'avviso");
+        } else if (r.getStato() == StatoRichiesta.PROPOSTA) {
+            if (in.scadeIl() != null) p.scadenza(in.scadeIl());
+        } else r.getStato().controllaPassaggio(StatoRichiesta.PROPOSTA, "segnare l'avviso");
+        p.avvisata(orologio.instant(), come);
+        storico.scrivi(r.getId(), TipoEvento.AVVISATA, u, in.giorno() != null ? in.giorno() : oggi, in.canale(), nota, false);
+        proposte.flush();
+        return esito(u, k);
+    }
+
+    // ── Risposta ────────────────────────────────────────────────────────────
+
+    @Transactional
+    Dto.Richiesta risposta(Utente u, UUID id, Dto.RispostaInput in) {
+        K k = apri(u, id, false);
+        Campagna c = k.c();
+        Richiesta r = k.r();
+        LocalDate oggi = k.f().oggi();
+        if (in == null || (!"CONFERMA".equals(in.esito()) && !"RINUNCIA".equals(in.esito())))
+            throw new IllegalArgumentException("Non si può registrare la risposta: manca l'esito.\nScegli «conferma» o «rinuncia»: poi registra di nuovo.");
+        boolean conferma = "CONFERMA".equals(in.esito());
+        if (in.canale() == null || in.canale() == Canale.APP)
+            throw new IllegalArgumentException("Non si può registrare la risposta: manca il canale.\nScegli come ha risposto la famiglia: sportello, telefono, email o modulo.");
+        giornoValido(in.giorno(), oggi);
+        LocalDate giorno = in.giorno() != null ? in.giorno() : oggi;
+        String nota = nota(in.nota());
+        if (in.iscrivi() != null && !conferma)
+            throw new IllegalArgumentException("Non si può iscrivere con una rinuncia.\nScegli «conferma»: oppure togli l'iscrizione dal foglio.");
+        List<Contesto.TurnoPosti> validi = ctx.turniDelCorso(r.getCorsoId(), k.f());
+        if (in.turni() != null) validaTurni(in.turni(), validi);
+        Proposta p = corrente(r);
+        StatoRichiesta stato = r.getStato();
+        if (stato == StatoRichiesta.SCADUTA) {
+            if (p.getScadeIl() == null || giorno.isAfter(p.getScadeIl()))
+                throw new Conflitto("Non si può registrare la risposta: la proposta è scaduta il " + (p.getScadeIl() == null ? "?" : p.getScadeIl().format(DATA)) + " e la risposta è arrivata dopo.\n"
+                    + "Se la famiglia vuole ancora il posto, ripristina la richiesta: dopo aver guardato che il posto ci sia.", "SCADUTA");
+            if (conferma) {
+                // il turno della proposta può essere stato riempito nel frattempo: come nel ripristino, il turno pieno si toglie
+                // dalla proposta (resta il posto nel corso, se c'è); mai un soprannumero implicito
+                Map<UUID, Contesto.TurnoPosti> turniDellaProposta = ctx.turniPerId(p.getTurni(), k.f().g());
+                p.getTurni().removeIf(l -> {
+                    var t = turniDellaProposta.get(l);
+                    if (t == null) return false;
+                    Integer lib = t.posti().senza(r.getPersonaId()).liberi();
+                    return lib != null && lib < 1;
+                });
+                Integer liberi = ctx.liberiDelCorso(c, k.f(), r.getCorsoId(), r.getPersonaId());
+                if (liberi != null && liberi < 1)
+                    throw new Conflitto("Non si può registrare la conferma: la proposta è scaduta e il posto è già stato dato ad altri.\nGuarda se un altro turno ha posto: oppure metti la persona tra le richieste nuove.", "SCADUTA");
+            }
+            r.passaA(StatoRichiesta.PROPOSTA, "registrare la risposta");
+            p.stato(StatoProposta.APERTA); // la risposta arrivata in tempo rende valida la proposta
+        } else if (stato != StatoRichiesta.DA_PROPORRE && stato != StatoRichiesta.PROPOSTA && !(stato == StatoRichiesta.ACCETTATA && !conferma))
+            throw new Conflitto("Non si può registrare " + (conferma ? "la conferma" : "la rinuncia") + ": la richiesta è " + stato.testo() + ".\n"
+                + (stato == StatoRichiesta.ACCETTATA ? "È già confermata: per iscrivere usa «Iscrivi»." : "Controlla lo stato nella scheda della richiesta: aggiorna la pagina se è cambiato."), "STATO_NON_VALIDO");
+        if (in.turni() != null) {
+            r.getPreferenze().clear();
+            richieste.saveAndFlush(r);
+            r.getPreferenze().addAll(in.turni());
+        }
+        if (in.stessoTurno() != null) r.stessoTurno(in.stessoTurno());
+        if (conferma) {
+            storico.scrivi(r.getId(), TipoEvento.CONFERMA, u, giorno, in.canale(), nota, true);
+            if (in.iscrivi() != null) eseguiIscrizione(u, k, p, in.iscrivi(), validi);
+            else {
+                r.passaA(StatoRichiesta.ACCETTATA, "registrare la conferma");
+                p.stato(StatoProposta.ACCETTATA);
+            }
+        } else {
+            r.passaA(StatoRichiesta.RINUNCIATA, "registrare la rinuncia");
+            p.stato(StatoProposta.RIFIUTATA);
+            storico.scrivi(r.getId(), TipoEvento.RINUNCIA, u, giorno, in.canale(), nota, true);
+        }
+        richieste.flush();
+        proposte.flush();
+        return esito(u, k);
+    }
+
+    private static void validaTurni(List<UUID> turni, List<Contesto.TurnoPosti> validi) {
+        Set<UUID> ammessi = validi.stream().map(Contesto.TurnoPosti::lezioneId).collect(Collectors.toSet());
+        if (!ammessi.containsAll(turni) || new HashSet<>(turni).size() != turni.size())
+            throw new IllegalArgumentException("Non si possono scegliere questi turni: uno non è del corso, non vale nel periodo, o è ripetuto.\nScegli turni diversi tra quelli del corso.");
+    }
+
+    private static String nota(String nota) {
+        if (nota == null || nota.isBlank()) return null;
+        if (nota.strip().length() > 300) throw new IllegalArgumentException("La nota è troppo lunga: al massimo 300 caratteri.\nAccorciala: poi salva di nuovo.");
+        return nota.strip();
+    }
+
+    // ── Iscrizione ──────────────────────────────────────────────────────────
+
+    @Transactional
+    Dto.Richiesta iscrivi(Utente u, UUID id, Dto.Iscrivi in) {
+        K k = apri(u, id, false);
+        k.r().getStato().controllaPassaggio(StatoRichiesta.ISCRITTA, "iscrivere");
+        if (k.r().getStato() != StatoRichiesta.ACCETTATA)
+            throw new Conflitto("Non si può iscrivere così: la richiesta è " + k.r().getStato().testo() + ".\nPer una richiesta da proporre o proposta registra prima la risposta della famiglia.", "STATO_NON_VALIDO");
+        eseguiIscrizione(u, k, corrente(k.r()), in, ctx.turniDelCorso(k.r().getCorsoId(), k.f()));
+        richieste.flush();
+        return esito(u, k);
+    }
+
+    /**
+     * Iscrive ai turni dal giorno di conto all'ultimo giorno del periodo (o della stagione) e, se serve, vende l'abbonamento.
+     * Prima controlla tutto ciò che può fallire (turni, posti, importo): se qualcosa non va, niente è salvato.
+     */
+    private void eseguiIscrizione(Utente u, K k, Proposta p, Dto.Iscrivi in, List<Contesto.TurnoPosti> validi) {
+        Campagna c = k.c();
+        Richiesta r = k.r();
+        Contesto.Finestra f = k.f();
+        if (in == null || in.turni() == null || in.turni().size() != r.getVolte())
+            throw new IllegalArgumentException("Non si può iscrivere: i turni scelti devono essere " + r.getVolte() + (r.getVolte() == 1 ? " (una volta a settimana)" : " (le volte a settimana)") + ".\nScegli i turni giusti: poi iscrivi di nuovo.");
+        validaTurni(in.turni(), validi);
+        boolean sopra = Boolean.TRUE.equals(in.soprannumero());
+        Map<UUID, Contesto.TurnoPosti> perId = validi.stream().collect(Collectors.toMap(Contesto.TurnoPosti::lezioneId, t -> t));
+        for (UUID l : in.turni()) {
+            PostiCampagna.Turno t = perId.get(l).posti().senza(r.getPersonaId());
+            if (!sopra && t.liberi() != null && t.liberi() < 1)
+                throw new Conflitto("Non si può iscrivere: il turno " + descrizione(perId.get(l)) + " è al completo (turno " + l + ").\n"
+                    + "Scegli un altro turno: oppure conferma il soprannumero.", "TURNO_PIENO");
+        }
+        Dto.AbbonamentoIscrivi ab = in.abbonamento();
+        AbbonamentiListino.Vendita vendita = null;
+        if (ab != null) {
+            if (ab.offertaId() == null) throw new IllegalArgumentException("Non si può vendere l'abbonamento: manca l'offerta.\nScegli l'offerta del listino: oppure salta l'abbonamento.");
+            if (!c.getStagioneId().equals(listino.stagioneDi(ab.offertaId())))
+                throw new IllegalArgumentException("Non si può vendere l'abbonamento: l'offerta non è del listino di questa stagione.\nScegli un'offerta della stagione della campagna: poi iscrivi di nuovo.");
+            int volte = ab.volteASettimana() != null ? ab.volteASettimana() : r.getVolte();
+            Dto.AbbonamentoProposto prop = proponiAbbonamento(c, f, r, ab.offertaId(), volte);
+            BigDecimal importo = ab.importo();
+            String motivo = ab.motivoImporto() == null || ab.motivoImporto().isBlank() ? null : ab.motivoImporto().strip();
+            if (importo != null && importo.compareTo(prop.proposto()) != 0) {
+                if (!autorizzazioni.puo(u, Permesso.SCONTI)) throw new AccessDeniedException("Per cambiare l'importo proposto serve il permesso «Cambiare l'importo proposto».\nChiedi a chi gestisce i ruoli: può dartelo.");
+                if (motivo == null) throw new IllegalArgumentException("Non si può cambiare l'importo: manca il motivo.\nScrivi perché l'importo è diverso da quello proposto: poi iscrivi di nuovo.");
+            } else importo = null;
+            String nota = c.getPeriodoId() == null ? null : f.periodoNome() + ": " + prop.percentualePeriodo() + "% della stagione";
+            vendita = new AbbonamentiListino.Vendita(ab.offertaId(), r.getCorsoId(), volte, f.g(), c.getPeriodoId() == null ? null : f.al(), importo, importo == null ? null : motivo,
+                nota, c.getPeriodoId() == null ? null : prop.proposto());
+        }
+        UUID prima = null;
+        for (UUID l : in.turni()) {
+            var fatta = iscrizioni.iscrivi(u, l, r.getPersonaId(), f.g(), f.al(), sopra);
+            if (prima == null) prima = fatta.iscrizioneId();
+        }
+        UUID abbonamentoId = vendita == null ? null : abbonamenti.vendi(u, c.getImpiantoId(), r.getPersonaId(), vendita);
+        r.iscritta(prima, abbonamentoId);
+        r.passaA(StatoRichiesta.ISCRITTA, "iscrivere");
+        p.stato(StatoProposta.ACCETTATA);
+        p.turni(new LinkedHashSet<>(in.turni()));
+        storico.scrivi(r.getId(), TipoEvento.ISCRITTA, u, f.oggi(), null, null, false);
+    }
+
+    private static String descrizione(Contesto.TurnoPosti t) {
+        return DayOfWeek.of(t.turno().giornoSettimana()).getDisplayName(TextStyle.FULL, Locale.ITALIAN) + " alle " + t.turno().inizio();
+    }
+
+    // ── Dati del foglio «Conferma e iscrivi» ────────────────────────────────
+
+    @Transactional(readOnly = true)
+    Dto.DatiIscrizione datiIscrizione(Utente u, UUID id, UUID offertaId) {
+        Richiesta r = vista.trova(id);
+        Campagna c = ctx.campagna(r.getCampagnaId());
+        ctx.leggere(u, c.getImpiantoId());
+        Contesto.Finestra f = ctx.finestra(c);
+        Iscrizioni.Turno rif = null;
+        if (r.getIscrizioneProvenienzaId() != null) {
+            var prov = iscrizioni.iscrizioniPerId(List.of(r.getIscrizioneProvenienzaId())).stream().findFirst().orElse(null);
+            if (prov != null) rif = iscrizioni.turniPerId(List.of(prov.lezioneId()), f.g()).stream().findFirst().orElse(null);
+        }
+        final Iscrizioni.Turno riferimento = rif;
+        List<Dto.TurnoBreve> turni = ctx.turniDelCorso(r.getCorsoId(), f).stream().map(t -> ctx.vista(t, r.getPersonaId(), riferimento, r.getPreferenze())).toList();
+        List<Listino.OffertaDto> offerte = listino.pagina(c.getStagioneId()).offerte().stream()
+            .filter(Listino.OffertaDto::attiva)
+            .filter(o -> r.getCorsoId().equals(o.corsoId()) || (o.corsi() != null && o.corsi().contains(r.getCorsoId()))).toList();
+        Dto.AbbonamentoProposto proposta = null;
+        if (!offerte.isEmpty()) {
+            UUID scelta = offertaId != null ? offertaId : offerte.getFirst().id();
+            if (offerte.stream().noneMatch(o -> o.id().equals(scelta)))
+                throw new IllegalArgumentException("Non si può proporre l'abbonamento: l'offerta non è tra quelle di questo corso.\nScegli un'offerta dell'elenco.");
+            try {
+                proposta = proponiAbbonamento(c, f, r, scelta, r.getVolte());
+            } catch (IllegalArgumentException e) {
+                proposta = null; // nel listino non c'è un prezzo per questa frequenza: la segreteria sceglie un'altra offerta o salta
+            }
+        }
+        return new Dto.DatiIscrizione(f.g(), f.al(), r.getVolte(), turni,
+            new Dto.AbbonamentoIscrizione(offerte.stream().map(o -> new Dto.Offerta(o.id(), o.nome())).toList(), proposta));
+    }
+
+    /**
+     * Campagna con periodo: il prezzo della stagione (listino per la persona, gruppi compresi, con inizio al primo giorno della
+     * stagione: niente riduzione tardiva) in proporzione alle settimane del periodo. Senza periodo: il listino com'è.
+     */
+    private Dto.AbbonamentoProposto proponiAbbonamento(Campagna c, Contesto.Finestra f, Richiesta r, UUID offertaId, int volte) {
+        if (c.getPeriodoId() == null) {
+            Listino.Proposta p = abbonamenti.proponi(r.getPersonaId(), offertaId, volte, f.g());
+            return new Dto.AbbonamentoProposto(offertaId, p.offerta(), p.volte(), p.listino(), p.listino(), null, null, null, p.proposto(), p.riduzionePercentuale(), rate(p.rate()), f.al());
+        }
+        Listino.Proposta base = abbonamenti.proponi(r.getPersonaId(), offertaId, volte, f.stagione().dal());
+        PrezzoProporzionale.Risultato x = PrezzoProporzionale.calcola(base.proposto(), f.g(), f.al(), f.stagione().dal(), f.stagione().al());
+        return new Dto.AbbonamentoProposto(offertaId, base.offerta(), base.volte(), base.listino(), base.proposto(), x.percentuale(), x.settimane(), x.settimaneStagione(),
+            x.proposto(), 0, rate(listino.rate(offertaId, x.proposto(), f.g())), f.al());
+    }
+
+    private static List<Dto.Rata> rate(List<Listino.Rata> rr) {
+        return rr.stream().map(x -> new Dto.Rata(x.numero(), x.scadenza(), x.importo())).toList();
+    }
+
+    // ── Ripristino, scadenza a mano ─────────────────────────────────────────
+
+    @Transactional
+    Dto.Richiesta ripristina(Utente u, UUID id, Dto.RipristinaInput in) {
+        K k = apri(u, id, false);
+        Campagna c = k.c();
+        Richiesta r = k.r();
+        LocalDate oggi = k.f().oggi();
+        if (in != null && in.scadeIl() != null && in.scadeIl().isBefore(oggi))
+            throw new IllegalArgumentException("Non si può ripristinare: la scadenza è già passata.\nScegli una scadenza da oggi in poi: poi ripristina di nuovo.");
+        r.getStato().controllaPassaggio(StatoRichiesta.PROPOSTA, "ripristinare");
+        if (r.getStato() != StatoRichiesta.SCADUTA)
+            throw new Conflitto("Non si può ripristinare: la richiesta è " + r.getStato().testo() + ".\nSi ripristinano solo le richieste scadute.", "STATO_NON_VALIDO");
+        Integer liberi = ctx.liberiDelCorso(c, k.f(), r.getCorsoId(), r.getPersonaId());
+        if (liberi != null && liberi < 1)
+            throw new Conflitto("Non si può ripristinare: nel corso non c'è più un posto libero.\nAspetta che si liberi un posto: oppure metti la persona tra le richieste nuove.", "POSTO_NON_LIBERO");
+        List<Proposta> tutte = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId());
+        Proposta scaduta = tutte.getFirst();
+        // il turno di prima, se ha ancora un posto libero (senza contare questa persona)
+        Map<UUID, Contesto.TurnoPosti> turni = ctx.turniPerId(scaduta.getTurni(), k.f().g());
+        Set<UUID> tenuti = scaduta.getTurni().stream().filter(l -> {
+            var t = turni.get(l);
+            return t != null && (t.posti().senza(r.getPersonaId()).liberi() == null || t.posti().senza(r.getPersonaId()).liberi() >= 1);
+        }).collect(Collectors.toCollection(LinkedHashSet::new));
+        Proposta nuova = new Proposta(r.getId(), tutte.getFirst().getNumero() + 1, r.getTipo() == TipoRichiesta.RICONFERMA ? TipoProposta.RICONFERMA : TipoProposta.NUOVA,
+            StatoProposta.BOZZA, tenuti, u.personaId(), orologio.instant());
+        nuova.apri(in != null && in.scadeIl() != null ? in.scadeIl() : scadenzaDiBase(c, r, oggi), orologio.instant());
+        proposte.saveAndFlush(nuova);
+        r.passaA(StatoRichiesta.PROPOSTA, "ripristinare");
+        storico.scrivi(r.getId(), TipoEvento.RIPRISTINATA, u, oggi, null, null, false);
+        richieste.flush();
+        return esito(u, k);
+    }
+
+    @Transactional
+    Dto.Richiesta segnaScaduta(Utente u, UUID id) {
+        K k = apri(u, id, false);
+        Richiesta r = k.r();
+        r.getStato().controllaPassaggio(StatoRichiesta.SCADUTA, "segnare la scadenza");
+        Proposta p = corrente(r);
+        if (p.getStato() != StatoProposta.APERTA || p.getScadeIl() == null || !p.getScadeIl().isBefore(k.f().oggi()))
+            throw new Conflitto("Non si può segnare scaduta: la proposta scade il " + (p.getScadeIl() == null ? "?" : p.getScadeIl().format(DATA)) + " e non è ancora passata.\nAspetta il giorno dopo la scadenza: poi segnala che è scaduta.", "STATO_NON_VALIDO");
+        p.stato(StatoProposta.SCADUTA);
+        r.passaA(StatoRichiesta.SCADUTA, "segnare la scadenza");
+        storico.scrivi(r.getId(), TipoEvento.SCADUTA, u, k.f().oggi(), null, null, false);
+        richieste.flush();
+        return esito(u, k);
+    }
+
+    // ── Corso, nota, annullo ────────────────────────────────────────────────
+
+    @Transactional
+    Dto.Richiesta cambiaCorso(Utente u, UUID id, Dto.CorsoInput in) {
+        K k = apri(u, id, false);
+        Richiesta r = k.r();
+        if (in == null || in.corsoId() == null || !k.c().getCorsi().contains(in.corsoId()))
+            throw new IllegalArgumentException("Non si può cambiare il corso: non è tra quelli della campagna.\nScegli un corso della campagna: poi salva di nuovo.");
+        if (r.getStato() != StatoRichiesta.DA_PROPORRE)
+            throw new Conflitto("Non si può cambiare il corso: la richiesta è " + r.getStato().testo() + ".\nIl corso si cambia solo prima di inviare la proposta.", "STATO_NON_VALIDO");
+        if (in.corsoId().equals(r.getCorsoId())) return esito(u, k);
+        ctx.bloccaCorso(in.corsoId(), k.f());
+        Proposta p = corrente(r);
+        // il riferimento: il turno della bozza, o quello di provenienza
+        UUID da = p.getTurni().stream().findFirst().orElse(null);
+        if (da == null && r.getIscrizioneProvenienzaId() != null)
+            da = iscrizioni.iscrizioniPerId(List.of(r.getIscrizioneProvenienzaId())).stream().map(Iscrizioni.IscrizioneAttiva::lezioneId).findFirst().orElse(null);
+        Iscrizioni.Turno rif = da == null ? null : iscrizioni.turniPerId(List.of(da), k.f().g()).stream().findFirst().orElse(null);
+        UUID nuovo = rif == null ? null : iscrizioni.turniDelCorso(in.corsoId(), k.f().dal(), k.f().al(), k.f().g()).stream()
+            .filter(t -> t.giornoSettimana() == rif.giornoSettimana() && t.inizio().equals(rif.inizio())).map(Iscrizioni.Turno::lezioneId).findFirst().orElse(null);
+        Map<UUID, Iscrizioni.CorsoBreve> nomi = iscrizioni.corsi(List.of(r.getCorsoId(), in.corsoId())).stream().collect(Collectors.toMap(Iscrizioni.CorsoBreve::id, x -> x));
+        String nota = "Da " + nomi.get(r.getCorsoId()).nome() + " a " + nomi.get(in.corsoId()).nome();
+        r.corso(in.corsoId());
+        r.getPreferenze().clear();
+        richieste.saveAndFlush(r);
+        if (nuovo != null) r.getPreferenze().add(nuovo);
+        p.turni(nuovo == null ? Set.of() : Set.of(nuovo));
+        storico.scrivi(r.getId(), TipoEvento.CORSO_CAMBIATO, u, null, null, nota, false);
+        richieste.flush();
+        proposte.flush();
+        return esito(u, k);
+    }
+
+    @Transactional
+    Dto.Evento nota(Utente u, UUID id, Dto.NotaInput in) {
+        K k = apri(u, id, true);
+        String nota = in == null || in.nota() == null ? "" : in.nota().strip();
+        if (nota.isEmpty() || nota.length() > 300)
+            throw new IllegalArgumentException("Non si può salvare la nota: è vuota o più lunga di 300 caratteri.\nScrivila in poche righe: poi salva di nuovo.");
+        if (in.canale() == Canale.APP) throw new IllegalArgumentException("Non si può salvare la nota: il canale «app» è per l'app delle famiglie.\nScegli sportello, telefono, email o modulo: oppure lascia vuoto.");
+        giornoValido(in.giorno(), k.f().oggi());
+        RichiestaEvento e = storico.scrivi(k.r().getId(), TipoEvento.NOTA, u, in.giorno(), in.canale(), nota, Boolean.TRUE.equals(in.perContoDellaFamiglia()));
+        return new Dto.Evento(e.getId(), e.getTipo(), e.getRegistratoIl(), new Dto.Persona(u.personaId(), persone.nomiCompleti(List.of(u.personaId())).getOrDefault(u.personaId(), "?")),
+            e.getGiorno(), e.getCanale(), e.getNota(), e.isPerConto());
+    }
+
+    @Transactional
+    Dto.Richiesta annulla(Utente u, UUID id, Dto.AnnullaInput in) {
+        K k = apri(u, id, true);
+        Richiesta r = k.r();
+        String motivo = nota(in == null ? null : in.motivo());
+        r.passaA(StatoRichiesta.ANNULLATA, "annullare");
+        for (Proposta p : proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()))
+            if (p.getStato().occupa()) p.stato(StatoProposta.RITIRATA);
+        r.annullata(motivo);
+        storico.scrivi(r.getId(), TipoEvento.ANNULLATA, u, null, null, motivo, false);
+        richieste.flush();
+        proposte.flush();
+        return esito(u, k);
+    }
+}

@@ -44,7 +44,7 @@ class PianoService {
     record Occorrenza(String chiave, String tipo, String categoria, String colore, String titolo, String dettaglio,
                       LocalDate data, LocalTime inizio, LocalTime fine, List<UUID> spazi, PersonaBreve istruttore,
                       Stato stato, String nota, UUID lezioneId, UUID corsoId, UUID eventoId, UUID eccezioneId,
-                      LocalDate dataOriginale, List<String> conflitti, Integer iscritti, Integer posti) {
+                      LocalDate dataOriginale, List<String> conflitti, Integer iscritti, Integer posti, Integer postiTenuti) {
 
         boolean attiva() {
             return stato == Stato.REGOLARE || stato == Stato.SPOSTATA_QUI;
@@ -52,12 +52,12 @@ class PianoService {
 
         Occorrenza conConflitti(List<String> c) {
             return new Occorrenza(chiave, tipo, categoria, colore, titolo, dettaglio, data, inizio, fine, spazi, istruttore, stato, nota,
-                lezioneId, corsoId, eventoId, eccezioneId, dataOriginale, c, iscritti, posti);
+                lezioneId, corsoId, eventoId, eccezioneId, dataOriginale, c, iscritti, posti, postiTenuti);
         }
 
-        Occorrenza conIscritti(int n) {
+        Occorrenza conIscritti(int n, int tenuti) {
             return new Occorrenza(chiave, tipo, categoria, colore, titolo, dettaglio, data, inizio, fine, spazi, istruttore, stato, nota,
-                lezioneId, corsoId, eventoId, eccezioneId, dataOriginale, conflitti, n, posti);
+                lezioneId, corsoId, eventoId, eccezioneId, dataOriginale, conflitti, n, posti, tenuti);
         }
     }
 
@@ -75,9 +75,11 @@ class PianoService {
     private final AccessoPiano accesso;
     private final IscrizioneRepository iscrizioni;
     private final FasceService fasce;
+    private final List<PostiTenuti> postiTenuti;
 
     PianoService(LezioneRepository lezioni, EventoRepository eventi, Impianti impianti, Persone persone, AccessoPiano accesso,
-                 IscrizioneRepository iscrizioni, FasceService fasce) {
+                 IscrizioneRepository iscrizioni, FasceService fasce, List<PostiTenuti> postiTenuti) {
+        this.postiTenuti = postiTenuti;
         this.iscrizioni = iscrizioni;
         this.fasce = fasce;
         this.lezioni = lezioni;
@@ -105,8 +107,21 @@ class PianoService {
         if (ids.isEmpty()) return occ;
         Map<UUID, List<Iscrizione>> perLezione = new HashMap<>();
         iscrizioni.nelPeriodo(ids, da, a).forEach(i -> perLezione.computeIfAbsent(i.getLezioneId(), k -> new ArrayList<>()).add(i));
-        return occ.stream().map(o -> o.lezioneId() == null ? o
-            : o.conIscritti((int) perLezione.getOrDefault(o.lezioneId(), List.of()).stream().filter(i -> i.attivaIl(o.data())).count())).toList();
+        // posti tenuti dalle campagne (ADR 0026): una domanda per ogni giorno del piano, tolti chi è già iscritto
+        Map<LocalDate, Map<UUID, Set<UUID>>> tenutiDelGiorno = new HashMap<>();
+        for (LocalDate g : occ.stream().filter(o -> o.lezioneId() != null).map(Occorrenza::data).distinct().toList()) {
+            Map<UUID, Set<UUID>> m = new HashMap<>();
+            for (PostiTenuti t : postiTenuti) t.tenuti(ids, g).forEach((k, v) -> m.computeIfAbsent(k, x -> new java.util.HashSet<>()).addAll(v));
+            tenutiDelGiorno.put(g, m);
+        }
+        return occ.stream().map(o -> {
+            if (o.lezioneId() == null) return o;
+            Set<UUID> iscritti = new java.util.HashSet<>();
+            perLezione.getOrDefault(o.lezioneId(), List.of()).stream().filter(i -> i.attivaIl(o.data())).forEach(i -> iscritti.add(i.getPersonaId()));
+            Set<UUID> tenuti = new java.util.HashSet<>(tenutiDelGiorno.getOrDefault(o.data(), Map.of()).getOrDefault(o.lezioneId(), Set.of()));
+            tenuti.removeAll(iscritti);
+            return o.conIscritti(iscritti.size(), tenuti.size());
+        }).toList();
     }
 
     static SpazioDto dto(Impianti.SpazioBreve s) {
@@ -181,7 +196,7 @@ class PianoService {
             for (LocalDate g = da.isBefore(e.getData()) ? e.getData() : da; !g.isAfter(a) && e.occupa(g); g = g.plusDays(1)) {
                 out.add(new Occorrenza("E:" + e.getId() + ":" + g, "EVENTO", e.getTipo().name(), null, e.getTitolo(), e.getNote(), g,
                     e.getInizio(), e.getFine(), spaziEvento, istruttore, e.isAnnullato() ? Stato.ANNULLATO : Stato.REGOLARE, null,
-                    null, null, e.getId(), null, null, List.of(), null, null));
+                    null, null, e.getId(), null, null, List.of(), null, null, null));
             }
         }
 
@@ -213,7 +228,7 @@ class PianoService {
         String dettaglio = Stream.of(c.getLivello(), eta(c.getEtaDa(), c.getEtaA())).filter(Objects::nonNull).reduce((x, y) -> x + " · " + y).orElse(null);
         String chiave = "L:" + l.getId() + ":" + (originale != null ? originale + ">" : "") + g;
         return new Occorrenza(chiave, "LEZIONE", c.getTipo().name(), c.getColore(), c.getNome(), dettaglio, g, inizio, fine, spazi, istruttore, stato, nota,
-            l.getId(), c.getId(), null, eccezioneId, originale, List.of(), null, l.getPosti());
+            l.getId(), c.getId(), null, eccezioneId, originale, List.of(), null, l.getPosti(), 0);
     }
 
     private static final java.time.format.DateTimeFormatter GIORNO = java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.ITALIAN);

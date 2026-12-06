@@ -292,9 +292,14 @@ class SchedaClientiService {
 
     @Transactional
     UUID nuovoAbbonamento(Utente u, UUID personaId, NuovoAbbonamento in) {
+        return nuovoAbbonamento(u, personaId, in, null);
+    }
+
+    /** Come sopra; {@code propostoDalChiamante}: l'importo proposto al posto di quello del listino (solo da altri moduli, mai dal JSON). */
+    UUID nuovoAbbonamento(Utente u, UUID personaId, NuovoAbbonamento in, BigDecimal propostoDalChiamante) {
         persona(personaId);
         LocalDate dal = in.dal() != null ? in.dal() : LocalDate.now(orologio);
-        if (in.offertaId() != null) return dalListino(u, personaId, dal, in);
+        if (in.offertaId() != null) return dalListino(u, personaId, dal, in, propostoDalChiamante);
         Abbonamento a;
         if (in.corsoId() != null && frequenze.corsi().stream().noneMatch(c -> c.id().equals(in.corsoId()))) throw new NonTrovato("Corso non trovato.");
         if (Abbonamento.CARNET.equals(in.tipo()))
@@ -320,8 +325,11 @@ class SchedaClientiService {
      * Venduto dal listino: tipo, corso, ingressi e scadenza vengono dall'offerta. L'importo è quello proposto; se è
      * diverso serve il permesso «Cambiare l'importo proposto» e il motivo.
      */
-    private UUID dalListino(Utente u, UUID personaId, LocalDate dal, NuovoAbbonamento in) {
+    private UUID dalListino(Utente u, UUID personaId, LocalDate dal, NuovoAbbonamento in, BigDecimal propostoDalChiamante) {
         Listino.Proposta p = listino.proponi(in.offertaId(), in.volteASettimana(), gruppiDi(personaId), dal);
+        if (propostoDalChiamante != null)
+            p = new Listino.Proposta(p.offertaId(), p.offerta(), p.tipo(), p.volte(), p.listino(), p.prezzoBase(), p.gruppoId(), 0, BigDecimal.ZERO,
+                propostoDalChiamante, listino.rate(in.offertaId(), propostoDalChiamante, dal), p.al());
         Listino.OffertaDto o = listino.offerta(in.offertaId());
         BigDecimal importo = in.importo() != null ? in.importo() : p.proposto();
         String motivo = in.motivoImporto() == null || in.motivoImporto().isBlank() ? null : in.motivoImporto().strip();

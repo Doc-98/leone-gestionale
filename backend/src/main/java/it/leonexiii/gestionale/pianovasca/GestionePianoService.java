@@ -78,9 +78,12 @@ class GestionePianoService {
     private final IscrizioneRepository iscrizioni;
     private final AttesaRepository attese;
 
+    private final java.util.List<UsiTurno> usiTurno;
+
     GestionePianoService(CorsoRepository corsi, LezioneRepository lezioni, EccezioneRepository eccezioni, EventoRepository eventi,
                          PianoService piano, Impianti impianti, Persone persone, AccessoPiano accesso, FasceService fasce,
-                         IscrizioneRepository iscrizioni, AttesaRepository attese) {
+                         IscrizioneRepository iscrizioni, AttesaRepository attese, java.util.List<UsiTurno> usiTurno) {
+        this.usiTurno = usiTurno;
         this.iscrizioni = iscrizioni;
         this.attese = attese;
         this.fasce = fasce;
@@ -213,6 +216,10 @@ class GestionePianoService {
                 int n = iscrizioni.findByLezioneIdOrderByDal(id).size();
                 throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può eliminare: il turno ha " + n + (n == 1 ? " iscritto" : " iscritti") + ".\nRitira prima gli iscritti: poi potrai eliminarlo.");
             }
+            int richieste = usiTurno.stream().mapToInt(x -> x.richieste(id)).sum();
+            if (richieste > 0)
+                throw new it.leonexiii.gestionale.condiviso.Conflitto("Non si può eliminare: il turno è in " + richieste + (richieste == 1 ? " richiesta" : " richieste") + " di una campagna di iscrizione.\n"
+                    + "Cambia il turno nelle richieste o annullale dalla campagna: finché ci sono, il turno resta nel piano.");
             lezioni.delete(l);
         } else l.terminaIl(oggi);
     }

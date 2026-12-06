@@ -183,13 +183,12 @@ class CampagneFacciateTest extends ProvaApi {
         UUID persona = persona(segr, "Vendita");
         LocalDate inizio = LocalDate.of(2060, 9, 10);
 
-        // vantaggi: gli «Alunni dell'Istituto» (demo) hanno la precedenza 1 e 7 giorni per rispondere, se verificati dalla segreteria
+        // vantaggi: gli «Alunni dell'Istituto» (demo) hanno 7 giorni per rispondere, se verificati dalla segreteria
         assertThat(clienti.vantaggi(persona, LocalDate.now(ZoneId.of("Europe/Rome")))).isEqualTo(Clienti.Vantaggi.NESSUNO);
         creaId(segr, "/api/clienti/" + persona + "/gruppi", "{\"gruppoId\":\"" + ALUNNI + "\"}");
         var v = clienti.vantaggi(persona, LocalDate.now(ZoneId.of("Europe/Rome")));
-        assertThat(v.precedenza()).isEqualTo(1);
-        assertThat(v.gruppoPrecedenza()).isEqualTo("Alunni dell'Istituto");
         assertThat(v.giorniPerRispondere()).isEqualTo(7);
+        assertThat(v.gruppo()).isEqualTo("Alunni dell'Istituto");
 
         // proponi: il prezzo del gruppo, con le rate della stagione
         var p = abbonamenti.proponi(persona, UUID.fromString(offerta), 1, inizio);

@@ -99,12 +99,11 @@ public class Clienti {
     public record GruppoDi(UUID appartenenzaId, UUID gruppoId, String nome, LocalDate dal, boolean verificata) {}
 
     /**
-     * I vantaggi di una persona nelle campagne (ADR 0026), dai gruppi verificati attivi quel giorno: la precedenza più
-     * forte (1 = la prima; null = nessuna) con il nome del gruppo, e i «giorni per rispondere» più generosi (null = quelli di base).
-     * {@code giorniPerRispondere} è, fino alla migrazione V49 (fase 1), il campo {@code giorni_per_pagare} dei gruppi.
+     * I vantaggi di una persona nelle campagne (ADR 0026), dai gruppi verificati attivi quel giorno: i «giorni per rispondere»
+     * più generosi (null = quelli di base) e il nome del gruppo che li dà. La precedenza non è più del gruppo: sta nei criteri.
      */
-    public record Vantaggi(Integer precedenza, String gruppoPrecedenza, Integer giorniPerRispondere) {
-        public static final Vantaggi NESSUNO = new Vantaggi(null, null, null);
+    public record Vantaggi(Integer giorniPerRispondere, String gruppo) {
+        public static final Vantaggi NESSUNO = new Vantaggi(null, null);
     }
 
     private final CertificatoRepository certificati;
@@ -115,10 +114,14 @@ public class Clienti {
     private final Frequenze frequenze;
     private final GruppoClientiRepository gruppi;
     private final AppartenenzaGruppoRepository appartenenze;
+    private final ConsultazioneRepository consultazioni;
+    private final java.time.Clock orologio;
 
     Clienti(CertificatoRepository certificati, TesseramentoRepository tesseramenti, AbbonamentoRepository abbonamenti,
             IngressoCarnetRepository ingressi, SospensioneRepository sospensioni, Frequenze frequenze,
-            GruppoClientiRepository gruppi, AppartenenzaGruppoRepository appartenenze) {
+            GruppoClientiRepository gruppi, AppartenenzaGruppoRepository appartenenze, ConsultazioneRepository consultazioni, java.time.Clock orologio) {
+        this.consultazioni = consultazioni;
+        this.orologio = orologio;
         this.gruppi = gruppi;
         this.appartenenze = appartenenze;
         this.sospensioni = sospensioni;
@@ -127,6 +130,15 @@ public class Clienti {
         this.abbonamenti = abbonamenti;
         this.ingressi = ingressi;
         this.frequenze = frequenze;
+    }
+
+    /**
+     * Registra che {@code daPersonaId} ha consultato i dati personali della persona (come fa l'apertura della scheda cliente,
+     * ADR 0003 e 0014): lo usa chi mostra altrove i contatti di una famiglia, per esempio la scheda di una richiesta di campagna.
+     */
+    @Transactional
+    public void registraConsultazione(UUID personaId, UUID daPersonaId) {
+        consultazioni.save(new ConsultazioneScheda(personaId, daPersonaId, orologio.instant()));
     }
 
     /** I gruppi di clienti di cui la persona fa parte oggi. */
@@ -143,20 +155,26 @@ public class Clienti {
     public Vantaggi vantaggi(UUID personaId, LocalDate giorno) {
         Map<UUID, GruppoClienti> perId = new java.util.HashMap<>();
         gruppi.findAll().forEach(g -> perId.put(g.getId(), g));
-        Integer precedenza = null, giorni = null;
+        Integer giorni = null;
         String nome = null;
         for (AppartenenzaGruppo a : appartenenze.findAll()) {
             if (!a.getPersonaId().equals(personaId) || !a.isVerificata() || !a.attivaIl(giorno)) continue;
             if (a.getGruppoId() == null) continue; // gruppo eliminato: nello storico resta solo il nome
             GruppoClienti g = perId.get(a.getGruppoId());
             if (g == null || !g.isAttivo()) continue;
-            if (g.getPrecedenza() != null && (precedenza == null || g.getPrecedenza() < precedenza)) {
-                precedenza = g.getPrecedenza();
+            if (g.getGiorniPerRispondere() != null && (giorni == null || g.getGiorniPerRispondere() > giorni)) {
+                giorni = g.getGiorniPerRispondere();
                 nome = g.getNome();
             }
-            if (g.getGiorniPerPagare() != null && (giorni == null || g.getGiorniPerPagare() > giorni)) giorni = g.getGiorniPerPagare();
         }
-        return precedenza == null && giorni == null ? Vantaggi.NESSUNO : new Vantaggi(precedenza, nome, giorni);
+        return giorni == null ? Vantaggi.NESSUNO : new Vantaggi(giorni, nome);
+    }
+
+    /** I nomi dei gruppi indicati; chi non esiste (più) non compare. Serve per scrivere e controllare i criteri delle campagne. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> nomiGruppi(java.util.Collection<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return gruppi.findAllById(ids).stream().collect(Collectors.toMap(GruppoClienti::getId, GruppoClienti::getNome));
     }
 
     @Transactional(readOnly = true)

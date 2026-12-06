@@ -50,4 +50,5 @@ class StagioneSportiva {
 
     UUID getId() { return id; }
     LocalDate getDal() { return dal; }
+    LocalDate getAl() { return al; }
 }
