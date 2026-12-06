@@ -172,9 +172,9 @@
 
 <style>
   .fum { display: inline-flex; align-items: center; vertical-align: middle; flex-shrink: 0; }
-  /* il pulsante è alto 40 px ma sta in una riga di testo senza allargarla: l'area da 44 px resta */
-  .fum-i { margin-block: calc(var(--space-10) * -1); }
-  /* sopra i vicini che vengono dopo: senza, i 2 px d'area di tocco oltre il bordo (::after da 44 px) li prendono loro */
+  /* il pulsante è alto 44 px davvero ma sta in una riga di testo senza allargarla (margine negativo) */
+  .fum-i { width: 44px; height: 44px; margin-block: calc(var(--space-12) * -1); margin-inline: calc(var(--space-2) * -1); }
+  /* sopra i vicini che vengono dopo: senza, i bordi del pulsante da 44 px li prendono loro */
   .fum-i { z-index: 1; }
   .fum-i[aria-expanded='true'] { background: var(--cloro-soft); color: var(--cloro-ink); }
 

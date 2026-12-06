@@ -2,7 +2,7 @@
 
 I personaggi dei dati demo (`backend/src/main/resources/db/demo`, profilo `demo`) e cosa mostra ciascuno. Gestionale e app
 delle famiglie raccontano la stessa storia sugli stessi dati. Sono tutte persone inventate. Questo elenco parte dagli
-annullamenti (ADR 0031); gli altri scenari si aggiungono qui quando servono (oggi stanno nel README, sezione «Provare il
+annullamenti (ADR 0031) e dalle campagne (ADR 0026); gli altri scenari si aggiungono qui quando servono (oggi stanno nel README, sezione «Provare il
 gestionale»).
 
 ## Annullamenti con motivo
@@ -26,3 +26,32 @@ a mano: registra un pagamento in contanti, chiudi la cassa e annulla il pagament
 
 L'app delle famiglie non mostra ancora pagamenti, ricevute o certificati; quando lo farà, una registrazione annullata
 comparirà come annullata, senza motivo né autore.
+
+## Campagne di iscrizione, fase 1
+
+File `V1031`. Nessun personaggio nuovo: le riconferme sono dieci persone che frequentano oggi Stella Marina, Delfino
+Giallo, Verde o Azzurro (le prime dieci per id, una richiesta a testa). Chi sono dipende dai dati di piano vasca: si
+trovano aprendo «Riconferme» nella campagna «Piscina · 1° periodo» (stagione prossima, aperta da 2 giorni). La
+campagna «Piscina · 2° periodo» è in bozza, senza richieste. Le registrazioni sono a nome della segreteria demo
+(`segreteria@demo.leone`).
+
+| Richiesta | Stato | Cosa mostra |
+|---|---|---|
+| 1ª, 2ª, 3ª | Da proporre | Coda «Da inviare»: riconferme preparate, proposta in bozza, ancora non partita |
+| 4ª | Proposta | Avvisata via email ieri; scade tra 2 giorni, è la prossima scadenza |
+| 5ª | Proposta | Avvisata a voce (telefono) ieri; scade tra 9 giorni |
+| 6ª | Proposta | Non ancora avvisata; scade tra 9 giorni |
+| 7ª | Accettata | Confermata allo sportello «per conto della famiglia»; manca l'iscrizione al turno («Iscrivi…») |
+| 8ª | Iscritta | Confermata allo sportello e già iscritta: conta tra le «già iscritte» |
+| 9ª | Scaduta | Scaduta ieri da sola, senza autore; si può ripristinare |
+| 10ª | Rinunciata | Telefonata di oggi, «per conto della famiglia», con la nota «Cambia orario con la scuola.» |
+
+Il resto della storia: il gruppo «Alunni dell'Istituto» ha 7 «giorni per rispondere»; i criteri predefiniti sono
+frequentava, fratelli, Alunni dell'Istituto; la stagione prossima ha due periodi (1° fino al 31 gennaio, 2° dal 1°
+febbraio). I turni delle riconferme 4ª–8ª hanno un posto tenuto, visibile nel piano vasca e negli iscritti del turno.
+Le date sono relative a oggi.
+
+Cosa non c'è nei dati demo: richieste nuove, graduatoria, assegnazione e scorrimento (fasi 2–4), riconferme tardive. Le
+tardive si provano a mano da «Aggiungi una riconferma tardiva…» nel «⋯» della pagina Riconferme.
+
+L'app delle famiglie non mostra ancora le campagne; quando lo farà vedrà le stesse proposte, con la stessa scadenza.

@@ -119,7 +119,7 @@
   .regola { display: flex; align-items: flex-start; gap: var(--space-14); padding: var(--space-14) var(--space-16); border-top: 1px solid var(--line-soft); }
   .regola:nth-child(-n + 2) { border-top: none; }
   .regola:nth-child(odd):not(:last-child) { border-right: 1px solid var(--line-soft); }
-  .regola .switch { margin-top: 2px; flex-shrink: 0; }
+  .regola .switch { margin-top: -5px; flex-shrink: 0; }
   .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .t b { font-size: var(--text-base); font-weight: 600; display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
   .coda { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-6); }

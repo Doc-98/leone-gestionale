@@ -95,6 +95,8 @@ export const ICONE = {
   metodi: p('M3 6h18v12H3zM3 10h18M7 14h4'),
   macchine: p('M6 3h12v18H6zM9 7h6M12 14a2 2 0 1 0 0 .01M9 18h6'),
   borsellino: p('M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4zM4 7l10-4 2 4M16 13h4'),
+  // una bandierina su un'asta (dal mockup delle campagne): una campagna che parte e arriva a una data
+  campagne: p('M5 21V4M5 4h11l-2 4 2 4H5'),
   attesa: p('M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9'),
   account: p('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21a7 7 0 0 1 11-5.7M17 14v6M14 17h6'),
   ruoli: p('M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3ZM9 12l2 2 4-4'),

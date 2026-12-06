@@ -373,6 +373,21 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
   nuovo registra un pagamento a una persona tua e annullalo con `POST /api/pagamenti/{id}/annulla` `{motivoId, testo}`. Il vecchio corpo
   `{motivo}` non si accetta più (400).
 - La segreteria ha di partenza tutta la gestione; ruoli e permessi si cambiano dalla pagina «Ruoli e permessi» (admin).
+- **Campagne di iscrizione, fase 1** (ADR 0026; dati in `V1031`): da `segreteria@demo.leone` o `coordinatore@demo.leone`, voce
+  «Campagne» nel gruppo Piscina (stagione prossima). La stagione è divisa in due periodi (1° da settembre a gennaio, 2° da
+  febbraio ad agosto: si cambiano in «Impostazioni → Dati, stagioni e gruppi», card della stagione). La campagna «Piscina · 1° periodo» è aperta, con la barra delle sei fasi
+  (le fasi 3–5 sono sulla barra ma spente: arrivano dopo) e i riquadri che portano alle code; «Piscina · 2° periodo» è in bozza e
+  senza richieste. Le dieci riconferme sono di persone che frequentano oggi Stella Marina o i tre Delfini, negli stati più
+  diversi: 3 da inviare, 3 che aspettano risposta (scadenze tra 2, 9 e 9 giorni), 1 confermata con il turno da assegnare, 1
+  già iscritta, 1 scaduta, 1 rinunciata (telefonata, con la nota). Apri «Riconferme» da un riquadro: l'elenco è in ordine di
+  scadenza, il pannello a destra mostra tutori e storico. «Altra risposta…» apre il foglio unico della risposta
+  (Conferma o Rinuncia, canale, giorno in cui ha risposto, nota; «Conferma e iscrivi» mostra l'abbonamento sotto, modificabile
+  o saltabile): è sempre registrata «per conto della famiglia». «Aggiungi una riconferma tardiva…» è nel «⋯» della pagina. Nel
+  piano vasca, negli iscritti di un turno e nel dettaglio di una lezione il posto di chi non ha ancora risposto compare come
+  «posto tenuto». Il gruppo «Alunni dell'Istituto» ha 7 «giorni per rispondere» (Impostazioni → Dati, stagioni e gruppi); i
+  criteri della graduatoria (frequentava, fratelli, Alunni dell'Istituto) stanno in «Impostazioni → Campagne di iscrizione»
+  (`admin@demo.leone`). Ogni persona con una richiesta ha il riquadro «Campagne» nella scheda. Le date delle scadenze sono relative a oggi.
+  Nella demo le iscrizioni di partenza di queste persone finiscono il giorno prima del 1° periodo: è voluto (il posto lo tiene la proposta).
 
 ## Provare l'NFC dal telefono
 

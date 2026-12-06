@@ -1,0 +1,169 @@
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Campagna } from '../lib/api';
+import { schermo } from '../lib/schermo.svelte';
+import { sessione } from '../lib/sessione.svelte';
+import { campagna, campagnaBreve, contatori, corso, entra, installaFetch, json } from '../prova/campagne';
+import Campagne from './Campagne.svelte';
+
+/** La pagina delle campagne con un `fetch` finto che segue il contratto (il backend nuovo non c'è ancora nei test). */
+const stagioni = [{ id: 's1', nome: '2027/28', dal: '2027-09-01', al: '2028-08-31', quota: 35, quotaRimborsabile: false }];
+let c: Campagna;
+let altre: ReturnType<typeof campagnaBreve>[];
+let rete: ReturnType<typeof installaFetch>;
+
+function prepara(rotte: Parameters<typeof installaFetch>[0] = {}) {
+  rete = installaFetch({
+    'GET /api/stagioni': () => stagioni,
+    'GET /api/campagne\\?stagione=s1': () => [campagnaBreve('c1', c.nome), ...altre],
+    'GET /api/campagne/c1': () => c,
+    'GET /api/campagne/c2': () => ({ ...c, id: 'c2', nome: 'Piscina · 2° periodo' }),
+    'GET /api/staff/impianti': () => [{ id: 'i1', nome: 'Piscina' }],
+    'GET /api/corsi': () => [],
+    'GET /api/impostazioni/campagne': () => json(404),
+    ...rotte,
+  });
+}
+
+beforeEach(() => {
+  location.hash = '#/campagne';
+  c = campagna();
+  altre = [];
+  entra('ISCRIZIONI', 'CAMPAGNE');
+});
+afterEach(() => {
+  cleanup();
+  schermo.larga = false;
+  vi.unstubAllGlobals();
+  sessione.utente = null;
+});
+
+describe('Campagne', () => {
+  it('mostra la campagna in evidenza: nome, stato, barra delle sei fasi con quella in corso, riga «Adesso:»', async () => {
+    prepara();
+    render(Campagne);
+    expect(await screen.findByRole('heading', { name: 'Piscina · 1° periodo' })).toBeTruthy();
+    expect(screen.getByText('aperta')).toHaveClass('pill');
+    const fasi = screen.getByRole('list', { name: 'Le fasi della campagna' });
+    expect(within(fasi).getAllByRole('listitem')).toHaveLength(6);
+    expect(fasi.querySelector('[aria-current="step"]')?.textContent).toContain('Riconferme');
+    expect(screen.getByText('Adesso:')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Invia 6 riconferme/ })).toBeTruthy();
+  });
+
+  it('le fasi 3–5 non sono cliccabili (aria-disabled) e dicono che arrivano con le prossime versioni', async () => {
+    prepara();
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    const spente = screen.getAllByRole('button', { name: /Arriva con le prossime versioni/ });
+    expect(spente).toHaveLength(3);
+    for (const b of spente) expect(b).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('i riquadri portano alle code di Riconferme; «Richieste nuove» è spento', async () => {
+    prepara();
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    expect(screen.getByText('Aspettano risposta').closest('a')).toHaveAttribute('href', '#/campagne/c1/riconferme?coda=aspettano');
+    expect(screen.getByText('Da inviare').closest('a')).toHaveAttribute('href', '#/campagne/c1/riconferme?coda=daInviare');
+    expect(screen.getByText('Scadute').closest('a')).toHaveAttribute('href', '#/campagne/c1/riconferme?coda=scadute');
+    const nuove = document.querySelector('.tile.spento')!;
+    expect(nuove.textContent).toContain('Richieste nuove');
+    expect(nuove).toHaveAttribute('aria-disabled', 'true');
+    expect(nuove.tagName).not.toBe('A');
+    expect(screen.getByText('2 da chiamare')).toBeTruthy();
+  });
+
+  it('la tabella dei corsi ha le colonne del mockup e i posti liberi', async () => {
+    schermo.larga = true;
+    prepara();
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    const tabella = screen.getByRole('table', { name: 'Corsi della campagna' });
+    expect(within(tabella).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(
+      expect.arrayContaining(['Corso', 'Confermati', 'Rinunce', 'Da fare', 'Posti liberi']));
+    expect(within(tabella).getByText('Delfino Giallo')).toBeTruthy();
+    expect(within(tabella).getByText('4 da proporre')).toBeTruthy();
+    expect(within(tabella).getByText('senza limite')).toBeTruthy();
+  });
+
+  it('sul telefono i corsi sono un elenco di schede', async () => {
+    prepara();
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    const schede = screen.getByRole('list', { name: 'Corsi della campagna' });
+    expect(within(schede).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('in bozza il pulsante è «Prepara le riconferme…» e porta all\'anteprima', async () => {
+    c = campagna({ stato: 'BOZZA', apertaIl: null, azioni: { modifica: true, elimina: true, apri: true, prepara: true, invia: false }, contatori: contatori({ totale: 0, daProporre: 0, daChiamare: 0, proposte: 0, scadute: 0, accettate: 0, iscritte: 0, rinunciate: 0 }) });
+    prepara();
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    await userEvent.click(screen.getByRole('button', { name: /Prepara le riconferme/ }));
+    expect(location.hash).toBe('#/campagne/c1/riconferme?prepara=1');
+  });
+
+  it('«Apri la campagna» chiede la conferma a due tocchi e chiama apri solo al secondo', async () => {
+    c = campagna({ stato: 'BOZZA', apertaIl: null, azioni: { modifica: true, elimina: true, apri: true, prepara: false, invia: false } });
+    prepara({ 'POST /api/campagne/c1/apri': () => c });
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    expect(screen.getByText(/le iscrizioni di provenienza finiscono l'ultimo giorno prima del periodo/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Apri la campagna/ }));
+    expect(rete.chiamate.some((x) => x.url === '/api/campagne/c1/apri')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: /Apri\?/ }));
+    await waitFor(() => expect(rete.chiamate.filter((x) => x.metodo === 'POST' && x.url === '/api/campagne/c1/apri')).toHaveLength(1));
+  });
+
+  it('senza il permesso CAMPAGNE non ci sono «Nuova campagna…» né «Modifica le impostazioni…»', async () => {
+    entra('ISCRIZIONI');
+    c = campagna({ azioni: { modifica: false, elimina: false, apri: false, prepara: false, invia: true } });
+    prepara();
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    expect(screen.queryByRole('button', { name: /Nuova campagna/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Modifica le impostazioni/ })).toBeNull();
+  });
+
+  it('le altre campagne della stagione sono in un riquadro e portano alla loro pagina', async () => {
+    altre = [campagnaBreve('c2', 'Piscina · 2° periodo', { stato: 'BOZZA' })];
+    prepara();
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    const riquadro = screen.getByRole('region', { name: 'Altre campagne 2027/28' });
+    expect(within(riquadro).getByText('Piscina · 2° periodo')).toBeTruthy();
+    expect(within(riquadro).getByRole('link', { name: 'Apri Piscina · 2° periodo' })).toHaveAttribute('href', '#/campagne/c2');
+  });
+
+  it('senza campagne: stato vuoto con la stagione e «Nuova campagna…» sotto', async () => {
+    prepara({ 'GET /api/campagne\\?stagione=s1': () => [] });
+    render(Campagne);
+    expect(await screen.findByText('Nessuna campagna nella stagione 2027/28.')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Nuova campagna/ }).length).toBeGreaterThan(0);
+  });
+
+  it('«Nuova campagna…» apre il foglio con i valori di partenza delle impostazioni e crea la campagna', async () => {
+    prepara({
+      'GET /api/campagne\\?stagione=s1': () => [],
+      'GET /api/impostazioni/campagne': () => ({ durataRiconferma: 9, durataNuova: 4, durataScorrimento: 2, scadenzaAutomatica: true, rifiutoTurno: 'RESTA', fratelliStessoTurno: true, prefisso: 'ISC', criteri: [], testi: {} }),
+      'GET /api/corsi': () => [{ id: 'k1', impiantoId: 'i1', nome: 'Delfino Giallo', attivo: true, colore: null }],
+      'GET /api/stagioni/s1/periodi': () => [],
+      'POST /api/campagne': (corpo) => ({ ...c, ...corpo, id: 'c9' }),
+    });
+    render(Campagne);
+    await screen.findByText('Nessuna campagna nella stagione 2027/28.');
+    await userEvent.click(screen.getAllByRole('button', { name: /Nuova campagna/ })[0]);
+    const foglio = await screen.findByRole('dialog', { name: 'Nuova campagna' });
+    await waitFor(() => expect(within(foglio).getByLabelText('Giorni per la riconferma')).toHaveValue('9'));
+    await userEvent.type(within(foglio).getByLabelText('Nome della campagna'), 'Piscina 2027');
+    await userEvent.click(await within(foglio).findByRole('checkbox', { name: 'Delfino Giallo' }));
+    expect(within(foglio).getByLabelText('Prefisso del codice di domanda')).toHaveValue('ISC27');
+    await userEvent.click(within(foglio).getByRole('button', { name: 'Crea la campagna' }));
+    await waitFor(() => expect(rete.chiamate.filter((x) => x.metodo === 'POST' && x.url === '/api/campagne')).toHaveLength(1));
+    const corpo = rete.chiamate.find((x) => x.metodo === 'POST' && x.url === '/api/campagne')!.corpo;
+    expect(corpo).toMatchObject({ nome: 'Piscina 2027', stagioneId: 's1', corsi: ['k1'], durataRiconferma: 9, prefisso: 'ISC27', periodoId: null });
+  });
+});

@@ -25,6 +25,7 @@
   import EsitoTornello from '../components/EsitoTornello.svelte';
   import FamigliaCliente from '../components/FamigliaCliente.svelte';
   import TurniCliente from '../components/TurniCliente.svelte';
+  import CampagneCliente from '../components/cliente/CampagneCliente.svelte';
   import FoglioAbbonamento from '../components/cliente/FoglioAbbonamento.svelte';
   import FoglioAnagrafica from '../components/cliente/FoglioAnagrafica.svelte';
   import FoglioAssegnaBraccialetto from '../components/cliente/FoglioAssegnaBraccialetto.svelte';
@@ -417,6 +418,7 @@
         {#if s === 'corsi'}
           {@render sAbbonamenti(cl, ac)}
           <TurniCliente cliente={cl} {corsi} esegui={eseguiTurni} salva={salvaTurni} esito={esiti.turni} />
+          <CampagneCliente personaId={id} />
         {:else if s === 'pagamenti'}
           <div class="largo-g"><ContoCliente bind:this={contoEl} personaId={id} {versione} inizio={azzeraEsiti} {attivo} cambiato={aggiornaDopoConti} /></div>
           <div class="largo-g"><BorsellinoCliente bind:this={borsEl} personaId={id} {versione} conRiassunto inizio={azzeraEsiti} {attivo} cambiato={() => { versione++; return aggiornaDopoConti(); }} /></div>

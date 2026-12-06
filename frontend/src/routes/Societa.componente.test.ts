@@ -17,7 +17,7 @@ let forzate: Record<string, { status: number; corpo?: unknown }>;
 const json = (status: number, corpo?: unknown) =>
   new Response(corpo === undefined ? null : JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } });
 const gruppo = (id: string, nome: string, extra: Partial<GruppoClienti> = {}): GruppoClienti => ({
-  id, nome, descrizione: null, attivo: true, persone: 0, precedenza: null, giorniPerPagare: null, dichiarabile: false, fraseDichiarazione: null,
+  id, nome, descrizione: null, attivo: true, persone: 0, giorniPerRispondere: null, dichiarabile: false, fraseDichiarazione: null,
   daVerificare: 0, ordine: 0, eliminabile: true, motivoBlocco: null, eliminazionePesante: false, ...extra,
 });
 const stagione = (id: string, nome: string, dal: string, al: string, extra: Partial<Stagione> = {}): Stagione => ({ id, nome, dal, al, quota: 35, quotaRimborsabile: false, ...extra });
@@ -34,8 +34,8 @@ beforeEach(() => {
   chiamate = [];
   forzate = {};
   gruppi = [
-    gruppo('g1', 'Agonisti', { precedenza: 1, persone: 38, daVerificare: 1, eliminazionePesante: true, ordine: 1 }),
-    gruppo('g2', 'Dipendenti', { precedenza: 2, persone: 4, ordine: 2 }),
+    gruppo('g1', 'Agonisti', { persone: 38, daVerificare: 1, eliminazionePesante: true, ordine: 1 }),
+    gruppo('g2', 'Dipendenti', { persone: 4, ordine: 2 }),
     gruppo('g3', 'Soci', { persone: 0, ordine: 3 }),
   ];
   stagioni = [
@@ -62,11 +62,7 @@ beforeEach(() => {
     if (m === 'GET' && url.endsWith('/persone')) return json(200, [{ appartenenzaId: 'ap1', personaId: 'pe1', nome: 'Ada', cognome: 'Esempio', dataNascita: null, dal: '2026-09-01', verificata: true }]);
     if (m === 'PUT' && url === '/api/gruppi/ordine') {
       const ids: string[] = corpo.ids;
-      let n = 0;
-      gruppi = ids.map((id, i) => {
-        const g = gruppi.find((x) => x.id === id)!;
-        return { ...g, ordine: i + 1, precedenza: g.precedenza == null ? null : ++n };
-      });
+      gruppi = ids.map((id, i) => ({ ...gruppi.find((x) => x.id === id)!, ordine: i + 1 }));
       return json(200, gruppi);
     }
     if (m === 'DELETE') {
@@ -87,24 +83,23 @@ const attese = () => screen.findByLabelText('Sposta «Agonisti»');
 const chiamata = (metodo: string, url: string) => chiamate.filter((c) => c.metodo === metodo && c.url === url);
 
 describe('Dati, stagioni e gruppi – gruppi', () => {
-  it('ogni riga ha i suoi tag; il riquadro «Ordine delle precedenze» non c\'è più', async () => {
+  it('ogni riga ha i suoi tag, senza «Nª precedenza» (la precedenza è nei criteri della campagna)', async () => {
     render(Societa);
     await attese();
-    expect(screen.getByText('1ª precedenza')).toBeTruthy();
-    expect(screen.getByText('2ª precedenza')).toBeTruthy();
+    expect(screen.queryByText(/ª precedenza/)).toBeNull();
     expect(screen.getByText('1 da verificare')).toHaveClass('t-warn');
     expect(screen.getByText('38 persone')).toBeTruthy();
     expect(screen.queryByText(/Ordine delle precedenze/i)).toBeNull();
     expect(screen.getByRole('button', { name: /Aggiungi un gruppo/ })).toBeTruthy();
   });
 
-  it('il riordino chiama ordinaGruppi con tutti gli id e i tag delle precedenze cambiano', async () => {
+  it('il riordino chiama ordinaGruppi con tutti gli id e l\'elenco cambia ordine', async () => {
     render(Societa);
     (await attese()).focus();
     await userEvent.keyboard('{ArrowDown}');
     await waitFor(() => expect(chiamata('PUT', '/api/gruppi/ordine')).toHaveLength(1));
     expect(chiamata('PUT', '/api/gruppi/ordine')[0].corpo).toEqual({ ids: ['g2', 'g1', 'g3'] });
-    await waitFor(() => expect(within(screen.getByText('Agonisti').closest('li')!).getByText('2ª precedenza')).toBeTruthy());
+    await waitFor(() => expect([...document.querySelectorAll('li .nome')].map((n) => n.textContent)).toEqual(['Dipendenti', 'Agonisti', 'Soci']));
   });
 
   it('il cestino di un gruppo con persone apre la finestra con le conseguenze, senza «Elimina?»', async () => {
@@ -166,15 +161,18 @@ describe('Dati, stagioni e gruppi – gruppi', () => {
     expect(chiamata('PUT', '/api/gruppi/g2')[0].corpo).toEqual({ nome: 'Dipendenti', descrizione: null, attivo: false });
   });
 
-  it('il foglio: riquadro acceso per primo, precedenza con il suo fumetto, elenco delle persone a richiesta', async () => {
+  it('il foglio: riquadro acceso per primo, link ai criteri al posto della precedenza, giorni per rispondere, elenco delle persone a richiesta', async () => {
     render(Societa);
     await attese();
     await userEvent.click(screen.getByText('Agonisti'));
     const foglio = await screen.findByRole('dialog', { name: 'Agonisti' });
     const campi = [...foglio.querySelectorAll('.riquadro, .field, .riga-sw')];
     expect(campi[0]).toHaveClass('riquadro');
-    expect(within(foglio).getByRole('switch', { name: 'Precedenza nelle graduatorie' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(foglio).getByRole('button', { name: 'Spiega la precedenza' })).toBeTruthy();
+    expect(within(foglio).queryByRole('switch', { name: 'Precedenza nelle graduatorie' })).toBeNull();
+    expect(within(foglio).getByRole('link', { name: /Campagne di iscrizione/ })).toHaveAttribute('href', '#/campagne-impostazioni');
+    expect(within(foglio).getByLabelText(/Giorni per rispondere/)).toBeTruthy();
+    expect(within(foglio).queryByText(/Giorni per pagare/)).toBeNull();
+    expect(within(foglio).getByText('Più giorni per rispondere a una proposta della campagna')).toBeTruthy();
     const mostra = within(foglio).getByRole('button', { name: 'Mostra le 38 persone' });
     expect(mostra).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(mostra);
@@ -213,7 +211,9 @@ describe('Dati, stagioni e gruppi – gruppi', () => {
     expect(agg).toBeEnabled();
     await userEvent.click(agg);
     await waitFor(() => expect(chiamata('POST', '/api/gruppi')).toHaveLength(1));
-    expect(chiamata('POST', '/api/gruppi')[0].corpo).toMatchObject({ nome: 'Volontari', conPrecedenza: false, attivo: true });
+    expect(chiamata('POST', '/api/gruppi')[0].corpo).toMatchObject({ nome: 'Volontari', giorniPerRispondere: null, attivo: true });
+    expect(chiamata('POST', '/api/gruppi')[0].corpo).not.toHaveProperty('conPrecedenza');
+    expect(chiamata('POST', '/api/gruppi')[0].corpo).not.toHaveProperty('giorniPerPagare');
   });
 
   it('un gruppo creato spento usa una sola chiamata, con attivo false', async () => {

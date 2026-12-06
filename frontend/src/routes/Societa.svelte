@@ -10,10 +10,10 @@
   import Fumetto from '../components/Fumetto.svelte';
   import RiquadroAcceso from '../components/RiquadroAcceso.svelte';
   import LineaStagione from '../components/impostazioni/LineaStagione.svelte';
+  import PeriodiStagione from '../components/impostazioni/PeriodiStagione.svelte';
   import { api, ErroreApi, messaggioErrore, type DatiSocieta, type GruppoClienti, type MembroGruppo, type NuovaStagione, type Stagione } from '../lib/api';
   import { righeBlocco } from '../lib/blocco';
   import { creaCoda } from '../lib/coda';
-  import { rinumeraPrecedenze } from '../lib/gruppi';
   import { classePillStagione, ordinaStagioni, stagioneIniziale, statoStagione } from '../lib/stagioni';
   import { dataBreve, iso } from '../lib/date';
   import { chiudiNovita, dataIndice, novitaChiusa } from '../lib/impostazioni';
@@ -164,14 +164,14 @@
   }
 
   // ── Gruppi ────────────────────────────────────────────────────────────
-  // L'ordine dell'elenco (maniglia) è anche l'ordine delle precedenze. Interruttore, riordino e cestino agiscono subito;
+  // L'ordine dell'elenco (maniglia) è solo quello in cui i gruppi si vedono: la precedenza è nei criteri della campagna. Interruttore, riordino e cestino agiscono subito;
   // il foglio di un gruppo si salva da sé («Salva il gruppo»), senza la barra.
   const inCoda = creaCoda();
-  type BozzaGruppo = { nome: string; descrizione: string; conPrecedenza: boolean; giorni: string; dichiarabile: boolean; frase: string };
-  const bozzaVuota = (): BozzaGruppo => ({ nome: '', descrizione: '', conPrecedenza: false, giorni: '', dichiarabile: false, frase: '' });
+  type BozzaGruppo = { nome: string; descrizione: string; giorni: string; dichiarabile: boolean; frase: string };
+  const bozzaVuota = (): BozzaGruppo => ({ nome: '', descrizione: '', giorni: '', dichiarabile: false, frase: '' });
   const bozzaDi = (g: GruppoClienti): BozzaGruppo => ({
-    nome: g.nome, descrizione: g.descrizione ?? '', conPrecedenza: g.precedenza != null,
-    giorni: g.giorniPerPagare == null ? '' : String(g.giorniPerPagare), dichiarabile: g.dichiarabile, frase: g.fraseDichiarazione ?? '',
+    nome: g.nome, descrizione: g.descrizione ?? '',
+    giorni: g.giorniPerRispondere == null ? '' : String(g.giorniPerRispondere), dichiarabile: g.dichiarabile, frase: g.fraseDichiarazione ?? '',
   });
   let foglio = $state<{ id: string | null } | null>(null);
   let bozzaG = $state<BozzaGruppo>(bozzaVuota());
@@ -214,13 +214,13 @@
   }
   const chiudi = () => (foglio = null);
 
-  /** Il nuovo ordine in una chiamata sola, con i tag delle precedenze già aggiornati; se fallisce l'elenco torna com'era. */
+  /** Il nuovo ordine in una chiamata sola; se fallisce l'elenco torna com'era. */
   async function riordina(ids: string[]) {
     errore = '';
     messaggio = '';
     const prima = gruppi;
     const per = new Map(gruppi.map((g) => [g.id, g]));
-    gruppi = rinumeraPrecedenze(ids.map((id) => per.get(id)).filter((g): g is GruppoClienti => !!g));
+    gruppi = ids.map((id) => per.get(id)).filter((g): g is GruppoClienti => !!g);
     try {
       gruppi = await inCoda(() => api.ordinaGruppi(ids));
     } catch (e) {
@@ -302,7 +302,7 @@
     errore = '';
     const descrizione = bozzaG.descrizione.trim() || null;
     const vantaggi = {
-      conPrecedenza: bozzaG.conPrecedenza, giorniPerPagare: bozzaG.giorni.trim() ? Number(bozzaG.giorni) : null,
+      giorniPerRispondere: bozzaG.giorni.trim() ? Number(bozzaG.giorni) : null,
       dichiarabile: bozzaG.dichiarabile, fraseDichiarazione: bozzaG.dichiarabile ? bozzaG.frase.trim() || null : null,
     };
     try {
@@ -396,6 +396,9 @@
         <span class="ctl"><input class="inp num" type="number" min="0" max="365" bind:value={dati.giorniAnticipo} aria-label="Giorni prima" aria-invalid={giorniNonValidi} aria-describedby={giorniNonValidi ? 'err-giorni' : undefined} /><span class="unita">giorni prima del suo inizio</span></span>
         {#if giorniNonValidi}<ErroreCampo id="err-giorni">{MSG_GIORNI_ANTICIPO}</ErroreCampo>{/if}
       </div>
+      {#if scelta && scelta !== 'nuova'}
+        {#each stagioni.filter((x) => x.id === scelta) as st (st.id)}<PeriodiStagione stagione={st} modificabile={puo} />{/each}
+      {/if}
     {/if}
   </section>
 
@@ -419,7 +422,7 @@
 
       <section class="card sez" id="imp-gruppi" aria-label="Gruppi di clienti">
         <div class="sez-t"><h2>Gruppi di clienti</h2>
-          <Fumetto tema="i gruppi di clienti">Etichette per prezzi diversi e precedenza nei rinnovi; si danno dalla scheda del cliente. L'ordine dell'elenco è anche l'ordine delle precedenze: trascina un gruppo per cambiarlo.</Fumetto></div>
+          <Fumetto tema="i gruppi di clienti">Etichette per prezzi diversi e per i giorni di risposta alle proposte; si danno dalla scheda del cliente. La precedenza nelle graduatorie non sta qui: si decide nei criteri di Impostazioni › Campagne di iscrizione.</Fumetto></div>
         <div class="elenco">
           <ElencoModificabile
             elementi={gruppi}
@@ -477,7 +480,6 @@
 {#snippet tagGruppo(g: GruppoClienti)}
   <span class="col">
     <span class="tags">
-      {#if g.precedenza != null}<span class="tag t-soft">{g.precedenza}ª precedenza</span>{/if}
       {#if g.daVerificare}<span class="tag t-warn">{g.daVerificare} da verificare</span>{/if}
       <span class="tag t-soft">{quanti(g.persone, 'persona', 'persone')}</span>
     </span>
@@ -497,11 +499,7 @@
       <label class="field"><span class="lbl">Nome</span><input class="inp" bind:value={bozzaG.nome} maxlength="80" autocomplete="off" /></label>
       <label class="field"><span class="lbl">Descrizione</span><input class="inp" bind:value={bozzaG.descrizione} maxlength="300" /></label>
 
-      <div class="riga-sw">
-        <span class="lbl-i"><span id="lbl-prec">Precedenza nelle graduatorie</span>
-          <Fumetto tema="la precedenza">L'ordine è quello dell'elenco: per cambiarlo trascina il gruppo nell'elenco.</Fumetto></span>
-        <button type="button" class="switch tap44" role="switch" aria-checked={bozzaG.conPrecedenza} aria-labelledby="lbl-prec" onclick={() => (bozzaG.conPrecedenza = !bozzaG.conPrecedenza)}><span></span></button>
-      </div>
+      <p class="muted small nomargin">La precedenza si decide nei criteri: <a href="#/campagne-impostazioni">Impostazioni › Campagne di iscrizione →</a></p>
 
       <div class="riga-sw">
         <span class="lbl-i"><span id="lbl-dich">Le famiglie lo possono dichiarare</span>
@@ -512,8 +510,9 @@
         <label class="field"><span class="lbl">Cosa leggono le famiglie</span><input class="inp" bind:value={bozzaG.frase} maxlength="160" placeholder="es. Frequenta la scuola dell'Istituto" /></label>
       {/if}
 
-      <label class="field"><span class="lbl">Giorni per pagare il posto offerto</span>
-        <span class="riga-c"><input class="inp m giorni-c" type="number" min="1" max="60" bind:value={bozzaG.giorni} placeholder="di base" /><span class="unita">giorni</span></span></label>
+      <label class="field"><span class="lbl">Giorni per rispondere</span>
+        <span class="riga-c"><input class="inp m giorni-c" type="number" min="1" max="60" bind:value={bozzaG.giorni} placeholder="di base" aria-describedby="giorni-g" /><span class="unita">giorni</span></span>
+        <span class="muted small" id="giorni-g">Più giorni per rispondere a una proposta della campagna</span></label>
 
       {#if aperta && aperta.persone > 0}
         <div class="persone">

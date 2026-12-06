@@ -401,3 +401,40 @@ describe('PianoVasca – i fogli non si chiudono mentre salvano', () => {
     expect(await screen.findByText('Evento aggiunto al piano.')).toBeInTheDocument();
   });
 });
+
+describe('PianoVasca – posti tenuti', () => {
+  afterEach(() => {
+    schermo.larga = false;
+  });
+  const conTenuti = (tenuti: number): Piano => ({ ...pienoDiCorsie, occorrenze: [{ ...pienoDiCorsie.occorrenze[0], iscritti: 6, posti: 8, postiTenuti: tenuti }] });
+
+  it('il blocco del turno dice «N tenuti» e risulta pieno se iscritti e tenuti riempiono i posti', async () => {
+    vi.spyOn(api, 'piano').mockResolvedValue(conTenuti(2));
+    vi.spyOn(api, 'corsi').mockResolvedValue([]);
+    schermo.larga = true;
+    render(PianoVasca);
+    await fireEvent.change(await screen.findByRole('combobox', { name: 'Come vedere il piano' }), { target: { value: 'settimana-riquadri' } });
+    const dove = await waitFor(() => {
+      const el = [...document.querySelectorAll('.dove-c')].find((e) => /6\/8/.test(e.textContent ?? ''));
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(dove.textContent).toContain('2 tenuti');
+    expect(dove).toHaveClass('pieno');
+  });
+
+  it('senza posti tenuti niente testo in più e il turno con posti liberi non è pieno', async () => {
+    vi.spyOn(api, 'piano').mockResolvedValue(conTenuti(0));
+    vi.spyOn(api, 'corsi').mockResolvedValue([]);
+    schermo.larga = true;
+    render(PianoVasca);
+    await fireEvent.change(await screen.findByRole('combobox', { name: 'Come vedere il piano' }), { target: { value: 'settimana-riquadri' } });
+    const dove = await waitFor(() => {
+      const el = [...document.querySelectorAll('.dove-c')].find((e) => /6\/8/.test(e.textContent ?? ''));
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(dove.textContent).not.toContain('tenuti');
+    expect(dove).not.toHaveClass('pieno');
+  });
+});
