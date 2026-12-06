@@ -129,6 +129,7 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
 | `staff` | Mansioni, postazioni, modello settimanale, turni, richieste di cambio, tariffe, riepilogo mensile |
 | `pianovasca` | Corsi, lezioni ricorrenti con eccezioni, eventi; livelli, esiti e percorsi dei corsi (ADR 0026, 0033) |
 | `clienti` | Certificati, tesseramento annuale, abbonamenti (corso o carnet), scheda cliente con registro delle consultazioni; poi pagamenti e tutori |
+| `campagne` | Campagne di iscrizione: periodi, riconferme, richieste nuove con codice di domanda, graduatoria a categorie, griglia di assegnazione, proposte con scadenza, scorrimento (ADR 0026) |
 | `annullamenti` | Voci dei motivi d'annullamento (modificabili), limite di tempo per annullare un pagamento, elenco «Annullamenti» (ADR 0031) |
 | `accessi` | Braccialetti, ban, golden pass, regole del tornello (controlli indipendenti), passaggi |
 | `notifiche` | Invio delle email (SMTP) e registro di tutte le email |
@@ -141,6 +142,8 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
 | `VenditeOfferte` | `listino` | `VenditeAbbonamenti` (`clienti`), `VenditeAddebiti` (`pagamenti`) | `Listino.elimina` e il campo `eliminabile` sanno quante volte è stata venduta un'offerta; ogni vendita si conta una volta |
 | `FonteAnnullamenti` | `annullamenti` | implementazioni in `pagamenti`, `ricevute` e `clienti` | l'elenco «Annullamenti» unisce le righe dei tre moduli senza leggere le loro tabelle (ADR 0031) |
 | `ChiusureCassa` | `pagamenti` | `ChiusureDellaCassa` (`cassa`) | `pagamenti` chiede alla cassa se un movimento sta già in una chiusura, per il limite «fino alla chiusura della cassa» e per i contanti restituiti; blocca le casse coinvolte nell'annullo (ADR 0031) |
+
+Il modulo `campagne` usa `pianovasca` (turni con posti, esiti, iscrivere, liste d'attesa), `clienti` (gruppi verificati, vendita dell'abbonamento, recesso), `listino`, `pagamenti`, `identita` (fratelli), `societa` (stagioni e periodi) e `notifiche` dalle loro classi pubbliche; nessun modulo dipende da `campagne`, che espone la classe pubblica `Campagne` per il futuro modulo `famiglie` (ADR 0026, 0027).
 
 Il modulo `annullamenti` dipende da `identita` e `societa`; gli altri moduli usano la sua classe pubblica `MotiviAnnullamento` (`scelto(ambito, motivoId, testo)` controlla la scelta e dà la copia da salvare) e non leggono le sue tabelle.
 
@@ -164,6 +167,8 @@ Ruoli assegnati **con un ambito** (es. "coordinatore · Piscina"). I ruoli sono 
 | `STAFF` | fa i turni |
 
 Il permesso `PROMEMORIA` («Promemoria email», V38) è dato a ogni ruolo che ha `CLIENTI`: la pagina Promemoria si legge con uno dei due e si cambia solo con `PROMEMORIA` (ADR 0013). `RuoliService` espone `GET /api/ruoli/{codice}/eliminazione?sostituto=` e `DELETE /api/ruoli/{codice}?sostituto=&pesante=true` (ADR 0030).
+
+Campagne (ADR 0026): `CAMPAGNE` («Campagne», gruppo Piscina, per impianto; di partenza a coordinatori e segreteria) crea, imposta, apre e chiude le campagne, cambia criteri e date, corregge categoria e ora di arrivo di una richiesta. Registrare richieste e risposte per conto della famiglia, assegnare i turni e inviare le proposte richiede `ISCRIZIONI`. La graduatoria con i nomi la vede solo chi ha uno dei due nell'impianto, e non esce dal gestionale.
 
 Annullamenti (V41, ADR 0031): `ANNULLA_SENZA_LIMITE` («Annullare senza limite di tempo») va di partenza ai ruoli che hanno `RUOLI`; `ANNULLAMENTI_ELENCO` («Vedere gli annullamenti») ai ruoli che hanno `RUOLI` e al `COORDINATORE`. `PAGAMENTI_ANNULLA` ora copre anche le ricevute. Tutti nel gruppo «Clienti e accessi».
 
@@ -283,7 +288,7 @@ erDiagram
 - `fascia_oraria`: per vasca e giorno della settimana, orario libero e assetto delle corsie (5/6), validità; niente
   fasce accavallate (vincolo nel database).
 - `lezione.posti`; `iscrizione` (persona ↔ turno del corso, dal/al, senza doppioni); `presenza` (turno + data + persona).
-- `attesa`: lista d'attesa di un turno pieno, in ordine di arrivo, con nota, avviso e stato (ADR 0015).
+- `attesa`: lista d'attesa di un turno pieno, in ordine di arrivo, con nota, avviso e stato (ADR 0015); prima i passaggi di livello, poi chi viene da una campagna nell'ordine della graduatoria (`richiesta_id`, «aspetta fino al», ADR 0026).
 - Il piano di un periodo si calcola al momento (occorrenze con stato, sovrapposizioni, iscritti/posti).
 
 **Clienti**
@@ -338,6 +343,18 @@ erDiagram
   (`BRACCIALETTO_SMARRITO`, `PERSONA_BANNATA`, `CERTIFICATO_SCADUTO`, `TESSERAMENTO_MANCANTE`, `CARNET_ESAURITO`,
   `FUORI_ORARIO`, …).
 
+**Campagne** (ADR 0026)
+- `periodo` (modulo `societa`): suddivisione facoltativa di una stagione (nome, dal, al, ordine), senza accavallamenti.
+- `impostazioni_campagne` (una riga): durate delle proposte (riconferma, nuova, scorrimento), scadenza automatica,
+  acconto per confermare, rifiuto del turno, fratelli nello stesso turno, criteri predefiniti, prefisso del codice, testi.
+- `campagna` (impianto, stagione, periodo facoltativo, stato bozza/aperta/chiusa, date, impostazioni copiate),
+  `campagna_corso`, `campagna_turno` (posti per i nuovi di un turno), `criterio_graduatoria` (categorie in ordine;
+  per i gruppi la copia del nome).
+- `richiesta` (riconferma o nuova; persona che frequenta e chi chiede; corso, volte, codice di domanda univoco, arrivata
+  il, canale, nota, categoria fotografata, «aspetta fino al», stato), `richiesta_turno` (preferenze in ordine),
+  `richiesta_evento` (storico: chi registra, giorno della risposta, canale, nota, «per conto della famiglia»).
+- `proposta` (tipo, stato bozza/aperta/accettata/rifiutata/scaduta/ritirata, scade il, avvisata il), `proposta_turno`.
+
 ## Fasi
 
 0. **Fondamenta** – repo, schema iniziale, login e ruoli, dati finti, CI. *(fatto)*
@@ -367,6 +384,7 @@ erDiagram
    Account dello staff (ADR 0012); pagina Scadenze e promemoria email automatici (ADR 0013).
    Scheda cliente completa: anagrafica con codice fiscale, tutori e fratelli, consensi privacy. *(fatto — ADR 0014)*
    Liste d'attesa dei turni pieni con avviso alle famiglie, cambio di turno in un passaggio. *(fatto — ADR 0015)*
+   Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(da fare)*
 4. **Poi** – notifiche, altri sport, area per tutori/clienti, importazione dal vecchio gestionale.
 
 ## Domande aperte

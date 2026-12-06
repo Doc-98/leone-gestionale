@@ -1,147 +1,293 @@
-# 0026 · Campagne di iscrizione: riconferme, graduatoria, assegnazione dei turni, area per le famiglie
+# 0026 · Campagne di iscrizione: riconferme, graduatoria a categorie, assegnazione assistita, proposte con scadenza
 
-**Stato:** proposta (novembre 2026), in attesa dei mockup
+**Stato:** accettata il 06/12/2026 per il software dello staff (decisioni dell'utente della stessa data, dopo la ricerca
+sulle pratiche del settore). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
+non si costruisce ora: qui c'è solo ciò che serve perché si possa agganciare dopo (ADR 0027).
+
+Questa versione **sostituisce la proposta di novembre 2026**, che non era mai stata accettata. Si riscrive lo stesso ADR,
+invece di farne uno nuovo, perché il codice e gli altri ADR già lo citano per quello che resta valido: gruppi con
+vantaggi (V30), livelli, esiti e passaggi (V31, ADR 0033), l'`Ottimizzatore`, la «parte B» dell'ADR 0027. Un ADR nuovo
+lascerebbe una proposta morta e i rimandi divisi su due documenti.
 
 ## Contesto
 
-L'ADR 0018 (parte 12) prevedeva «la precedenza nei rinnovi» come ultimo pezzo dei pagamenti. Parlandone è diventata
-una cosa più grande. Alla Leone l'inizio della stagione è il momento più difficile: il gestionale attuale non permette di
-mettere un limite alle richieste, le famiglie non sanno a che punto sono, e la segreteria tiene a mano chi ha diritto al
-posto, chi paga entro quando e chi aspetta.
+L'ADR 0018 (parte 12) prevedeva «la precedenza nei rinnovi». All'inizio della stagione la segreteria tiene a mano chi ha
+diritto al posto, chi deve rispondere entro quando e chi aspetta; il gestionale attuale non mette limiti alle richieste.
 
-Come si comporta (o vorrebbe comportarsi) la Leone:
+La proposta di novembre partiva dall'app delle famiglie e da un ottimizzatore che assegna i turni da solo. La ricerca
+del 06/12/2026 (bandi pubblici, piscine italiane, gestionali del settore) ha mostrato che:
 
-- chi ha frequentato l'anno prima ha il posto garantito **nel livello**, non nel giorno e orario. A fine stagione il
-  bambino passa al livello successivo o continua nello stesso (mai «bocciato»); un istruttore può farlo passare anche
-  durante l'anno;
-- i corsi sono aperti a tutti, ma a parità di situazione gli alunni della scuola Leone XIII («Leoniani») hanno la
-  precedenza, anche se hanno fatto richiesta dopo;
-- quando una richiesta è accettata si paga entro pochi giorni, e i Leoniani potrebbero avere più tempo (es. 7 giorni
-  invece di 3);
-- per il resto vale l'ordine di arrivo; la famiglia deve vedere la sua posizione e, una volta accettata, quanto manca
-  alla scadenza e come pagare;
-- i posti per i nuovi di un corso sono quelli decisi da amministrazione e istruttori, meno le riconferme;
-- molte famiglie sono disposte ad aspettare anche uno o due mesi dopo l'inizio della stagione.
+- nelle società piccole le famiglie rispondono **allo sportello, al telefono o per email**: il software dello staff deve
+  funzionare da solo, con la segreteria che registra tutto «per conto della famiglia»;
+- molte piscine lavorano **a periodi** (cicli) e riconfermano a ogni periodo, non solo a settembre;
+- le graduatorie serie hanno **criteri pubblicati prima dell'apertura**, nessun elenco con i nomi e un **codice di
+  domanda** con cui ognuno ritrova la sua posizione;
+- i gestionali assegnano i turni a mano su una griglia; nessuno descrive un abbinamento automatico;
+- le proposte scadono in tempi diversi: più lunghi per la riconferma, brevissimi per lo scorrimento a ridosso dell'inizio.
 
-Come sempre il gestionale deve servire a qualsiasi società: le regole della Leone sono i valori di esempio, tutto il
-resto è un'impostazione.
+Come sempre il gestionale serve a qualsiasi società: i valori della Leone sono impostazioni di partenza.
 
 ## Decisione
 
-### Gruppi di clienti con vantaggi
+### 1. Che cosa resta della proposta di novembre
 
-Si estendono i **gruppi di clienti** che esistono già (ADR 0018, parte 2: oggi servono per i prezzi). Una pagina simile a
-quella dei ruoli dello staff, ma i gruppi dicono le *condizioni* di una persona, non cosa può fare nel gestionale. Ogni
-gruppo può avere:
+- **Livelli dei corsi** (V31, ADR 0033): livello successivo di ogni corso, esito di fine stagione «passa» o «continua»
+  (mai «bocciato»), passaggio durante l'anno con la lista d'attesa nel livello nuovo. Invariati.
+- **Gruppi di clienti** (V30): «dichiarabile dalle famiglie» con la verifica della segreteria resta così. Il campo
+  «giorni per pagare» diventa **«giorni per rispondere»**: allunga la durata di una proposta per chi è nel gruppo
+  (es. alunni dell'Istituto 7 invece di 3); con più gruppi vale il più lungo. La **precedenza non è più del gruppo**: un
+  gruppo dà precedenza solo se compare tra i criteri della graduatoria (sezione 5). La pagina dei gruppi perde
+  l'interruttore «Precedenza» e rimanda ai criteri.
+- **Ottimizzatore** (`campagne.Ottimizzatore`, con i suoi test): resta nel codice ma non è collegato. Si aggancerà alla
+  griglia di assegnazione solo dopo, come «Proponi un'assegnazione» che riempie le bozze (sezione 7).
 
-- una **precedenza** (posizione nell'ordine dei gruppi; nessuna = nessuna precedenza);
-- **giorni per pagare** dopo l'accettazione (vuoto = quelli di base);
-- **dichiarabile dalle famiglie** (es. «frequenta la scuola Leone XIII»): la famiglia lo segna nella richiesta, la
-  segreteria lo **verifica**. Finché non è verificato non dà precedenza.
+### 2. Periodi della stagione
 
-Il vantaggio è della persona che frequenta (il bambino), non dell'account che fa la richiesta (il genitore).
-L'appartenenza ha già le date di inizio e fine. Con più gruppi vale il vantaggio migliore di ciascun tipo. Chi non è in
-nessun gruppo ha le regole di base: «Esterno» non serve come gruppo, ma si può creare.
+- Di base una stagione è un periodo solo (es. settembre–luglio) e una campagna vale per tutta la stagione.
+- Una società può **suddividere la stagione in periodi** (`periodo`: stagione, nome, dal, al, ordine; dentro la
+  stagione e senza accavallarsi), in Impostazioni › Stagioni. Allora fa una campagna per periodo.
+- Le iscrizioni nate da una campagna vanno dal primo giorno del periodo (o da oggi, se è già iniziato) all'ultimo.
 
-### Livelli dei corsi
+### 3. La campagna
 
-- Ogni corso può indicare il suo **livello successivo** (es. Delfino Giallo → Delfino Verde). L'ordine di tutti i corsi
-  si vede e si cambia nella pagina «Percorsi dei corsi» (ADR 0033).
-- **Esito di fine stagione** per ogni iscritto: «passa al livello successivo» o «continua nello stesso livello». Lo
-  decidono istruttori e coordinatori (permesso «Livelli»).
-- **Passaggio durante l'anno**: «Passa al livello successivo» in qualunque momento. Il bambino tiene il suo turno finché
-  non c'è posto nel livello nuovo, e intanto è in lista d'attesa lì, con la precedenza di chi è passato.
+`campagna`: nome, impianto, stagione, periodo (facoltativo), corsi coinvolti (`campagna_corso`), stato **bozza →
+aperta → chiusa**, e le sue impostazioni copiate da quelle della società alla creazione (modificabili finché è in
+bozza, poi solo con il permesso «Campagne»):
 
-### La campagna
+- durata delle proposte di riconferma, di nuova richiesta e di scorrimento;
+- data di riferimento delle riconferme (di chi era iscritto quel giorno; di base oggi);
+- apertura della raccolta delle richieste nuove (data, facoltativa);
+- **chiusura delle precedenze** (data, facoltativa): fino a quel giorno le richieste si ordinano per categorie; quelle
+  arrivate dopo vanno in fondo, in ordine di arrivo, e nessuna posizione già data peggiora. Senza data le categorie
+  valgono sempre e la posizione è indicativa;
+- criteri della graduatoria (sezione 5), prefisso del codice di domanda, conferma con o senza acconto (sezione 9).
 
-Una o più campagne per stagione, ognuna con un nome e i suoi corsi (es. «Piscina 2027/28»). Le fasi hanno le loro date
-e si possono sovrapporre.
+Uno stesso corso non sta in due campagne aperte dello stesso periodo. Una campagna si elimina solo in bozza; poi si
+chiude (sezione 8).
 
-1. **Riconferme.** Per ogni iscritto il gestionale prepara la proposta per la stagione nuova, nel livello che dice
-   l'esito. La famiglia conferma entro una data, indicando gli stessi giorni dell'anno prima o nuove preferenze di
-   turno. Chi non conferma libera il posto.
-2. **Raccolta delle richieste nuove**, dall'area famiglie o al banco: corso, turni che vanno bene (in ordine, oppure
-   «qualsiasi turno»), facoltativamente «nello stesso turno di mio fratello/mia sorella» e i gruppi da verificare.
-   Nessun pagamento. Il limite non blocca la raccolta ma la rende chiara: «posti per i nuovi: 12 · sei 18° · in lista
-   d'attesa». Facoltativo: la raccolta di un corso si chiude dopo un certo numero di richieste oltre i posti.
-3. **Graduatoria**, in uno dei due modi (scelta della società):
-   - *a data fissa*: le richieste arrivate entro una data si ordinano con le precedenze e la graduatoria si pubblica
-     quel giorno; dopo vale l'ordine di arrivo, e una posizione può solo migliorare;
-   - *sempre aggiornata*: le precedenze valgono sempre e la posizione mostrata è «indicativa».
+### 4. Richieste e proposte
 
-   L'ordine dei criteri si sceglie: riconferma, fratello o sorella già iscritti (facoltativo), gruppi con precedenza
-   nel loro ordine, ora di arrivo.
-4. **Assegnazione dei turni** (sotto: l'ottimizzatore). Il gestionale propone a quale turno va ogni richiesta. La
-   segreteria controlla, ritocca e pubblica (o si pubblica da sola).
-5. **Posto offerto e pagamento**: la famiglia vede il turno, la scadenza (giorni di base o del gruppo) e come pagare;
-   nasce l'addebito. Due accettazioni distinte, ciascuna manuale o automatica: *la richiesta che diventa posto offerto*
-   e *il pagamento che diventa iscrizione*. Con l'iscrizione nascono l'iscrizione al turno (ADR 0008) e, dove serve,
-   l'abbonamento.
-6. **Scorrimento**: una proposta scaduta o rifiutata libera il posto; il gestionale cerca chi viene dopo in graduatoria
-   e ha indicato quel turno, e prepara la proposta (da solo o con un clic). I giri continuano finché ci sono posti e
-   richieste.
-7. **Attesa lunga**: chi non è entrato resta in attesa anche a stagione iniziata, collegato alle liste d'attesa per
-   turno (ADR 0015). La famiglia può scrivere «aspetto fino al…» e cambiare i turni che le vanno bene; alla data esce da
-   sola, con un avviso.
+Due tabelle, nel modulo `campagne`.
 
-**Stati di una richiesta:** inviata → in graduatoria (con la posizione) → posto offerto (turno, paga entro…) → iscritta;
-oppure scaduta, rinunciata, in attesa fino al…, chiusa. Ogni passaggio finisce nello storico con chi l'ha fatto.
+**`richiesta`** (una persona, un corso, una campagna):
 
-### L'ottimizzatore
+- `tipo`: **riconferma** (preparata dal gestionale per chi è già iscritto) o **nuova**;
+- persona che frequenta (il bambino) e, facoltativo, chi chiede (il tutore); più avanti anche l'account famiglia;
+- corso richiesto o proposto; per le riconferme l'iscrizione di provenienza e l'esito usato;
+- `volte` a settimana (di base 1) e i **turni preferiti in ordine** (`richiesta_turno`), oppure «qualsiasi turno»;
+- facoltativo, «nello stesso turno di» un'altra richiesta (fratelli), se la società lo permette;
+- **codice di domanda** univoco (sezione 6) e **arrivata il** (data e ora: di base adesso, scrivibile nel passato con
+  una nota, per l'email letta il giorno dopo);
+- **canale**: sportello, telefono, email, modulo cartaceo, app (quest'ultimo per il futuro); nota (max 300 caratteri,
+  niente dati sulla salute);
+- categoria e posizione fotografate alla chiusura delle precedenze, con l'eventuale correzione (chi, quando, perché);
+- «aspetta fino al» (facoltativo) e lo stato.
 
-Si scorre la graduatoria: a ognuno il turno più alto nelle sue preferenze che ha ancora posto, così nessuno è scavalcato
-da chi sta più in basso. Poi, per chi è rimasto fuori, si cerca di spostare chi è già sistemato su un altro dei turni che
-aveva indicato, per liberargli un posto («Luca va bene martedì o giovedì, Sara solo martedì: Luca passa a giovedì, Sara
-entra»). Nessuno perde il posto né finisce in un turno che non ha scelto. A parità di risultato si preferiscono le prime
-scelte, e i fratelli nello stesso turno se lo hanno chiesto. Tecnicamente è un abbinamento (bipartite matching) che
-rispetta la priorità: cammini aumentanti presi nell'ordine della graduatoria, poi a costo minimo sulle preferenze. La
-proposta spiega ogni spostamento, e la segreteria può bloccare a mano un'assegnazione prima di ricalcolare.
+**Stati di una richiesta**
 
-### Impostazioni (con i valori di base)
+| Stato | Vuol dire |
+| --- | --- |
+| Da proporre | riconferma preparata, non ancora inviata |
+| In graduatoria | richiesta nuova in attesa, con la sua posizione |
+| Proposta | c'è una proposta aperta, con la scadenza |
+| Accettata | la famiglia ha detto sì; manca il turno (riconferma «nel livello») o l'acconto |
+| Iscritta | iscrizione al turno fatta: la campagna per lei è finita |
+| Scaduta | non ha risposto in tempo; «avvisata il …»; si può ripristinare (sezione 8) |
+| Rinunciata | la famiglia ha detto no, prima o dopo aver accettato |
+| In attesa | passata alle liste d'attesa dei turni (ADR 0015), fino a una data |
+| Chiusa | campagna chiusa senza posto né attesa |
+| Annullata | registrata per errore, con il motivo facoltativo (ADR 0031) |
+
+**`proposta`** (una richiesta può averne più d'una nel tempo): tipo (riconferma, nuova, scorrimento), turni offerti
+(`proposta_turno`; nessuno = «posto nel livello, turno da assegnare»), stato **bozza → aperta → accettata / rifiutata /
+scaduta / ritirata**, inviata il, **scade il** (giorno; scade a fine giornata, fuso Europe/Rome), avvisata il e come.
+Bozze e proposte aperte o accettate **occupano il posto** nel turno.
+
+La scadenza di base è oggi + la durata del tipo, allungata dai «giorni per rispondere» del gruppo; la segreteria la
+cambia per una proposta o per tutte quelle che invia insieme (es. «tutte le riconferme entro il 30 giugno»).
+
+**Storico per conto della famiglia.** Ogni passaggio di stato e ogni avviso finisce in `richiesta_evento`: tipo, quando
+è stato registrato e da chi, **giorno** in cui la famiglia ha risposto, **canale**, nota, «per conto della famiglia» sì
+o no. La segreteria registra richieste, conferme, rifiuti e rinunce con lo stesso stato che un domani darà l'app. Se
+una risposta arrivata in tempo (il giorno è entro la scadenza) si registra dopo la scadenza automatica, la richiesta
+torna valida da sé, se il posto c'è ancora.
+
+### 5. Graduatoria a categorie
+
+- I **criteri sono categorie in ordine**, scelte dalla società (Impostazioni › Campagne, poi copiati nella campagna):
+  «frequentava prima» (iscritto nell'impianto nel periodo o nella stagione precedente), «ha un fratello o una sorella
+  iscritti o riconfermati», «fa parte del gruppo …» (uno per gruppo; vale solo l'appartenenza verificata). L'ordine di
+  arrivo chiude sempre l'elenco e non si toglie. Esempio della Leone: frequentava prima → fratelli → alunni
+  dell'Istituto → ordine di arrivo.
+- Una richiesta sta nella **prima categoria** che soddisfa; dentro la categoria, l'ordine di arrivo.
+- Le riconferme non sono in graduatoria: hanno il posto nel livello finché non scadono.
+- I criteri si **pubblicano prima dell'apertura** (pagina stampabile «Criteri della campagna»); dalla prima richiesta
+  arrivata non cambiano più.
+- **Nessun elenco con i nomi**, né stampabile né esportabile per l'esterno. Ogni famiglia conosce solo la sua posizione,
+  con il codice. L'elenco completo lo vede solo lo staff con il permesso (sezione 10).
+- Una categoria sbagliata (es. gruppo verificato dopo) si corregge a mano con una nota; resta nello storico.
+- Il gruppo eliminato lascia nel criterio la copia del nome e non dà più precedenza a nessuno (ADR 0030); la pagina lo
+  segnala.
+
+### 6. Codice di domanda
+
+- Ogni richiesta ha un codice univoco nella società: prefisso della campagna + 6 caratteri casuali senza quelli che si
+  confondono (0/O, 1/I/L), es. `PIS27-K7QH4M`. Casuale, così non dice quante richieste ci sono.
+- La segreteria lo dà alla famiglia con la **ricevuta della domanda** (stampa o email): codice, corso, turni scelti,
+  categoria, arrivata il, criteri. Lo staff cerca una richiesta anche dal codice.
+- È lo stesso codice che userà l'app delle famiglie.
+
+### 7. Flusso di una campagna
+
+1. **Prepara.** La segreteria crea la campagna (bozza), sceglie corsi e date; i criteri arrivano da quelli della società.
+2. **Riconferme.** Il gestionale prepara una richiesta «da proporre» per ogni iscritto del giorno di riferimento: nel
+   corso successivo se l'esito è «passa» (o se c'è un passaggio di livello in attesa), nello stesso se «continua». Prima
+   di preparare mostra gli avvisi: iscritti senza esito (vanno nello stesso corso), corsi senza livello successivo,
+   corsi fuori dalla campagna. La segreteria può cambiare il corso proposto: l'esito non cambia. Se c'è lo stesso
+   turno, o lo stesso giorno e orario nel corso nuovo, diventa la prima preferenza.
+3. **Invio.** La segreteria invia le proposte: email modificabile ai tutori che ricevono le comunicazioni, oppure
+   «avvisata a voce» (telefono, sportello); chi non ha email finisce nell'elenco da chiamare. Niente invii automatici.
+4. **Risposte.** Per ogni riconferma: conferma (con i turni preferiti, o «stesso turno»), rinuncia, o niente. Se il
+   turno c'è, «Conferma e iscrivi» la chiude subito; altrimenti resta «accettata», turno da assegnare.
+5. **Richieste nuove.** Dall'apertura della raccolta, allo sportello, al telefono, per email o con il modulo cartaceo:
+   corso, volte, turni preferiti, fratelli, gruppi dichiarati (da verificare). Il limite dei posti non blocca la
+   raccolta, la rende chiara («posti per i nuovi: 12 · è 18ª»).
+6. **Assegnazione manuale assistita** (sezione 7a). Il risultato sono bozze di proposta, che si inviano insieme.
+7. **Scorrimento.** Una proposta rifiutata, scaduta o una rinuncia liberano il posto: la griglia lo mostra con il primo
+   in graduatoria che aveva indicato quel turno, e «Proponi» crea la proposta di scorrimento (2 giorni di base). Mai da
+   sola: la segreteria decide.
+8. **Chiusura** (sezione 8).
+
+### 7a. La griglia di assegnazione
+
+Per un corso: in colonna i turni del periodo, ciascuno con **posti, occupati (iscritti che continuano, riconferme,
+bozze, proposte aperte) e liberi**; a lato le richieste in ordine (prima le riconferme accettate senza turno, poi la
+graduatoria) con le loro preferenze. Si assegna una richiesta a uno o più turni (quante sono le volte) e nasce una
+bozza. Gli **avvisi**, mai blocchi:
+
+- livello sbagliato: il turno è di un altro corso, o l'età è fuori dalla fascia del corso, o l'esito dice un altro
+  livello;
+- fratelli in orari diversi (anche tra campagna e iscritti che continuano);
+- turno pieno: serve la conferma del soprannumero, come oggi;
+- turno non tra quelli scelti dalla famiglia;
+- **scavalcamento**: qualcuno più in alto in graduatoria aveva chiesto quel turno e resta fuori.
+
+I posti per i nuovi di un turno sono di base i suoi posti (`lezione.posti`); la campagna li può abbassare per un turno
+(`campagna_turno.posti`, es. due posti tenuti per i passaggi durante l'anno). Più avanti «Proponi un'assegnazione»
+userà l'`Ottimizzatore` per riempire le bozze, rispettando quelle fissate a mano.
+
+### 8. Scadenze, ripristino, attesa, chiusura
+
+- **Scadenza automatica** (accesa di base): a fine giornata le proposte aperte oltre la scadenza diventano «scadute»,
+  il posto si libera e la richiesta è «scaduta», con «avvisata il …». Spenta, il gestionale mostra «scaduta da N
+  giorni» e la segreteria decide.
+- **Riconferma senza risposta**: perde il posto, che va alla graduatoria. La segreteria la **ripristina** a mano finché
+  il posto non è stato dato ad altri, cioè finché nel corso c'è almeno un posto libero (bozze e proposte aperte contano
+  come occupate). Oppure la fa **rientrare tra le richieste nuove** (categoria «frequentava prima», arrivata adesso).
+- **Rifiuto del turno proposto** (richiesta nuova), impostazione: di base resta in graduatoria fuori da quel turno;
+  oppure esce.
+- **Attesa lunga**: una richiesta senza posto può passare alle **liste d'attesa** dei suoi turni preferiti (ADR 0015),
+  con «aspetta fino al». Nelle liste vengono dopo i passaggi di livello e, tra loro, nell'ordine della graduatoria; poi
+  gli altri in ordine di arrivo. Alla data escono da sole, con una voce nello storico.
+- **Chiusura della campagna**: si sceglie se le richieste rimaste vanno in attesa (con la data) o si chiudono. Le
+  proposte aperte vanno chiuse prima (la pagina le elenca). Una campagna chiusa resta in sola lettura.
+
+### 9. Iscrizione, pagamenti, acconto, rinunce
+
+- **«Conferma e iscrivi»** crea l'iscrizione ai turni (ADR 0008) per il periodo e, nello stesso foglio, propone
+  l'abbonamento dal listino della stagione (offerta del corso, frequenza dalle volte, importo proposto con le regole,
+  rate comprese). Chi ha «Cambiare l'importo proposto» lo cambia con il motivo. Si può non vendere l'abbonamento (lo si
+  vende dopo dalla scheda).
+- **Pagare per confermare**, impostazione della società: di base **si conferma senza pagare** e si paga con le rate
+  solite; oppure **con acconto** (importo impostabile): accettando nasce l'abbonamento con la prima rata uguale
+  all'acconto e scadenza uguale a quella della proposta; la richiesta resta «accettata» e diventa «iscritta» quando la
+  prima rata è pagata. Se scade senza pagare, l'abbonamento si annulla da sé (annullo a catena, ADR 0031) e la proposta
+  è scaduta. Così l'acconto è parte di quanto pagato e il rimborso lo conta.
+- **Rinuncia dopo aver accettato**: è il recesso che esiste già (ADR 0018, parte 4). La percentuale di rimborso viene
+  dalla regola «Recesso» della stagione (tabella data → percentuale; di partenza alla Leone 100% fino al 31 luglio … 40%
+  fino al 31 dicembre, poi niente); la segreteria la corregge con una nota se ha «Cambiare l'importo proposto»; il
+  rimborso va dove dice la regola (di base nel borsellino). L'iscrizione non ancora iniziata si toglie, il posto si
+  libera per lo scorrimento.
+- Il recesso fatto dalla scheda del cliente libera il posto allo stesso modo: i posti si contano dalle iscrizioni.
+
+### 10. Permessi e dati personali
+
+- **«Iscrizioni»** (esiste, per impianto): vedere richieste e graduatoria, registrare richieste e risposte per conto
+  della famiglia, assegnare i turni, inviare proposte, segnare gli avvisi, ripristinare le scadute, iscrivere.
+- **«Campagne»** (nuovo, per impianto, gruppo Piscina; di partenza a coordinatori e segreteria): creare, impostare,
+  aprire e chiudere le campagne, cambiare criteri e date, correggere una categoria o un «arrivata il», esportare
+  l'elenco per lo staff.
+- **«Livelli»** (esiste): gli esiti. Rimborsi e importi con i permessi dei pagamenti che esistono.
+- Impostazioni › Campagne con «Impostazioni della società».
+- Tutti i controlli nel backend. Gli istruttori non vedono la graduatoria. Le richieste hanno solo i dati che servono ai
+  criteri: niente salute, niente reddito. L'elenco con i nomi non esce dal gestionale.
+
+### 11. Moduli
+
+- Tutto nel modulo `campagne`, che usa gli altri solo dalle loro classi pubbliche: `pianovasca` (corsi, turni del
+  periodo con posti e occupati, esiti, livello successivo, iscrivere, liste d'attesa: oggi `IscrizioniService` e
+  `AttesaService` non sono pubblici, serve una classe pubblica), `clienti` (gruppi verificati, giorni per rispondere,
+  vendita dell'abbonamento, recesso), `listino` (offerta e importo proposto, regola di recesso), `pagamenti` (addebiti,
+  evento di rata pagata), `identita` (fratelli, tutori), `societa` (stagioni e periodi), `notifiche` (email).
+- Nessun modulo dipende da `campagne`. La lista d'attesa ricorda solo l'id della richiesta da cui viene.
+- `campagne` espone una classe pubblica `Campagne` (posizione, stato, risposta a una proposta) che un domani userà il
+  modulo `famiglie`.
+
+### 12. Cosa resta per l'app delle famiglie (parte B, non ora)
+
+Già pronto nei dati: canale «app», codice di domanda, account che chiede accanto alla persona che frequenta, gruppi
+dichiarabili da verificare, proposte con scadenza e stato che la famiglia potrà accettare o rifiutare da sé, storico con
+«per conto della famiglia» sì/no, la posizione calcolata dal server. I servizi ricevono chi agisce (persona dello staff
+o account famiglia), così l'app userà le stesse regole.
+
+Da fare con l'app (ADR 0027): registrazione con email e codice fiscale controllato, collegamento account → persone
+confermato dalla segreteria, richieste e conferme in autonomia, conto alla rovescia, cambio delle preferenze e
+«aspetto fino al», pagamento con bonifico (QR EPC e dati da copiare; i dati della segreteria per pagare di persona),
+account inattivi, consensi e informativa. Il recesso di 14 giorni per gli acquisti online (Codice del consumo, art. 59)
+va verificato allora.
+
+### 13. Impostazioni della società (Impostazioni › Campagne, con i valori di base)
 
 | Scelta | Di base | Altre possibilità |
 | --- | --- | --- |
-| Graduatoria | a data fissa | sempre aggiornata |
-| Accettazione della richiesta | manuale | automatica |
-| Conferma dopo il pagamento | automatica | manuale |
-| Giorni per pagare | 3 | per gruppo (es. Leoniani 7) |
-| Proposta scaduta senza pagare | la richiesta esce | torna in fondo alla graduatoria |
-| Rifiuto di un turno che si era indicato | resta in graduatoria, fuori da quel turno | perde la posizione; può chiedere un cambio di turno |
-| Fratelli nello stesso turno | preferenza possibile | spenta |
-| Precedenza per chi ha un fratello già iscritto | spenta | accesa, con il suo posto nell'ordine dei criteri |
-| Chiusura della raccolta | mai | dopo N richieste oltre i posti |
+| Durata della proposta di riconferma | 7 giorni | 1–60 |
+| Durata della proposta per una richiesta nuova | 3 giorni | 1–60; più lunga per gruppo |
+| Durata della proposta di scorrimento | 2 giorni | 1–60 |
+| Scadenza automatica | accesa | spenta (decide la segreteria) |
+| Pagare per confermare | no | acconto di … € |
+| Rifiuto del turno proposto | resta in graduatoria fuori da quel turno | esce |
+| Fratelli nello stesso turno | si può chiedere | spento |
+| Criteri della graduatoria | nessuno (solo ordine di arrivo) | categorie in ordine |
+| Chiusura delle precedenze | una data per campagna | nessuna (sempre aggiornata) |
+| Prefisso del codice di domanda | sigla dell'impianto + anno | testo libero |
+| Testi delle email | riconferma, proposta, scorrimento, scadenza | modificabili, con segnaposto |
 
-### Area per le famiglie
+### Alternative scartate
 
-- **Registrazione da soli**: email verificata, poi codice fiscale obbligatorio e controllato (anche il carattere di
-  controllo) per sé e per i figli. Se il codice fiscale è già in anagrafica non si crea una persona nuova: il
-  collegamento (account → persona, genitore → figlio, ADR 0014) lo conferma la segreteria, perché conoscere un codice
-  fiscale non basta.
-- **Account inattivi**: dopo N mesi senza accessi e senza iscrizioni un avviso per email, dopo altri M giorni l'account
-  si disattiva. Le persone restano finché servono (ricevute, obblighi di legge).
-- **Telefono, tablet e computer**: la stessa area si adatta allo schermo. Sul telefono una colonna; da tablet e computer
-  un menu in alto, l'elenco delle richieste a sinistra e il dettaglio a destra, il QR accanto ai dati da copiare e, nella
-  richiesta nuova, i turni come una settimana con un riepilogo a lato.
-- Le famiglie vedono le richieste con lo stato, la posizione, il posto offerto con il conto alla rovescia e come pagare;
-  possono confermare le riconferme, rinunciare, cambiare preferenze e «aspetto fino al».
-- **Come pagare**: di persona in segreteria (indirizzo e orari, un dato nuovo della società); con un bonifico, con il QR
-  europeo «EPC» (beneficiario, IBAN, importo, causale con un codice unico) e accanto gli stessi dati con il tasto
-  «Copia». In Italia non tutte le app bancarie leggono il QR: i dati da copiare non sono un ripiego. Il bonifico resta
-  «da incassare» finché la segreteria non lo segna (più avanti: import dell'estratto conto).
-
-### In che ordine
-
-- **A.** Gruppi con vantaggi, livelli ed esiti, campagna, graduatoria, ottimizzatore, proposte e scorrimento, dal lato
-  della segreteria (le richieste si possono inserire al banco).
-- **B.** Area per le famiglie: registrazione, richieste, stato, pagamento con bonifico.
-- **C.** Dopo, se serve: addebito diretto SEPA (codice creditore della società, mandato, file per la banca, insoluti),
-  pagamento con carta, import dell'estratto conto.
+- **Un ADR nuovo al posto di questo**: lascerebbe una proposta mai accettata e i rimandi del codice divisi (vedi sopra).
+- **Assegnazione automatica subito**: più difficile da spiegare a una famiglia e da controllare; nessun gestionale del
+  settore la fa. Arriva dopo, sopra la griglia.
+- **Graduatoria a punteggi** (come i comuni): servono a criteri sociali numerosi; a una società sportiva bastano 3–5
+  categorie, più facili da spiegare.
+- **Graduatoria pubblicata con i nomi** o anche solo con i codici: ogni famiglia deve conoscere solo la sua posizione.
+- **Precedenza come proprietà del gruppo** (proposta di novembre): l'ordine dei criteri mescola gruppi e altre
+  condizioni, e può cambiare da campagna a campagna.
+- **Scorrimento automatico**: la segreteria vuole decidere chi chiamare; si potrà aggiungere come impostazione.
+- **Calendario dei rimborsi proprio delle campagne**: la regola «Recesso» della stagione dice già la stessa cosa.
+- **Sorteggio come spareggio**: nessuna società vicina lo usa; si aggiunge come criterio se qualcuno lo chiede.
 
 ## Conseguenze
 
-- La parte 12 dell'ADR 0018 diventa questo ADR.
-- Le richieste di cambio di turno delle famiglie (ADR 0015, «dall'area clienti») arrivano con la parte B.
-- I dati dei minori passano anche dall'area famiglie: niente dati veri nel repository, nei test o negli screenshot;
-  consensi e informativa con la registrazione.
-- L'ottimizzatore è codice da provare bene: casi piccoli verificati a mano, e proprietà controllate su casi casuali
-  (nessuno scavalcato da chi è più in basso, nessuno in un turno non scelto, posti mai superati).
+- La parte 12 dell'ADR 0018 è questo ADR. La «parte B» dell'ADR 0027 è la sezione 12.
+- Nuove migrazioni: periodi; impostazioni delle campagne; campagne con corsi, turni, criteri; richieste con turni
+  preferiti ed eventi; proposte con turni; codice univoco; `attesa.richiesta_id`, `attesa.fino_al` e l'ordine di chi
+  viene da una campagna; `gruppo_clienti.giorni_per_pagare` → `giorni_per_rispondere`; i gruppi con precedenza diventano
+  i criteri predefiniti e la colonna `precedenza` si toglie.
+- `pianovasca` e `clienti` aprono classi pubbliche per iscrivere, contare i posti, aggiungere alle liste d'attesa,
+  vendere un abbonamento e fare un recesso.
+- Le richieste di minori passano dallo sportello al gestionale: niente dati veri nel repository, nei test, nei mockup o
+  negli screenshot; i dati demo hanno una campagna con persone inventate.
+- La scadenza automatica è un lavoro pianificato, come i promemoria: va provato con il fuso Europe/Rome.
+- Le richieste con più volte a settimana sono assegnate a mano; l'`Ottimizzatore` oggi tratta una volta sola.
+- I servizi devono tenere i posti sotto controllo anche con due persone che assegnano insieme: righe dei turni bloccate
+  mentre si crea una bozza o una proposta.
