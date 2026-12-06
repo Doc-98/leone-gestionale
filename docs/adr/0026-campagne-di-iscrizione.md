@@ -1,7 +1,8 @@
 # 0026 · Campagne di iscrizione: riconferme, graduatoria a categorie, assegnazione assistita, proposte con scadenza
 
 **Stato:** accettata il 06/12/2026 per il software dello staff (decisioni dell'utente della stessa data, dopo la ricerca
-sulle pratiche del settore). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
+sulle pratiche del settore). **Fase 1 applicata** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
+fasi 2–4 da fare). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
 non si costruisce ora: qui c'è solo ciò che serve perché si possa agganciare dopo (ADR 0027).
 
 Questa versione **sostituisce la proposta di novembre 2026**, che non era mai stata accettata. Si riscrive lo stesso ADR,
@@ -86,7 +87,7 @@ Due tabelle, nel modulo `campagne`.
 - `tipo`: **riconferma** (preparata dal gestionale per chi è già iscritto) o **nuova**;
 - persona che frequenta (il bambino) e, facoltativo, chi chiede (il tutore); più avanti anche l'account famiglia;
 - corso richiesto o proposto; per le riconferme l'iscrizione di provenienza e l'esito usato;
-- `volte` a settimana (di base 1) e i **turni preferiti in ordine** (`richiesta_turno`), oppure «qualsiasi turno»;
+- `volte` a settimana (di base 1) e i **turni preferiti in ordine** (`richiesta_preferenza`), oppure «qualsiasi turno»;
 - facoltativo, «nello stesso turno di» un'altra richiesta (fratelli), se la società lo permette;
 - **codice di domanda** univoco (sezione 6) e **arrivata il** (data e ora: di base adesso, scrivibile nel passato con
   una nota, per l'email letta il giorno dopo);

@@ -348,12 +348,18 @@ erDiagram
 - `impostazioni_campagne` (una riga): durate delle proposte (riconferma, nuova, scorrimento), scadenza automatica,
   acconto per confermare, rifiuto del turno, fratelli nello stesso turno, criteri predefiniti, prefisso del codice, testi.
 - `campagna` (impianto, stagione, periodo facoltativo, stato bozza/aperta/chiusa, date, impostazioni copiate),
-  `campagna_corso`, `campagna_turno` (posti per i nuovi di un turno), `criterio_graduatoria` (categorie in ordine;
+  `campagna_corso`, `campagna_turno` (posti per i nuovi di un turno; fase 2, non ancora nello schema), `criterio_graduatoria` (categorie in ordine;
   per i gruppi la copia del nome).
 - `richiesta` (riconferma o nuova; persona che frequenta e chi chiede; corso, volte, codice di domanda univoco, arrivata
-  il, canale, nota, categoria fotografata, «aspetta fino al», stato), `richiesta_turno` (preferenze in ordine),
+  il, canale, nota, categoria fotografata, «aspetta fino al», stato), `richiesta_preferenza` (turni preferiti in ordine),
   `richiesta_evento` (storico: chi registra, giorno della risposta, canale, nota, «per conto della famiglia»).
 - `proposta` (tipo, stato bozza/aperta/accettata/rifiutata/scaduta/ritirata, scade il, avvisata il), `proposta_turno`.
+- Posti tenuti: `pianovasca` dichiara l'interfaccia, `campagne` la implementa (`PostiTenutiCampagne`). Piano vasca,
+  iscritti di un turno e iscrizione dalla scheda contano come occupati i posti delle riconferme ancora aperte.
+- Schermate (fase 1): «Campagne» (`#/campagne`, `#/campagne/<id>`), «Riconferme» (`#/campagne/<id>/riconferme`, code e
+  pannello della richiesta), Impostazioni › «Campagne di iscrizione» e i periodi dentro la card della stagione. Il
+  riquadro «Campagne» sta nella scheda del cliente. Permessi: `CAMPAGNE` per creare e impostare, `ISCRIZIONI` per
+  lavorare le riconferme.
 
 ## Fasi
 
@@ -384,7 +390,7 @@ erDiagram
    Account dello staff (ADR 0012); pagina Scadenze e promemoria email automatici (ADR 0013).
    Scheda cliente completa: anagrafica con codice fiscale, tutori e fratelli, consensi privacy. *(fatto — ADR 0014)*
    Liste d'attesa dei turni pieni con avviso alle famiglie, cambio di turno in un passaggio. *(fatto — ADR 0015)*
-   Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(da fare)*
+   Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(fase 1 applicata: periodi, campagna, riconferme, posti tenuti, impostazioni, V47–V49; fasi 2–4 da fare)*
 4. **Poi** – notifiche, altri sport, area per tutori/clienti, importazione dal vecchio gestionale.
 
 ## Domande aperte
