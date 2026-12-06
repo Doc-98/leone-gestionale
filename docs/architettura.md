@@ -344,7 +344,7 @@ erDiagram
   `FUORI_ORARIO`, …).
 
 **Campagne** (ADR 0026)
-- `periodo` (modulo `societa`): suddivisione facoltativa di una stagione (nome, dal, al, ordine), senza accavallamenti.
+- `periodo` (modulo `societa`): suddivisione facoltativa di una stagione (nome, dal, al; in ordine di data), senza accavallamenti.
 - `impostazioni_campagne` (una riga): durate delle proposte (riconferma, nuova, scorrimento), scadenza automatica,
   acconto per confermare, rifiuto del turno, fratelli nello stesso turno, criteri predefiniti, prefisso del codice, testi.
 - `campagna` (impianto, stagione, periodo facoltativo, stato bozza/aperta/chiusa, date, impostazioni copiate),

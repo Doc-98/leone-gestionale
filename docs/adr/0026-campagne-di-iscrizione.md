@@ -37,16 +37,28 @@ Come sempre il gestionale serve a qualsiasi società: i valori della Leone sono 
   «giorni per pagare» diventa **«giorni per rispondere»**: allunga la durata di una proposta per chi è nel gruppo
   (es. alunni dell'Istituto 7 invece di 3); con più gruppi vale il più lungo. La **precedenza non è più del gruppo**: un
   gruppo dà precedenza solo se compare tra i criteri della graduatoria (sezione 5). La pagina dei gruppi perde
-  l'interruttore «Precedenza» e rimanda ai criteri.
+  l'interruttore «Precedenza» e rimanda ai criteri. I «giorni per rispondere» **sostituiscono** la durata di base quando
+  sono di più (durata = il più lungo tra base e gruppo), non si sommano.
 - **Ottimizzatore** (`campagne.Ottimizzatore`, con i suoi test): resta nel codice ma non è collegato. Si aggancerà alla
   griglia di assegnazione solo dopo, come «Proponi un'assegnazione» che riempie le bozze (sezione 7).
 
 ### 2. Periodi della stagione
 
 - Di base una stagione è un periodo solo (es. settembre–luglio) e una campagna vale per tutta la stagione.
-- Una società può **suddividere la stagione in periodi** (`periodo`: stagione, nome, dal, al, ordine; dentro la
-  stagione e senza accavallarsi), in Impostazioni › Stagioni. Allora fa una campagna per periodo.
+- Una società può **suddividere la stagione in periodi** (`periodo`: stagione, nome, dal, al, in ordine di data;
+  dentro la stagione e senza accavallarsi), in Impostazioni › Stagioni. Allora fa una campagna per periodo.
 - Le iscrizioni nate da una campagna vanno dal primo giorno del periodo (o da oggi, se è già iniziato) all'ultimo.
+- **Iscrizioni di provenienza** (fase 1, confermato dall'utente il 07/12/2026). Le riconferme si preparano, in blocco
+  dagli esiti, solo prima che il periodo cominci. All'apertura della campagna (o alla preparazione, se è già aperta) le
+  iscrizioni da cui nascono le riconferme, se vanno oltre, finiscono l'ultimo giorno prima del periodo: da lì il posto lo
+  tiene la proposta. Così nessuno conta due volte e una riconferma scaduta o rinunciata libera il posto senza toccare le
+  iscrizioni. Il piano vasca e l'elenco degli iscritti di un turno mostrano questi posti come **«posti tenuti»**, e
+  l'iscrizione dalla scheda li conta come occupati: `pianovasca` dichiara un'interfaccia che `campagne` implementa
+  (come `UsiStagione`), così nessun modulo dipende da `campagne`.
+- **Riconferma tardiva.** Eccezione al «solo prima»: la segreteria («Iscrizioni») aggiunge a mano la riconferma di una
+  singola persona, con una **nota obbligatoria**, anche a periodo iniziato, finché la campagna è aperta e c'è un posto
+  (o confermando il soprannumero). Se la persona ha ancora un'iscrizione di provenienza che va oltre, finisce il giorno
+  prima del giorno da cui vale la riconferma (il primo del periodo, o oggi se è già iniziato).
 
 ### 3. La campagna
 
@@ -102,6 +114,12 @@ Due tabelle, nel modulo `campagne`.
 (`proposta_turno`; nessuno = «posto nel livello, turno da assegnare»), stato **bozza → aperta → accettata / rifiutata /
 scaduta / ritirata**, inviata il, **scade il** (giorno; scade a fine giornata, fuso Europe/Rome), avvisata il e come.
 Bozze e proposte aperte o accettate **occupano il posto** nel turno.
+
+**Occupati di un turno** (fase 1): le persone iscritte al turno nel primo giorno del periodo (o oggi, se è già
+iniziato) più quelle con una proposta in bozza, aperta o accettata su quel turno, **contate una volta sola**. Una
+proposta senza turno («posto nel livello») occupa un posto del corso: i liberi del corso sono la somma dei liberi dei
+turni meno queste proposte. Preparando una riconferma nasce la sua proposta in bozza, con lo stesso turno (o lo stesso
+giorno e orario nel corso nuovo) se c'è, altrimenti senza turno.
 
 La scadenza di base è oggi + la durata del tipo, allungata dai «giorni per rispondere» del gruppo; la segreteria la
 cambia per una proposta o per tutte quelle che invia insieme (es. «tutte le riconferme entro il 30 giugno»).
@@ -180,7 +198,14 @@ userà l'`Ottimizzatore` per riempire le bozze, rispettando quelle fissate a man
 
 - **Scadenza automatica** (accesa di base): a fine giornata le proposte aperte oltre la scadenza diventano «scadute»,
   il posto si libera e la richiesta è «scaduta», con «avvisata il …». Spenta, il gestionale mostra «scaduta da N
-  giorni» e la segreteria decide.
+  giorni» e la segreteria decide (la segna scaduta, registra la risposta o la rinuncia).
+- **Azioni del gestionale, senza utente.** La scadenza automatica non agisce a nome di nessuno: niente utente «di
+  sistema», che sarebbe un account con un ruolo, comparirebbe nello staff e potrebbe ricevere permessi. È un metodo a
+  parte del modulo, chiamato solo dal lavoro pianificato (pochi minuti dopo la mezzanotte, Europe/Rome, e all'avvio del
+  server per recuperare una notte persa; ripeterlo non cambia niente), che fa solo ciò che l'impostazione accesa
+  permette e lascia nello storico un evento senza autore («dal gestionale»), come già le scadenze del borsellino e i
+  promemoria. Non chiama azioni di altri moduli: se un giorno servirà (l'annullo dell'abbonamento con l'acconto non
+  pagato, fase 4) l'altro modulo aprirà un metodo esplicito «di sistema», con il motivo automatico.
 - **Riconferma senza risposta**: perde il posto, che va alla graduatoria. La segreteria la **ripristina** a mano finché
   il posto non è stato dato ad altri, cioè finché nel corso c'è almeno un posto libero (bozze e proposte aperte contano
   come occupate). Oppure la fa **rientrare tra le richieste nuove** (categoria «frequentava prima», arrivata adesso).
@@ -196,7 +221,12 @@ userà l'`Ottimizzatore` per riempire le bozze, rispettando quelle fissate a man
 
 - **«Conferma e iscrivi»** crea l'iscrizione ai turni (ADR 0008) per il periodo e, nello stesso foglio, propone
   l'abbonamento dal listino della stagione (offerta del corso, frequenza dalle volte, importo proposto con le regole,
-  rate comprese). Chi ha «Cambiare l'importo proposto» lo cambia con il motivo. Si può non vendere l'abbonamento (lo si
+  rate comprese). Chi ha «Cambiare l'importo proposto» lo cambia con il motivo.
+  **Campagna di un periodo** (fase 1, decisione dell'utente del 07/12/2026): il prezzo proposto è quello della stagione
+  in proporzione alle settimane in cui l'iscrizione vale (dal giorno da cui vale alla fine del periodo) rispetto alle
+  settimane della stagione; la percentuale si vede accanto all'importo e si corregge solo con «Cambiare l'importo
+  proposto». Il prezzo della stagione è quello senza la riduzione per l'iscrizione tardiva, che non si somma alla
+  proporzione. Senza periodo vale il listino com'è. I prezzi per periodo nel listino sono rimandati. Si può non vendere l'abbonamento (lo si
   vende dopo dalla scheda).
 - **Pagare per confermare**, impostazione della società: di base **si conferma senza pagare** e si paga con le rate
   solite; oppure **con acconto** (importo impostabile): accettando nasce l'abbonamento con la prima rata uguale
@@ -282,12 +312,25 @@ va verificato allora.
 - Nuove migrazioni: periodi; impostazioni delle campagne; campagne con corsi, turni, criteri; richieste con turni
   preferiti ed eventi; proposte con turni; codice univoco; `attesa.richiesta_id`, `attesa.fino_al` e l'ordine di chi
   viene da una campagna; `gruppo_clienti.giorni_per_pagare` → `giorni_per_rispondere`; i gruppi con precedenza diventano
-  i criteri predefiniti e la colonna `precedenza` si toglie.
+  i criteri predefiniti e la colonna `precedenza` non si usa più (resta nello schema: vedi sotto).
+- **Colonne vecchie dei gruppi** (fase 1): `giorni_per_rispondere` è una colonna nuova, copiata da `giorni_per_pagare`,
+  e i gruppi con precedenza diventano i criteri predefiniti nell'ordine dell'elenco; `giorni_per_pagare` e `precedenza`
+  **restano nello schema, non usate dal codice**. Toglierle o rinominarle romperebbe i dati demo già pubblicati
+  (V1023, V1025 le scrivono e, su un database nuovo, girano dopo tutte le migrazioni dello schema). Un file demo nuovo
+  rimette i valori della demo nei campi nuovi.
 - `pianovasca` e `clienti` aprono classi pubbliche per iscrivere, contare i posti, aggiungere alle liste d'attesa,
   vendere un abbonamento e fare un recesso.
 - Le richieste di minori passano dallo sportello al gestionale: niente dati veri nel repository, nei test, nei mockup o
   negli screenshot; i dati demo hanno una campagna con persone inventate.
 - La scadenza automatica è un lavoro pianificato, come i promemoria: va provato con il fuso Europe/Rome.
 - Le richieste con più volte a settimana sono assegnate a mano; l'`Ottimizzatore` oggi tratta una volta sola.
-- I servizi devono tenere i posti sotto controllo anche con due persone che assegnano insieme: righe dei turni bloccate
-  mentre si crea una bozza o una proposta.
+- I servizi devono tenere i posti sotto controllo anche con due persone che assegnano insieme. Poiché un corso sta in
+  una sola campagna aperta per periodo, si blocca **la riga della campagna** (non i turni, che sono di `pianovasca`) in
+  ogni azione che cambia gli occupati: preparare (anche la riconferma tardiva), inviare, rispondere, iscrivere,
+  ripristinare, la scadenza automatica.
+- **Cosa va in quale fase** (decisione del 06/12/2026, piano della fase 1): «rientra tra le richieste nuove» va nella
+  fase 2, con il codice di domanda e la graduatoria; la lista d'attesa con richiesta, «fino al» e ordine
+  (`aggiungiInAttesa` completo) e il recesso con l'importo finale correggibile (nota obbligatoria nello storico del
+  cliente e nel movimento del borsellino) vanno nella fase 4: nella fase 1 una riconferma si rinuncia solo prima di
+  essere iscritta, quando non c'è ancora niente da rimborsare. Il codice di domanda è delle richieste nuove: le
+  riconferme non ne hanno uno finché la fase 2 non lo decide.
