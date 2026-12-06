@@ -29,6 +29,11 @@ rompere senza accorgersene. Se una regola cambia, si aggiorna qui e nell'ADR che
 - Ogni consultazione della scheda di un cliente si registra (ADR 0003, 0014).
 - **Nessun dato reale** nel repository, nei test, negli screenshot, nei mockup e nella demo, soprattutto di minori:
   solo persone inventate (`db/demo`, profilo `demo`). I dati veri restano nel profilo `locale`, fuori dal repository.
+- **Graduatorie senza nomi.** Nessun elenco con i nomi di chi ha chiesto un posto esce dal gestionale (né stampa né
+  esportazione per l'esterno): ogni famiglia conosce solo la sua posizione, con il codice di domanda. Le richieste hanno
+  solo i dati che servono ai criteri: niente salute, niente reddito (ADR 0026).
+- **Per conto della famiglia.** Senza l'app delle famiglie la segreteria registra richieste, conferme e rinunce con
+  canale, giorno e nota, nello stesso stato che darà l'app: ogni funzione delle campagne si usa anche solo dallo staff.
 - Un account famiglia non ha nessun permesso del gestionale; un account dello staff non usa le API delle famiglie.
   Un genitore che lavora anche nella società ha due account distinti (ADR 0027).
 
