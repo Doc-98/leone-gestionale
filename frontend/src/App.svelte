@@ -44,6 +44,10 @@
   import Accesso from './components/Accesso.svelte';
   import Marchio from './components/Marchio.svelte';
   import ListaAttesa from './routes/ListaAttesa.svelte';
+  import Campagne from './routes/Campagne.svelte';
+  import Riconferme from './routes/Riconferme.svelte';
+  import ImpostazioniCampagne from './routes/ImpostazioniCampagne.svelte';
+  import { leggiIndirizzoCampagne } from './lib/campagne';
   import Livelli from './routes/Livelli.svelte';
   import Scadenze from './routes/Scadenze.svelte';
   import Societa from './routes/Societa.svelte';
@@ -67,7 +71,7 @@
   import Icona from './components/Icona.svelte';
   import Azione from './components/Azione.svelte';
 
-  type Scheda = 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'attesa' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
+  type Scheda = 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'attesa' | 'campagne' | 'campagne-impostazioni' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
   type AreaImpostazioni = 'La società' | 'Prezzi e pagamenti' | 'Clienti e accessi' | 'Staff' | 'Sistema';
   interface Sezione {
     id: Scheda;
@@ -99,6 +103,7 @@
     { id: 'livelli', nome: 'I miei corsi', breve: 'Miei corsi', titolo: 'I miei corsi', gruppo: 'Il mio lavoro', permessi: ['LIVELLI'],
       anche: () => insegnaConLivelli === true, larga: true, barra: true, icona: 'livelli' },
     { id: 'piano', nome: 'Piano vasca', breve: 'Piano', titolo: 'Piano vasca', gruppo: 'Piscina', larga: true, barra: true, icona: 'piano' },
+    { id: 'campagne', nome: 'Campagne', breve: 'Campagne', titolo: 'Campagne', gruppo: 'Piscina', permessi: ['ISCRIZIONI', 'CAMPAGNE'], larga: true, barra: true, icona: 'campagne' },
     { id: 'attesa', nome: 'Liste d\'attesa', breve: 'Attesa', titolo: 'Liste d\'attesa', gruppo: 'Piscina', permessi: ['ISCRIZIONI'], larga: true, barra: true, icona: 'attesa' },
     { id: 'corsi', nome: 'Corsi', breve: 'Corsi', titolo: 'Corsi', gruppo: 'Piscina', permessi: ['PIANO_MODIFICA'], larga: true, barra: true, icona: 'corsi' },
     { id: 'percorsi', nome: 'Percorsi dei corsi', breve: 'Percorsi', titolo: 'Percorsi dei corsi', gruppo: 'Piscina', permessi: ['PIANO_MODIFICA'], larga: true, barra: true, icona: 'percorsi' },
@@ -113,6 +118,8 @@
     // ── Impostazioni: tutte sotto una voce, per area (ADR 0024) ──
     { id: 'societa', nome: 'Dati, stagioni e gruppi', titolo: 'Dati, stagioni e gruppi', gruppo: 'Impostazioni', area: 'La società', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'societa',
       spiega: 'Chi siamo, stagioni e gruppi', dettaglio: 'Chi è la società (compare su ricevute ed email), le sue stagioni con la quota associativa e i gruppi di clienti.' },
+    { id: 'campagne-impostazioni', nome: 'Campagne di iscrizione', titolo: 'Campagne di iscrizione', gruppo: 'Impostazioni', area: 'La società', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'campagne',
+      spiega: 'Durate, scadenze, criteri, testi', dettaglio: 'Quanto tempo hanno le famiglie per rispondere, se le proposte scadono da sole, i criteri della graduatoria e i testi delle email delle campagne di iscrizione.' },
     { id: 'calendario', nome: 'Calendario della stagione', titolo: 'Calendario della stagione', gruppo: 'Impostazioni', area: 'La società', permessi: ['IMPOSTAZIONI', 'PIANO_MODIFICA'], larga: true, icona: 'calendario',
       spiega: 'Giorni di chiusura', dettaglio: 'Giorni di chiusura e a orario ridotto: niente turni dello staff né lezioni in quei giorni.' },
     { id: 'listino', nome: 'Listino', titolo: 'Listino', gruppo: 'Impostazioni', area: 'Prezzi e pagamenti', permessi: ['IMPOSTAZIONI', 'CLIENTI'], larga: true, icona: 'listino',
@@ -155,6 +162,8 @@
     return ID.includes(h) || h === 'impostazioni' ? h : 'turni';
   };
   let scheda = $state<Scheda>(leggiScheda());
+  /** `#/campagne/<id>/riconferme?…`: dentro «Campagne» la pagina figlia cambia senza cambiare voce di menu. */
+  let indirizzoCampagne = $state(leggiIndirizzoCampagne(location.hash));
   // Il telefono come lettore NFC di un PC: pagina a sé, senza accesso (ADR 0017)
   let paginaLettore = $state(location.hash.startsWith('#/lettore'));
   let daApprovare = $state(0);
@@ -201,6 +210,7 @@
     });
     const f = () => {
       scheda = leggiScheda();
+      indirizzoCampagne = leggiIndirizzoCampagne(location.hash);
       paginaLettore = location.hash.startsWith('#/lettore');
     };
     window.addEventListener('hashchange', f);
@@ -401,6 +411,8 @@
     {:else if corrente.id === 'regole'}<Regole />
     {:else if corrente.id === 'scadenze'}<Scadenze />
     {:else if corrente.id === 'attesa'}<ListaAttesa />
+    {:else if corrente.id === 'campagne'}{#if indirizzoCampagne.id && indirizzoCampagne.riconferme}<Riconferme />{:else}<Campagne />{/if}
+    {:else if corrente.id === 'campagne-impostazioni'}<ImpostazioniCampagne />
     {:else if corrente.id === 'societa'}<Societa />
     {:else if corrente.id === 'calendario'}<Calendario />
     {:else if corrente.id === 'listino'}<Listino />

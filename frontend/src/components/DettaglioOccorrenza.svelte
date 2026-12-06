@@ -1,8 +1,10 @@
 <script lang="ts">
+  import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
   import Conferma from './Conferma.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
   import type { Occorrenza, SpazioPiano } from '../lib/api';
+  import { testoPostiTenuti } from '../lib/campagne';
   import { giornoEsteso, ora } from '../lib/date';
   import { colore, etichettaSpazi, nomeCategoria, STATI } from '../lib/piano';
 
@@ -38,7 +40,7 @@
     <dt>Dove</dt>
     <dd>{etichettaSpazi(o.spazi, spazi)}</dd>
     {#if o.istruttore}<dt>Istruttore</dt><dd>{o.istruttore.nome}</dd>{/if}
-    {#if o.iscritti != null}<dt>Iscritti</dt><dd>{o.iscritti}{o.posti != null ? ` su ${o.posti} posti` : ''}</dd>{/if}
+    {#if o.iscritti != null}<dt>Iscritti</dt><dd>{o.iscritti}{o.posti != null ? ` su ${o.posti} posti` : ''}{#if o.postiTenuti}{' · '}{testoPostiTenuti(o.postiTenuti)} <Fumetto tema="i posti tenuti">Posti tenuti dalle riconferme della campagna finché la famiglia risponde.</Fumetto>{/if}</dd>{/if}
     {#if o.nota}<dt>Nota</dt><dd>{o.nota}</dd>{/if}
   </dl>
 

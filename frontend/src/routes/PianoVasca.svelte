@@ -13,6 +13,7 @@
   import LezioneForm from './LezioneForm.svelte';
   import { aggiungiGiorni, GIORNI_ESTESI, giornoEsteso, giornoTitolo, iso, lunedi, ora } from '../lib/date';
   import { quanti } from '../lib/plurali';
+  import { testoPostiTenuti } from '../lib/campagne';
   import {
     colonneDelGiorno, colore, disponi, etichettaSpazi, finestraOraria, inAttivita, inFascia, intervalliColonne, minuti, nomeCategoria,
     orarioFascia, pianta, raggruppaFasce, STATI, fasceDefiniteIl, definitePerVasca, type Banda, type Fascia, type Intestazione,
@@ -427,10 +428,10 @@
                         <button class="cella" onclick={() => ((pannello = { tipo: 'fascia', data: g, fascia: f }), (msg = null))}
                                 aria-label="{giornoEsteso(g)}, {orarioFascia(f)}: apri la vasca">
                           {#each qui as o (o.chiave)}
-                            {@const pieno = o.posti != null && o.iscritti != null && o.iscritti >= o.posti}
+                            {@const pieno = o.posti != null && o.iscritti != null && o.iscritti + (o.postiTenuti ?? 0) >= o.posti}
                             <span class="box-s {colore(o.categoria)}" class:spento={!inAttivita(o)} class:conflitto={o.conflitti.length > 0}>
                               <span class="nome-c">{#if o.colore}<span class="livello" style="background: {o.colore}"></span>{/if}{o.titolo}</span>
-                              <span class="dove-c" class:pieno>{[doveBreve(o), o.iscritti != null ? `${o.iscritti}${o.posti != null ? '/' + o.posti : ''}` : ''].filter(Boolean).join(' · ')}{o.conflitti.length ? ' · si sovrappone' : ''}</span>
+                              <span class="dove-c" class:pieno>{[doveBreve(o), o.iscritti != null ? `${o.iscritti}${o.posti != null ? '/' + o.posti : ''}` : '', o.postiTenuti ? `${o.postiTenuti} tenuti` : ''].filter(Boolean).join(' · ')}{o.conflitti.length ? ' · si sovrappone' : ''}</span>
                             </span>
                           {/each}
                         </button>
@@ -469,14 +470,14 @@
                               {/if}
                               {#each v.pezzi as p (p.occorrenza.chiave + ':' + p.da)}
                                 {@const o = p.occorrenza}
-                                {@const pieno = o.posti != null && o.iscritti != null && o.iscritti >= o.posti}
+                                {@const pieno = o.posti != null && o.iscritti != null && o.iscritti + (o.postiTenuti ?? 0) >= o.posti}
                                 <button class="slot {colore(o.categoria)}" class:spento={!inAttivita(o)} class:conflitto={o.conflitti.length > 0}
                                         style="grid-row: {(v.corsie.length ? p.da : p.colonna) + 1} / span {v.corsie.length ? p.quante : 1}; grid-column: {v.corsie.length && p.colonne > 1 ? `${p.colonna + 1} / span 1` : '1 / -1'}"
-                                        title="{o.titolo} · {doveBreve(o) || v.nome}{o.iscritti != null ? ` · ${o.posti != null ? `${o.iscritti}/${o.posti} iscritti` : quanti(o.iscritti, 'iscritto', 'iscritti')}` : ''}{o.conflitti.length ? ' · si sovrappone' : ''}"
+                                        title="{o.titolo} · {doveBreve(o) || v.nome}{o.iscritti != null ? ` · ${o.posti != null ? `${o.iscritti}/${o.posti} iscritti` : quanti(o.iscritti, 'iscritto', 'iscritti')}` : ''}{o.postiTenuti ? ` · ${testoPostiTenuti(o.postiTenuti)}` : ''}{o.conflitti.length ? ' · si sovrappone' : ''}"
                                         onclick={() => ((pannello = { tipo: 'dettaglio', o }), (msg = null))}>
                                   <span class="n">{v.corsie.length ? (p.quante > 1 ? `${v.corsie[p.da].numero}–${v.corsie[p.da + p.quante - 1].numero}` : v.corsie[p.da].numero) : 'VP'}</span>
                                   <span class="nome-c"><span class="nome-2r">{o.titolo}</span></span>
-                                  {#if o.iscritti != null}<span class="dove-c" class:pieno>{o.iscritti}{o.posti != null ? `/${o.posti}` : ''}</span>{/if}
+                                  {#if o.iscritti != null}<span class="dove-c" class:pieno>{o.iscritti}{o.posti != null ? `/${o.posti}` : ''}{o.postiTenuti ? ` · ${o.postiTenuti} tenuti` : ''}</span>{/if}
                                 </button>
                               {/each}
                             </div>

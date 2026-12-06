@@ -202,3 +202,22 @@ describe('Iscritti – stati vuoti', () => {
     expect(screen.getByRole('button', { name: 'Iscrivi qualcuno…' })).toBeInTheDocument();
   });
 });
+
+describe('Iscritti – posti tenuti', () => {
+  it('«al completo» conta anche i posti tenuti dalle riconferme, e li dice con il fumetto', async () => {
+    vi.spyOn(api, 'iscritti').mockResolvedValue(elenco({ posti: 3, postiTenuti: 1 }));
+    render(Iscritti, { props: { lezioneId: 'l1', data: '2026-11-30' } });
+    await screen.findByRole('group', { name: 'Presenza di Ada Esempio' });
+    const riga = screen.getByText(/2 su 3 posti/);
+    expect(riga).toHaveTextContent('2 su 3 posti · al completo · 1 posto tenuto');
+    expect(screen.getByRole('button', { name: 'Spiega i posti tenuti' })).toBeTruthy();
+  });
+
+  it('senza posti tenuti il turno con un posto libero non è al completo', async () => {
+    vi.spyOn(api, 'iscritti').mockResolvedValue(elenco({ posti: 3, postiTenuti: 0 }));
+    render(Iscritti, { props: { lezioneId: 'l1', data: '2026-11-30' } });
+    await screen.findByRole('group', { name: 'Presenza di Ada Esempio' });
+    expect(screen.getByText(/2 su 3 posti/)).not.toHaveTextContent('al completo');
+    expect(screen.getByText(/2 su 3 posti/)).not.toHaveTextContent('tenut');
+  });
+});

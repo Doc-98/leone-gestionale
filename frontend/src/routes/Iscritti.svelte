@@ -11,6 +11,7 @@
   import { eta } from '../lib/attesa';
   import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
   import { quanti } from '../lib/plurali';
+  import { testoPostiTenuti } from '../lib/campagne';
   import { giornoEsteso, iso, ora } from '../lib/date';
 
   /**
@@ -229,7 +230,7 @@
 </script>
 
 {#if elenco && aperta}
-  {@const pieno = elenco.posti != null && elenco.iscritti.length >= elenco.posti}
+  {@const pieno = elenco.posti != null && elenco.iscritti.length + (elenco.postiTenuti ?? 0) >= elenco.posti}
   <h3 class="iscrivi-t">Iscrivi a questo turno</h3>
   {#if msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
   <ModuloFoglio primario="Iscrivi al turno" lavoroTesto="Iscrivo…" disabilitato={!nuova.nome.trim() || !nuova.cognome.trim()} chiudi={chiudiModulo}
@@ -256,11 +257,11 @@
     {/snippet}
   </ModuloFoglio>
 {:else if elenco}
-  {@const pieno = elenco.posti != null && elenco.iscritti.length >= elenco.posti}
+  {@const pieno = elenco.posti != null && elenco.iscritti.length + (elenco.postiTenuti ?? 0) >= elenco.posti}
   <div class="testa">
     <div>
       <div class="cap">{giornoEsteso(elenco.data)} · <span class="m">{ora(elenco.inizio)}–{ora(elenco.fine)}</span></div>
-      <div class="muted small">{elenco.posti != null ? `${elenco.iscritti.length} su ${elenco.posti} posti` : quanti(elenco.iscritti.length, 'iscritto', 'iscritti')}{pieno ? ' · al completo' : ''}</div>
+      <div class="muted small">{elenco.posti != null ? `${elenco.iscritti.length} su ${elenco.posti} posti` : quanti(elenco.iscritti.length, 'iscritto', 'iscritti')}{pieno ? ' · al completo' : ''}{#if elenco.postiTenuti}{' · '}{testoPostiTenuti(elenco.postiTenuti)} <Fumetto tema="i posti tenuti">Posti tenuti dalle riconferme della campagna finché la famiglia risponde.</Fumetto>{/if}</div>
     </div>
     {#if elenco.puoSegnarePresenze}<span class="pill">{quanti(presenti, 'presente', 'presenti')}</span>{/if}
   </div>

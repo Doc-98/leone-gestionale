@@ -13,7 +13,7 @@ export interface VoceMenu {
   icona?: NomeIcona;
   onclick: () => unknown;
   /** La voce che elimina: rossa, ultima, con i due tocchi dentro la voce. Il testo della domanda: «Elimina?», «Rimuovi?», «Disattiva?», «Annulla?» (per ciò che si registra per errore; l'icona è quella della voce). */
-  elimina?: 'Elimina?' | 'Rimuovi?' | 'Disattiva?' | 'Annulla?';
+  elimina?: 'Elimina?' | 'Rimuovi?' | 'Disattiva?' | 'Annulla?' | 'Segna scaduta?';
   /** Il colore della voce che elimina quando si arma: rosso (di norma) o `cloro` per ciò che rimette com'era e non distrugge niente («Rimuovi lo stato «non più valido»»): così nel menu resta una sola voce rossa. */
   tono?: 'danger' | 'cloro';
   /** Rossa e ultima ma senza i due tocchi: apre un modulo che fa da conferma («Banna la persona…»). */

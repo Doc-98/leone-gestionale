@@ -5,6 +5,7 @@
 
 import type { Ambito, CorpoAnnullo, LimitePagamenti, NuovaVoceMotivo, VoceMotivo, VoceScelta } from './annullo';
 import { urlCsvAnnullamenti, urlElencoAnnullamenti, type ElencoAnnullamenti, type FiltriAnnullamenti } from './annullamenti';
+import type { StatoCampagna, StatoRichiesta as StatoRichiestaCampagna } from './campagne';
 
 /** Codice di un ruolo: i quattro di sistema o uno creato dagli admin. */
 export type Ruolo = string;
@@ -12,7 +13,7 @@ export type Ruolo = string;
 /** Cosa può fare un ruolo (ADR 0010). L'ambito per impianto lo controlla il server. */
 export type Permesso =
   | 'TURNI' | 'PIANIFICAZIONE' | 'APPROVAZIONI' | 'ORE_STAFF' | 'ANAGRAFICHE_STAFF'
-  | 'PIANO_MODIFICA' | 'ISCRIZIONI' | 'PRESENZE' | 'LIVELLI'
+  | 'PIANO_MODIFICA' | 'ISCRIZIONI' | 'CAMPAGNE' | 'PRESENZE' | 'LIVELLI'
   | 'CLIENTI' | 'PROMEMORIA' | 'BRACCIALETTI' | 'GOLDEN_PASS' | 'SCONTI' | 'PAGAMENTI' | 'PAGAMENTI_FLESSIBILI' | 'PAGAMENTI_ANNULLA' | 'ANNULLA_SENZA_LIMITE' | 'ANNULLAMENTI_ELENCO' | 'BORSELLINO' | 'BORSELLINO_RIMBORSI'
   | 'REGOLE_TORNELLO' | 'RUOLI' | 'ACCOUNT' | 'IMPOSTAZIONI';
 
@@ -376,6 +377,8 @@ export interface Occorrenza {
   /** turni dei corsi: iscritti attivi in quella data e posti (null = senza limite) */
   iscritti: number | null;
   posti: number | null;
+  /** posti tenuti dalle riconferme di una campagna aperta, finché la famiglia risponde (0 o assente = nessuno) */
+  postiTenuti?: number;
 }
 
 /** Una fascia della giornata in una vasca, con l'assetto delle corsie (5 o 6). */
@@ -514,6 +517,8 @@ export interface ElencoIscritti {
   data: string;
   siTiene: boolean;
   posti: number | null;
+  /** posti tenuti dalle riconferme di una campagna aperta nel giorno chiesto (0 o assente = nessuno) */
+  postiTenuti?: number;
   iscritti: Iscritto[];
   puoSegnarePresenze: boolean;
   puoIscrivere: boolean;
@@ -1090,11 +1095,53 @@ export const api = {
   gruppi: () => richiesta<GruppoClienti[]>('GET', '/api/gruppi'),
   creaGruppo: (g: NuovoGruppo) => richiesta<{ id: string }>('POST', '/api/gruppi', g),
   modificaGruppo: (id: string, g: NuovoGruppo & { attivo: boolean }) => richiesta<void>('PUT', `/api/gruppi/${id}`, g),
-  /** Il nuovo ordine dell'elenco (tutti gli id): risponde con i gruppi aggiornati, precedenze comprese. */
+  /** Il nuovo ordine dell'elenco (tutti gli id): risponde con i gruppi aggiornati. */
   ordinaGruppi: (ids: string[]) => richiesta<GruppoClienti[]>('PUT', '/api/gruppi/ordine', { ids }),
   eliminazioneGruppo: (id: string) => richiesta<EliminazioneGruppo>('GET', `/api/gruppi/${id}/eliminazione`),
   /** `pesante`: conferma dalla finestra con le conseguenze; senza, un gruppo con persone o prezzi risponde 409. */
   eliminaGruppo: (id: string, pesante = false) => richiesta<void>('DELETE', `/api/gruppi/${id}${pesante ? '?pesante=true' : ''}`),
+  // ── Campagne di iscrizione (ADR 0026, fase 1) ──
+  impostazioniCampagne: () => richiesta<ImpostazioniCampagne>('GET', '/api/impostazioni/campagne'),
+  salvaImpostazioniCampagne: (i: ImpostazioniCampagne) => richiesta<ImpostazioniCampagne>('PUT', '/api/impostazioni/campagne', i),
+  periodi: (stagioneId: string) => richiesta<Periodo[]>('GET', `/api/stagioni/${stagioneId}/periodi`),
+  nuovoPeriodo: (stagioneId: string, p: PeriodoInput) => richiesta<Periodo>('POST', `/api/stagioni/${stagioneId}/periodi`, p),
+  modificaPeriodo: (stagioneId: string, id: string, p: PeriodoInput) => richiesta<Periodo>('PUT', `/api/stagioni/${stagioneId}/periodi/${id}`, p),
+  eliminaPeriodo: (stagioneId: string, id: string) => richiesta<void>('DELETE', `/api/stagioni/${stagioneId}/periodi/${id}`),
+  campagne: (stagioneId?: string) => richiesta<CampagnaBreve[]>('GET', `/api/campagne${stagioneId ? `?stagione=${stagioneId}` : ''}`),
+  campagna: (id: string) => richiesta<Campagna>('GET', `/api/campagne/${id}`),
+  nuovaCampagna: (c: CampagnaInput) => richiesta<Campagna>('POST', '/api/campagne', c),
+  modificaCampagna: (id: string, c: CampagnaInput) => richiesta<Campagna>('PUT', `/api/campagne/${id}`, c),
+  eliminaCampagna: (id: string) => richiesta<void>('DELETE', `/api/campagne/${id}`),
+  apriCampagna: (id: string) => richiesta<Campagna>('POST', `/api/campagne/${id}/apri`, {}),
+  anteprimaRiconferme: (id: string) => richiesta<Anteprima>('GET', `/api/campagne/${id}/riconferme/anteprima`),
+  preparaRiconferme: (id: string, voci: { iscrizioneId: string; corsoId: string }[]) =>
+    richiesta<EsitoPreparazione>('POST', `/api/campagne/${id}/riconferme`, { voci }),
+  riconfermaTardiva: (id: string, t: RiconfermaTardivaInput) => richiesta<RichiestaCampagna>('POST', `/api/campagne/${id}/riconferme/tardiva`, t),
+  richiesteCampagna: (id: string, filtri: { tipo?: string; stato?: string[]; corso?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (filtri.tipo) q.set('tipo', filtri.tipo);
+    for (const st of filtri.stato ?? []) q.append('stato', st);
+    if (filtri.corso) q.set('corso', filtri.corso);
+    const testo = q.toString();
+    return richiesta<RigaRichiesta[]>('GET', `/api/campagne/${id}/richieste${testo ? `?${testo}` : ''}`);
+  },
+  richiesta: (id: string) => richiesta<RichiestaCampagna>('GET', `/api/campagne/richieste/${id}`),
+  /** I turni di un corso della campagna con iscritti, posti tenuti e liberi (forma da confermare col backend). */
+  postiCampagna: (id: string, corsoId: string) => richiesta<PostoCampagna[]>('GET', `/api/campagne/${id}/posti?corsoId=${corsoId}`),
+  richiesteDiPersona: (personaId: string) => richiesta<RigaRichiesta[]>('GET', `/api/persone/${personaId}/richieste-campagne`),
+  inviaProposte: (campagnaId: string, c: InvioProposte) => richiesta<EsitoInvio>('POST', `/api/campagne/${campagnaId}/proposte/invio`, c),
+  avvisata: (id: string, c: { canale: CanaleCampagna; giorno?: string | null; scadeIl?: string | null; nota?: string | null }) =>
+    richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${id}/avvisata`, c),
+  rispondi: (id: string, r: RispostaRichiesta) => richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${id}/risposta`, r),
+  iscrizioneDaRichiesta: (id: string, offertaId?: string) =>
+    richiesta<IscrizioneDaRichiesta>('GET', `/api/campagne/richieste/${id}/iscrizione${offertaId ? `?offerta=${offertaId}` : ''}`),
+  iscriviRichiesta: (id: string, i: IscriviRichiesta) => richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${id}/iscrivi`, i),
+  ripristina: (id: string, scadeIl: string | null) => richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${id}/ripristina`, { scadeIl }),
+  segnaScaduta: (id: string) => richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${id}/segna-scaduta`, {}),
+  cambiaCorso: (id: string, corsoId: string) => richiesta<RichiestaCampagna>('PUT', `/api/campagne/richieste/${id}/corso`, { corsoId }),
+  notaRichiesta: (id: string, n: { nota: string; canale?: CanaleCampagna | null; giorno?: string | null; perContoDellaFamiglia?: boolean | null }) =>
+    richiesta<EventoRichiesta>('POST', `/api/campagne/richieste/${id}/nota`, n),
+  annullaRichiestaCampagna: (id: string, motivo: string | null) => richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${id}/annulla`, { motivo }),
   livelli: () => richiesta<PaginaLivelli>('GET', '/api/livelli'),
   turnoLivelli: (lezioneId: string) => richiesta<DettaglioLivelli>('GET', `/api/livelli/turni/${lezioneId}`),
   esitiLivello: (lezioneId: string, esiti: { personaId: string; esito: EsitoLivello | null }[]) =>
@@ -1718,15 +1765,13 @@ export interface GruppoClienti {
   descrizione: string | null;
   attivo: boolean;
   persone: number;
-  /** Posizione nell'ordine delle precedenze (1 = la più forte); null = nessuna (ADR 0026). */
-  precedenza: number | null;
-  /** Giorni per pagare dopo il posto offerto; null = quelli di base. */
-  giorniPerPagare: number | null;
+  /** Giorni per rispondere a una proposta della campagna (1–60); null = quelli della campagna. La precedenza non sta più qui: è nei criteri di Impostazioni › Campagne di iscrizione (ADR 0026). */
+  giorniPerRispondere: number | null;
   /** Le famiglie lo possono dichiarare nelle richieste, con questa frase; la segreteria lo verifica. */
   dichiarabile: boolean;
   fraseDichiarazione: string | null;
   daVerificare: number;
-  /** Posto nell'elenco, che è anche l'ordine delle precedenze (l'elenco arriva già in quest'ordine). */
+  /** Posto nell'elenco (l'elenco arriva già in quest'ordine); non dà precedenza a nessuno. */
   ordine: number;
   /** Solo per chi ha IMPOSTAZIONI; per gli altri null. */
   eliminabile: boolean | null;
@@ -1751,8 +1796,7 @@ export interface NuovoGruppo {
   descrizione: string | null;
   /** In creazione: false = il gruppo nasce spento (default acceso). */
   attivo?: boolean;
-  conPrecedenza?: boolean;
-  giorniPerPagare?: number | null;
+  giorniPerRispondere?: number | null;
   dichiarabile?: boolean;
   fraseDichiarazione?: string | null;
 }
@@ -2438,4 +2482,292 @@ export interface PaginaCassa {
   /** i metodi da riscontrare con il POS alla chiusura */
   daRiscontrare: { id: string; nome: string }[];
   avvisi: AvvisiCassa;
+}
+
+// ── Campagne di iscrizione (ADR 0026, fase 1): il contratto dell'API ─────────────────────────────────
+// I nomi che in questo file esistono già (`Richiesta`, `Evento`, `TipoEvento`…) sono quelli dello staff e del piano:
+// qui portano il suffisso `Campagna` o `Richiesta` (`RichiestaCampagna`, `EventoRichiesta`).
+
+export type { StatoCampagna };
+export type StatoRichiestaDiCampagna = StatoRichiestaCampagna;
+export type TipoRichiestaCampagna = 'RICONFERMA' | 'NUOVA';
+export type StatoProposta = 'BOZZA' | 'APERTA' | 'ACCETTATA' | 'RIFIUTATA' | 'SCADUTA' | 'RITIRATA';
+export type TipoProposta = 'RICONFERMA' | 'NUOVA' | 'SCORRIMENTO';
+/** `APP` arriva solo dall'app delle famiglie: il gestionale non lo manda (400). */
+export type CanaleCampagna = 'SPORTELLO' | 'TELEFONO' | 'EMAIL' | 'MODULO' | 'APP';
+export type RifiutoTurno = 'RESTA' | 'ESCE';
+export type TipoCriterio = 'FREQUENTAVA' | 'FRATELLO' | 'GRUPPO';
+export type TipoEventoRichiesta = 'PREPARATA' | 'CORSO_CAMBIATO' | 'INVIATA' | 'AVVISATA' | 'CONFERMA' | 'RINUNCIA' | 'ISCRITTA' | 'SCADUTA' | 'RIPRISTINATA' | 'NOTA' | 'ANNULLATA';
+export type AvvisoAnteprima = 'SENZA_ESITO' | 'SENZA_LIVELLO_SUCCESSIVO' | 'FUORI_CAMPAGNA' | 'PASSAGGIO' | 'GIA_PREPARATA';
+
+export interface CriterioCampagna {
+  tipo: TipoCriterio;
+  gruppoId: string | null;
+  gruppoNome: string | null;
+}
+export interface TestoCampagna { oggetto: string; testo: string }
+export interface ImpostazioniCampagne {
+  durataRiconferma: number;
+  durataNuova: number;
+  durataScorrimento: number;
+  scadenzaAutomatica: boolean;
+  rifiutoTurno: RifiutoTurno;
+  fratelliStessoTurno: boolean;
+  prefisso: string;
+  criteri: CriterioCampagna[];
+  testi: { riconferma: TestoCampagna; proposta: TestoCampagna; scorrimento: TestoCampagna; scadenza: TestoCampagna };
+}
+
+export interface Periodo {
+  id: string;
+  stagioneId: string;
+  nome: string;
+  dal: string;
+  al: string;
+  campagne: number;
+  eliminabile: boolean;
+  motivoBlocco: string | null;
+}
+export interface PeriodoInput { nome: string; dal: string; al: string }
+
+/** Un turno visto dalla campagna: posti null = senza limite (liberi null); liberi negativo = soprannumero. */
+export interface TurnoBreve {
+  lezioneId: string;
+  giornoSettimana: number;
+  inizio: string;
+  fine: string;
+  posti: number | null;
+  occupati: number;
+  liberi: number | null;
+  /** stesso giorno e ora del turno di provenienza */
+  stessoOrario: boolean;
+  /** posizione tra i turni preferiti della richiesta (1 = il primo) */
+  preferenza: number | null;
+}
+export interface Contatori {
+  totale: number;
+  daProporre: number;
+  /** DA_PROPORRE senza indirizzo email */
+  daChiamare: number;
+  proposte: number;
+  scadute: number;
+  /** confermate, turno da assegnare */
+  accettate: number;
+  iscritte: number;
+  rinunciate: number;
+  annullate: number;
+}
+export interface CampagnaBreve {
+  id: string;
+  nome: string;
+  impiantoId: string;
+  stagioneId: string;
+  periodoId: string | null;
+  periodoNome: string | null;
+  dal: string;
+  al: string;
+  stato: StatoCampagna;
+  corsi: number;
+  apertaIl: string | null;
+  chiusaIl: string | null;
+  contatori: Contatori;
+}
+export interface RigaCorso {
+  corsoId: string;
+  nome: string;
+  colore: string | null;
+  iscrittiAlRiferimento: number;
+  confermati: number;
+  rinunce: number;
+  daProporre: number;
+  posti: number | null;
+  occupati: number;
+  liberi: number | null;
+}
+export interface Campagna extends Omit<CampagnaBreve, 'corsi'> {
+  stagioneNome: string;
+  dataRiferimento: string;
+  durataRiconferma: number;
+  durataNuova: number;
+  durataScorrimento: number;
+  scadenzaAutomatica: boolean;
+  rifiutoTurno: RifiutoTurno;
+  fratelliStessoTurno: boolean;
+  prefisso: string;
+  raccoltaDal: string | null;
+  chiusuraPrecedenze: string | null;
+  criteri: CriterioCampagna[];
+  corsi: RigaCorso[];
+  prossimaScadenza: string | null;
+  quantiAllaProssimaScadenza: number;
+  /** ciò che l'utente può fare adesso */
+  azioni: { modifica: boolean; elimina: boolean; apri: boolean; prepara: boolean; invia: boolean };
+}
+export interface CampagnaInput {
+  nome: string;
+  impiantoId: string;
+  stagioneId: string;
+  periodoId: string | null;
+  corsi: string[];
+  dataRiferimento: string | null;
+  durataRiconferma: number | null;
+  durataNuova: number | null;
+  durataScorrimento: number | null;
+  scadenzaAutomatica: boolean | null;
+  rifiutoTurno: RifiutoTurno | null;
+  fratelliStessoTurno: boolean | null;
+  prefisso: string | null;
+  raccoltaDal: string | null;
+  chiusuraPrecedenze: string | null;
+}
+
+export interface RigaAnteprima {
+  iscrizioneId: string;
+  personaId: string;
+  nome: string;
+  cognome: string;
+  eta: number | null;
+  daCorsoId: string;
+  daCorso: string;
+  daTurno: { lezioneId: string; giornoSettimana: number; inizio: string; fine: string };
+  esito: EsitoLivello | null;
+  corsoPropostoId: string;
+  corsoProposto: string;
+  turnoPropostoId: string | null;
+  avvisi: AvvisoAnteprima[];
+  preparabile: boolean;
+}
+export interface Anteprima {
+  dataRiferimento: string;
+  righe: RigaAnteprima[];
+  quanti: { righe: number; preparabili: number; senzaEsito: number; senzaLivelloSuccessivo: number; fuoriCampagna: number; passaggi: number; giaPreparate: number };
+}
+export interface EsitoPreparazione { preparate: number; saltate: { iscrizioneId: string; motivo: string }[] }
+export interface PostoCampagna {
+  lezioneId: string;
+  giornoSettimana: number;
+  inizio: string;
+  fine: string;
+  posti: number | null;
+  iscritti: number;
+  postiTenuti: number;
+  liberi: number | null;
+}
+export interface RiconfermaTardivaInput {
+  personaId: string;
+  corsoId: string;
+  iscrizioneId: string | null;
+  lezioneId: string | null;
+  nota: string;
+  soprannumero?: boolean;
+}
+
+export interface EventoRichiesta {
+  id: string;
+  tipo: TipoEventoRichiesta;
+  registratoIl: string;
+  /** null = «dal gestionale» (la scadenza automatica) */
+  registratoDa: { personaId: string; nome: string } | null;
+  giorno: string | null;
+  canale: CanaleCampagna | null;
+  nota: string | null;
+  perContoDellaFamiglia: boolean;
+}
+export interface Proposta {
+  id: string;
+  tipo: TipoProposta;
+  stato: StatoProposta;
+  turni: TurnoBreve[];
+  inviataIl: string | null;
+  scadeIl: string | null;
+  avvisataIl: string | null;
+  avvisataCome: 'EMAIL' | 'A_VOCE' | null;
+}
+export interface RigaRichiesta {
+  id: string;
+  campagnaId: string;
+  campagna: string;
+  campagnaStato: StatoCampagna;
+  tipo: TipoRichiestaCampagna;
+  stato: StatoRichiestaCampagna;
+  personaId: string;
+  nome: string;
+  cognome: string;
+  eta: number | null;
+  daCorsoId: string | null;
+  daCorso: string | null;
+  corsoId: string;
+  corso: string;
+  esito: EsitoLivello | null;
+  volte: number;
+  /** dell'iscrizione se ISCRITTA, altrimenti il primo della proposta corrente (null = turno da assegnare) */
+  turno: TurnoBreve | null;
+  scadeIl: string | null;
+  scadutaDaGiorni: number | null;
+  avvisataIl: string | null;
+  avvisataCome: 'EMAIL' | 'A_VOCE' | null;
+  conEmail: boolean;
+  /** il gruppo che ha allungato la durata */
+  gruppo: { nome: string; giorni: number } | null;
+  tardiva: boolean;
+  ultimoEvento: { tipo: TipoEventoRichiesta; registratoIl: string } | null;
+}
+export interface RichiestaCampagna extends RigaRichiesta {
+  tutori: { personaId: string; nome: string; cognome: string; relazione: string; comunicazioni: boolean; email: string | null; telefono: string | null }[];
+  preferenze: TurnoBreve[];
+  stessoTurno: boolean;
+  proposta: Proposta | null;
+  proposte: Proposta[];
+  storico: EventoRichiesta[];
+  nota: string | null;
+  iscrizioneId: string | null;
+  abbonamentoId: string | null;
+  motivoAnnullo: string | null;
+  azioni: { invia: boolean; avvisata: boolean; rispondi: boolean; iscrivi: boolean; ripristina: boolean; segnaScaduta: boolean; cambiaCorso: boolean; annulla: boolean; nota: boolean };
+}
+export interface InvioProposte {
+  richieste: string[];
+  scadeIl: string | null;
+  modo: 'EMAIL' | 'A_VOCE';
+  oggetto?: string | null;
+  testo?: string | null;
+  canale?: 'TELEFONO' | 'SPORTELLO' | null;
+  giorno?: string | null;
+}
+export interface EsitoInvio { inviate: number; aVoce: number; nonInviate: number; daChiamare: { richiestaId: string; nome: string }[] }
+export interface AbbonamentoProposto {
+  offertaId: string;
+  offerta: string;
+  volte: number | null;
+  listino: number;
+  prezzoStagione: number;
+  /** solo con il periodo: la percentuale di stagione che il periodo copre */
+  percentualePeriodo: number | null;
+  settimane: number | null;
+  settimaneStagione: number | null;
+  proposto: number;
+  riduzionePercentuale: number;
+  rate: { numero: number; scadenza: string | null; importo: number }[];
+  al: string | null;
+}
+export interface IscrizioneDaRichiesta {
+  dal: string;
+  al: string;
+  volte: number;
+  turni: TurnoBreve[];
+  abbonamento: { offerte: { id: string; nome: string }[]; proposta: AbbonamentoProposto | null };
+}
+export interface IscriviRichiesta {
+  turni: string[];
+  soprannumero?: boolean;
+  abbonamento: { offertaId: string; volteASettimana?: number | null; importo?: number | null; motivoImporto?: string | null } | null;
+}
+export interface RispostaRichiesta {
+  esito: 'CONFERMA' | 'RINUNCIA';
+  canale: CanaleCampagna;
+  giorno: string | null;
+  nota: string | null;
+  turni: string[] | null;
+  stessoTurno: boolean | null;
+  iscrivi: IscriviRichiesta | null;
 }
