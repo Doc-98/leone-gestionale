@@ -100,9 +100,10 @@ public class Clienti {
 
     /**
      * I vantaggi di una persona nelle campagne (ADR 0026), dai gruppi verificati attivi quel giorno: la precedenza più
-     * forte (1 = la prima; null = nessuna) con il nome del gruppo, e i giorni per pagare più generosi (null = quelli di base).
+     * forte (1 = la prima; null = nessuna) con il nome del gruppo, e i «giorni per rispondere» più generosi (null = quelli di base).
+     * {@code giorniPerRispondere} è, fino alla migrazione V49 (fase 1), il campo {@code giorni_per_pagare} dei gruppi.
      */
-    public record Vantaggi(Integer precedenza, String gruppoPrecedenza, Integer giorniPerPagare) {
+    public record Vantaggi(Integer precedenza, String gruppoPrecedenza, Integer giorniPerRispondere) {
         public static final Vantaggi NESSUNO = new Vantaggi(null, null, null);
     }
 

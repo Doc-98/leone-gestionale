@@ -130,6 +130,20 @@ class IscrizioniService {
         i.termina(in.al() != null ? in.al() : LocalDate.now(FUSO));
     }
 
+    /**
+     * Toglie un'iscrizione che non è ancora iniziata (la famiglia rinuncia prima dell'inizio): sparisce, il posto si libera.
+     * Una già iniziata non si toglie: si termina con l'ultimo giorno di frequenza, così resta nello storico.
+     */
+    @Transactional
+    void togliNonIniziata(Utente u, UUID iscrizioneId) {
+        Iscrizione i = iscrizioni.findById(iscrizioneId).orElseThrow(() -> new NonTrovato("Non si trova l'iscrizione: forse è stata tolta.\nAggiorna la pagina: l'elenco è già cambiato."));
+        if (!accesso.gestisceIscrizioni(u, impianto(lezione(i.getLezioneId())))) throw new AccessDeniedException("Non puoi togliere l'iscrizione: ti manca il permesso «Iscrizioni».\nChiedi a chi gestisce i ruoli: può dartelo.");
+        if (!i.getDal().isAfter(LocalDate.now(orologio)))
+            throw new Conflitto("Non si può togliere l'iscrizione: è già iniziata.\nTermina l'iscrizione con l'ultimo giorno di frequenza: così resta nello storico.");
+        iscrizioni.delete(i);
+        iscrizioni.flush();
+    }
+
     @Transactional
     CambioFatto cambia(Utente u, UUID iscrizioneId, Cambio in) {
         Iscrizione vecchia = iscrizioni.findById(iscrizioneId).orElseThrow(() -> new NonTrovato("Non si trova l'iscrizione: forse è stata tolta.\nAggiorna la pagina: l'elenco è già cambiato."));
