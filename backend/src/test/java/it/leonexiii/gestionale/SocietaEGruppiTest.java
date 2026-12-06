@@ -27,10 +27,10 @@ class SocietaEGruppiTest extends ProvaApi {
         return elenco(lista(c.get("/api/gruppi"))).stream().map(g -> (String) g.get("id")).toList();
     }
 
-    /** Nome → precedenza (null = nessuna) nell'ordine dell'elenco. */
-    private static Map<String, Object> precedenze(ClientApi c) throws Exception {
+    /** Nome → giorni per rispondere (null = quelli di base) nell'ordine dell'elenco. */
+    private static Map<String, Object> giorni(ClientApi c) throws Exception {
         Map<String, Object> out = new LinkedHashMap<>();
-        for (var g : elenco(lista(c.get("/api/gruppi")))) out.put((String) g.get("nome"), g.get("precedenza"));
+        for (var g : elenco(lista(c.get("/api/gruppi")))) out.put((String) g.get("nome"), g.get("giorniPerRispondere"));
         return out;
     }
 
@@ -112,33 +112,30 @@ class SocietaEGruppiTest extends ProvaApi {
     void gruppiConVantaggi() throws Exception {
         var admin = come("admin@demo.leone");
         var segr = come("segreteria@demo.leone");
-        // demo: gli alunni dell'Istituto hanno la precedenza 1, 7 giorni per pagare e si possono dichiarare
+        // demo: gli alunni dell'Istituto hanno 7 giorni per rispondere e si possono dichiarare; la precedenza non è più del gruppo
         String elenco = segr.get("/api/gruppi").body();
-        assertThat(elenco).contains("\"precedenza\":1").contains("\"giorniPerPagare\":7").contains("Frequenta la scuola dell'Istituto")
-            .contains("\"daVerificare\":1");
+        assertThat(elenco).contains("\"giorniPerRispondere\":7").contains("Frequenta la scuola dell'Istituto").contains("\"daVerificare\":1")
+            .doesNotContain("\"precedenza\"").doesNotContain("giorniPerPagare");
 
-        // un gruppo nuovo con precedenza va in fondo all'ordine; i giorni vanno da 1 a 60; la frase serve se è dichiarabile
-        assertThat(admin.post("/api/gruppi", "{\"nome\":\"Troppi giorni\",\"giorniPerPagare\":90}").statusCode()).isEqualTo(400);
+        // i giorni vanno da 1 a 60; la frase serve se è dichiarabile; i vecchi nomi in ingresso si ignorano
+        assertThat(admin.post("/api/gruppi", "{\"nome\":\"Troppi giorni\",\"giorniPerRispondere\":90}").statusCode()).isEqualTo(400);
         assertThat(admin.post("/api/gruppi", "{\"nome\":\"Senza frase\",\"dichiarabile\":true}").statusCode()).isEqualTo(400);
-        var r = admin.post("/api/gruppi", "{\"nome\":\"Dipendenti comunali\",\"conPrecedenza\":true,\"giorniPerPagare\":5}");
+        var r = admin.post("/api/gruppi", "{\"nome\":\"Dipendenti comunali\",\"conPrecedenza\":true,\"giorniPerPagare\":5,\"giorniPerRispondere\":5}");
         assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
         String nuovo = (String) json(r).get("id");
-        assertThat(segr.get("/api/gruppi").body()).contains("\"id\":\"" + nuovo + "\",\"nome\":\"Dipendenti comunali\"")
-            .containsPattern("\"nome\":\"Dipendenti comunali\"[^}]*\"precedenza\":3");
-
-        // l'ordine dell'elenco è l'ordine delle precedenze: portato in cima, il gruppo ha la precedenza 1
+        assertThat(giorni(segr)).containsEntry("Dipendenti comunali", 5);
+        // il gruppo nuovo va in fondo all'elenco; l'ordine non dà precedenza
         List<String> prima = idGruppi(admin);
+        assertThat(prima).last().isEqualTo(nuovo);
         List<String> nuovoInCima = new ArrayList<>(prima);
         nuovoInCima.remove(nuovo);
         nuovoInCima.addFirst(nuovo);
         var ordina = admin.put("/api/gruppi/ordine", ordineJson(nuovoInCima));
         assertThat(ordina.statusCode()).as(ordina.body()).isEqualTo(200);
-        assertThat(segr.get("/api/gruppi").body()).containsPattern("\"nome\":\"Dipendenti comunali\"[^}]*\"precedenza\":1")
-            .containsPattern("\"nome\":\"Squadra agonistica\"[^}]*\"precedenza\":3");
-        // spenta la precedenza, le altre si rinumerano
-        assertThat(admin.put("/api/gruppi/" + nuovo, "{\"nome\":\"Dipendenti comunali\",\"conPrecedenza\":false,\"giorniPerPagare\":5}").statusCode()).isEqualTo(204);
-        assertThat(segr.get("/api/gruppi").body()).containsPattern("\"nome\":\"Alunni dell'Istituto\"[^}]*\"precedenza\":1")
-            .containsPattern("\"nome\":\"Squadra agonistica\"[^}]*\"precedenza\":2");
+        assertThat(idGruppi(admin)).isEqualTo(nuovoInCima);
+        // l'interruttore della riga non manda i vantaggi: restano com'erano
+        assertThat(admin.put("/api/gruppi/" + nuovo, "{\"nome\":\"Dipendenti comunali\",\"attivo\":true}").statusCode()).isEqualTo(204);
+        assertThat(giorni(segr)).containsEntry("Dipendenti comunali", 5);
         // rimessa com'era: il gruppo nuovo se ne va (senza persone né prezzi, con i due tocchi)
         assertThat(admin.delete("/api/gruppi/" + nuovo).statusCode()).isEqualTo(204);
         assertThat(idGruppi(admin)).isEqualTo(prima.stream().filter(i -> !i.equals(nuovo)).toList());
@@ -158,17 +155,17 @@ class SocietaEGruppiTest extends ProvaApi {
         var admin = come("admin@demo.leone");
         var segr = come("segreteria@demo.leone");
         List<String> originale = idGruppi(admin);
-        Map<String, Object> precedenzeOriginali = precedenze(admin);
-        assertThat(precedenzeOriginali).containsEntry("Alunni dell'Istituto", 1).containsEntry("Squadra agonistica", 2);
+        Map<String, Object> giorniOriginali = giorni(admin);
+        assertThat(giorniOriginali).containsEntry("Alunni dell'Istituto", 7);
 
         // l'elenco dice la posizione di ognuno: 1, 2, 3…
         assertThat(elenco(lista(admin.get("/api/gruppi"))).stream().map(g -> g.get("ordine")).toList())
             .isEqualTo(java.util.stream.IntStream.rangeClosed(1, originale.size()).boxed().toList());
 
-        // il gruppo nuovo va in fondo; con la precedenza accesa è l'ultimo dei gruppi con precedenza
+        // il gruppo nuovo va in fondo
         String nuovo = creaId(admin, "/api/gruppi", "{\"nome\":\"Ordine prova\"}");
         assertThat(idGruppi(admin)).last().isEqualTo(nuovo);
-        assertThat(gruppoDelElenco(admin, nuovo)).containsEntry("ordine", originale.size() + 1).containsEntry("precedenza", null);
+        assertThat(gruppoDelElenco(admin, nuovo)).containsEntry("ordine", originale.size() + 1).containsEntry("giorniPerRispondere", null);
 
         // si riordina elencandoli tutti, una volta sola
         List<String> tutti = idGruppi(admin);
@@ -186,32 +183,28 @@ class SocietaEGruppiTest extends ProvaApi {
         assertThat(admin.put("/api/gruppi/ordine", "{}").statusCode()).isEqualTo(400);
         assertThat(idGruppi(admin)).isEqualTo(tutti);
 
-        // risponde con l'elenco aggiornato, nel nuovo ordine, e le precedenze seguono la posizione
+        // risponde con l'elenco aggiornato, nel nuovo ordine
         List<String> nuovoInCima = new ArrayList<>(tutti);
         nuovoInCima.remove(nuovo);
         nuovoInCima.addFirst(nuovo);
-        assertThat(admin.put("/api/gruppi/" + nuovo, "{\"nome\":\"Ordine prova\",\"conPrecedenza\":true}").statusCode()).isEqualTo(204);
-        assertThat(precedenze(admin)).containsEntry("Ordine prova", 3);
         var risposta = admin.put("/api/gruppi/ordine", ordineJson(nuovoInCima));
         assertThat(risposta.statusCode()).as(risposta.body()).isEqualTo(200);
         var elencoNuovo = elenco(lista(risposta));
         assertThat(elencoNuovo.stream().map(g -> g.get("id")).toList()).isEqualTo(nuovoInCima);
         assertThat(elencoNuovo.stream().map(g -> g.get("ordine")).toList()).isEqualTo(java.util.stream.IntStream.rangeClosed(1, tutti.size()).boxed().toList());
-        assertThat(precedenze(admin)).containsEntry("Ordine prova", 1).containsEntry("Alunni dell'Istituto", 2).containsEntry("Squadra agonistica", 3);
+        assertThat(giorni(admin).keySet()).startsWith("Ordine prova", "Alunni dell'Istituto", "Squadra agonistica");
 
         // il gruppo in mezzo: Istituto e Squadra scambiati, il nuovo tra i due
         List<String> misto = new ArrayList<>(nuovoInCima);
         misto.removeAll(List.of(ISTITUTO, SQUADRA, nuovo));
         misto.addAll(0, List.of(SQUADRA, nuovo, ISTITUTO));
         assertThat(admin.put("/api/gruppi/ordine", ordineJson(misto)).statusCode()).isEqualTo(200);
-        assertThat(precedenze(admin)).containsEntry("Squadra agonistica", 1).containsEntry("Ordine prova", 2).containsEntry("Alunni dell'Istituto", 3);
+        assertThat(giorni(admin).keySet()).startsWith("Squadra agonistica", "Ordine prova", "Alunni dell'Istituto");
 
-        // accesa o spenta la precedenza, le posizioni si ricalcolano dall'ordine dell'elenco
-        assertThat(admin.put("/api/gruppi/" + nuovo, "{\"nome\":\"Ordine prova\",\"conPrecedenza\":false}").statusCode()).isEqualTo(204);
-        assertThat(precedenze(admin)).containsEntry("Squadra agonistica", 1).containsEntry("Alunni dell'Istituto", 2).containsEntry("Ordine prova", null);
-        // l'interruttore della riga manda solo nome, descrizione e attivo: la precedenza resta com'è
+        // l'interruttore della riga manda solo nome, descrizione e attivo: i giorni restano com'erano
+        assertThat(admin.put("/api/gruppi/" + ISTITUTO, "{\"nome\":\"Alunni dell'Istituto\",\"attivo\":true}").statusCode()).isEqualTo(204);
+        assertThat(giorni(admin)).containsEntry("Alunni dell'Istituto", 7);
         assertThat(admin.put("/api/gruppi/" + SQUADRA, "{\"nome\":\"Squadra agonistica\",\"descrizione\":\"Atleti tesserati per le gare\",\"attivo\":false}").statusCode()).isEqualTo(204);
-        assertThat(precedenze(admin)).containsEntry("Squadra agonistica", 1);
         assertThat(admin.put("/api/gruppi/" + SQUADRA, "{\"nome\":\"Squadra agonistica\",\"descrizione\":\"Atleti tesserati per le gare\",\"attivo\":true}").statusCode()).isEqualTo(204);
 
         // com'era all'inizio
@@ -221,7 +214,7 @@ class SocietaEGruppiTest extends ProvaApi {
         assertThat(admin.put("/api/gruppi/ordine", ordineJson(conNuovo)).statusCode()).isEqualTo(200);
         assertThat(admin.delete("/api/gruppi/" + nuovo).statusCode()).isEqualTo(204);
         assertThat(idGruppi(admin)).isEqualTo(originale);
-        assertThat(precedenze(admin)).isEqualTo(precedenzeOriginali);
+        assertThat(giorni(admin)).isEqualTo(giorniOriginali);
 
         // vecchio percorso sparito
         assertThat(admin.put("/api/gruppi/precedenze", "{\"ordine\":[]}").statusCode()).isEqualTo(CODICE_VECCHIO_PERCORSO);
@@ -255,16 +248,16 @@ class SocietaEGruppiTest extends ProvaApi {
         var admin = come("admin@demo.leone");
         var segr = come("segreteria@demo.leone");
         List<String> originale = idGruppi(admin);
-        Map<String, Object> precedenzeOriginali = precedenze(admin);
+        Map<String, Object> giorniOriginali = giorni(admin);
 
-        // un gruppo con precedenza in cima all'elenco, due offerte con il suo prezzo, quattro persone
-        String gruppo = creaId(admin, "/api/gruppi", "{\"nome\":\"Agonisti prova\",\"conPrecedenza\":true}");
+        // un gruppo in cima all'elenco, due offerte con il suo prezzo, quattro persone
+        String gruppo = creaId(admin, "/api/gruppi", "{\"nome\":\"Agonisti prova\"}");
         List<String> conGruppo = new ArrayList<>(originale);
         conGruppo.add(gruppo);
         conGruppo.removeAll(List.of(gruppo));
         conGruppo.addFirst(gruppo);
         assertThat(admin.put("/api/gruppi/ordine", ordineJson(conGruppo)).statusCode()).isEqualTo(200);
-        assertThat(precedenze(admin)).containsEntry("Agonisti prova", 1).containsEntry("Alunni dell'Istituto", 2).containsEntry("Squadra agonistica", 3);
+        assertThat(giorni(admin).keySet()).startsWith("Agonisti prova", "Alunni dell'Istituto", "Squadra agonistica");
 
         String stagione = creaId(admin, "/api/stagioni", "{\"nome\":\"2070/71\",\"dal\":\"2070-09-01\",\"al\":\"2071-08-31\"}");
         String scuola = creaId(admin, "/api/listino/offerte", """
@@ -307,7 +300,7 @@ class SocietaEGruppiTest extends ProvaApi {
         // si elimina con la finestra: le persone escono tutte insieme
         assertThat(admin.delete("/api/gruppi/" + gruppo + "?pesante=true").statusCode()).isEqualTo(204);
         assertThat(idGruppi(admin)).isEqualTo(originale);
-        assertThat(precedenze(admin)).isEqualTo(precedenzeOriginali);
+        assertThat(giorni(admin)).isEqualTo(giorniOriginali);
         assertThat(elenco(lista(admin.get("/api/gruppi"))).stream().map(g -> g.get("ordine")).toList())
             .isEqualTo(java.util.stream.IntStream.rangeClosed(1, originale.size()).boxed().toList());
         // chi era dentro da prima: ultimo giorno ieri, con la copia del nome; chi era entrato oggi: come se non fosse mai entrato

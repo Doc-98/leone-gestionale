@@ -1,0 +1,134 @@
+package it.leonexiii.gestionale.campagne;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/** Una richiesta: una persona, un corso, una campagna (ADR 0026, §4). In fase 1 solo riconferme. */
+@Entity
+@Table(name = "richiesta")
+class Richiesta {
+
+    @Id
+    private UUID id;
+    @Column(name = "campagna_id", nullable = false)
+    private UUID campagnaId;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private TipoRichiesta tipo;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private StatoRichiesta stato;
+    @Column(name = "persona_id", nullable = false)
+    private UUID personaId;
+    @Column(name = "richiedente_id")
+    private UUID richiedenteId;
+    @Column(name = "corso_id", nullable = false)
+    private UUID corsoId;
+    @Column(nullable = false)
+    private int volte;
+    @Column(name = "qualsiasi_turno", nullable = false)
+    private boolean qualsiasiTurno;
+    @Column(name = "stesso_turno", nullable = false)
+    private boolean stessoTurno;
+    private String codice;
+    @Column(name = "arrivata_il", nullable = false)
+    private Instant arrivataIl;
+    @Enumerated(EnumType.STRING)
+    private Canale canale;
+    private String nota;
+    @Column(nullable = false)
+    private boolean tardiva;
+    @Column(name = "da_corso_id")
+    private UUID daCorsoId;
+    @Column(name = "esito_usato")
+    private String esitoUsato;
+    @Column(name = "iscrizione_provenienza_id")
+    private UUID iscrizioneProvenienzaId;
+    @Column(name = "iscrizione_id")
+    private UUID iscrizioneId;
+    @Column(name = "abbonamento_id")
+    private UUID abbonamentoId;
+    @Column(name = "motivo_annullo")
+    private String motivoAnnullo;
+    @Column(name = "creata_il", nullable = false)
+    private Instant creataIl;
+    @Column(name = "creata_da")
+    private UUID creataDa;
+
+    /** I turni preferiti, in ordine (la prima preferenza è la posizione 0). */
+    @ElementCollection
+    @CollectionTable(name = "richiesta_preferenza", joinColumns = @JoinColumn(name = "richiesta_id"))
+    @OrderColumn(name = "posizione")
+    @Column(name = "lezione_id")
+    private List<UUID> preferenze = new ArrayList<>();
+
+    protected Richiesta() {}
+
+    Richiesta(UUID campagnaId, TipoRichiesta tipo, UUID personaId, UUID corsoId, UUID creataDa, Instant ora) {
+        this.id = UUID.randomUUID();
+        this.campagnaId = campagnaId;
+        this.tipo = tipo;
+        this.stato = StatoRichiesta.DA_PROPORRE;
+        this.personaId = personaId;
+        this.corsoId = corsoId;
+        this.volte = 1;
+        this.arrivataIl = ora;
+        this.creataIl = ora;
+        this.creataDa = creataDa;
+    }
+
+    /** Da qui in poi lo stato cambia solo da questo metodo: la macchina degli stati. */
+    void passaA(StatoRichiesta nuovo, String azione) {
+        stato.controllaPassaggio(nuovo, azione);
+        this.stato = nuovo;
+    }
+
+    void provenienza(UUID daCorsoId, String esito, UUID iscrizioneProvenienzaId, int volte, boolean tardiva) {
+        this.daCorsoId = daCorsoId;
+        this.esitoUsato = esito;
+        this.iscrizioneProvenienzaId = iscrizioneProvenienzaId;
+        this.volte = Math.max(1, volte);
+        this.tardiva = tardiva;
+    }
+
+    void nota(String nota) { this.nota = nota; }
+    void corso(UUID corsoId) { this.corsoId = corsoId; }
+    void stessoTurno(boolean v) { this.stessoTurno = v; }
+    void iscritta(UUID iscrizioneId, UUID abbonamentoId) {
+        this.iscrizioneId = iscrizioneId;
+        this.abbonamentoId = abbonamentoId;
+    }
+    void annullata(String motivo) { this.motivoAnnullo = motivo; }
+
+    UUID getId() { return id; }
+    UUID getCampagnaId() { return campagnaId; }
+    TipoRichiesta getTipo() { return tipo; }
+    StatoRichiesta getStato() { return stato; }
+    UUID getPersonaId() { return personaId; }
+    UUID getCorsoId() { return corsoId; }
+    int getVolte() { return volte; }
+    boolean isStessoTurno() { return stessoTurno; }
+    Instant getArrivataIl() { return arrivataIl; }
+    String getNota() { return nota; }
+    boolean isTardiva() { return tardiva; }
+    UUID getDaCorsoId() { return daCorsoId; }
+    String getEsitoUsato() { return esitoUsato; }
+    UUID getIscrizioneProvenienzaId() { return iscrizioneProvenienzaId; }
+    UUID getIscrizioneId() { return iscrizioneId; }
+    UUID getAbbonamentoId() { return abbonamentoId; }
+    String getMotivoAnnullo() { return motivoAnnullo; }
+    Instant getCreataIl() { return creataIl; }
+    List<UUID> getPreferenze() { return preferenze; }
+}

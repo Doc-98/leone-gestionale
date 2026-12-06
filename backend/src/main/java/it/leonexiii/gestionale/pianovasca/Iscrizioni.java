@@ -45,6 +45,12 @@ public class Iscrizioni {
 
     public record IscrizioneFatta(UUID iscrizioneId, UUID lezioneId, UUID personaId, LocalDate dal) {}
 
+    /** Un corso, quanto serve alle campagne. */
+    public record CorsoBreve(UUID id, String nome, UUID impiantoId, String colore, Integer etaDa, Integer etaA, UUID livelloSuccessivoId, boolean attivo) {}
+
+    /** Un'iscrizione (di qualsiasi data) con il suo turno e il corso. {@code al} null = senza fine. */
+    public record IscrizioneAttiva(UUID iscrizioneId, UUID lezioneId, UUID corsoId, UUID personaId, LocalDate dal, LocalDate al) {}
+
     public record VoceInAttesa(UUID attesaId, UUID lezioneId, UUID personaId, int posizione) {}
 
     private final LezioneRepository lezioni;
@@ -87,6 +93,52 @@ public class Iscrizioni {
             .sorted(Comparator.comparingInt(Turno::giornoSettimana).thenComparing(Turno::inizio)).toList();
     }
 
+    /** I turni indicati (anche di corsi spenti) con gli iscritti nel giorno e i posti; in ordine di giorno della settimana e ora. */
+    @Transactional(readOnly = true)
+    public List<Turno> turniPerId(Collection<UUID> lezioniIds, LocalDate giorno) {
+        if (lezioniIds.isEmpty()) return List.of();
+        List<Lezione> trovati = lezioni.findAllById(lezioniIds).stream().toList();
+        Map<UUID, List<UUID>> presenti = iscrizioni.nelPeriodo(trovati.stream().map(Lezione::getId).toList(), giorno, giorno).stream()
+            .collect(Collectors.groupingBy(Iscrizione::getLezioneId, Collectors.mapping(Iscrizione::getPersonaId, Collectors.toList())));
+        return trovati.stream().map(l -> {
+                List<UUID> iscritti = presenti.getOrDefault(l.getId(), List.of());
+                Integer posti = l.getPosti();
+                return new Turno(l.getId(), l.getCorso().getId(), l.getGiornoSettimana(), l.getInizio(), l.getFine(), l.getValidaDal(), l.getValidaAl(),
+                    posti, iscritti, iscritti.size(), posti == null ? null : posti - iscritti.size());
+            })
+            .sorted(Comparator.comparingInt(Turno::giornoSettimana).thenComparing(Turno::inizio)).toList();
+    }
+
+    /** I corsi indicati; chi non esiste non compare. */
+    @Transactional(readOnly = true)
+    public List<CorsoBreve> corsi(Collection<UUID> corsiIds) {
+        if (corsiIds.isEmpty()) return List.of();
+        return corsi.findAllById(corsiIds).stream().map(c -> new CorsoBreve(c.getId(), c.getNome(), c.getImpiantoId(), c.getColore(),
+            c.getEtaDa(), c.getEtaA(), c.getLivelloSuccessivoId(), c.isAttivo())).toList();
+    }
+
+    /** Le iscrizioni ai turni dei corsi indicati attive nel giorno. */
+    @Transactional(readOnly = true)
+    public List<IscrizioneAttiva> iscrizioniAttive(Collection<UUID> corsiIds, LocalDate giorno) {
+        if (corsiIds.isEmpty()) return List.of();
+        Map<UUID, UUID> corsoDelTurno = new HashMap<>();
+        lezioni.deiCorsi(corsiIds).forEach(l -> corsoDelTurno.put(l.getId(), l.getCorso().getId()));
+        if (corsoDelTurno.isEmpty()) return List.of();
+        return iscrizioni.nelPeriodo(corsoDelTurno.keySet(), giorno, giorno).stream()
+            .map(i -> new IscrizioneAttiva(i.getId(), i.getLezioneId(), corsoDelTurno.get(i.getLezioneId()), i.getPersonaId(), i.getDal(), i.getAl())).toList();
+    }
+
+    /** Le iscrizioni indicate, di qualsiasi data; chi non esiste non compare. */
+    @Transactional(readOnly = true)
+    public List<IscrizioneAttiva> iscrizioniPerId(Collection<UUID> ids) {
+        if (ids.isEmpty()) return List.of();
+        List<Iscrizione> trovate = iscrizioni.findAllById(ids);
+        Map<UUID, UUID> corsoDelTurno = new HashMap<>();
+        lezioni.findAllById(trovate.stream().map(Iscrizione::getLezioneId).distinct().toList()).forEach(l -> corsoDelTurno.put(l.getId(), l.getCorso().getId()));
+        return trovate.stream()
+            .map(i -> new IscrizioneAttiva(i.getId(), i.getLezioneId(), corsoDelTurno.get(i.getLezioneId()), i.getPersonaId(), i.getDal(), i.getAl())).toList();
+    }
+
     /** Gli esiti di fine stagione dati nei corsi indicati. */
     @Transactional(readOnly = true)
     public List<EsitoDato> esiti(UUID stagioneId, Collection<UUID> corsiIds) {
@@ -122,8 +174,29 @@ public class Iscrizioni {
      */
     @Transactional
     public IscrizioneFatta iscrivi(Utente u, UUID lezioneId, UUID personaId, LocalDate dal, boolean soprannumero) {
-        var i = iscrizioniService.iscrivi(u, lezioneId, new IscrizioniService.NuovaIscrizione(personaId, null, dal, soprannumero));
+        return iscrivi(u, lezioneId, personaId, dal, null, soprannumero);
+    }
+
+    /** Come sopra, con l'ultimo giorno di frequenza (null = senza fine). */
+    @Transactional
+    public IscrizioneFatta iscrivi(Utente u, UUID lezioneId, UUID personaId, LocalDate dal, LocalDate al, boolean soprannumero) {
+        var i = iscrizioniService.iscrivi(u, lezioneId, new IscrizioniService.NuovaIscrizione(personaId, null, dal, soprannumero), al);
         return new IscrizioneFatta(i.iscrizioneId(), lezioneId, i.personaId(), i.dal());
+    }
+
+    /**
+     * Prende il lock sulle righe dei turni (in ordine di id): chi occupa un posto, dalla scheda o da una campagna, lo fa uno alla
+     * volta. Da chiamare prima di contare i posti, dentro la transazione dell'azione.
+     */
+    @Transactional
+    public void bloccaTurni(java.util.Collection<UUID> lezioni) {
+        iscrizioniService.blocca(lezioni);
+    }
+
+    /** Ultimo giorno di frequenza di un'iscrizione (permesso «Iscrizioni» nell'impianto del turno). */
+    @Transactional
+    public void terminaIscrizione(Utente u, UUID iscrizioneId, LocalDate ultimoGiorno) {
+        iscrizioniService.termina(u, iscrizioneId, new IscrizioniService.Termine(ultimoGiorno));
     }
 
     /** Toglie un'iscrizione non ancora iniziata (il posto si libera); se è già iniziata 409. */

@@ -19,12 +19,11 @@ class GruppoClienti {
     @Column(nullable = false)
     private boolean attivo;
     /**
-     * Posizione tra i gruppi con precedenza, nell'ordine dell'elenco (1 = la più forte); null = nessuna precedenza
-     * (ADR 0026). Il valore si ricalcola dall'ordine dell'elenco: conta solo se è null o no.
+     * Giorni in più per rispondere a una proposta nelle campagne (ADR 0026): la durata è la più lunga tra quella di base e
+     * questa. Le colonne vecchie {@code giorni_per_pagare} e {@code precedenza} restano nello schema e non si usano più.
      */
-    private Integer precedenza;
-    @Column(name = "giorni_per_pagare")
-    private Integer giorniPerPagare;
+    @Column(name = "giorni_per_rispondere")
+    private Integer giorniPerRispondere;
     @Column(nullable = false)
     private boolean dichiarabile;
     /** Posizione nell'elenco (la maniglia): è anche l'ordine delle precedenze tra i gruppi che ne hanno una. */
@@ -49,20 +48,18 @@ class GruppoClienti {
         this.attivo = attivo;
     }
 
-    /** I vantaggi nelle campagne di iscrizione (ADR 0026); la precedenza si ordina a parte. */
-    void vantaggi(Integer giorniPerPagare, boolean dichiarabile, String fraseDichiarazione) {
-        if (giorniPerPagare != null && (giorniPerPagare < 1 || giorniPerPagare > 60))
-            throw new IllegalArgumentException("I giorni per pagare vanno da 1 a 60 (vuoto = quelli di base).");
+    /** I vantaggi nelle campagne di iscrizione (ADR 0026); la precedenza sta nei criteri della graduatoria. */
+    void vantaggi(Integer giorniPerRispondere, boolean dichiarabile, String fraseDichiarazione) {
+        if (giorniPerRispondere != null && (giorniPerRispondere < 1 || giorniPerRispondere > 60))
+            throw new IllegalArgumentException("I giorni per rispondere vanno da 1 a 60 (vuoto = quelli di base).");
         String frase = fraseDichiarazione == null || fraseDichiarazione.isBlank() ? null : fraseDichiarazione.strip();
         if (dichiarabile && frase == null)
             throw new IllegalArgumentException("Scrivi la frase che le famiglie vedono (es. «Frequenta la scuola dell'Istituto»).");
         if (frase != null && frase.length() > 160) throw new IllegalArgumentException("La frase è troppo lunga (al massimo 160 caratteri).");
-        this.giorniPerPagare = giorniPerPagare;
+        this.giorniPerRispondere = giorniPerRispondere;
         this.dichiarabile = dichiarabile;
         this.fraseDichiarazione = dichiarabile ? frase : null;
     }
-
-    void precedenza(Integer posizione) { this.precedenza = posizione; }
 
     void ordina(int posizione) { this.ordine = posizione; }
 
@@ -70,9 +67,8 @@ class GruppoClienti {
     String getNome() { return nome; }
     String getDescrizione() { return descrizione; }
     boolean isAttivo() { return attivo; }
-    Integer getPrecedenza() { return precedenza; }
     int getOrdine() { return ordine; }
-    Integer getGiorniPerPagare() { return giorniPerPagare; }
+    Integer getGiorniPerRispondere() { return giorniPerRispondere; }
     boolean isDichiarabile() { return dichiarabile; }
     String getFraseDichiarazione() { return fraseDichiarazione; }
 }

@@ -15,6 +15,7 @@ public enum Permesso {
     ISCRIZIONI("Piscina", "Iscrizioni", "Iscrivere e ritirare dai turni dei corsi, vedere tutte le liste", true),
     PRESENZE("Piscina", "Presenze di tutti", "Segnare le presenze di tutti i turni, non solo dei propri", true),
     LIVELLI("Piscina", "Livelli", "Esiti di fine stagione e passaggi di livello di tutti i corsi (gli istruttori li danno per i loro turni)", true),
+    CAMPAGNE("Piscina", "Campagne", "Creare, impostare, aprire e chiudere le campagne di iscrizione e preparare le riconferme", true),
     CLIENTI("Clienti e accessi", "Clienti", "Scheda cliente: certificati, tesseramenti, abbonamenti", true),
     PROMEMORIA("Clienti e accessi", "Promemoria email", "Cambiare testi e giorni dei promemoria e mandare quelli di oggi", true),
     BRACCIALETTI("Clienti e accessi", "Braccialetti e ban", "Assegnare braccialetti, segnarli smarriti, bannare", true),

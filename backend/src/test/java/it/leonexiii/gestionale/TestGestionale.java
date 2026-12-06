@@ -15,7 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"gestionale.promemoria.cron=-", "gestionale.borsellino.cron=-"})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"gestionale.promemoria.cron=-", "gestionale.borsellino.cron=-", "gestionale.campagne.cron=-"})
 @Import({TestcontainersConfiguration.class, AmbienteDiProva.class})
 @ActiveProfiles("demo")
 @interface TestGestionale {

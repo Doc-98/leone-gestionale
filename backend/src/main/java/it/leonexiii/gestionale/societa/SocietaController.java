@@ -33,6 +33,14 @@ class SocietaController {
     record StagioneDto(UUID id, String nome, LocalDate dal, LocalDate al, BigDecimal quota, boolean quotaRimborsabile,
                        Boolean eliminabile, String motivoBlocco) {}
 
+    /** Un periodo della stagione; «eliminabile» e «motivoBlocco» (due righe) dicono se una campagna lo usa. */
+    record PeriodoDto(UUID id, UUID stagioneId, String nome, LocalDate dal, LocalDate al, int campagne, boolean eliminabile, String motivoBlocco) {
+        static PeriodoDto di(Societa.PeriodoConUsi x) {
+            var p = x.periodo();
+            return new PeriodoDto(p.id(), p.stagioneId(), p.nome(), p.dal(), p.al(), x.campagne(), x.eliminabile(), x.motivoBlocco());
+        }
+    }
+
     private final Societa societa;
     private final Autorizzazioni autorizzazioni;
 
@@ -81,5 +89,30 @@ class SocietaController {
     @PreAuthorize("@autorizzazioni.ha(authentication, 'IMPOSTAZIONI')")
     void elimina(@PathVariable UUID id) {
         societa.eliminaStagione(id);
+    }
+
+    @GetMapping("/stagioni/{id}/periodi")
+    List<PeriodoDto> periodi(@PathVariable UUID id) {
+        return societa.periodiConUsi(id).stream().map(PeriodoDto::di).toList();
+    }
+
+    @PostMapping("/stagioni/{id}/periodi")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'IMPOSTAZIONI')")
+    PeriodoDto creaPeriodo(@PathVariable UUID id, @RequestBody Societa.NuovoPeriodo in) {
+        return PeriodoDto.di(societa.creaPeriodo(id, in));
+    }
+
+    @PutMapping("/stagioni/{id}/periodi/{periodoId}")
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'IMPOSTAZIONI')")
+    PeriodoDto modificaPeriodo(@PathVariable UUID id, @PathVariable UUID periodoId, @RequestBody Societa.NuovoPeriodo in) {
+        return PeriodoDto.di(societa.modificaPeriodo(id, periodoId, in));
+    }
+
+    @DeleteMapping("/stagioni/{id}/periodi/{periodoId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'IMPOSTAZIONI')")
+    void eliminaPeriodo(@PathVariable UUID id, @PathVariable UUID periodoId) {
+        societa.eliminaPeriodo(id, periodoId);
     }
 }
