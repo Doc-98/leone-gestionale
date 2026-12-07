@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, ErroreApi } from './api';
+import { api, ErroreApi, ePeggiorano } from './api';
 
 /** Gli indirizzi e i corpi delle chiamate di campagna (contratto ADR 0026): `fetch` e cookie sono finti. */
 type Chiamata = { url: string; metodo: string; corpo?: any };
@@ -72,5 +72,42 @@ describe('api · campagne', () => {
     const e = await api.ripristina('r1', null).catch((x) => x);
     expect(e).toBeInstanceOf(ErroreApi);
     expect(e).toMatchObject({ status: 409, codice: 'POSTO_NON_LIBERO' });
+  });
+
+  it('fase 2: criteri, anteprima, richiesta nuova, graduatoria, codice, ricevuta, proposta, rientro', async () => {
+    await api.criteriCampagna('c1');
+    expect(ultima()).toMatchObject({ metodo: 'GET', url: '/api/campagne/c1/criteri' });
+    await api.salvaCriteriCampagna('c1', [{ tipo: 'FREQUENTAVA', gruppoId: null }]);
+    expect(ultima()).toMatchObject({ metodo: 'PUT', url: '/api/campagne/c1/criteri', corpo: [{ tipo: 'FREQUENTAVA', gruppoId: null }] });
+    const input = { persona: { personaId: 'p1' }, richiedenteId: null, corsoId: 'k1', volte: 1, preferenze: ['l1'], qualsiasiTurno: false, stessoTurnoDi: null, gruppi: [], canale: 'TELEFONO' as const, arrivataIl: null, nota: null };
+    await api.anteprimaNuova('c1', input);
+    expect(ultima()).toMatchObject({ metodo: 'POST', url: '/api/campagne/c1/richieste/anteprima' });
+    await api.nuovaRichiesta('c1', { ...input, confermaPeggiorano: true });
+    expect(ultima()).toMatchObject({ metodo: 'POST', url: '/api/campagne/c1/richieste', corpo: { confermaPeggiorano: true } });
+    await api.modificaRichiesta('r1', { volte: 2, preferenze: [], qualsiasiTurno: true, stessoTurnoDi: null, richiedenteId: null, gruppi: [], arrivataIl: null, nota: null });
+    expect(ultima()).toMatchObject({ metodo: 'PUT', url: '/api/campagne/richieste/r1' });
+    await api.categoriaRichiesta('r1', { indice: null, nota: 'verificato' });
+    expect(ultima()).toMatchObject({ url: '/api/campagne/richieste/r1/categoria', corpo: { indice: null, nota: 'verificato' } });
+    await api.graduatoria('c1', 'k 1');
+    expect(ultima()).toMatchObject({ metodo: 'GET', url: '/api/campagne/c1/graduatoria?corso=k%201' });
+    await api.cercaCodice('ISC27-K7QH4M');
+    expect(ultima().url).toBe('/api/campagne/richieste?codice=ISC27-K7QH4M');
+    expect(api.urlPdfRicevutaDomanda('r1')).toBe('/api/campagne/richieste/r1/ricevuta.pdf');
+    await api.ricevutaDomandaEmail('r1');
+    expect(ultima()).toMatchObject({ metodo: 'POST', url: '/api/campagne/richieste/r1/ricevuta/email' });
+    await api.proponiTurno('r1', { turni: ['l1'], scadeIl: null, modo: 'A_VOCE', canale: 'TELEFONO', giorno: '2027-06-18' });
+    expect(ultima()).toMatchObject({ metodo: 'POST', url: '/api/campagne/richieste/r1/proposta', corpo: { modo: 'A_VOCE' } });
+    await api.rientraNuova('r1', { canale: 'SPORTELLO', nota: null });
+    expect(ultima()).toMatchObject({ metodo: 'POST', url: '/api/campagne/richieste/r1/rientra-nuova' });
+  });
+
+  it('POSIZIONI_PEGGIORANO porta quante richieste scendono, dal corpo o dal testo', async () => {
+    prossima = new Response(JSON.stringify({ detail: '3 richieste scenderebbero di posizione', codice: 'POSIZIONI_PEGGIORANO', peggiorano: 3 }), { status: 409 });
+    const e = await api.categoriaRichiesta('r1', { indice: 1, nota: 'x' }).catch((x) => x);
+    expect(e.dati).toMatchObject({ peggiorano: 3 });
+    expect(ePeggiorano(e)).toBe(3);
+    expect(ePeggiorano(new ErroreApi(409, '2 richieste scenderebbero di posizione', false, 'POSIZIONI_PEGGIORANO'))).toBe(2);
+    expect(ePeggiorano(new ErroreApi(409, 'altro', false, 'GIA_RICHIESTA'))).toBeNull();
+    expect(ePeggiorano(new Error('x'))).toBeNull();
   });
 });

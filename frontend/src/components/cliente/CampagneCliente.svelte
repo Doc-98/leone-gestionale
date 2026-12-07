@@ -2,12 +2,14 @@
   import Azione from '../Azione.svelte';
   import { api, type RigaRichiesta } from '../../lib/api';
   import { ETICHETTE_STATO, indirizzoRiconferme, scadenza, scadenzaAgenda } from '../../lib/campagne';
+  import { indirizzoGraduatoria } from '../../lib/graduatoria';
   import { iso } from '../../lib/date';
   import { sessione } from '../../lib/sessione.svelte';
 
   /**
    * Il riquadro «Campagne» della scheda (ADR 0026): le richieste di campagna della persona, una riga per richiesta con
-   * corso, stato e scadenza. Apre la riconferma nella pagina della campagna. Nessuna richiesta, o nessun permesso
+   * corso, stato e scadenza. Apre la riconferma nella pagina della campagna; una richiesta nuova porta il codice di domanda
+   * (in `mono`) e apre la graduatoria del corso con la richiesta aperta. Nessuna richiesta, o nessun permesso
    * (ISCRIZIONI o CAMPAGNE): il riquadro non compare.
    */
   let { personaId }: { personaId: string } = $props();
@@ -41,8 +43,13 @@
       {#each righe as r (r.id)}
         <li class="voce-l">
           <span class="grow"><strong>{r.corso}</strong> <span class="muted small">· {r.campagna}{quando(r) ? ` · ${quando(r)}` : ''}</span></span>
+          {#if r.tipo === 'NUOVA' && r.codice}<span class="m small codice">{r.codice}</span>{/if}
           <span class="pill" class:cloro={r.stato === 'ACCETTATA' || r.stato === 'ISCRITTA'} class:warn={r.stato === 'SCADUTA'}>{ETICHETTE_STATO[r.stato]}</span>
-          <Azione icona="dx" etichetta="Apri la riconferma di {r.corso} nella campagna {r.campagna}" href={indirizzoRiconferme(r.campagnaId, { richiesta: r.id })} />
+          {#if r.tipo === 'NUOVA'}
+            <Azione icona="dx" etichetta="Apri la richiesta nuova{r.codice ? ` ${r.codice}` : ''} di {r.corso} nella graduatoria della campagna {r.campagna}" href={indirizzoGraduatoria(r.campagnaId, { corso: r.corsoId, richiesta: r.id })} />
+          {:else}
+            <Azione icona="dx" etichetta="Apri la riconferma di {r.corso} nella campagna {r.campagna}" href={indirizzoRiconferme(r.campagnaId, { richiesta: r.id })} />
+          {/if}
         </li>
       {/each}
     </ul>
@@ -56,4 +63,5 @@
   .righe > li:first-child { border-top: none; }
   .voce-l { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
   .grow { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+  .codice { white-space: nowrap; letter-spacing: 0.04em; }
 </style>

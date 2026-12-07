@@ -13,6 +13,7 @@
   import FoglioCambiaCorso from '../components/campagne/FoglioCambiaCorso.svelte';
   import FoglioInvio from '../components/campagne/FoglioInvio.svelte';
   import FoglioNota from '../components/campagne/FoglioNota.svelte';
+  import FoglioRientra from '../components/campagne/FoglioRientra.svelte';
   import FoglioRipristina from '../components/campagne/FoglioRipristina.svelte';
   import FoglioRisposta from '../components/campagne/FoglioRisposta.svelte';
   import FoglioTardiva from '../components/campagne/FoglioTardiva.svelte';
@@ -25,6 +26,7 @@
     type Coda, type RigaCoda,
   } from '../lib/campagne';
   import { iso } from '../lib/date';
+  import { indirizzoGraduatoria } from '../lib/graduatoria';
   import type { VoceMenu } from '../lib/menu';
   import type { MessaggioPagina } from '../lib/messaggio';
   import { quanti } from '../lib/plurali';
@@ -52,7 +54,7 @@
     | { tipo: 'risposta'; richiesta: RichiestaCampagna; inizio: 'CONFERMA' | 'RINUNCIA' }
     | { tipo: 'invio'; righe: RigaRichiesta[] }
     | { tipo: 'avvisata'; righe: RigaRichiesta[] }
-    | { tipo: 'cambia' | 'ripristina' | 'annulla' | 'nota'; richiesta: RichiestaCampagna }
+    | { tipo: 'cambia' | 'ripristina' | 'annulla' | 'nota' | 'rientra'; richiesta: RichiestaCampagna }
     | { tipo: 'tardiva' };
   let foglio = $state<FoglioAperto | null>(null);
 
@@ -66,7 +68,7 @@
     if (!id) return;
     const n = ++ultima;
     try {
-      const [c, r] = await Promise.all([api.campagna(id), api.richiesteCampagna(id, { corso: indirizzo.corso ?? undefined })]);
+      const [c, r] = await Promise.all([api.campagna(id), api.richiesteCampagna(id, { tipo: 'RICONFERMA', corso: indirizzo.corso ?? undefined })]);
       if (n !== ultima) return;
       campagna = c;
       righe = Array.isArray(r) ? r : [];
@@ -191,6 +193,7 @@
     if (a.avvisata) v.push({ testo: 'Segna avvisata…', icona: 'telefono', onclick: () => (foglio = { tipo: 'avvisata', righe: [come(d)] }) });
     if (a.cambiaCorso) v.push({ testo: 'Cambia il corso…', icona: 'matita', onclick: () => (foglio = { tipo: 'cambia', richiesta: d }) });
     if (a.ripristina) v.push({ testo: 'Ripristina…', icona: 'annulla', onclick: () => (foglio = { tipo: 'ripristina', richiesta: d }) });
+    if (a.rientraNuova) v.push({ testo: 'Rientra tra le richieste nuove…', icona: 'persone', onclick: () => (foglio = { tipo: 'rientra', richiesta: d }) });
     if (a.segnaScaduta) v.push({ testo: 'Segna scaduta', icona: 'storico', elimina: 'Segna scaduta?', onclick: () => segnaScaduta(d) });
     if (a.annulla) v.push({ testo: 'Annulla la richiesta…', icona: 'cestino', rossa: true, onclick: () => (foglio = { tipo: 'annulla', richiesta: d }) });
     return v;
@@ -355,6 +358,12 @@
     <FoglioRipristina richiesta={foglio.richiesta} giorni={campagna.durataRiconferma} chiudi={() => (foglio = null)} fatto={(r) => fatto(`Proposta di ${r.nome} ${r.cognome} ripristinata.`)} />
   {:else if foglio?.tipo === 'annulla'}
     <FoglioAnnullaRichiesta richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={(r) => fatto(`Richiesta di ${r.nome} ${r.cognome} annullata.`)} />
+  {:else if foglio?.tipo === 'rientra'}
+    <FoglioRientra richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={(nuova) => {
+      foglio = null;
+      // la nuova richiesta si apre nella graduatoria del suo corso, con il pannello aperto
+      location.hash = indirizzoGraduatoria(campagna!.id, { corso: nuova.corsoId, richiesta: nuova.id });
+    }} />
   {:else if foglio?.tipo === 'nota'}
     <FoglioNota richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={() => fatto('Nota aggiunta.')} />
   {:else if foglio?.tipo === 'tardiva'}

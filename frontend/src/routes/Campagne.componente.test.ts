@@ -52,26 +52,28 @@ describe('Campagne', () => {
     expect(screen.getByRole('button', { name: /Invia 6 riconferme/ })).toBeTruthy();
   });
 
-  it('le fasi 3–5 non sono cliccabili (aria-disabled) e dicono che arrivano con le prossime versioni', async () => {
+  it('la fase 3 «Richieste nuove» porta alla graduatoria; le fasi 4 e 5 non sono cliccabili e dicono che arrivano con le prossime versioni', async () => {
     prepara();
     render(Campagne);
     await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    expect(screen.getByRole('link', { name: /^Richieste nuove: dal 01\/08\/2027/ })).toHaveAttribute('href', '#/campagne/c1/graduatoria');
     const spente = screen.getAllByRole('button', { name: /Arriva con le prossime versioni/ });
-    expect(spente).toHaveLength(3);
+    expect(spente).toHaveLength(2);
     for (const b of spente) expect(b).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('i riquadri portano alle code di Riconferme; «Richieste nuove» è spento', async () => {
+  it('i riquadri portano alle code di Riconferme; «Richieste nuove» porta alla graduatoria con la cifra e la nota', async () => {
     prepara();
     render(Campagne);
     await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
     expect(screen.getByText('Aspettano risposta').closest('a')).toHaveAttribute('href', '#/campagne/c1/riconferme?coda=aspettano');
     expect(screen.getByText('Da inviare').closest('a')).toHaveAttribute('href', '#/campagne/c1/riconferme?coda=daInviare');
     expect(screen.getByText('Scadute').closest('a')).toHaveAttribute('href', '#/campagne/c1/riconferme?coda=scadute');
-    const nuove = document.querySelector('.tile.spento')!;
-    expect(nuove.textContent).toContain('Richieste nuove');
-    expect(nuove).toHaveAttribute('aria-disabled', 'true');
-    expect(nuove.tagName).not.toBe('A');
+    const nuove = screen.getByText('Richieste nuove', { selector: '.lbl' }).closest('a')!;
+    expect(nuove).toHaveAttribute('href', '#/campagne/c1/graduatoria');
+    expect(nuove).toHaveTextContent('18');
+    expect(nuove).toHaveTextContent('3 proposte · 1 scaduta');
+    expect(nuove).toHaveClass('t-warn');
     expect(screen.getByText('2 da chiamare')).toBeTruthy();
   });
 
@@ -98,7 +100,7 @@ describe('Campagne', () => {
   });
 
   it('in bozza il pulsante è «Prepara le riconferme…» e porta all\'anteprima', async () => {
-    c = campagna({ stato: 'BOZZA', apertaIl: null, azioni: { modifica: true, elimina: true, apri: true, prepara: true, invia: false }, contatori: contatori({ totale: 0, daProporre: 0, daChiamare: 0, proposte: 0, scadute: 0, accettate: 0, iscritte: 0, rinunciate: 0 }) });
+    c = campagna({ stato: 'BOZZA', apertaIl: null, azioni: { ...campagna().azioni, modifica: true, elimina: true, apri: true, prepara: true, invia: false }, contatori: contatori({ totale: 0, daProporre: 0, daChiamare: 0, proposte: 0, scadute: 0, accettate: 0, iscritte: 0, rinunciate: 0 }) });
     prepara();
     render(Campagne);
     await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
@@ -107,7 +109,7 @@ describe('Campagne', () => {
   });
 
   it('«Apri la campagna» chiede la conferma a due tocchi e chiama apri solo al secondo', async () => {
-    c = campagna({ stato: 'BOZZA', apertaIl: null, azioni: { modifica: true, elimina: true, apri: true, prepara: false, invia: false } });
+    c = campagna({ stato: 'BOZZA', apertaIl: null, azioni: { ...campagna().azioni, modifica: true, elimina: true, apri: true, prepara: false, invia: false } });
     prepara({ 'POST /api/campagne/c1/apri': () => c });
     render(Campagne);
     await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
@@ -120,7 +122,7 @@ describe('Campagne', () => {
 
   it('senza il permesso CAMPAGNE non ci sono «Nuova campagna…» né «Modifica le impostazioni…»', async () => {
     entra('ISCRIZIONI');
-    c = campagna({ azioni: { modifica: false, elimina: false, apri: false, prepara: false, invia: true } });
+    c = campagna({ azioni: { ...campagna().azioni, modifica: false, elimina: false, apri: false, prepara: false, invia: true } });
     prepara();
     render(Campagne);
     await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });

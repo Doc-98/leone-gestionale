@@ -188,3 +188,29 @@ describe('FoglioTardiva', () => {
     expect(ultimo).toMatchObject({ personaId: 'p9', corsoId: 'k1', iscrizioneId: 'is1', lezioneId: null, nota: 'caso particolare', soprannumero: true });
   });
 });
+
+describe('FoglioRisposta · richiesta nuova con proposta aperta', () => {
+  const nuovaProposta = () => richiesta('r1', 'Alice', 'Saggio', { tipo: 'NUOVA', stato: 'PROPOSTA', corsoId: 'k2', corso: 'Delfino Verde' });
+
+  it('la riconferma ha due segmenti, la richiesta nuova tre: il terzo è «Rifiuta il turno»', () => {
+    apri();
+    expect(screen.getByRole('group', { name: 'Risposta' }).querySelectorAll('button')).toHaveLength(2);
+    cleanup();
+    render(FoglioRisposta, { richiesta: nuovaProposta(), chiudi: vi.fn(), fatto: vi.fn() });
+    expect([...screen.getByRole('group', { name: 'Risposta' }).querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Conferma', 'Rinuncia', 'Rifiuta il turno']);
+  });
+
+  it.each([['RESTA', 'Resta in graduatoria, fuori da questo turno.', 'resta in graduatoria'], ['ESCE', 'La domanda esce dalla graduatoria.', 'esce dalla graduatoria']] as const)(
+    '«Rifiuta il turno» con rifiutoTurno %s lo dice e manda RIFIUTA_TURNO', async (rifiuto, testo, esito) => {
+      rete.scrivi('POST /api/campagne/richieste/r1/risposta', () => nuovaProposta());
+      const fatto = vi.fn();
+      render(FoglioRisposta, { richiesta: nuovaProposta(), rifiutoTurno: rifiuto, inizio: 'RIFIUTA_TURNO', chiudi: vi.fn(), fatto });
+      expect(screen.getByRole('button', { name: 'Rifiuta il turno' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText(testo)).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Registra il rifiuto' }));
+      if (rifiuto === 'ESCE') await userEvent.click(screen.getByRole('button', { name: /confermi|Registra il rifiuto/ }));
+      await waitFor(() => expect(fatto).toHaveBeenCalled());
+      expect(rete.chiamate.find((c) => c.metodo === 'POST')!.corpo).toMatchObject({ esito: 'RIFIUTA_TURNO' });
+      expect(fatto.mock.calls[0][1]).toContain(esito);
+    });
+});
