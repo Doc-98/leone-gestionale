@@ -2,7 +2,8 @@
 
 **Stato:** accettata il 06/12/2026 per il software dello staff (decisioni dell'utente della stessa data, dopo la ricerca
 sulle pratiche del settore). **Fasi 1 e 2 applicate** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
-richieste nuove, codice, graduatoria, ricevuta; regole della fase 2 nella sezione 6a; fasi 3–4 da fare). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
+richieste nuove, codice, graduatoria, ricevuta; regole della fase 2 nella sezione 6a; fasi 3–4 da fare; regole della
+fase 3 nella sezione 7b). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
 non si costruisce ora: qui c'è solo ciò che serve perché si possa agganciare dopo (ADR 0027).
 
 Questa versione **sostituisce la proposta di novembre 2026**, che non era mai stata accettata. Si riscrive lo stesso ADR,
@@ -228,7 +229,54 @@ bozza. Gli **avvisi**, mai blocchi:
 
 I posti per i nuovi di un turno sono di base i suoi posti (`lezione.posti`); la campagna li può abbassare per un turno
 (`campagna_turno.posti`, es. due posti tenuti per i passaggi durante l'anno). Più avanti «Proponi un'assegnazione»
-userà l'`Ottimizzatore` per riempire le bozze, rispettando quelle fissate a mano.
+userà l'`Ottimizzatore` per riempire le bozze, rispettando quelle fissate a mano. Le regole precise sono nella 7b.
+
+### 7b. Regole della fase 3 (piano del 07/12/2026)
+
+Precisano la 7a; il contratto dell'API è nei brief della fase 3. Scelte dell'utente sui mockup: griglia della variante
+A (turni in colonne, richieste a lato) su computer e tablet, variante C (un turno alla volta) sul telefono; si assegna
+con i pulsanti «Assegna» (prima la richiesta, poi il turno), niente trascinamento; i posti si cambiano dalla griglia.
+
+- **Posti della campagna in un turno** (`campagna_turno.posti`). È il limite che la campagna usa per quel turno: conta
+  tutti gli occupati (iscritti che continuano, riconferme, proposte, bozze), non solo le richieste nuove. I posti del
+  turno meno questo limite sono i **tenuti per i passaggi**. Vale per ogni azione della campagna che occupa un posto
+  (bozza, proposta, invio, iscrizione dalla campagna, ripristino, riconferma tardiva, risposta registrata dopo la
+  scadenza) e per i «posti per i nuovi» della graduatoria. **Non** vale per l'iscrizione dalla scheda o dal piano vasca:
+  i posti tenuti servono proprio a quella. Si cambia con «Campagne», in bozza o aperta, da 0 ai posti del turno;
+  sotto gli occupati serve una conferma esplicita e nessuno perde il posto. Vuoto = torna ai posti del turno.
+- **Bozze.** Una richiesta nuova in graduatoria riceve una proposta in **bozza** (tipo nuova) con 1…`volte` turni; la
+  richiesta resta «in graduatoria». Una riconferma «da proporre» ha già la sua bozza: la griglia ne cambia i turni (anche
+  nessuno = posto nel livello). Le bozze occupano il posto, appaiono come posti tenuti nel piano vasca, non mandano
+  niente alla famiglia, non scadono e non vanno nello storico della richiesta (chi l'ha creata resta nella proposta). Una
+  richiesta ha al massimo una proposta che occupa (bozza, aperta o accettata).
+- **Riconferme accettate senza turno**: niente bozza, la famiglia ha già detto sì. «Assegna» apre «Conferma e iscrivi»
+  con il turno scelto (iscrizione e abbonamento, come oggi). Quelle con la proposta aperta senza turno aspettano la
+  risposta.
+- **Turno pieno**: mai soprannumero implicito. Aggiungere un turno senza posti chiede la conferma a due tocchi
+  (`soprannumero`); un turno che resta nella bozza non si ricontrolla.
+- **Invio.** «Invia le proposte» della campagna accetta anche le richieste nuove con una bozza completa (tanti turni
+  quante le volte): la bozza diventa aperta con la scadenza della richiesta nuova (3 giorni di base, allungata dal
+  gruppo). Senza testo scritto vale il testo di partenza del tipo (riconferma o proposta). «Proponi un turno» della
+  graduatoria, su una richiesta con una bozza, la sostituisce; rinuncia e annullo la tolgono.
+- **Avvisi** (calcolati dal server, mai blocchi tranne la conferma del turno pieno), per la richiesta e per ogni turno
+  in cui si potrebbe mettere:
+  - *livello per età*: età compiuta al primo giorno del periodo fuori dalla fascia del corso (corso senza fascia o
+    persona senza data di nascita: nessun avviso);
+  - *livello per esito*: l'esito usato (o, per una nuova, l'ultimo esito della persona nell'impianto) porta a un altro
+    corso: «passa» → livello successivo, «continua» → stesso corso;
+  - *fratelli in orari diversi*: un fratello o una sorella ha un turno nell'impianto nelle date della campagna (iscritto
+    che continua, o con una proposta o bozza di questa campagna) e nessuno dei turni assegnati si accavalla con i suoi
+    nello stesso giorno. Solo se la campagna permette «fratelli nello stesso turno»;
+  - *turno pieno* e *turno non scelto* (né tra le preferenze né «qualsiasi turno»);
+  - *scavalcamento*: qualcuno prima nell'ordine (le riconferme senza turno vengono prima di tutta la graduatoria) aveva
+    quel turno tra le preferenze, o «qualsiasi turno», non l'ha rifiutato, e resta senza posto (nessuna proposta che
+    occupa e nessuna iscrizione). Le scadute non contano.
+- **Ordine delle richieste nella griglia**: prima le riconferme «da proporre» e quelle senza tutti i turni, poi le righe
+  della graduatoria nell'ordine della sezione 6a.
+- **Più volte a settimana**: la bozza può avere meno turni delle volte («bozza 1 di 2»), ma si invia solo completa.
+- **Permessi**: vedere la griglia con «Iscrizioni» o «Campagne»; bozze con «Iscrizioni»; posti della campagna con
+  «Campagne». Ogni azione blocca la riga della campagna e i turni del corso, come le altre.
+- **App delle famiglie**: le bozze non esistono per la famiglia; la classe pubblica `Campagne` non le mostra mai.
 
 ### 8. Scadenze, ripristino, attesa, chiusura
 
@@ -360,6 +408,8 @@ va verificato allora.
   negli screenshot; i dati demo hanno una campagna con persone inventate.
 - La scadenza automatica è un lavoro pianificato, come i promemoria: va provato con il fuso Europe/Rome.
 - Le richieste con più volte a settimana sono assegnate a mano; l'`Ottimizzatore` oggi tratta una volta sola.
+- Fase 3: `campagna_turno` (posti della campagna per turno) e un indice unico «una proposta che occupa per richiesta»;
+  `pianovasca` apre una domanda pubblica sui turni delle persone (per i fratelli) e, se serve, sugli esiti per persona.
 - I servizi devono tenere i posti sotto controllo anche con due persone che assegnano insieme. Poiché un corso sta in
   una sola campagna aperta per periodo, si blocca **la riga della campagna** (non i turni, che sono di `pianovasca`) in
   ogni azione che cambia gli occupati: preparare (anche la riconferma tardiva), inviare, rispondere, iscrivere,
