@@ -1,9 +1,8 @@
 # 0026 · Campagne di iscrizione: riconferme, graduatoria a categorie, assegnazione assistita, proposte con scadenza
 
 **Stato:** accettata il 06/12/2026 per il software dello staff (decisioni dell'utente della stessa data, dopo la ricerca
-sulle pratiche del settore). **Fase 1 applicata** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
-fasi 2–4 da fare). **Fase 2 pianificata** (07/12/2026: richieste nuove, codice, graduatoria, ricevuta; regole nella
-sezione 6a). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
+sulle pratiche del settore). **Fasi 1 e 2 applicate** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
+richieste nuove, codice, graduatoria, ricevuta; regole della fase 2 nella sezione 6a; fasi 3–4 da fare). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
 non si costruisce ora: qui c'è solo ciò che serve perché si possa agganciare dopo (ADR 0027).
 
 Questa versione **sostituisce la proposta di novembre 2026**, che non era mai stata accettata. Si riscrive lo stesso ADR,

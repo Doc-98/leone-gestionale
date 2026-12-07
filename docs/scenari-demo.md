@@ -51,7 +51,39 @@ frequentava, fratelli, Alunni dell'Istituto; la stagione prossima ha due periodi
 febbraio). I turni delle riconferme 4ª–8ª hanno un posto tenuto, visibile nel piano vasca e negli iscritti del turno.
 Le date sono relative a oggi.
 
-Cosa non c'è nei dati demo: richieste nuove, graduatoria, assegnazione e scorrimento (fasi 2–4), riconferme tardive. Le
+Cosa non c'è nei dati demo di questa fase: assegnazione e scorrimento (fasi 3–4), riconferme tardive. Le
 tardive si provano a mano da «Aggiungi una riconferma tardiva…» nel «⋯» della pagina Riconferme.
 
 L'app delle famiglie non mostra ancora le campagne; quando lo farà vedrà le stesse proposte, con la stessa scadenza.
+
+## Campagne di iscrizione, fase 2
+
+File `V1032`, nella stessa campagna «Piscina · 1° periodo»: raccolta aperta da 5 giorni, precedenze che chiudono tra 10
+(le posizioni sono «indicative»). Dodici richieste nuove su due corsi, registrate dalla segreteria demo. I criteri sono
+frequentava prima, fratelli, Alunni dell'Istituto, ordine di arrivo. Nessun personaggio è reale.
+
+| Persona | Codice | Cosa mostra |
+|---|---|---|
+| Marco Prova | `…-K7QH4M` | Fratello di una riconferma iscritta (stesso tutore): fascia «Fratello o sorella». Canale sportello |
+| Emma Esempio | `…-M3XN8R` | Gruppo «Alunni dell'Istituto» verificato: fascia del gruppo. Canale telefono |
+| Luca Fittizio | `…-P5TC2W` | Gruppo dichiarato **da verificare**: ordine di arrivo, con «3ª se il gruppo viene verificato»; «Verifica il gruppo…» lo sposta |
+| Sofia Demo | `…-H9ZD6F` | Email letta il giorno dopo: «arrivata ieri», con la nota |
+| Pietro Immaginario | `…-R2VB7J` | Proposta aperta, scade tra 2 giorni; si prova «Rifiuta il turno» |
+| Anna Inventata | `…-D8KG4N` | Proposta accettata allo sportello, da iscrivere |
+| Davide Finto | `…-W6SY3E` | Rinunciata («Ha trovato posto in un'altra piscina»): in «Fuori graduatoria» |
+| Giulia Simulata | `…-T4NA9X` | Annullata perché registrata due volte: non compare in graduatoria |
+| Tommaso Provino | `…-B7RM5Q` | Categoria corretta a mano (da «Ordine di arrivo» a «Frequentava prima») con la nota nello storico |
+| Irene Esempio | `…-F3HE8U` | Richiesta da modulo, in graduatoria |
+| Leo Prototipo | `…-X5JP2C` | Chiede due turni a settimana |
+| una persona della fase 1 | `…-N9CQ6D` | La riconferma è scaduta e rientra tra le nuove: nuovo codice, arrivata da poche ore, rimando alla riconferma chiusa |
+
+Il prefisso del codice è quello della campagna (nei dati demo, quello impostato per la campagna). Le date sono relative a oggi.
+
+Cosa si prova a mano: «Nuova richiesta…» (tessere dei turni, anteprima, ricevuta in PDF e per email), la ricerca di un codice
+anche in minuscolo, i criteri da stampare. La conferma «quando delle posizioni scendono» compare solo dopo la fotografia delle
+precedenze (il giorno dopo la chiusura, che nei dati è tra 10 giorni): per vederla serve spostare la data di chiusura nel
+passato e aspettare il giro notturno.
+
+Cosa non c'è: assegnazione dei turni e scorrimento (fasi 3–4). Nessuna stampa o esportazione della graduatoria: è una regola.
+
+L'app delle famiglie non mostra ancora le campagne; quando lo farà ogni famiglia vedrà solo la sua posizione, con lo stesso codice.
