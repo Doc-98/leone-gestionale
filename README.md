@@ -388,6 +388,23 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
   criteri della graduatoria (frequentava, fratelli, Alunni dell'Istituto) stanno in «Impostazioni → Campagne di iscrizione»
   (`admin@demo.leone`). Ogni persona con una richiesta ha il riquadro «Campagne» nella scheda. Le date delle scadenze sono relative a oggi.
   Nella demo le iscrizioni di partenza di queste persone finiscono il giorno prima del 1° periodo: è voluto (il posto lo tiene la proposta).
+- **Campagne di iscrizione, fase 2** (ADR 0026; dati in `V1032`): nella stessa campagna «Piscina · 1° periodo» la raccolta è aperta
+  da 5 giorni e le precedenze chiudono tra 10, quindi le posizioni sono ancora «indicative». Dal riquadro «Richieste nuove» (o dalla
+  fase 3 della barra) si apre la **Graduatoria**, con la scelta del corso. Ci sono 12 richieste nuove di persone inventate su due
+  corsi (Marco Prova, Emma Esempio, Luca Fittizio, Sofia Demo, Pietro Immaginario, Anna Inventata, Davide Finto, Giulia Simulata,
+  Tommaso Provino, Irene Esempio, Leo Prototipo; la dodicesima richiesta, codice `…-N9CQ6D`, è di una persona della fase 1 la cui riconferma è scaduta ed è rientrata tra le nuove: nella sua scheda e nel pannello c'è il rimando alla riconferma chiusa).
+  Cosa provare: Marco Prova (`…-K7QH4M`) è in «Fratello o sorella» perché ha lo stesso tutore di una riconferma iscritta; Emma
+  Esempio (`…-M3XN8R`) è in «Alunni dell'Istituto» col gruppo verificato; Luca Fittizio (`…-P5TC2W`) ha il gruppo dichiarato **non
+  verificato**: nel pannello «Domanda» compare il blocco ambra, «Verifica il gruppo…» (serve il permesso «Clienti»; la segreteria
+  lo ha) e la riga «… se il gruppo viene verificato». Tommaso Provino (`…-B7RM5Q`) ha la categoria corretta a mano, con la nota
+  nello storico. Pietro Immaginario ha una proposta aperta (scade tra 2 giorni: il foglio della risposta offre anche «Rifiuta il turno»),
+  Anna Inventata ha accettato, Davide Finto ha rinunciato (sta in «Fuori graduatoria»), Giulia Simulata è annullata (non compare).
+  La **linea «Fin qui c'è posto»** divide le righe dentro i posti per i nuovi da quelle in attesa (dipende dai posti dei turni).
+  **«Nuova richiesta…»** (barra della graduatoria o della campagna): scegli la persona, il corso e tocca i turni in ordine;
+  l'anteprima dice la posizione; «Registra e stampa la ricevuta» dà il codice e «Apri la ricevuta» il PDF. Cerca un codice anche
+  in minuscolo o senza trattino. «Stampa i criteri» (pagina della campagna o della graduatoria) apre la pagina dei criteri, senza nomi.
+  Per provare «Rientra tra le richieste nuove…» apri nelle Riconferme la riconferma scaduta della demo (la 9ª della fase 1,
+  che nei dati resta com'è). Non c'è nessun pulsante per stampare o esportare la graduatoria: è voluto.
 
 ## Provare l'NFC dal telefono
 

@@ -148,7 +148,7 @@ describe('Riconferme', () => {
   it('le voci del «⋯» seguono azioni.*: una scaduta si ripristina, una proposta oltre la data si segna scaduta', async () => {
     schermo.larga = true;
     location.hash = '#/campagne/c1/riconferme?coda=scadute&richiesta=r6';
-    prepara({ 'GET /api/campagne/richieste/r6': () => richiesta('r6', 'Anna', 'Blu', { stato: 'SCADUTA', azioni: { invia: false, avvisata: false, rispondi: true, iscrivi: false, ripristina: true, segnaScaduta: true, cambiaCorso: true, annulla: false, nota: true } }) });
+    prepara({ 'GET /api/campagne/richieste/r6': () => richiesta('r6', 'Anna', 'Blu', { stato: 'SCADUTA', azioni: { ...richiesta('x', '', '').azioni, rispondi: true, ripristina: true, segnaScaduta: true, cambiaCorso: true, annulla: false, avvisata: false } }) });
     render(Riconferme);
     await userEvent.click(await screen.findByRole('button', { name: 'Altre azioni su Anna Blu' }));
     const voci = (await screen.findAllByRole('menuitem')).map((v) => v.textContent?.trim());
@@ -159,7 +159,7 @@ describe('Riconferme', () => {
     schermo.larga = true;
     location.hash = '#/campagne/c1/riconferme?coda=scadute&richiesta=r6';
     prepara({
-      'GET /api/campagne/richieste/r6': () => richiesta('r6', 'Anna', 'Blu', { azioni: { invia: false, avvisata: false, rispondi: true, iscrivi: false, ripristina: false, segnaScaduta: true, cambiaCorso: false, annulla: false, nota: true } }),
+      'GET /api/campagne/richieste/r6': () => richiesta('r6', 'Anna', 'Blu', { azioni: { ...richiesta('x', '', '').azioni, rispondi: true, segnaScaduta: true, annulla: false } }),
       'POST /api/campagne/richieste/r6/segna-scaduta': () => richiesta('r6', 'Anna', 'Blu', { stato: 'SCADUTA' }),
     });
     render(Riconferme);
@@ -288,5 +288,26 @@ describe('Riconferme', () => {
     render(Riconferme);
     expect(await screen.findByText('Il periodo è già iniziato:')).toBeTruthy();
     expect(screen.getByText('Usa la riconferma tardiva.', { exact: false })).toBeTruthy();
+  });
+});
+
+describe('Riconferme · rientra tra le richieste nuove', () => {
+  const scaduta = () => richiesta('r7', 'Gianni', 'Verdi', { stato: 'SCADUTA', azioni: { ...richiesta('x', '', '').azioni, rientraNuova: true, annulla: false, avvisata: false } });
+
+  it('la voce c\'è solo con azioni.rientraNuova; il foglio manda canale e nota all\'endpoint e dice dove va la richiesta', async () => {
+    schermo.larga = true;
+    location.hash = '#/campagne/c1/riconferme?coda=scadute&richiesta=r7';
+    prepara({
+      'GET /api/campagne/richieste/r7': () => scaduta(),
+      'POST /api/campagne/richieste/r7/rientra-nuova': () => ({ ...richiesta('n7', 'Gianni', 'Verdi'), tipo: 'NUOVA' }),
+    });
+    render(Riconferme);
+    await userEvent.click(await screen.findByRole('button', { name: 'Altre azioni su Gianni Verdi' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rientra tra le richieste nuove…' }));
+    const foglio = await screen.findByRole('dialog', { name: 'Rientra tra le richieste nuove' });
+    await userEvent.type(within(foglio).getByRole('textbox', { name: 'Nota' }), 'Ha chiamato oggi');
+    await userEvent.click(within(foglio).getByRole('button', { name: 'Fai rientrare tra le nuove' }));
+    await waitFor(() => expect(rete.chiamate.some((c) => c.metodo === 'POST' && c.url === '/api/campagne/richieste/r7/rientra-nuova')).toBe(true));
+    expect(rete.chiamate.find((c) => c.url === '/api/campagne/richieste/r7/rientra-nuova')!.corpo).toMatchObject({ nota: 'Ha chiamato oggi' });
   });
 });

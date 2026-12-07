@@ -10,6 +10,8 @@
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import Tabella, { type ColonnaTabella } from '../components/Tabella.svelte';
   import FoglioCampagna from '../components/campagne/FoglioCampagna.svelte';
+  import FoglioCriteri from '../components/campagne/FoglioCriteri.svelte';
+  import FoglioNuovaRichiesta from '../components/campagne/FoglioNuovaRichiesta.svelte';
   import FoglioTardiva from '../components/campagne/FoglioTardiva.svelte';
   import { api, messaggioErrore, type Campagna, type CampagnaBreve, type RigaCorso, type Stagione } from '../lib/api';
   import {
@@ -17,6 +19,7 @@
     NOME_STATO_CAMPAGNA,
   } from '../lib/campagne';
   import { dataBreve, dataDi, iso } from '../lib/date';
+  import { indirizzoCriteri, indirizzoGraduatoria, notaNuove } from '../lib/graduatoria';
   import type { VoceMenu } from '../lib/menu';
   import type { MessaggioPagina } from '../lib/messaggio';
   import { quanti } from '../lib/plurali';
@@ -27,7 +30,7 @@
   /**
    * La pagina delle campagne di iscrizione (ADR 0026, fase 1; mockup «1A»): la campagna in evidenza della stagione scelta
    * con la barra delle sei fasi e il pulsante di quella in corso, i riquadri che portano alle code di «Riconferme», i corsi
-   * e le impostazioni. Le fasi 3–5 sono sulla barra ma arrivano con le prossime versioni. Indirizzi: `#/campagne` (quella in
+   * e le impostazioni. La fase 3 porta alla graduatoria; le fasi 4–5 sono sulla barra ma arrivano con le prossime versioni. Indirizzi: `#/campagne` (quella in
    * evidenza) e `#/campagne/<id>`.
    */
   const oggi = iso(new Date());
@@ -40,11 +43,12 @@
   let caricato = $state(false);
   /** Un solo messaggio per pagina: nella card dove si è agito («campagna») o sopra («pagina»). */
   let msg = $state<MessaggioPagina | null>(null);
-  let foglio = $state<{ tipo: 'campagna' | 'nuova' | 'tardiva' } | null>(null);
+  let foglio = $state<{ tipo: 'campagna' | 'nuova' | 'tardiva' | 'nuovaRichiesta' | 'criteri' } | null>(null);
   let apriArmata = $state(false);
   let lavoro = $state(false);
 
   const puoCampagne = $derived(sessione.puo('CAMPAGNE'));
+  const puoIscrizioni = $derived(sessione.puo('ISCRIZIONI'));
 
   // le stagioni; quella di partenza la sceglie `SceltaStagione`
   api.stagioni().then((s) => (stagioni = s)).catch((e) => (msg = { dove: 'pagina', tipo: 'err', testo: messaggioErrore(e, 'Non riesco a caricare le stagioni.') }));
@@ -103,6 +107,11 @@
   const azioneFase = $derived(campagna ? azioneDellaFase(campagna) : null);
   const adesso = $derived(campagna ? fraseAdesso(campagna) : '');
   const co = $derived(campagna?.contatori);
+  const cn = $derived(campagna?.contatoriNuove);
+  /** Nella fase delle richieste nuove il pulsante della fase è «Nuova richiesta…»; le riconferme restano a portata di mano. */
+  const nuovaInFase = $derived(!!campagna && fase === 3 && campagna.stato === 'APERTA' && campagna.azioni.nuovaRichiesta && puoIscrizioni);
+  /** I criteri si modificano (permesso «Campagne») finché la campagna non ha una richiesta nuova non annullata. */
+  const criteriModificabili = $derived(!!campagna && puoCampagne && campagna.azioni.criteri && !campagna.criteriBloccati && campagna.stato !== 'CHIUSA');
   const periodoRighe = $derived(campagna ? `${dataBreve(campagna.dal)} – ${dataBreve(campagna.al)}` : '');
 
   /** Lo stato in una pillola: aperta verde, bozza e chiusa neutre. */
@@ -163,6 +172,8 @@
     { id: 'rinunce', titolo: 'Rinunce', allinea: 'dx', cella: rinunce },
     { id: 'dafare', titolo: 'Da fare', cella: daFare },
     { id: 'liberi', titolo: 'Posti liberi', allinea: 'dx', cella: liberi },
+    { id: 'nuove', titolo: 'Nuove', allinea: 'dx', cella: nuove },
+    { id: 'postinuovi', titolo: 'Posti per i nuovi', breve: 'Posti nuovi', allinea: 'dx', cella: postiNuovi },
   ]);
 </script>
 
@@ -175,6 +186,11 @@
 {#snippet daFare(r: RigaCorso)}{#if r.daProporre}<span class="pill warn">{r.daProporre} da proporre</span>{:else}<span class="muted">—</span>{/if}{/snippet}
 {#snippet liberi(r: RigaCorso)}
   {#if tuttiPosti(r) == null}<span class="muted small">senza limite</span>{:else}<span class="m" class:esaurito={(tuttiPosti(r) ?? 0) <= 0}>{tuttiPosti(r)}</span>{/if}
+{/snippet}
+
+{#snippet nuove(r: RigaCorso)}<span class="m">{r.nuove}</span>{/snippet}
+{#snippet postiNuovi(r: RigaCorso)}
+  {#if r.postiPerINuovi == null}<span class="muted small">senza limite</span>{:else}<span class="m" class:esaurito={r.postiPerINuovi <= 0}>{r.postiPerINuovi}</span>{/if}
 {/snippet}
 
 {#snippet stagioneBarra()}
@@ -227,7 +243,11 @@
                   <a class="fase-c" href={indirizzoRiconferme(c.id)} aria-label="Riconferme: {date?.[2]}">
                     <b>{#if stato === 'fatta'}<Icona nome="check" />{:else}<span class="m num-f">{f.n}</span>{/if}{f.nome}</b><span>{date?.[2]}</span>
                   </a>
-                {:else if f.n >= 3 && f.n <= 5}
+                {:else if f.n === 3}
+                  <a class="fase-c" href={indirizzoGraduatoria(c.id)} aria-label="Richieste nuove: {date?.[3]}">
+                    <b>{#if stato === 'fatta'}<Icona nome="check" />{:else}<span class="m num-f">{f.n}</span>{/if}{f.nome}</b><span>{date?.[3]}</span>
+                  </a>
+                {:else if f.n === 4 || f.n === 5}
                   <button type="button" class="fase-c spenta" aria-disabled="true" title="Arriva con le prossime versioni" aria-label="{f.nome}: {date?.[f.n]}. Arriva con le prossime versioni">
                     <b><span class="m num-f">{f.n}</span>{f.nome}</b><span>{date?.[f.n]}</span>
                   </button>
@@ -243,7 +263,10 @@
 
           <div class="adesso">
             <span class="small frase"><b>Adesso:</b> {adesso}</span>
-            {#if azioneFase}
+            {#if nuovaInFase}
+              <button type="button" class="btn btn-primary" onclick={() => (foglio = { tipo: 'nuovaRichiesta' })}><Icona nome="piu" />Nuova richiesta…</button>
+              {#if azioneFase?.tipo === 'invia'}<button type="button" class="btn btn-secondary" onclick={perFase}><Icona nome="promemoria" />{azioneFase.testo}</button>{/if}
+            {:else if azioneFase}
               {#if azioneFase.tipo === 'apri'}
                 <Conferma domanda="Apri?" tono="cloro" class="btn btn-primary" disabled={lavoro} onclick={apri}><Icona nome="campagne" />{azioneFase.testo}</Conferma>
               {:else}
@@ -264,7 +287,10 @@
             <a class="tile" class:t-warn={co.daProporre > 0} href={indirizzoRiconferme(c.id, { coda: 'daInviare' })}><span class="lbl">Da inviare</span><span class="v">{co.daProporre}</span>
               <span class="n">{co.daChiamare ? `${co.daChiamare} da chiamare` : 'da inviare'}</span></a>
             <a class="tile" class:t-warn={co.scadute > 0} href={indirizzoRiconferme(c.id, { coda: 'scadute' })}><span class="lbl">Scadute</span><span class="v">{co.scadute}</span><span class="n">ripristinabili</span></a>
-            <div class="tile spento" aria-disabled="true" title="Arriva con le prossime versioni"><span class="lbl">Richieste nuove</span><span class="v">—</span><span class="n">{c.raccoltaDal ? `dal ${dataBreve(c.raccoltaDal).slice(0, 5)}` : 'da fissare'}</span></div>
+            {#if cn}
+              <a class="tile" class:t-warn={cn.scadute > 0} href={indirizzoGraduatoria(c.id)}><span class="lbl">Richieste nuove</span><span class="v">{cn.inGraduatoria}</span>
+                <span class="n">{notaNuove(cn, c.raccoltaDal, oggi)}</span></a>
+            {/if}
           </div>
         {/if}
 
@@ -278,11 +304,6 @@
       <aside class="lato-p">
         <section class="card pann" aria-label="Impostazioni della campagna">
           <b>Impostazioni della campagna</b>
-          <div class="lbl">Criteri della graduatoria</div>
-          <ol class="criteri">
-            {#each c.criteri as k, i (i)}<li>{nomeCriterio(k)}</li>{/each}
-            <li class="muted">Ordine di arrivo</li>
-          </ol>
           <div class="lbl">Durata delle proposte</div>
           <div class="small">Riconferma {c.durataRiconferma} g · nuova {c.durataNuova} g · scorrimento {c.durataScorrimento} g</div>
           <div class="lbl">Per confermare</div>
@@ -292,6 +313,19 @@
           {#if c.azioni.modifica}
             <div class="azioni-p"><button type="button" class="btn btn-sm btn-secondary" onclick={() => (foglio = { tipo: 'campagna' })}><Icona nome="matita" />Modifica le impostazioni…</button></div>
           {/if}
+        </section>
+
+        <section class="card pann" aria-label="Criteri della graduatoria">
+          <b>Criteri della graduatoria</b>
+          <ol class="criteri">
+            {#each c.criteri as k, i (i)}<li>{nomeCriterio(k)}</li>{/each}
+            <li class="muted">Ordine di arrivo</li>
+          </ol>
+          {#if c.criteriBloccati}<p class="muted small nomargin" role="status">Bloccati dalla prima richiesta nuova.</p>{/if}
+          <div class="azioni-p">
+            {#if criteriModificabili}<button type="button" class="btn btn-sm btn-secondary" onclick={() => (foglio = { tipo: 'criteri' })}><Icona nome="matita" />Modifica…</button>{/if}
+            <a class="btn btn-sm btn-secondary" href={indirizzoCriteri(c.id)}><Icona nome="stampa" />Stampa i criteri</a>
+          </div>
         </section>
 
         {#if altre.length}
@@ -313,10 +347,18 @@
 
 {#snippet apriRiconferme(r: RigaCorso)}
   <Azione icona="dx" etichetta="Apri le riconferme di {r.nome}" href={indirizzoRiconferme(campagna!.id, { corso: r.corsoId })} />
+  <Azione icona="persone" etichetta="Apri la graduatoria di {r.nome}" href={indirizzoGraduatoria(campagna!.id, { corso: r.corsoId })} />
 {/snippet}
 
 {#if foglio?.tipo === 'nuova' || foglio?.tipo === 'campagna'}
   <FoglioCampagna campagna={foglio.tipo === 'campagna' ? campagna : null} {stagioni} stagioneIniziale={stagioneId} chiudi={() => (foglio = null)} salvata={dopoSalvataggio} eliminata={dopoEliminazione} />
+{:else if foglio?.tipo === 'nuovaRichiesta' && campagna}
+  <FoglioNuovaRichiesta {campagna} chiudi={() => (foglio = null)} fatto={(r) => {
+    msg = { dove: 'campagna', tipo: 'ok', testo: `Domanda ${r.codice} registrata.` };
+    void ricarica();
+  }} />
+{:else if foglio?.tipo === 'criteri' && campagna}
+  <FoglioCriteri {campagna} chiudi={() => (foglio = null)} fatto={() => { foglio = null; msg = { dove: 'campagna', tipo: 'ok', testo: 'Criteri salvati.' }; void ricarica(); }} />
 {:else if foglio?.tipo === 'tardiva' && campagna}
   <FoglioTardiva {campagna} chiudi={() => (foglio = null)} fatto={() => { foglio = null; msg = { dove: 'campagna', tipo: 'ok', testo: 'Riconferma tardiva aggiunta.' }; void ricarica(); }} />
 {/if}
@@ -365,6 +407,7 @@
 
   .criteri { margin: 0; padding-left: var(--space-20); font-size: var(--text-md); line-height: 1.7; }
   .azioni-p { display: flex; gap: var(--space-8); flex-wrap: wrap; }
+  .nomargin { margin: 0; }
   .altre .testa { border-bottom: none; padding-bottom: 0; }
   .riga-a { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--space-16); border-top: 1px solid var(--line-soft); min-height: 56px; }
   .nome-a { display: flex; flex-direction: column; flex: 1; min-width: 0; }

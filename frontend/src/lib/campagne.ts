@@ -133,8 +133,16 @@ export function turnoBreve(t: { giornoSettimana: number; inizio: string; fine?: 
 /** Cosa dice la riga di una richiesta sotto il nome: «Delfino Giallo → Delfino Verde · sab 10:00 ha 2 posti». */
 export function sottoRiga(r: {
   daCorso: string | null; corso: string; turno: { giornoSettimana: number; inizio: string; posti: number | null; liberi: number | null } | null;
-  gruppo: { nome: string; giorni: number } | null; stato?: StatoRichiesta; tardiva?: boolean;
+  gruppo: { nome: string; giorni: number } | null; stato?: StatoRichiesta; tardiva?: boolean; tipo?: 'RICONFERMA' | 'NUOVA'; volte?: number;
 }): string {
+  if (r.tipo === 'NUOVA') {
+    // una richiesta nuova non viene da un corso: corso, volte a settimana e il turno proposto, se c'è
+    const parti = [r.corso];
+    if (r.volte && r.volte > 1) parti.push(`${r.volte} volte a settimana`);
+    if (r.turno) parti.push(`${turnoBreve(r.turno)}${r.stato === 'ISCRITTA' ? '' : ` ${testoPosti(r.turno)}`}`);
+    else if (r.stato === 'ACCETTATA') parti.push('turno da assegnare');
+    return parti.join(' · ');
+  }
   const corso = !r.daCorso || r.daCorso === r.corso ? `${r.corso} · continua` : `${r.daCorso} → ${r.corso}`;
   const parti = [corso];
   if (r.turno) parti.push(`${turnoBreve(r.turno)}${r.stato === 'ISCRITTA' ? '' : ` ${testoPosti(r.turno)}`}`);
@@ -274,6 +282,12 @@ export function testoEvento(e: { tipo: string; nota: string | null; giorno: stri
     case 'SCADUTA': return 'Proposta scaduta';
     case 'RIPRISTINATA': return 'Proposta ripristinata';
     case 'ANNULLATA': return `Richiesta annullata${nota}`;
+    case 'RICHIESTA': return `Richiesta registrata${nota}`;
+    case 'MODIFICATA': return `Richiesta modificata${nota}`;
+    case 'CATEGORIA': return `Categoria corretta${nota}`;
+    case 'RIFIUTO_TURNO': return `Turno rifiutato${nota}`;
+    case 'RIENTRATA': return `Rientrata tra le richieste nuove${nota}`;
+    case 'RICEVUTA': return 'Ricevuta mandata per email';
     default: return e.nota ?? 'Nota';
   }
 }

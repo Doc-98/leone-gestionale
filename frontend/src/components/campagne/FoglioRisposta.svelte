@@ -5,7 +5,7 @@
   import Fumetto from '../Fumetto.svelte';
   import ModuloFoglio from '../ModuloFoglio.svelte';
   import {
-    api, ErroreApi, eTurnoPieno, messaggioErrore, type AbbonamentoProposto, type CanaleCampagna, type IscrizioneDaRichiesta, type RichiestaCampagna, type TurnoBreve,
+    api, ErroreApi, eTurnoPieno, messaggioErrore, type AbbonamentoProposto, type CanaleCampagna, type IscrizioneDaRichiesta, type RichiestaCampagna, type RifiutoTurno, type TurnoBreve,
   } from '../../lib/api';
   import { haPosto, testoPeriodo, testoPosti, testoRate } from '../../lib/campagne';
   import { dataAgenda, iso, turnoSettimanale } from '../../lib/date';
@@ -19,10 +19,15 @@
    * registra solo la conferma. Un turno pieno cambia il pulsante in «Conferma e iscrivi in soprannumero…» (due tocchi).
    * Una richiesta ACCETTATA ha già la conferma: il foglio serve a iscriverla (o a registrare la rinuncia).
    * Una SCADUTA si chiude con una risposta data entro la scadenza.
+   * Una richiesta NUOVA con la proposta aperta ha un terzo segmento, «Rifiuta il turno» (ADR 0026, 6a): non è la rinuncia alla
+   * domanda. Il testo sotto dice cosa succede secondo `rifiutoTurno` della campagna: resta in graduatoria (fuori da quel turno)
+   * oppure esce.
    */
-  let { richiesta, inizio = 'CONFERMA', chiudi, fatto }: {
+  let { richiesta, inizio = 'CONFERMA', rifiutoTurno = 'RESTA', chiudi, fatto }: {
     richiesta: RichiestaCampagna;
-    inizio?: 'CONFERMA' | 'RINUNCIA';
+    inizio?: 'CONFERMA' | 'RINUNCIA' | 'RIFIUTA_TURNO';
+    /** l'impostazione della campagna: cosa succede a chi rifiuta il turno */
+    rifiutoTurno?: RifiutoTurno;
     chiudi: () => void;
     fatto: (r: RichiestaCampagna, testo: string) => void;
   } = $props();
@@ -31,11 +36,12 @@
   // lo stato di partenza della richiesta decide che foglio è: si legge una volta sola
   const r0 = untrack(() => richiesta);
   const accettata = r0.stato === 'ACCETTATA';
+  const puoRifiutare = r0.tipo === 'NUOVA' && r0.stato === 'PROPOSTA';
   const scaduta = r0.stato === 'SCADUTA';
   const ultimoGiorno = scaduta && r0.scadeIl && r0.scadeIl.slice(0, 10) < oggi ? r0.scadeIl.slice(0, 10) : oggi;
   const puoCambiare = $derived(sessione.puo('SCONTI'));
 
-  let esito = $state<'CONFERMA' | 'RINUNCIA'>(untrack(() => inizio));
+  let esito = $state<'CONFERMA' | 'RINUNCIA' | 'RIFIUTA_TURNO'>(untrack(() => (inizio === 'RIFIUTA_TURNO' && !puoRifiutare ? 'CONFERMA' : inizio)));
   let canale = $state<CanaleCampagna>('TELEFONO');
   let giorno = $state(ultimoGiorno);
   let nota = $state('');
@@ -154,6 +160,16 @@
     }
   }
 
+  async function rifiuta() {
+    avviso = '';
+    try {
+      const r = await api.rispondi(richiesta.id, { esito: 'RIFIUTA_TURNO', canale, giorno, nota: nota.trim() || null, turni: null, stessoTurno: null, iscrivi: null });
+      fatto(r, rifiutoTurno === 'ESCE' ? `${richiesta.nome} ${richiesta.cognome} ha rifiutato il turno: la domanda esce dalla graduatoria.` : `${richiesta.nome} ${richiesta.cognome} ha rifiutato il turno: resta in graduatoria.`);
+    } catch (e) {
+      return gestisci(e);
+    }
+  }
+
   async function inSoprannumero() {
     try {
       await iscrivi(true);
@@ -177,20 +193,24 @@
 
 <Foglio {titolo} {chiudi} troncaTitolo>
   <ModuloFoglio
-    primario={esito === 'RINUNCIA' ? 'Registra la rinuncia' : `${accettata ? 'Iscrivi' : 'Conferma e iscrivi'}${prezzo}`}
+    primario={esito === 'RINUNCIA' ? 'Registra la rinuncia' : esito === 'RIFIUTA_TURNO' ? 'Registra il rifiuto' : `${accettata ? 'Iscrivi' : 'Conferma e iscrivi'}${prezzo}`}
     senzaPrimario={esito === 'CONFERMA' && serveSoprannumero}
-    pericolo={esito === 'RINUNCIA'}
+    pericolo={esito === 'RINUNCIA' || (esito === 'RIFIUTA_TURNO' && rifiutoTurno === 'ESCE')}
     {chiudi}
-    onsalva={() => (esito === 'RINUNCIA' ? rinuncia() : iscrivi(false))}
-    disabilitato={esito === 'RINUNCIA' ? !giornoOk || !notaOk : !tuttoPronto}
+    onsalva={() => (esito === 'RINUNCIA' ? rinuncia() : esito === 'RIFIUTA_TURNO' ? rifiuta() : iscrivi(false))}
+    disabilitato={esito !== 'CONFERMA' ? !giornoOk || !notaOk : !tuttoPronto}
     errore={avviso || erroreCarica || erroreAzione}
   >
     <p class="sotto-titolo muted small">{sottotitolo}</p>
 
-    <div class="seg" style:--n="2" role="group" aria-label="Risposta">
+    <div class="seg" style:--n={puoRifiutare ? 3 : 2} role="group" aria-label="Risposta">
       <button type="button" aria-pressed={esito === 'CONFERMA'} onclick={() => { esito = 'CONFERMA'; avviso = ''; }}>{accettata ? 'Iscrivi' : 'Conferma'}</button>
       <button type="button" aria-pressed={esito === 'RINUNCIA'} onclick={() => { esito = 'RINUNCIA'; avviso = ''; }}>Rinuncia</button>
+      {#if puoRifiutare}<button type="button" aria-pressed={esito === 'RIFIUTA_TURNO'} onclick={() => { esito = 'RIFIUTA_TURNO'; avviso = ''; }}>Rifiuta il turno</button>{/if}
     </div>
+    {#if esito === 'RIFIUTA_TURNO'}
+      <p class="muted small nomargin" role="status">{rifiutoTurno === 'ESCE' ? 'La domanda esce dalla graduatoria.' : 'Resta in graduatoria, fuori da questo turno.'}</p>
+    {/if}
 
     {#if esito === 'CONFERMA'}
       <fieldset class="field">

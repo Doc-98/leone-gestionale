@@ -348,7 +348,7 @@ erDiagram
 - `impostazioni_campagne` (una riga): durate delle proposte (riconferma, nuova, scorrimento), scadenza automatica,
   acconto per confermare, rifiuto del turno, fratelli nello stesso turno, criteri predefiniti, prefisso del codice, testi.
 - `campagna` (impianto, stagione, periodo facoltativo, stato bozza/aperta/chiusa, date, impostazioni copiate),
-  `campagna_corso`, `campagna_turno` (posti per i nuovi di un turno; fase 2, non ancora nello schema), `criterio_graduatoria` (categorie in ordine;
+  `campagna_corso`, `campagna_turno` (posti per i nuovi di un turno; fase 3, non ancora nello schema: per ora si calcolano), `criterio_graduatoria` (categorie in ordine;
   per i gruppi la copia del nome).
 - `richiesta` (riconferma o nuova; persona che frequenta e chi chiede; corso, volte, codice di domanda univoco, arrivata
   il, canale, nota, categoria fotografata, «aspetta fino al», stato), `richiesta_preferenza` (turni preferiti in ordine),
@@ -356,10 +356,16 @@ erDiagram
 - `proposta` (tipo, stato bozza/aperta/accettata/rifiutata/scaduta/ritirata, scade il, avvisata il), `proposta_turno`.
 - Posti tenuti: `pianovasca` dichiara l'interfaccia, `campagne` la implementa (`PostiTenutiCampagne`). Piano vasca,
   iscritti di un turno e iscrizione dalla scheda contano come occupati i posti delle riconferme ancora aperte.
-- Schermate (fase 1): «Campagne» (`#/campagne`, `#/campagne/<id>`), «Riconferme» (`#/campagne/<id>/riconferme`, code e
-  pannello della richiesta), Impostazioni › «Campagne di iscrizione» e i periodi dentro la card della stagione. Il
+- Fase 2 (V50): `richiesta` ha categoria corretta a mano (con chi, quando, nota), categoria e posizione fotografate alla
+  chiusura delle precedenze, `stesso_turno_di` (richiesta del fratello) e `da_richiesta_id` (riconferma scaduta rientrata);
+  `richiesta_turno_escluso` (turni rifiutati); `campagna.precedenze_fotografate_il`; indice univoco: una richiesta nuova
+  attiva per persona e campagna; nuovi tipi di evento dello storico. Categoria e posizione si calcolano (`GraduatoriaService`)
+  finché non sono fotografate; il codice di domanda lo fa `CodiceDomanda`, la ricevuta `PdfRicevutaDomanda`.
+- Schermate (fasi 1–2): «Campagne» (`#/campagne`, `#/campagne/<id>`), «Riconferme» (`#/campagne/<id>/riconferme`, code e
+  pannello della richiesta), «Graduatoria» (`#/campagne/<id>/graduatoria`), «Criteri della campagna» (`#/campagne/<id>/criteri`,
+  stampabile), Impostazioni › «Campagne di iscrizione» e i periodi dentro la card della stagione. Il
   riquadro «Campagne» sta nella scheda del cliente. Permessi: `CAMPAGNE` per creare e impostare, `ISCRIZIONI` per
-  lavorare le riconferme.
+  lavorare le riconferme e registrare le richieste nuove; verificare un gruppo dichiarato richiede `CLIENTI`.
 
 ## Fasi
 
@@ -390,7 +396,7 @@ erDiagram
    Account dello staff (ADR 0012); pagina Scadenze e promemoria email automatici (ADR 0013).
    Scheda cliente completa: anagrafica con codice fiscale, tutori e fratelli, consensi privacy. *(fatto — ADR 0014)*
    Liste d'attesa dei turni pieni con avviso alle famiglie, cambio di turno in un passaggio. *(fatto — ADR 0015)*
-   Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(fase 1 applicata: periodi, campagna, riconferme, posti tenuti, impostazioni, V47–V49; fasi 2–4 da fare)*
+   Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(fasi 1–2 applicate: periodi, campagna, riconferme, posti tenuti, impostazioni, V47–V49; richieste nuove, graduatoria, ricevuta, V50; fasi 3–4 da fare)*
 4. **Poi** – notifiche, altri sport, area per tutori/clienti, importazione dal vecchio gestionale.
 
 ## Domande aperte

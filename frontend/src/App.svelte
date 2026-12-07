@@ -46,8 +46,11 @@
   import ListaAttesa from './routes/ListaAttesa.svelte';
   import Campagne from './routes/Campagne.svelte';
   import Riconferme from './routes/Riconferme.svelte';
+  import Graduatoria from './routes/Graduatoria.svelte';
+  import CriteriCampagna from './routes/CriteriCampagna.svelte';
   import ImpostazioniCampagne from './routes/ImpostazioniCampagne.svelte';
   import { leggiIndirizzoCampagne } from './lib/campagne';
+  import { leggiIndirizzoGraduatoria } from './lib/graduatoria';
   import Livelli from './routes/Livelli.svelte';
   import Scadenze from './routes/Scadenze.svelte';
   import Societa from './routes/Societa.svelte';
@@ -166,6 +169,8 @@
   let scheda = $state<Scheda>(leggiScheda());
   /** `#/campagne/<id>/riconferme?…`: dentro «Campagne» la pagina figlia cambia senza cambiare voce di menu. */
   let indirizzoCampagne = $state(leggiIndirizzoCampagne(location.hash));
+  /** `#/campagne/<id>/graduatoria?…` e `#/campagne/<id>/criteri` (fase 2): altre pagine figlie di «Campagne». */
+  let indirizzoGraduatoria = $state(leggiIndirizzoGraduatoria(location.hash));
   // Il telefono come lettore NFC di un PC: pagina a sé, senza accesso (ADR 0017)
   let paginaLettore = $state(location.hash.startsWith('#/lettore'));
   let daApprovare = $state(0);
@@ -213,6 +218,7 @@
     const f = () => {
       scheda = leggiScheda();
       indirizzoCampagne = leggiIndirizzoCampagne(location.hash);
+      indirizzoGraduatoria = leggiIndirizzoGraduatoria(location.hash);
       paginaLettore = location.hash.startsWith('#/lettore');
     };
     window.addEventListener('hashchange', f);
@@ -413,7 +419,7 @@
     {:else if corrente.id === 'regole'}<Regole />
     {:else if corrente.id === 'scadenze'}<Scadenze />
     {:else if corrente.id === 'attesa'}<ListaAttesa />
-    {:else if corrente.id === 'campagne'}{#if indirizzoCampagne.id && indirizzoCampagne.riconferme}<Riconferme />{:else}<Campagne />{/if}
+    {:else if corrente.id === 'campagne'}{#if indirizzoGraduatoria?.pagina === 'graduatoria'}<Graduatoria />{:else if indirizzoGraduatoria?.pagina === 'criteri'}<CriteriCampagna />{:else if indirizzoCampagne.id && indirizzoCampagne.riconferme}<Riconferme />{:else}<Campagne />{/if}
     {:else if corrente.id === 'campagne-impostazioni'}<ImpostazioniCampagne />
     {:else if corrente.id === 'societa'}<Societa />
     {:else if corrente.id === 'calendario'}<Calendario />

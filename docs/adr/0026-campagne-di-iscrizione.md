@@ -1,8 +1,8 @@
 # 0026 · Campagne di iscrizione: riconferme, graduatoria a categorie, assegnazione assistita, proposte con scadenza
 
 **Stato:** accettata il 06/12/2026 per il software dello staff (decisioni dell'utente della stessa data, dopo la ricerca
-sulle pratiche del settore). **Fase 1 applicata** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
-fasi 2–4 da fare). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
+sulle pratiche del settore). **Fasi 1 e 2 applicate** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
+richieste nuove, codice, graduatoria, ricevuta; regole della fase 2 nella sezione 6a; fasi 3–4 da fare). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
 non si costruisce ora: qui c'è solo ciò che serve perché si possa agganciare dopo (ADR 0027).
 
 Questa versione **sostituisce la proposta di novembre 2026**, che non era mai stata accettata. Si riscrive lo stesso ADR,
@@ -155,6 +155,41 @@ torna valida da sé, se il posto c'è ancora.
 - La segreteria lo dà alla famiglia con la **ricevuta della domanda** (stampa o email): codice, corso, turni scelti,
   categoria, arrivata il, criteri. Lo staff cerca una richiesta anche dal codice.
 - È lo stesso codice che userà l'app delle famiglie.
+
+### 6a. Regole della fase 2 (piano del 07/12/2026)
+
+Precisano le sezioni 4–6 e 8 per le richieste nuove; il contratto dell'API è nei brief della fase 2.
+
+- **«Frequentava prima»**: un'iscrizione a un turno di un corso dello stesso impianto nel periodo precedente della
+  stessa stagione, se la campagna è di un periodo che non è il primo; altrimenti nella stagione precedente (quella che
+  finisce per ultima prima dell'inizio). `pianovasca` apre una domanda pubblica per questo.
+- **«Fratello o sorella»**: un fratello (legami di `identita`) iscritto nello stesso impianto nelle date della campagna,
+  o con una richiesta della campagna accettata o iscritta.
+- **Gruppi dichiarati**: si registrano nella richiesta come appartenenze da verificare del modulo `clienti` (come oggi);
+  chi ha il permesso «Clienti» può segnarle verificate subito. Conta solo la verificata. La segreteria vede anche dove
+  andrebbe la richiesta se il gruppo fosse verificato; la ricevuta scrive «(da verificare)» accanto al gruppo.
+- **Categorie calcolate, non salvate**, fino alla chiusura delle precedenze. Il primo giro del lavoro notturno dopo la
+  chiusura fotografa categoria e posizione delle richieste arrivate entro quel giorno. Da lì nessuna posizione peggiora
+  da sola. Tre azioni possono farla peggiorare: correggere una categoria, correggere un «arrivata il», registrare dopo
+  la fotografia una richiesta arrivata entro la chiusura. Servono il permesso «Campagne» e una conferma esplicita, con
+  il numero di richieste che scendono.
+- **Righe della graduatoria**: le richieste nuove in graduatoria, proposte, accettate, iscritte, scadute o in attesa
+  tengono la posizione (la scaduta non conta per i posti); rinunciate e chiuse escono; le annullate non compaiono.
+- **Posti per i nuovi** (prima della fase 3): i posti dei turni del corso meno iscritti che continuano e riconferme. La
+  linea «Fin qui c'è posto» somma le volte a settimana delle righe in ordine.
+- **Codice**: prefisso, trattino, 6 caratteri casuali dell'alfabeto senza 0/O/1/I/L; nuovo tentativo se esiste già. Lo
+  staff lo cerca anche scritto in minuscolo, senza trattino o con i soli 6 caratteri finali.
+- **Una richiesta nuova attiva per persona e campagna**; non se la persona ha una riconferma ancora valida.
+- **Rifiuto del turno**: è una risposta a sé («Rifiuta il turno»), distinta dalla rinuncia alla domanda. Con
+  l'impostazione di base la richiesta torna in graduatoria e quei turni non le si propongono più (salvo rimetterli tra
+  le preferenze); con «esce» diventa rinunciata.
+- **Rientra tra le richieste nuove**: a mano, per una riconferma scaduta. Nasce una richiesta nuova (codice, arrivata
+  adesso, stesse preferenze) collegata alla riconferma, che diventa chiusa. Due richieste e due storici, invece di
+  cambiare il tipo: la riconferma resta com'era e la nuova ha il suo codice dall'inizio.
+- **Proposta di un turno** a una richiesta nuova: aperta subito, senza bozza (le bozze arrivano con la griglia, fase 3).
+- **Criteri** modificabili, col permesso «Campagne», finché la campagna non ha una richiesta nuova non annullata. La
+  pagina stampabile dei criteri la compone il frontend con i dati della campagna; la ricevuta è un PDF del server,
+  perché va anche per email. Nessuna stampa o esportazione della graduatoria in questa fase.
 
 ### 7. Flusso di una campagna
 
@@ -334,4 +369,4 @@ va verificato allora.
   (`aggiungiInAttesa` completo) e il recesso con l'importo finale correggibile (nota obbligatoria nello storico del
   cliente e nel movimento del borsellino) vanno nella fase 4: nella fase 1 una riconferma si rinuncia solo prima di
   essere iscritta, quando non c'è ancora niente da rimborsare. Il codice di domanda è delle richieste nuove: le
-  riconferme non ne hanno uno finché la fase 2 non lo decide.
+  riconferme restano senza (deciso nella fase 2; chi rientra tra le nuove lo riceve con la richiesta nuova).
