@@ -28,6 +28,7 @@ class GestioneErrori {
     ProblemDetail conflitto(Conflitto e) {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
         if (e.getCodice() != null) p.setProperty("codice", e.getCodice());
+        e.getDati().forEach(p::setProperty);
         return p;
     }
 
@@ -66,6 +67,8 @@ class GestioneErrori {
                 ? "Il metodo di pagamento è appena stato eliminato: ricarica e scegline un altro."
             : m.contains("appartenenza_gruppo_gruppo_id_fkey") || m.contains("offerta_prezzo_gruppo_id_fkey")
                 ? "Il gruppo è appena stato eliminato: ricarica e scegline un altro."
+            : m.contains("richiesta_nuova_attiva") ? "Non si può registrare: la persona ha già una richiesta nuova attiva in questa campagna.\nApri quella che c'è: oppure annullala e registra di nuovo."
+            : m.contains("richiesta_codice_key") ? "Non si può registrare: il codice di domanda è già in uso.\nRiprova: ne verrà generato un altro."
             : m.contains("gruppo_clienti_nome") ? "C'è già un gruppo con questo nome."
             : m.contains("appartenenza_gruppo_attiva") ? "La persona è già in questo gruppo."
             : m.contains("offerta_prezzo_unico") ? "C'è già un prezzo per questa frequenza (e gruppo)."

@@ -54,6 +54,8 @@ class Campagna {
     private LocalDate raccoltaDal;
     @Column(name = "chiusura_precedenze")
     private LocalDate chiusuraPrecedenze;
+    @Column(name = "precedenze_fotografate_il")
+    private Instant precedenzeFotografateIl;
     @Column(name = "creata_il", nullable = false)
     private Instant creataIl;
     @Column(name = "creata_da")
@@ -107,6 +109,9 @@ class Campagna {
         this.apertaIl = ora;
     }
 
+    void fotografata(Instant ora) { this.precedenzeFotografateIl = ora; }
+
+    Instant getPrecedenzeFotografateIl() { return precedenzeFotografateIl; }
     UUID getId() { return id; }
     String getNome() { return nome; }
     UUID getImpiantoId() { return impiantoId; }

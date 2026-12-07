@@ -41,10 +41,12 @@ class CampagneService {
     private final Clienti clienti;
     private final Autorizzazioni autorizzazioni;
     private final Clock orologio;
+    private final GraduatoriaService graduatoria;
 
     CampagneService(Contesto ctx, CampagnaRepository campagne, CriterioGraduatoriaRepository criteri, CriterioPredefinitoRepository criteriPredefiniti,
                     ImpostazioniCampagneService impostazioni, RichiesteCampagnaRepository richieste, PropostaRepository proposte, RiconfermeService riconferme,
-                    Iscrizioni iscrizioni, Societa societa, Persone persone, Clienti clienti, Autorizzazioni autorizzazioni, Clock orologio) {
+                    Iscrizioni iscrizioni, Societa societa, Persone persone, Clienti clienti, Autorizzazioni autorizzazioni, Clock orologio, GraduatoriaService graduatoria) {
+        this.graduatoria = graduatoria;
         this.ctx = ctx;
         this.campagne = campagne;
         this.criteri = criteri;
@@ -96,7 +98,8 @@ class CampagneService {
     private Dto.CampagnaBreve breve(Campagna c) {
         Contesto.Finestra f = ctx.finestra(c);
         return new Dto.CampagnaBreve(c.getId(), c.getNome(), c.getImpiantoId(), c.getStagioneId(), c.getPeriodoId(), f.periodoNome(), f.dal(), f.al(), c.getStato(),
-            c.getCorsi().size(), c.getApertaIl(), c.getChiusaIl(), contatori(c.getId()));
+            c.getCorsi().size(), c.getApertaIl(), c.getChiusaIl(), contatori(c.getId()), contatoriNuove(c.getId()), c.getPrecedenzeFotografateIl(),
+            richieste.nuoveNonAnnullate(c.getId()) > 0);
     }
 
     Dto.Contatori contatori(UUID campagnaId) {
@@ -120,6 +123,14 @@ class CampagneService {
             n.getOrDefault(StatoRichiesta.RINUNCIATA, 0), n.getOrDefault(StatoRichiesta.ANNULLATA, 0));
     }
 
+    Dto.NuoveContatori contatoriNuove(UUID campagnaId) {
+        Map<StatoRichiesta, Integer> n = new HashMap<>();
+        for (Object[] r : richieste.nuoveContaPerStato(campagnaId)) n.put((StatoRichiesta) r[0], ((Number) r[1]).intValue());
+        int totale = n.entrySet().stream().filter(e -> e.getKey() != StatoRichiesta.ANNULLATA).mapToInt(Map.Entry::getValue).sum();
+        return new Dto.NuoveContatori(totale, n.getOrDefault(StatoRichiesta.IN_GRADUATORIA, 0), n.getOrDefault(StatoRichiesta.PROPOSTA, 0), n.getOrDefault(StatoRichiesta.ACCETTATA, 0),
+            n.getOrDefault(StatoRichiesta.ISCRITTA, 0), n.getOrDefault(StatoRichiesta.SCADUTA, 0), n.getOrDefault(StatoRichiesta.RINUNCIATA, 0));
+    }
+
     private Dto.Campagna completa(Utente u, Campagna c) {
         Contesto.Finestra f = ctx.finestra(c);
         Dto.CampagnaBreve b = breve(c);
@@ -138,9 +149,10 @@ class CampagneService {
         Dto.Azioni azioni = new Dto.Azioni(campagneP && c.getStato() != StatoCampagna.CHIUSA, campagneP && c.getStato() == StatoCampagna.BOZZA,
             campagneP && c.getStato() == StatoCampagna.BOZZA && (!conRiconferme || iscr),
             campagneP && c.getStato() != StatoCampagna.CHIUSA && !f.iniziata() && (c.getStato() == StatoCampagna.BOZZA || iscr),
-            iscr && c.getStato() == StatoCampagna.APERTA);
+            iscr && c.getStato() == StatoCampagna.APERTA, iscr && c.getStato() == StatoCampagna.APERTA,
+            campagneP && c.getStato() != StatoCampagna.CHIUSA && !b.criteriBloccati());
         return new Dto.Campagna(b.id(), b.nome(), b.impiantoId(), b.stagioneId(), b.periodoId(), b.periodoNome(), b.dal(), b.al(), b.stato(), b.apertaIl(), b.chiusaIl(),
-            b.contatori(), f.stagione().nome(), c.getDataRiferimento(), c.getDurataRiconferma(), c.getDurataNuova(), c.getDurataScorrimento(), c.isScadenzaAutomatica(),
+            b.contatori(), b.contatoriNuove(), b.precedenzeFotografateIl(), b.criteriBloccati(), f.stagione().nome(), c.getDataRiferimento(), c.getDurataRiconferma(), c.getDurataNuova(), c.getDurataScorrimento(), c.isScadenzaAutomatica(),
             c.getRifiutoTurno(), c.isFratelliStessoTurno(), c.getPrefisso(), c.getRaccoltaDal(), c.getChiusuraPrecedenze(), cr, righeCorsi(c, f),
             prossima, prossima == null ? 0 : scadenze.get(prossima), azioni);
     }
@@ -153,6 +165,8 @@ class CampagneService {
         for (Object[] r : richieste.contaPerCorsoEStato(c.getId()))
             perCorso.computeIfAbsent((UUID) r[0], k -> new HashMap<>()).put((StatoRichiesta) r[1], ((Number) r[2]).intValue());
         Map<UUID, Set<UUID>> senzaTurno = ctx.senzaTurno(c.getId());
+        Map<UUID, Integer> nuove = new HashMap<>();
+        for (Object[] r : richieste.nuovePerCorso(c.getId())) nuove.put((UUID) r[0], ((Number) r[1]).intValue());
         List<Dto.RigaCorso> out = new ArrayList<>();
         for (UUID id : c.getCorsi()) {
             Iscrizioni.CorsoBreve co = corsi.get(id);
@@ -164,7 +178,7 @@ class CampagneService {
             Map<StatoRichiesta, Integer> n = perCorso.getOrDefault(id, Map.of());
             out.add(new Dto.RigaCorso(id, co.nome(), co.colore(), iscritti.getOrDefault(id, Set.of()).size(),
                 n.getOrDefault(StatoRichiesta.ACCETTATA, 0) + n.getOrDefault(StatoRichiesta.ISCRITTA, 0), n.getOrDefault(StatoRichiesta.RINUNCIATA, 0),
-                n.getOrDefault(StatoRichiesta.DA_PROPORRE, 0), posti, occupati, liberi));
+                n.getOrDefault(StatoRichiesta.DA_PROPORRE, 0), posti, occupati, liberi, nuove.getOrDefault(id, 0), graduatoria.postiPerINuovi(c, f, id)));
         }
         out.sort(Comparator.comparing(Dto.RigaCorso::nome));
         return out;
@@ -205,6 +219,8 @@ class CampagneService {
         if (!bozza && (!c.getImpiantoId().equals(in.impiantoId()) || !c.getStagioneId().equals(in.stagioneId()) || !java.util.Objects.equals(c.getPeriodoId(), in.periodoId())))
             throw new IllegalArgumentException("Non si possono cambiare impianto, stagione o periodo: la campagna è già aperta.\nTutto il resto si può cambiare: per questi serve una campagna nuova.");
         if (bozza && in.impiantoId() != null && !in.impiantoId().equals(c.getImpiantoId())) ctx.richiediCampagne(u, in.impiantoId());
+        if (c.getPrecedenzeFotografateIl() != null && in.chiusuraPrecedenze() != null && !in.chiusuraPrecedenze().equals(c.getChiusuraPrecedenze()))
+            throw new Conflitto("Non si può cambiare la chiusura delle precedenze: le posizioni sono già state fotografate.\nLa data resta com'è: per ordinare diversamente correggi le singole richieste.", "PRECEDENZE_FOTOGRAFATE");
         valida(c, in, false);
         Set<UUID> nuovi = new LinkedHashSet<>(in.corsi());
         for (UUID corso : c.getCorsi())
@@ -253,6 +269,38 @@ class CampagneService {
         c.apri(u.personaId(), orologio.instant());
         campagne.flush();
         return completa(u, c);
+    }
+
+    // ── Criteri della campagna ──────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    List<Dto.Criterio> criteri(Utente u, UUID id) {
+        Campagna c = ctx.campagna(id);
+        ctx.leggere(u, c.getImpiantoId());
+        return criteriDto(c.getId());
+    }
+
+    private List<Dto.Criterio> criteriDto(UUID campagnaId) {
+        List<CriterioGraduatoria> cr = criteri.findByCampagnaIdOrderByPosizione(campagnaId);
+        Map<UUID, String> nomi = clienti.nomiGruppi(cr.stream().map(CriterioGraduatoria::getGruppoId).filter(java.util.Objects::nonNull).toList());
+        return cr.stream().map(x -> new Dto.Criterio(x.getTipo(), x.getGruppoId(), x.getGruppoId() == null ? x.getGruppoNome() : nomi.getOrDefault(x.getGruppoId(), x.getGruppoNome()))).toList();
+    }
+
+    /** I criteri si cambiano finché la campagna non è chiusa e non c'è una richiesta nuova non annullata. */
+    @Transactional
+    List<Dto.Criterio> salvaCriteri(Utente u, UUID id, List<Dto.Criterio> in) {
+        Campagna c = ctx.bloccata(id);
+        ctx.richiediCampagne(u, c.getImpiantoId());
+        if (c.getStato() == StatoCampagna.CHIUSA)
+            throw new Conflitto("Non si possono cambiare i criteri: la campagna «" + c.getNome() + "» è chiusa.\nUna campagna chiusa resta in sola lettura.", "CAMPAGNA_CHIUSA");
+        if (richieste.nuoveNonAnnullate(c.getId()) > 0)
+            throw new Conflitto("Non si possono cambiare i criteri: la campagna ha già richieste nuove.\nI criteri restano come sono: sono già stati dati alle famiglie.", "CRITERI_BLOCCATI");
+        List<CriterioPredefinito> nuovi = impostazioni.controllaCriteri(in == null ? List.of() : in);
+        criteri.deleteAll(criteri.findByCampagnaIdOrderByPosizione(c.getId()));
+        criteri.flush();
+        for (CriterioPredefinito p : nuovi) criteri.save(new CriterioGraduatoria(c.getId(), p));
+        criteri.flush();
+        return criteriDto(c.getId());
     }
 
     // ── Controlli ───────────────────────────────────────────────────────────

@@ -31,9 +31,11 @@ public class ScadenzeCampagne {
     private final TransactionTemplate transazione;
     private final Clock orologio;
     private final String cron;
+    private final GraduatoriaService graduatoria;
 
     ScadenzeCampagne(CampagnaRepository campagne, PropostaRepository proposte, RichiesteCampagnaRepository richieste, Storico storico, TransactionTemplate transazione,
-                     Clock orologio, @Value("${gestionale.campagne.cron:0 5 0 * * *}") String cron) {
+                     Clock orologio, GraduatoriaService graduatoria, @Value("${gestionale.campagne.cron:0 5 0 * * *}") String cron) {
+        this.graduatoria = graduatoria;
         this.campagne = campagne;
         this.proposte = proposte;
         this.richieste = richieste;
@@ -62,6 +64,12 @@ public class ScadenzeCampagne {
         } catch (RuntimeException e) {
             log.error("Scadenze delle campagne non riuscite ({})", quando, e);
         }
+        try {
+            int f = fotografaPrecedenze();
+            if (f > 0) log.info("Precedenze delle campagne ({}): {} campagne fotografate", quando, f);
+        } catch (RuntimeException e) {
+            log.error("Fotografia delle precedenze non riuscita ({})", quando, e);
+        }
     }
 
     /**
@@ -80,6 +88,28 @@ public class ScadenzeCampagne {
                 totale += n == null ? 0 : n;
             } catch (RuntimeException e) {
                 log.error("Scadenze della campagna {} non riuscite", c.getId(), e);
+            }
+        }
+        return totale;
+    }
+
+    /**
+     * Fotografa le precedenze: per ogni campagna aperta con la chiusura passata (oggi dopo il giorno di chiusura) e non ancora
+     * fotografata, salva categoria e posizione delle richieste arrivate entro la chiusura. Senza utente; ripeterla non cambia niente.
+     * Una campagna alla volta, ognuna in una transazione con la riga bloccata.
+     *
+     * @return quante campagne ha fotografato ora
+     */
+    public int fotografaPrecedenze() {
+        LocalDate oggi = LocalDate.now(orologio);
+        int totale = 0;
+        for (Campagna c : campagne.findAll()) {
+            if (c.getStato() != StatoCampagna.APERTA || c.getChiusuraPrecedenze() == null || !oggi.isAfter(c.getChiusuraPrecedenze()) || c.getPrecedenzeFotografateIl() != null) continue;
+            try {
+                Boolean fatta = transazione.execute(t -> graduatoria.fotografa(c.getId()));
+                if (Boolean.TRUE.equals(fatta)) totale++;
+            } catch (RuntimeException e) {
+                log.error("Fotografia delle precedenze della campagna {} non riuscita", c.getId(), e);
             }
         }
         return totale;

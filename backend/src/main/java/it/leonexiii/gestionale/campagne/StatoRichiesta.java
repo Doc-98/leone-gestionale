@@ -15,11 +15,13 @@ enum StatoRichiesta {
     Set<StatoRichiesta> successivi() {
         return switch (this) {
             case DA_PROPORRE -> EnumSet.of(PROPOSTA, ACCETTATA, ISCRITTA, RINUNCIATA, ANNULLATA);
-            case IN_GRADUATORIA -> EnumSet.of(PROPOSTA, IN_ATTESA, CHIUSA, ANNULLATA);
-            case PROPOSTA -> EnumSet.of(ACCETTATA, ISCRITTA, RINUNCIATA, SCADUTA, ANNULLATA);
+            case IN_GRADUATORIA -> EnumSet.of(PROPOSTA, RINUNCIATA, IN_ATTESA, CHIUSA, ANNULLATA);
+            // per una nuova, rifiutare il turno la riporta in graduatoria
+            case PROPOSTA -> EnumSet.of(ACCETTATA, ISCRITTA, RINUNCIATA, SCADUTA, IN_GRADUATORIA, ANNULLATA);
             case ACCETTATA -> EnumSet.of(ISCRITTA, RINUNCIATA, ANNULLATA);
             // ripristinata, oppure risposta arrivata in tempo ma registrata dopo la scadenza
-            case SCADUTA -> EnumSet.of(PROPOSTA, ACCETTATA, ISCRITTA, RINUNCIATA, ANNULLATA);
+            // una riconferma scaduta può rientrare tra le nuove (CHIUSA)
+            case SCADUTA -> EnumSet.of(PROPOSTA, ACCETTATA, ISCRITTA, RINUNCIATA, CHIUSA, ANNULLATA);
             case RINUNCIATA -> EnumSet.of(ANNULLATA);
             case IN_ATTESA -> EnumSet.of(PROPOSTA, CHIUSA, ANNULLATA);
             case CHIUSA -> EnumSet.of(ANNULLATA);

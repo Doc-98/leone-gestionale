@@ -3,7 +3,11 @@ package it.leonexiii.gestionale.campagne;
 import it.leonexiii.gestionale.identita.Utente;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,8 +33,15 @@ class CampagneController {
     private final RiconfermeService riconferme;
     private final RichiesteCampagneService richieste;
     private final AzioniService azioni;
+    private final NuoveRichiesteService nuove;
+    private final GraduatoriaService graduatoria;
+    private final RicevutaDomandaService ricevute;
 
-    CampagneController(CampagneService campagne, RiconfermeService riconferme, RichiesteCampagneService richieste, AzioniService azioni) {
+    CampagneController(CampagneService campagne, RiconfermeService riconferme, RichiesteCampagneService richieste, AzioniService azioni,
+                       NuoveRichiesteService nuove, GraduatoriaService graduatoria, RicevutaDomandaService ricevute) {
+        this.nuove = nuove;
+        this.graduatoria = graduatoria;
+        this.ricevute = ricevute;
         this.campagne = campagne;
         this.riconferme = riconferme;
         this.richieste = richieste;
@@ -165,5 +176,72 @@ class CampagneController {
     @PostMapping("/campagne/richieste/{id}/annulla")
     Dto.Richiesta annulla(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody(required = false) Dto.AnnullaInput in) {
         return azioni.annulla(u, id, in);
+    }
+
+    // ── Fase 2: criteri, richieste nuove, graduatoria, ricevuta, proposta ───
+
+    @GetMapping("/campagne/{id}/criteri")
+    List<Dto.Criterio> criteri(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        return campagne.criteri(u, id);
+    }
+
+    @PutMapping("/campagne/{id}/criteri")
+    List<Dto.Criterio> salvaCriteri(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody List<Dto.Criterio> in) {
+        return campagne.salvaCriteri(u, id, in);
+    }
+
+    @PostMapping("/campagne/{id}/richieste/anteprima")
+    Dto.AnteprimaNuova anteprimaNuova(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.NuovaRichiestaInput in) {
+        return nuove.anteprima(u, id, in);
+    }
+
+    @PostMapping("/campagne/{id}/richieste")
+    @ResponseStatus(HttpStatus.CREATED)
+    Dto.Richiesta creaNuova(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.NuovaRichiestaInput in) {
+        return nuove.crea(u, id, in);
+    }
+
+    @PutMapping("/campagne/richieste/{id}")
+    Dto.Richiesta modificaNuova(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.ModificaRichiestaInput in) {
+        return nuove.modifica(u, id, in);
+    }
+
+    @PostMapping("/campagne/richieste/{id}/categoria")
+    Dto.Richiesta categoria(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.CategoriaInput in) {
+        return nuove.categoria(u, id, in);
+    }
+
+    @GetMapping("/campagne/{id}/graduatoria")
+    Dto.GraduatoriaDto graduatoria(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestParam(required = false) UUID corso) {
+        return graduatoria.graduatoria(u, id, corso);
+    }
+
+    @GetMapping("/campagne/richieste")
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'ISCRIZIONI', 'CAMPAGNE')")
+    List<Dto.RigaRichiesta> perCodice(@AuthenticationPrincipal Utente u, @RequestParam String codice) {
+        return nuove.perCodice(u, codice);
+    }
+
+    @GetMapping("/campagne/richieste/{id}/ricevuta.pdf")
+    ResponseEntity<byte[]> ricevuta(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        RicevutaDomandaService.Pdf pdf = ricevute.pdf(u, id);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(pdf.nome()).build().toString()).body(pdf.dati());
+    }
+
+    @PostMapping("/campagne/richieste/{id}/ricevuta/email")
+    Dto.EsitoRicevutaEmail ricevutaEmail(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        return ricevute.email(u, id);
+    }
+
+    @PostMapping("/campagne/richieste/{id}/proposta")
+    Dto.Richiesta proponi(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.PropostaInput in) {
+        return azioni.proponi(u, id, in);
+    }
+
+    @PostMapping("/campagne/richieste/{id}/rientra-nuova")
+    @ResponseStatus(HttpStatus.CREATED)
+    Dto.Richiesta rientraNuova(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody(required = false) Dto.RientraInput in) {
+        return nuove.rientra(u, id, in);
     }
 }

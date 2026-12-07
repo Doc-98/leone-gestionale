@@ -35,9 +35,11 @@ class RichiesteCampagneService {
     private final Iscrizioni iscrizioni;
     private final Persone persone;
     private final Clienti clienti;
+    private final GraduatoriaService graduatoria;
 
     RichiesteCampagneService(Contesto ctx, RichiesteCampagnaRepository richieste, PropostaRepository proposte, RichiestaEventoRepository eventi, CampagnaRepository campagne,
-                     Iscrizioni iscrizioni, Persone persone, Clienti clienti) {
+                     Iscrizioni iscrizioni, Persone persone, Clienti clienti, GraduatoriaService graduatoria) {
+        this.graduatoria = graduatoria;
         this.ctx = ctx;
         this.richieste = richieste;
         this.proposte = proposte;
@@ -112,7 +114,7 @@ class RichiesteCampagneService {
     private record Carico(Map<UUID, Campagna> campagne, Map<UUID, Contesto.Finestra> finestre, Map<UUID, Persone.PersonaScheda> schede,
                           Map<UUID, Iscrizioni.CorsoBreve> corsi, Map<UUID, List<Proposta>> proposte, Map<UUID, Map<UUID, Contesto.TurnoPosti>> turniPerCampagna,
                           Map<UUID, Iscrizioni.Turno> provenienza, Map<UUID, RichiestaEvento> ultimi, Set<UUID> conEmail, Map<UUID, Clienti.Vantaggi> vantaggi,
-                          LocalDate oggi) {}
+                          Map<String, GraduatoriaService.Calcolo> calcoli, LocalDate oggi) {}
 
     private Carico carica(List<Richiesta> rs) {
         Map<UUID, Campagna> cc = campagne.findAllById(rs.stream().map(Richiesta::getCampagnaId).collect(Collectors.toSet())).stream().collect(Collectors.toMap(Campagna::getId, c -> c));
@@ -134,6 +136,7 @@ class RichiesteCampagneService {
         for (Richiesta r : rs) {
             Set<UUID> l = lezioniPerCampagna.computeIfAbsent(r.getCampagnaId(), x -> new HashSet<>());
             l.addAll(r.getPreferenze());
+            l.addAll(r.getTurniEsclusi());
             pp.getOrDefault(r.getId(), List.of()).forEach(p -> l.addAll(p.getTurni()));
         }
         Map<UUID, Iscrizioni.IscrizioneAttiva> prov = iscrizioni.iscrizioniPerId(rs.stream().map(Richiesta::getIscrizioneProvenienzaId).filter(Objects::nonNull).collect(Collectors.toSet()))
@@ -156,7 +159,12 @@ class RichiesteCampagneService {
         LocalDate oggi = ctx.oggi();
         Map<UUID, Clienti.Vantaggi> vv = new HashMap<>();
         for (UUID p : personeIds) vv.put(p, clienti.vantaggi(p, oggi));
-        return new Carico(cc, ff, schede, corsi, pp, turni, provTurno, ultimi, conEmail, vv, oggi);
+        // la graduatoria di ogni corso con richieste nuove (una volta sola, per tutte le righe)
+        Map<String, GraduatoriaService.Calcolo> calcoli = new HashMap<>();
+        for (Richiesta r : rs)
+            if (r.getTipo() == TipoRichiesta.NUOVA)
+                calcoli.computeIfAbsent(r.getCampagnaId() + "/" + r.getCorsoId(), x -> graduatoria.calcola(cc.get(r.getCampagnaId()), ff.get(r.getCampagnaId()), r.getCorsoId()));
+        return new Carico(cc, ff, schede, corsi, pp, turni, provTurno, ultimi, conEmail, vv, calcoli, oggi);
     }
 
     private static boolean dopo(RichiestaEvento a, RichiestaEvento b) {
@@ -186,7 +194,15 @@ class RichiesteCampagneService {
         return new Dto.RigaRichiesta(r.getId(), c.getId(), c.getNome(), c.getStato(), r.getTipo(), r.getStato(), r.getPersonaId(), p == null ? "?" : p.nome(),
             p == null ? "?" : p.cognome(), eta, r.getDaCorsoId(), da == null ? null : da.nome(), r.getCorsoId(), cor == null ? "?" : cor.nome(), r.getEsitoUsato(),
             r.getVolte(), turno, scadeIl, scadutaDa, corrente == null ? null : corrente.getAvvisataIl(), corrente == null ? null : corrente.getAvvisataCome(),
-            k.conEmail().contains(r.getPersonaId()), gruppo, r.isTardiva(), ult == null ? null : new Dto.UltimoEvento(ult.getTipo(), ult.getRegistratoIl()));
+            k.conEmail().contains(r.getPersonaId()), gruppo, r.isTardiva(), ult == null ? null : new Dto.UltimoEvento(ult.getTipo(), ult.getRegistratoIl()),
+            r.getCodice(), posizione(k, r));
+    }
+
+    private static Integer posizione(Carico k, Richiesta r) {
+        if (r.getTipo() != TipoRichiesta.NUOVA) return null;
+        GraduatoriaService.Calcolo c = k.calcoli().get(r.getCampagnaId() + "/" + r.getCorsoId());
+        Graduatoria.Posizionata p = c == null ? null : c.esito().di(r.getId());
+        return p == null ? null : p.posizione();
     }
 
     /** Il primo turno nell'ordine del piano (giorno della settimana, ora). */
@@ -209,10 +225,28 @@ class RichiesteCampagneService {
         List<Dto.Tutore> tutori = persone.tutoriDi(r.getPersonaId()).stream()
             .map(t -> new Dto.Tutore(t.personaId(), t.nome(), t.cognome(), t.relazione(), t.comunicazioni(), t.email(), t.telefono())).toList();
         Proposta corrente = k.proposte().getOrDefault(r.getId(), List.of()).stream().findFirst().orElse(null);
+        boolean nuova = r.getTipo() == TipoRichiesta.NUOVA;
+        GraduatoriaService.Calcolo calcolo = nuova ? k.calcoli().get(r.getCampagnaId() + "/" + r.getCorsoId()) : null;
+        Dto.Categoria categoria = calcolo == null ? null : graduatoria.categoriaDi(calcolo, r);
+        Dto.SeVerificato se = calcolo == null ? null : graduatoria.seVerificato(calcolo, r);
+        Dto.StessoTurnoDi stesso = null;
+        if (r.getStessoTurnoDi() != null) {
+            Richiesta altra = richieste.findById(r.getStessoTurnoDi()).orElse(null);
+            if (altra != null) stesso = new Dto.StessoTurnoDi(altra.getId(), persone.nomiCompleti(List.of(altra.getPersonaId())).getOrDefault(altra.getPersonaId(), "?"));
+        }
+        List<Dto.GruppoDichiarato> gruppi = clienti.appartenenzeDi(List.of(r.getPersonaId())).stream().filter(Clienti.AppartenenzaDi::dichiarabile)
+            .map(a -> new Dto.GruppoDichiarato(a.appartenenzaId(), a.gruppoId(), a.nome(), a.verificata())).toList();
+        List<Dto.TurnoBreve> esclusi = r.getTurniEsclusi().stream().map(turni::get).filter(Objects::nonNull).map(t -> ctx.vista(t, null, rif, r.getPreferenze())).toList();
+        Richiesta versoR = r.getTipo() == TipoRichiesta.RICONFERMA ? richieste.findByDaRichiestaId(r.getId()).stream().findFirst().orElse(null) : null;
+        UUID verso = versoR == null ? null : versoR.getId();
+        Richiesta daR = r.getDaRichiestaId() == null ? null : richieste.findById(r.getDaRichiestaId()).orElse(null);
         return new Dto.Richiesta(b.id(), b.campagnaId(), b.campagna(), b.campagnaStato(), b.tipo(), b.stato(), b.personaId(), b.nome(), b.cognome(), b.eta(), b.daCorsoId(),
             b.daCorso(), b.corsoId(), b.corso(), b.esito(), b.volte(), b.turno(), b.scadeIl(), b.scadutaDaGiorni(), b.avvisataIl(), b.avvisataCome(), b.conEmail(),
             b.gruppo(), b.tardiva(), b.ultimoEvento(), tutori, preferenze, r.isStessoTurno(), pp.isEmpty() ? null : pp.getFirst(), pp, storico, r.getNota(),
-            r.getIscrizioneId(), r.getAbbonamentoId(), r.getMotivoAnnullo(), azioni(u, c, r, corrente, k.oggi()));
+            r.getIscrizioneId(), r.getAbbonamentoId(), r.getMotivoAnnullo(), azioni(u, c, r, corrente, k.oggi(), k.finestre().get(c.getId())),
+            r.getCodice(), r.getArrivataIl(), r.getCanale(), r.isQualsiasiTurno(), categoria, b.posizione(),
+            calcolo == null ? null : calcolo.esito().righe().size(), se, stesso, gruppi, esclusi, r.getDaRichiestaId(), verso,
+            daR == null ? null : new Dto.RichiestaCollegata(daR.getId(), daR.getCodice()), versoR == null ? null : new Dto.RichiestaCollegata(versoR.getId(), versoR.getCodice()));
     }
 
     private Dto.PropostaDto propostaDto(Proposta p, Map<UUID, Contesto.TurnoPosti> turni, Iscrizioni.Turno rif, Richiesta r) {
@@ -223,15 +257,24 @@ class RichiesteCampagneService {
     }
 
     /** Ciò che l'utente può fare adesso con la richiesta (i controlli veri sono nei servizi). */
-    Dto.AzioniRichiesta azioni(Utente u, Campagna c, Richiesta r, Proposta corrente, LocalDate oggi) {
+    Dto.AzioniRichiesta azioni(Utente u, Campagna c, Richiesta r, Proposta corrente, LocalDate oggi, Contesto.Finestra f) {
         boolean iscr = ctx.puo(u, Permesso.ISCRIZIONI, c.getImpiantoId());
+        boolean camp = ctx.puo(u, Permesso.CAMPAGNE, c.getImpiantoId());
         boolean aperta = c.getStato() == StatoCampagna.APERTA;
         StatoRichiesta s = r.getStato();
+        boolean nuova = r.getTipo() == TipoRichiesta.NUOVA;
         boolean inCorso = iscr && aperta;
         boolean scadutaDaSegnare = inCorso && s == StatoRichiesta.PROPOSTA && corrente != null && corrente.getScadeIl() != null && corrente.getScadeIl().isBefore(oggi);
+        boolean rispondi = inCorso && (s == StatoRichiesta.DA_PROPORRE || s == StatoRichiesta.PROPOSTA || s == StatoRichiesta.ACCETTATA || s == StatoRichiesta.SCADUTA
+            || (nuova && s == StatoRichiesta.IN_GRADUATORIA));
+        boolean entroChiusura = !Graduatoria.dopoChiusura(r.getArrivataIl(), c.getChiusuraPrecedenze());
         return new Dto.AzioniRichiesta(inCorso && s == StatoRichiesta.DA_PROPORRE, inCorso && (s == StatoRichiesta.DA_PROPORRE || s == StatoRichiesta.PROPOSTA),
-            inCorso && (s == StatoRichiesta.DA_PROPORRE || s == StatoRichiesta.PROPOSTA || s == StatoRichiesta.ACCETTATA || s == StatoRichiesta.SCADUTA),
-            inCorso && s == StatoRichiesta.ACCETTATA, inCorso && s == StatoRichiesta.SCADUTA, scadutaDaSegnare, inCorso && s == StatoRichiesta.DA_PROPORRE,
-            iscr && c.getStato() != StatoCampagna.CHIUSA && s != StatoRichiesta.ISCRITTA && s != StatoRichiesta.ANNULLATA, iscr && c.getStato() != StatoCampagna.CHIUSA);
+            rispondi, inCorso && s == StatoRichiesta.ACCETTATA, inCorso && s == StatoRichiesta.SCADUTA, scadutaDaSegnare, inCorso && s == StatoRichiesta.DA_PROPORRE,
+            iscr && c.getStato() != StatoCampagna.CHIUSA && s != StatoRichiesta.ISCRITTA && s != StatoRichiesta.ANNULLATA, iscr && c.getStato() != StatoCampagna.CHIUSA,
+            inCorso && nuova && s == StatoRichiesta.IN_GRADUATORIA,
+            inCorso && nuova && (s == StatoRichiesta.IN_GRADUATORIA || s == StatoRichiesta.PROPOSTA || s == StatoRichiesta.SCADUTA),
+            camp && c.getStato() != StatoCampagna.CHIUSA && nuova && s != StatoRichiesta.ANNULLATA && entroChiusura,
+            inCorso && r.getTipo() == TipoRichiesta.RICONFERMA && s == StatoRichiesta.SCADUTA,
+            iscr && nuova && s != StatoRichiesta.ANNULLATA);
     }
 }

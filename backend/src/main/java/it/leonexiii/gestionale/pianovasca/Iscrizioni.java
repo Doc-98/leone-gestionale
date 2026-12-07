@@ -51,6 +51,9 @@ public class Iscrizioni {
     /** Un'iscrizione (di qualsiasi data) con il suo turno e il corso. {@code al} null = senza fine. */
     public record IscrizioneAttiva(UUID iscrizioneId, UUID lezioneId, UUID corsoId, UUID personaId, LocalDate dal, LocalDate al) {}
 
+    /** Una persona iscritta a un turno di un corso dell'impianto. */
+    public record PersonaInCorso(UUID personaId, UUID corsoId) {}
+
     public record VoceInAttesa(UUID attesaId, UUID lezioneId, UUID personaId, int posizione) {}
 
     private final LezioneRepository lezioni;
@@ -213,5 +216,18 @@ public class Iscrizioni {
     public VoceInAttesa aggiungiInAttesa(Utente u, UUID personaId, UUID lezioneId, String nota) {
         var v = attesaService.aggiungi(u, lezioneId, new AttesaService.NuovaAttesa(personaId, null, nota));
         return new VoceInAttesa(v.id(), lezioneId, v.personaId(), v.posizione());
+    }
+
+    /** Le iscrizioni (persona e corso) a turni di corsi dell'impianto che si accavallano con {@code dal}..{@code al}, per le persone indicate. */
+    @Transactional(readOnly = true)
+    public List<PersonaInCorso> iscrizioniNellImpianto(UUID impiantoId, LocalDate dal, LocalDate al, Collection<UUID> persone) {
+        if (persone.isEmpty()) return List.of();
+        return iscrizioni.nellImpianto(impiantoId, persone, dal, al).stream().map(r -> new PersonaInCorso((UUID) r[0], (UUID) r[1])).toList();
+    }
+
+    /** Le persone (tra quelle indicate) iscritte a un turno di un corso dell'impianto in un giorno qualsiasi di {@code dal}..{@code al}. */
+    @Transactional(readOnly = true)
+    public java.util.Set<UUID> personeIscritteNellImpianto(UUID impiantoId, LocalDate dal, LocalDate al, Collection<UUID> persone) {
+        return iscrizioniNellImpianto(impiantoId, dal, al, persone).stream().map(PersonaInCorso::personaId).collect(Collectors.toSet());
     }
 }

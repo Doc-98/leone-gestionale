@@ -114,7 +114,7 @@ class SocietaEGruppiTest extends ProvaApi {
         var segr = come("segreteria@demo.leone");
         // demo: gli alunni dell'Istituto hanno 7 giorni per rispondere e si possono dichiarare; la precedenza non è più del gruppo
         String elenco = segr.get("/api/gruppi").body();
-        assertThat(elenco).contains("\"giorniPerRispondere\":7").contains("Frequenta la scuola dell'Istituto").contains("\"daVerificare\":1")
+        assertThat(elenco).contains("\"giorniPerRispondere\":7").contains("Frequenta la scuola dell'Istituto").contains("\"daVerificare\":2") /* demo: due dichiarazioni da verificare (una aggiunta dai dati della graduatoria) */
             .doesNotContain("\"precedenza\"").doesNotContain("giorniPerPagare");
 
         // i giorni vanno da 1 a 60; la frase serve se è dichiarabile; i vecchi nomi in ingresso si ignorano
@@ -143,7 +143,7 @@ class SocietaEGruppiTest extends ProvaApi {
         // la dichiarazione di Emma aspetta la verifica; verificata, sparisce dall'elenco
         String da = segr.get("/api/gruppi/da-verificare").body();
         assertThat(da).contains("Emma").contains("Frequenta la scuola dell'Istituto");
-        String appartenenza = da.replaceAll("(?s).*\"appartenenzaId\":\"([^\"]+)\".*", "$1");
+        String appartenenza = da.replaceAll("(?s).*?\"appartenenzaId\":\"([^\"]+)\"[^}]*\"nome\":\"Emma\".*", "$1"); // la demo ha anche altre dichiarazioni da verificare: si prende quella di Emma Fiore
         assertThat(come("staff@demo.leone").post("/api/clienti/appartenenze/" + appartenenza + "/verifica", "{}").statusCode()).isEqualTo(403);
         assertThat(segr.post("/api/clienti/appartenenze/" + appartenenza + "/verifica", "{}").statusCode()).isEqualTo(204);
         assertThat(segr.post("/api/clienti/appartenenze/" + appartenenza + "/verifica", "{}").statusCode()).isEqualTo(409);

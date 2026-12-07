@@ -18,4 +18,9 @@ interface IscrizioneRepository extends JpaRepository<Iscrizione, UUID> {
     List<Iscrizione> findByPersonaIdOrderByDal(UUID personaId);
 
     List<Iscrizione> findByPersonaIdIn(Collection<UUID> persone);
+
+    /** Persona e corso delle iscrizioni a turni dei corsi dell'impianto che toccano il periodo, per le persone indicate. */
+    @Query("select i.personaId, l.corso.id from Iscrizione i, Lezione l where l.id = i.lezioneId and l.corso.impiantoId = :impianto "
+        + "and i.personaId in :persone and i.dal <= :a and (i.al is null or i.al >= :da)")
+    List<Object[]> nellImpianto(UUID impianto, Collection<UUID> persone, LocalDate da, LocalDate a);
 }

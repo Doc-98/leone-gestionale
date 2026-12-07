@@ -106,6 +106,13 @@ public class Clienti {
         public static final Vantaggi NESSUNO = new Vantaggi(null, null);
     }
 
+    /** Un gruppo dichiarabile dalle famiglie, con la frase che vedono. */
+    public record GruppoDichiarabile(UUID gruppoId, String nome, String frase) {}
+
+    /** Un'appartenenza attiva di una persona a un gruppo; {@code verificataIl} è vuoto se nata già verificata dalla segreteria. */
+    public record AppartenenzaDi(UUID appartenenzaId, UUID personaId, UUID gruppoId, String nome, LocalDate dal, boolean verificata,
+                                 LocalDate verificataIl, boolean dichiarabile) {}
+
     private final CertificatoRepository certificati;
     private final TesseramentoRepository tesseramenti;
     private final AbbonamentoRepository abbonamenti;
@@ -116,10 +123,12 @@ public class Clienti {
     private final AppartenenzaGruppoRepository appartenenze;
     private final ConsultazioneRepository consultazioni;
     private final java.time.Clock orologio;
+    private final GruppiService gruppiService;
 
     Clienti(CertificatoRepository certificati, TesseramentoRepository tesseramenti, AbbonamentoRepository abbonamenti,
             IngressoCarnetRepository ingressi, SospensioneRepository sospensioni, Frequenze frequenze,
-            GruppoClientiRepository gruppi, AppartenenzaGruppoRepository appartenenze, ConsultazioneRepository consultazioni, java.time.Clock orologio) {
+            GruppoClientiRepository gruppi, AppartenenzaGruppoRepository appartenenze, ConsultazioneRepository consultazioni, java.time.Clock orologio, GruppiService gruppiService) {
+        this.gruppiService = gruppiService;
         this.consultazioni = consultazioni;
         this.orologio = orologio;
         this.gruppi = gruppi;
@@ -148,6 +157,33 @@ public class Clienti {
         gruppi.findAll().forEach(g -> nomi.put(g.getId(), g.getNome()));
         return appartenenze.attiveDi(personaId).stream()
             .map(a -> new GruppoDi(a.getId(), a.getGruppoId(), nomi.get(a.getGruppoId()), a.getDal(), a.isVerificata())).toList();
+    }
+
+    /** I gruppi che le famiglie possono dichiarare (attivi e dichiarabili), nell'ordine dell'elenco. */
+    @Transactional(readOnly = true)
+    public List<GruppoDichiarabile> gruppiDichiarabili() {
+        return gruppiService.dichiarabili().stream().map(d -> new GruppoDichiarabile(d.gruppoId(), d.nome(), d.frase())).toList();
+    }
+
+    /**
+     * La persona fa parte del gruppo dichiarabile: da verificare, o già verificata da {@code daPersonaId}. Se ne fa già parte non
+     * si duplica. Restituisce l'id dell'appartenenza.
+     */
+    @Transactional
+    public UUID dichiaraGruppo(UUID personaId, UUID gruppoId, boolean verificata, UUID daPersonaId) {
+        return gruppiService.dichiara(personaId, gruppoId, verificata, daPersonaId);
+    }
+
+    /** Le appartenenze attive (oggi o da domani, non chiuse) delle persone indicate, in una volta sola. */
+    @Transactional(readOnly = true)
+    public List<AppartenenzaDi> appartenenzeDi(java.util.Collection<UUID> persone) {
+        Map<UUID, GruppoClienti> perId = gruppiService.gruppiPerId();
+        java.time.ZoneId roma = java.time.ZoneId.of("Europe/Rome");
+        return gruppiService.attiveDiTutti(persone).stream().filter(a -> a.getGruppoId() != null && perId.containsKey(a.getGruppoId())).map(a -> {
+            GruppoClienti g = perId.get(a.getGruppoId());
+            return new AppartenenzaDi(a.getId(), a.getPersonaId(), g.getId(), g.getNome(), a.getDal(), a.isVerificata(),
+                a.getVerificataIl() == null ? null : a.getVerificataIl().atZone(roma).toLocalDate(), g.isDichiarabile());
+        }).toList();
     }
 
     /** Vedi {@link Vantaggi}. */
