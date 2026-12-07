@@ -13,6 +13,9 @@ interface AppartenenzaGruppoRepository extends JpaRepository<AppartenenzaGruppo,
     @Query("select a from AppartenenzaGruppo a where a.gruppoId = :gruppoId and a.al is null order by a.dal")
     List<AppartenenzaGruppo> attiveDelGruppo(UUID gruppoId);
 
+    @Query("select a from AppartenenzaGruppo a where a.personaId in :persone and a.al is null")
+    List<AppartenenzaGruppo> attiveDiPersone(java.util.Collection<UUID> persone);
+
     @Query("select a.gruppoId, count(a) from AppartenenzaGruppo a where a.al is null group by a.gruppoId")
     List<Object[]> contaAttive();
 

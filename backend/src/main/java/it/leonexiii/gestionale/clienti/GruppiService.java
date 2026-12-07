@@ -213,11 +213,46 @@ class GruppiService {
     /** Una famiglia dichiara di far parte di un gruppo dichiarabile: nasce da verificare (serve alle richieste, ADR 0026). */
     @Transactional
     UUID dichiara(UUID personaId, UUID gruppoId) {
+        return dichiara(personaId, gruppoId, false, null);
+    }
+
+    /**
+     * Come sopra; con {@code verificata} la segreteria la segna subito verificata (da {@code daPersonaId}). Un gruppo già della
+     * persona non si duplica: se era da verificare e ora si verifica, si verifica.
+     */
+    @Transactional
+    UUID dichiara(UUID personaId, UUID gruppoId, boolean verificata, UUID daPersonaId) {
         GruppoClienti g = gruppoBloccato(gruppoId);
-        if (!g.isAttivo() || !g.isDichiarabile()) throw new Conflitto("Questo gruppo non si può dichiarare.");
-        return appartenenze.attiveDi(personaId).stream().filter(a -> gruppoId.equals(a.getGruppoId())).findFirst()
-            .map(AppartenenzaGruppo::getId)
-            .orElseGet(() -> appartenenze.saveAndFlush(AppartenenzaGruppo.dichiarata(gruppoId, personaId, LocalDate.now(orologio))).getId());
+        if (!g.isAttivo() || !g.isDichiarabile()) throw new Conflitto("Non si può dichiarare questo gruppo: «" + g.getNome() + "» non è dichiarabile.\nScegli un gruppo tra quelli che le famiglie possono dichiarare.");
+        AppartenenzaGruppo esistente = appartenenze.attiveDi(personaId).stream().filter(a -> gruppoId.equals(a.getGruppoId())).findFirst().orElse(null);
+        if (esistente != null) {
+            if (verificata && !esistente.isVerificata()) esistente.verifica(daPersonaId, orologio.instant());
+            appartenenze.flush();
+            return esistente.getId();
+        }
+        AppartenenzaGruppo nuova = AppartenenzaGruppo.dichiarata(gruppoId, personaId, LocalDate.now(orologio));
+        if (verificata) nuova.verifica(daPersonaId, orologio.instant());
+        return appartenenze.saveAndFlush(nuova).getId();
+    }
+
+    record Dichiarabile(UUID gruppoId, String nome, String frase) {}
+
+    @Transactional(readOnly = true)
+    List<Dichiarabile> dichiarabili() {
+        return gruppi.findAllByOrderByOrdineAscNomeAsc().stream().filter(g -> g.isAttivo() && g.isDichiarabile())
+            .map(g -> new Dichiarabile(g.getId(), g.getNome(), g.getFraseDichiarazione())).toList();
+    }
+
+    @Transactional(readOnly = true)
+    List<AppartenenzaGruppo> attiveDiTutti(java.util.Collection<UUID> persone) {
+        return persone.isEmpty() ? List.of() : appartenenze.attiveDiPersone(persone);
+    }
+
+    @Transactional(readOnly = true)
+    Map<UUID, GruppoClienti> gruppiPerId() {
+        Map<UUID, GruppoClienti> m = new HashMap<>();
+        gruppi.findAll().forEach(g -> m.put(g.getId(), g));
+        return m;
     }
 
     private static void applicaVantaggi(GruppoClienti g, NuovoGruppo in) {

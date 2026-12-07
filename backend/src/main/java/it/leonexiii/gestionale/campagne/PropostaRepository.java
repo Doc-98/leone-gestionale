@@ -57,4 +57,21 @@ interface PropostaRepository extends JpaRepository<Proposta, UUID> {
         ) x
         """, nativeQuery = true)
     int richiesteDelTurno(@Param("lezione") UUID lezione);
+
+    /** Chi ha una proposta di RICONFERMA in bozza, aperta o accettata (in questa campagna) sui turni indicati: turno, persona. */
+    @Query(value = """
+        select pt.lezione_id, r.persona_id
+        from proposta p join richiesta r on r.id = p.richiesta_id join proposta_turno pt on pt.proposta_id = p.id
+        where r.campagna_id = :campagna and r.tipo = 'RICONFERMA' and p.stato in ('BOZZA', 'APERTA', 'ACCETTATA') and pt.lezione_id in (:lezioni)
+        """, nativeQuery = true)
+    List<Object[]> riconfermeSuiTurni(@Param("campagna") UUID campagna, @Param("lezioni") Collection<UUID> lezioni);
+
+    /** Le persone con una proposta di RICONFERMA senza turno nel corso (posto nel livello): corso, persona. */
+    @Query(value = """
+        select r.corso_id, r.persona_id
+        from proposta p join richiesta r on r.id = p.richiesta_id
+        where r.campagna_id = :campagna and r.tipo = 'RICONFERMA' and p.stato in ('BOZZA', 'APERTA', 'ACCETTATA')
+              and not exists (select 1 from proposta_turno pt where pt.proposta_id = p.id)
+        """, nativeQuery = true)
+    List<Object[]> riconfermeSenzaTurno(@Param("campagna") UUID campagna);
 }

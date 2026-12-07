@@ -29,6 +29,18 @@ final class Dto {
 
     record Persona(UUID personaId, String nome) {}
 
+    // ── Graduatoria (fase 2) ────────────────────────────────────────────────
+
+    /** Una categoria della graduatoria. {@code motivo} è solo per lo staff (mai nella ricevuta); {@code corretta}: corretta a mano. */
+    record Categoria(int indice, TipoCategoria tipo, String nome, String motivo, boolean corretta) {}
+
+    /** Dove andrebbe la richiesta se i gruppi dichiarati e non ancora verificati lo fossero. */
+    record SeVerificato(Categoria categoria, int posizione) {}
+
+    record GruppoDichiarato(UUID appartenenzaId, UUID gruppoId, String nome, boolean verificata) {}
+
+    record NuoveContatori(int totale, int inGraduatoria, int proposte, int accettate, int iscritte, int scadute, int rinunciate) {}
+
     record Evento(UUID id, TipoEvento tipo, Instant registratoIl, Persona registratoDa, LocalDate giorno, Canale canale, String nota,
                   boolean perContoDellaFamiglia) {}
 
@@ -53,15 +65,17 @@ final class Dto {
                          Boolean fratelliStessoTurno, String prefisso, LocalDate raccoltaDal, LocalDate chiusuraPrecedenze) {}
 
     record CampagnaBreve(UUID id, String nome, UUID impiantoId, UUID stagioneId, UUID periodoId, String periodoNome, LocalDate dal, LocalDate al,
-                         StatoCampagna stato, int corsi, Instant apertaIl, Instant chiusaIl, Contatori contatori) {}
+                         StatoCampagna stato, int corsi, Instant apertaIl, Instant chiusaIl, Contatori contatori,
+                         NuoveContatori contatoriNuove, Instant precedenzeFotografateIl, boolean criteriBloccati) {}
 
     record RigaCorso(UUID corsoId, String nome, String colore, int iscrittiAlRiferimento, int confermati, int rinunce, int daProporre,
-                     Integer posti, int occupati, Integer liberi) {}
+                     Integer posti, int occupati, Integer liberi, int nuove, Integer postiPerINuovi) {}
 
-    record Azioni(boolean modifica, boolean elimina, boolean apri, boolean prepara, boolean invia) {}
+    record Azioni(boolean modifica, boolean elimina, boolean apri, boolean prepara, boolean invia, boolean nuovaRichiesta, boolean criteri) {}
 
     record Campagna(UUID id, String nome, UUID impiantoId, UUID stagioneId, UUID periodoId, String periodoNome, LocalDate dal, LocalDate al,
                     StatoCampagna stato, Instant apertaIl, Instant chiusaIl, Contatori contatori,
+                    NuoveContatori contatoriNuove, Instant precedenzeFotografateIl, boolean criteriBloccati,
                     String stagioneNome, LocalDate dataRiferimento, int durataRiconferma, int durataNuova, int durataScorrimento,
                     boolean scadenzaAutomatica, RifiutoTurno rifiutoTurno, boolean fratelliStessoTurno, String prefisso,
                     LocalDate raccoltaDal, LocalDate chiusuraPrecedenze, List<Criterio> criteri, List<RigaCorso> corsi,
@@ -99,19 +113,29 @@ final class Dto {
     record RigaRichiesta(UUID id, UUID campagnaId, String campagna, StatoCampagna campagnaStato, TipoRichiesta tipo, StatoRichiesta stato,
                          UUID personaId, String nome, String cognome, Integer eta, UUID daCorsoId, String daCorso, UUID corsoId, String corso,
                          String esito, int volte, TurnoBreve turno, LocalDate scadeIl, Long scadutaDaGiorni, Instant avvisataIl, String avvisataCome,
-                         boolean conEmail, GruppoRichiesta gruppo, boolean tardiva, UltimoEvento ultimoEvento) {}
+                         boolean conEmail, GruppoRichiesta gruppo, boolean tardiva, UltimoEvento ultimoEvento,
+                         String codice, Integer posizione) {}
 
     record Tutore(UUID personaId, String nome, String cognome, String relazione, boolean comunicazioni, String email, String telefono) {}
 
     record AzioniRichiesta(boolean invia, boolean avvisata, boolean rispondi, boolean iscrivi, boolean ripristina, boolean segnaScaduta,
-                           boolean cambiaCorso, boolean annulla, boolean nota) {}
+                           boolean cambiaCorso, boolean annulla, boolean nota,
+                           boolean proponi, boolean modifica, boolean categoria, boolean rientraNuova, boolean ricevuta) {}
+
+    record StessoTurnoDi(UUID richiestaId, String nome) {}
 
     record Richiesta(UUID id, UUID campagnaId, String campagna, StatoCampagna campagnaStato, TipoRichiesta tipo, StatoRichiesta stato,
                      UUID personaId, String nome, String cognome, Integer eta, UUID daCorsoId, String daCorso, UUID corsoId, String corso,
                      String esito, int volte, TurnoBreve turno, LocalDate scadeIl, Long scadutaDaGiorni, Instant avvisataIl, String avvisataCome,
                      boolean conEmail, GruppoRichiesta gruppo, boolean tardiva, UltimoEvento ultimoEvento,
                      List<Tutore> tutori, List<TurnoBreve> preferenze, boolean stessoTurno, PropostaDto proposta, List<PropostaDto> proposte,
-                     List<Evento> storico, String nota, UUID iscrizioneId, UUID abbonamentoId, String motivoAnnullo, AzioniRichiesta azioni) {}
+                     List<Evento> storico, String nota, UUID iscrizioneId, UUID abbonamentoId, String motivoAnnullo, AzioniRichiesta azioni,
+                     String codice, Instant arrivataIl, Canale canale, boolean qualsiasiTurno, Categoria categoria, Integer posizione,
+                     Integer totaleInGraduatoria, SeVerificato seVerificato, StessoTurnoDi stessoTurnoDi, List<GruppoDichiarato> gruppiDichiarati,
+                     List<TurnoBreve> turniEsclusi, UUID daRichiestaId, UUID versoRichiestaId, RichiestaCollegata daRichiesta, RichiestaCollegata versoRichiesta) {}
+
+    /** La richiesta all'altro capo di un rientro: l'id e il suo codice di domanda (null se è una riconferma, che il codice non ce l'ha). */
+    record RichiestaCollegata(UUID id, String codice) {}
 
     // ── Azioni ──────────────────────────────────────────────────────────────
 
@@ -149,4 +173,45 @@ final class Dto {
     record AbbonamentoIscrizione(List<Offerta> offerte, AbbonamentoProposto proposta) {}
 
     record DatiIscrizione(LocalDate dal, LocalDate al, int volte, List<TurnoBreve> turni, AbbonamentoIscrizione abbonamento) {}
+
+    // ── Fase 2: richieste nuove, graduatoria, ricevuta, proposta ────────────
+
+    record GruppoInput(UUID gruppoId, boolean verificato) {}
+
+    /** Una persona esistente ({@code personaId}) oppure nuova ({@code nuovaPersona}). */
+    record NuovaPersona(String nome, String cognome, LocalDate dataNascita) {}
+
+    record PersonaInput(UUID personaId, NuovaPersona nuovaPersona) {}
+
+    record NuovaRichiestaInput(PersonaInput persona, UUID richiedenteId, UUID corsoId, Integer volte, List<UUID> preferenze, Boolean qualsiasiTurno,
+                               UUID stessoTurnoDi, List<GruppoInput> gruppi, Canale canale, Instant arrivataIl, String nota, Boolean confermaPeggiorano) {}
+
+    record ModificaRichiestaInput(Integer volte, List<UUID> preferenze, Boolean qualsiasiTurno, UUID stessoTurnoDi, UUID richiedenteId,
+                                  List<GruppoInput> gruppi, Instant arrivataIl, String nota, Boolean confermaPeggiorano, Boolean togliStessoTurnoDi, Boolean togliRichiedente) {}
+
+    record CategoriaInput(Integer indice, String nota, Boolean confermaPeggiorano) {}
+
+    enum AvvisoNuova { GIA_RICHIESTA, HA_RICONFERMA, RACCOLTA_NON_APERTA, PRECEDENZE_CHIUSE }
+
+    record FratelloRichiesta(UUID richiestaId, UUID personaId, String nome, String corso, TurnoBreve turno) {}
+
+    record GruppoDichiarabile(UUID gruppoId, String nome, String frase, GruppoDichiarato appartenenza) {}
+
+    record AnteprimaNuova(Categoria categoria, int posizione, int totale, Integer postiPerINuovi, SeVerificato seVerificato,
+                          List<FratelloRichiesta> fratelli, List<GruppoDichiarabile> gruppiDichiarabili, List<AvvisoNuova> avvisi) {}
+
+    record BandoCategoria(int indice, TipoCategoria tipo, String nome, int quante) {}
+
+    record RigaGraduatoria(UUID richiestaId, Integer posizione, Categoria categoria, String codice, UUID personaId, String nome, String cognome, Integer eta,
+                           Instant arrivataIl, Canale canale, int volte, List<TurnoBreve> preferenze, boolean qualsiasiTurno, StatoRichiesta stato,
+                           LocalDate scadeIl, boolean entroIPosti, List<String> daVerificare) {}
+
+    record GraduatoriaDto(UUID campagnaId, UUID corsoId, String corso, LocalDate chiusuraPrecedenze, Instant precedenzeFotografateIl, boolean definitiva,
+                          Integer postiPerINuovi, int totale, List<BandoCategoria> categorie, List<RigaGraduatoria> righe, List<RigaGraduatoria> fuori) {}
+
+    record PropostaInput(List<UUID> turni, LocalDate scadeIl, String modo, String oggetto, String testo, Canale canale, LocalDate giorno, Boolean soprannumero) {}
+
+    record RientraInput(Canale canale, String nota) {}
+
+    record EsitoRicevutaEmail(String stato, List<String> destinatari) {}
 }

@@ -60,11 +60,13 @@ class AzioniService {
     private final Autorizzazioni autorizzazioni;
     private final Clock orologio;
     private final TransactionTemplate transazione;
+    private final ImpostazioniCampagneService impostazioni;
 
     AzioniService(Contesto ctx, RichiesteCampagneService vista, RichiesteCampagnaRepository richieste, PropostaRepository proposte, Storico storico, Iscrizioni iscrizioni,
                   AbbonamentiListino abbonamenti, Listino listino, Clienti clienti, Persone persone, Posta posta, Societa societa,
-                  Autorizzazioni autorizzazioni, Clock orologio, TransactionTemplate transazione) {
+                  Autorizzazioni autorizzazioni, Clock orologio, TransactionTemplate transazione, ImpostazioniCampagneService impostazioni) {
         this.transazione = transazione;
+        this.impostazioni = impostazioni;
         this.ctx = ctx;
         this.vista = vista;
         this.richieste = richieste;
@@ -99,6 +101,10 @@ class AzioniService {
 
     private Proposta corrente(Richiesta r) {
         return proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().findFirst().orElseThrow(() -> new IllegalStateException("La richiesta non ha proposte."));
+    }
+
+    private Proposta correnteONull(Richiesta r) {
+        return proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().findFirst().orElse(null);
     }
 
     private Dto.Richiesta esito(Utente u, K k) {
@@ -261,19 +267,23 @@ class AzioniService {
         Campagna c = k.c();
         Richiesta r = k.r();
         LocalDate oggi = k.f().oggi();
-        if (in == null || (!"CONFERMA".equals(in.esito()) && !"RINUNCIA".equals(in.esito())))
-            throw new IllegalArgumentException("Non si può registrare la risposta: manca l'esito.\nScegli «conferma» o «rinuncia»: poi registra di nuovo.");
+        if (in == null || (!"CONFERMA".equals(in.esito()) && !"RINUNCIA".equals(in.esito()) && !"RIFIUTA_TURNO".equals(in.esito())))
+            throw new IllegalArgumentException("Non si può registrare la risposta: manca l'esito.\nScegli «conferma», «rinuncia» o «rifiuta il turno»: poi registra di nuovo.");
+        boolean rifiuta = "RIFIUTA_TURNO".equals(in.esito());
+        if (rifiuta && r.getTipo() != TipoRichiesta.NUOVA)
+            throw new IllegalArgumentException("Non si può registrare il rifiuto del turno: una riconferma non ha un turno da rifiutare.\nPer lasciare il posto registra la rinuncia.");
         boolean conferma = "CONFERMA".equals(in.esito());
         if (in.canale() == null || in.canale() == Canale.APP)
             throw new IllegalArgumentException("Non si può registrare la risposta: manca il canale.\nScegli come ha risposto la famiglia: sportello, telefono, email o modulo.");
         giornoValido(in.giorno(), oggi);
         LocalDate giorno = in.giorno() != null ? in.giorno() : oggi;
         String nota = nota(in.nota());
+        if (rifiuta) return rifiutaTurno(u, k, in, giorno, nota);
         if (in.iscrivi() != null && !conferma)
             throw new IllegalArgumentException("Non si può iscrivere con una rinuncia.\nScegli «conferma»: oppure togli l'iscrizione dal foglio.");
         List<Contesto.TurnoPosti> validi = ctx.turniDelCorso(r.getCorsoId(), k.f());
         if (in.turni() != null) validaTurni(in.turni(), validi);
-        Proposta p = corrente(r);
+        Proposta p = correnteONull(r);
         StatoRichiesta stato = r.getStato();
         if (stato == StatoRichiesta.SCADUTA) {
             if (p.getScadeIl() == null || giorno.isAfter(p.getScadeIl()))
@@ -295,7 +305,8 @@ class AzioniService {
             }
             r.passaA(StatoRichiesta.PROPOSTA, "registrare la risposta");
             p.stato(StatoProposta.APERTA); // la risposta arrivata in tempo rende valida la proposta
-        } else if (stato != StatoRichiesta.DA_PROPORRE && stato != StatoRichiesta.PROPOSTA && !(stato == StatoRichiesta.ACCETTATA && !conferma))
+        } else if (stato != StatoRichiesta.DA_PROPORRE && stato != StatoRichiesta.PROPOSTA && !(stato == StatoRichiesta.ACCETTATA && !conferma)
+            && !(stato == StatoRichiesta.IN_GRADUATORIA && !conferma))
             throw new Conflitto("Non si può registrare " + (conferma ? "la conferma" : "la rinuncia") + ": la richiesta è " + stato.testo() + ".\n"
                 + (stato == StatoRichiesta.ACCETTATA ? "È già confermata: per iscrivere usa «Iscrivi»." : "Controlla lo stato nella scheda della richiesta: aggiorna la pagina se è cambiato."), "STATO_NON_VALIDO");
         if (in.turni() != null) {
@@ -313,12 +324,126 @@ class AzioniService {
             }
         } else {
             r.passaA(StatoRichiesta.RINUNCIATA, "registrare la rinuncia");
-            p.stato(StatoProposta.RIFIUTATA);
+            if (p != null && p.getStato() != StatoProposta.RIFIUTATA && p.getStato() != StatoProposta.RITIRATA) p.stato(StatoProposta.RIFIUTATA);
             storico.scrivi(r.getId(), TipoEvento.RINUNCIA, u, giorno, in.canale(), nota, true);
         }
         richieste.flush();
         proposte.flush();
         return esito(u, k);
+    }
+
+    /**
+     * Una richiesta nuova rifiuta il turno proposto (non la domanda). Con «resta in graduatoria» (impostazione della campagna) torna in
+     * graduatoria e quei turni non le si propongono più; con «esce» diventa rinunciata.
+     */
+    private Dto.Richiesta rifiutaTurno(Utente u, K k, Dto.RispostaInput in, LocalDate giorno, String nota) {
+        Richiesta r = k.r();
+        if (in.iscrivi() != null)
+            throw new IllegalArgumentException("Non si può iscrivere rifiutando il turno.\nScegli «conferma»: oppure togli l'iscrizione dal foglio.");
+        if (r.getStato() != StatoRichiesta.PROPOSTA)
+            throw new Conflitto("Non si può registrare il rifiuto del turno: la richiesta è " + r.getStato().testo() + ".\nSi rifiuta un turno solo quando c'è una proposta aperta: aggiorna la pagina se è cambiato.", "STATO_NON_VALIDO");
+        Proposta p = corrente(r);
+        if (p.getStato() != StatoProposta.APERTA)
+            throw new Conflitto("Non si può registrare il rifiuto del turno: la proposta non è aperta.\nControlla lo stato nella scheda della richiesta: aggiorna la pagina se è cambiato.", "STATO_NON_VALIDO");
+        p.stato(StatoProposta.RIFIUTATA);
+        if (k.c().getRifiutoTurno() == RifiutoTurno.RESTA) {
+            r.getTurniEsclusi().addAll(p.getTurni());
+            List<UUID> restano = r.getPreferenze().stream().filter(l -> !p.getTurni().contains(l)).toList();
+            r.getPreferenze().clear();
+            richieste.saveAndFlush(r);
+            r.getPreferenze().addAll(restano);
+            r.passaA(StatoRichiesta.IN_GRADUATORIA, "registrare il rifiuto del turno");
+        } else r.passaA(StatoRichiesta.RINUNCIATA, "registrare il rifiuto del turno");
+        storico.scrivi(r.getId(), TipoEvento.RIFIUTO_TURNO, u, giorno, in.canale(), nota, true);
+        richieste.flush();
+        proposte.flush();
+        return esito(u, k);
+    }
+
+    // ── Proposta di un turno a una richiesta nuova ──────────────────────────
+
+    /**
+     * Propone uno o più turni (tanti quante le volte) a una richiesta nuova in graduatoria: la proposta nasce aperta, senza bozza. Per email
+     * o a voce. Si salva in una transazione; l'email parte dopo il commit (come per l'invio delle riconferme): se non c'è un indirizzo si risponde
+     * prima 409 {@code SENZA_EMAIL} senza salvare niente, e se la posta poi non parte la proposta resta, con una nota nello storico.
+     */
+    Dto.Richiesta proponi(Utente u, UUID id, Dto.PropostaInput in) {
+        PropostaPreparata fase = transazione.execute(st -> preparaProposta(u, id, in));
+        if (fase.email() != null) {
+            DaInviare d = fase.email();
+            Posta.Esito e = posta.invia(d.personaId(), d.destinatari(), d.oggetto(), d.testo(), u.personaId());
+            if (e.stato() != Posta.Stato.INVIATA && e.stato() != Posta.Stato.NON_INVIATA)
+                transazione.executeWithoutResult(st -> storico.scrivi(d.richiestaId(), TipoEvento.NOTA, u, null, Canale.EMAIL,
+                    "L'email non è partita: avvisa la famiglia a voce o per telefono.", false));
+        }
+        return transazione.execute(st -> vista.dettaglio(u, id));
+    }
+
+    private record PropostaPreparata(Dto.Richiesta richiesta, DaInviare email) {}
+
+    private PropostaPreparata preparaProposta(Utente u, UUID id, Dto.PropostaInput in) {
+        DaInviare daInviare = null;
+        K k = apri(u, id, false);
+        Campagna c = k.c();
+        Richiesta r = k.r();
+        LocalDate oggi = k.f().oggi();
+        if (r.getTipo() != TipoRichiesta.NUOVA || r.getStato() != StatoRichiesta.IN_GRADUATORIA)
+            throw new Conflitto("Non si può proporre un turno: la richiesta è " + (r.getTipo() == TipoRichiesta.NUOVA ? r.getStato().testo() : "una riconferma") + ".\n"
+                + "Si propone un turno solo a una richiesta nuova in graduatoria: aggiorna la pagina se è cambiato.", "STATO_NON_VALIDO");
+        if (in == null) throw new IllegalArgumentException("Non si può proporre il turno: manca il contenuto.\nRicarica la pagina: poi riprova.");
+        boolean email = "EMAIL".equals(in.modo());
+        if (!email && !"A_VOCE".equals(in.modo()))
+            throw new IllegalArgumentException("Non si può proporre il turno: manca il modo.\nScegli «email» oppure «a voce»: poi riprova.");
+        List<UUID> turni = in.turni() == null ? List.of() : in.turni();
+        if (turni.size() != r.getVolte() || new HashSet<>(turni).size() != turni.size())
+            throw new IllegalArgumentException("Non si può proporre il turno: i turni devono essere " + r.getVolte() + (r.getVolte() == 1 ? " (una volta a settimana)" : " (le volte a settimana)") + ", tutti diversi.\nScegli i turni giusti: poi riprova.");
+        List<Contesto.TurnoPosti> validi = ctx.turniDelCorso(r.getCorsoId(), k.f());
+        validaTurni(turni, validi);
+        if (in.scadeIl() != null && in.scadeIl().isBefore(oggi))
+            throw new IllegalArgumentException("Non si può proporre il turno: la scadenza è già passata.\nScegli una scadenza da oggi in poi: poi riprova.");
+        if (email && in.oggetto() != null && in.testo() != null && (in.oggetto().isBlank() || in.testo().isBlank()))
+            throw new IllegalArgumentException("Non si può inviare l'email: l'oggetto o il testo è vuoto.\nScrivili entrambi: oppure lascia vuoti entrambi per usare il testo di partenza.");
+        Canale canale = in.canale();
+        if (!email) {
+            if (canale != Canale.TELEFONO && canale != Canale.SPORTELLO)
+                throw new IllegalArgumentException("Non si può registrare l'avviso a voce: manca il canale.\nScegli «telefono» o «sportello»: poi riprova.");
+            giornoValido(in.giorno(), oggi);
+        }
+        for (UUID l : turni)
+            if (r.getTurniEsclusi().contains(l))
+                throw new Conflitto("Non si può proporre il turno " + l + ": la famiglia lo ha già rifiutato.\nScegli un altro turno: oppure rimettilo tra le preferenze dalla modifica della richiesta.", "TURNO_ESCLUSO");
+        boolean sopra = Boolean.TRUE.equals(in.soprannumero());
+        Map<UUID, Contesto.TurnoPosti> perId = validi.stream().collect(Collectors.toMap(Contesto.TurnoPosti::lezioneId, t -> t));
+        for (UUID l : turni) {
+            PostiCampagna.Turno t = perId.get(l).posti().senza(r.getPersonaId());
+            if (!sopra && t.liberi() != null && t.liberi() < 1)
+                throw new Conflitto("Non si può proporre: il turno " + descrizione(perId.get(l)) + " è al completo (turno " + l + ").\nScegli un altro turno: oppure conferma il soprannumero.", "TURNO_PIENO");
+        }
+        Persone.PersonaScheda persona = persone.schede(List.of(r.getPersonaId())).get(r.getPersonaId());
+        List<String> dest = email ? persone.destinatari(List.of(r.getPersonaId())).getOrDefault(r.getPersonaId(), List.of()) : List.of();
+        if (email && dest.isEmpty())
+            throw new Conflitto("Non si può inviare l'email: " + persona.nomeCompleto() + " non ha un indirizzo email.\nAvvisa la famiglia a voce o per telefono: poi scegli «a voce».", "SENZA_EMAIL");
+        LocalDate scade = in.scadeIl() != null ? in.scadeIl() : scadenzaDiBase(c, r, oggi);
+        List<Proposta> prima = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId());
+        Proposta p = new Proposta(r.getId(), prima.isEmpty() ? 1 : prima.getFirst().getNumero() + 1, TipoProposta.NUOVA, StatoProposta.BOZZA, new LinkedHashSet<>(turni), u.personaId(), orologio.instant());
+        p.apri(scade, orologio.instant());
+        proposte.saveAndFlush(p);
+        r.passaA(StatoRichiesta.PROPOSTA, "proporre il turno");
+        if (email) {
+            String[] modello = impostazioni.riga().proposta();
+            boolean suo = in.oggetto() != null && in.testo() != null;
+            Iscrizioni.CorsoBreve corso = iscrizioni.corsi(List.of(r.getCorsoId())).stream().findFirst().orElse(null);
+            String oggetto = segnaposto(suo ? in.oggetto() : modello[0], persona, corso, p, scade, ctx);
+            String testo = segnaposto(suo ? in.testo() : modello[1], persona, corso, p, scade, ctx);
+            daInviare = new DaInviare(r.getId(), r.getPersonaId(), String.join(", ", dest), oggetto, testo, persona.nomeCompleto());
+            storico.scrivi(r.getId(), TipoEvento.INVIATA, u, oggi, Canale.EMAIL, null, false);
+        } else {
+            p.avvisata(orologio.instant(), "A_VOCE");
+            storico.scrivi(r.getId(), TipoEvento.AVVISATA, u, in.giorno() != null ? in.giorno() : oggi, canale, null, false);
+        }
+        richieste.flush();
+        proposte.flush();
+        return new PropostaPreparata(esito(u, k), daInviare);
     }
 
     private static void validaTurni(List<UUID> turni, List<Contesto.TurnoPosti> validi) {

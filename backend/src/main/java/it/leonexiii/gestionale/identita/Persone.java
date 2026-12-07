@@ -113,6 +113,27 @@ public class Persone {
             .sorted(java.util.Comparator.comparing(Familiare::cognome).thenComparing(Familiare::nome)).toList();
     }
 
+    /** Come {@link #fratelliDi} per più persone insieme: per ognuna gli id di chi ha almeno un tutore in comune (poche query in tutto). */
+    @Transactional(readOnly = true)
+    public Map<UUID, Set<UUID>> fratelliDiTutti(Collection<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        List<Legame> suoi = legami.attiviDi(ids);
+        Map<UUID, Set<UUID>> tutoriDi = new java.util.HashMap<>();
+        suoi.forEach(l -> tutoriDi.computeIfAbsent(l.getPersonaId(), k -> new java.util.HashSet<>()).add(l.getTutoreId()));
+        Map<UUID, Set<UUID>> assistitiDi = new java.util.HashMap<>();
+        if (!tutoriDi.isEmpty())
+            legami.attiviCome(tutoriDi.values().stream().flatMap(Set::stream).collect(Collectors.toSet()))
+                .forEach(l -> assistitiDi.computeIfAbsent(l.getTutoreId(), k -> new java.util.HashSet<>()).add(l.getPersonaId()));
+        Map<UUID, Set<UUID>> out = new java.util.HashMap<>();
+        for (UUID id : ids) {
+            Set<UUID> fr = new java.util.HashSet<>();
+            for (UUID t : tutoriDi.getOrDefault(id, Set.of())) fr.addAll(assistitiDi.getOrDefault(t, Set.of()));
+            fr.remove(id);
+            out.put(id, fr);
+        }
+        return out;
+    }
+
     private static Familiare familiare(Legame l, Persona p) {
         return new Familiare(l.getId(), p.getId(), p.getNome(), p.getCognome(), p.getDataNascita(), l.getRelazione(), l.isComunicazioni(), l.isDelegatoRitiro(),
             p.getEmail(), p.getTelefono());

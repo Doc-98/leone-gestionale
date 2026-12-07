@@ -83,4 +83,5 @@ class AppartenenzaGruppo {
     LocalDate getDal() { return dal; }
     LocalDate getAl() { return al; }
     boolean isVerificata() { return verificata; }
+    Instant getVerificataIl() { return verificataIl; }
 }
