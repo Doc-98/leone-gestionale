@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import ElencoModificabile from '../ElencoModificabile.svelte';
   import Foglio from '../Foglio.svelte';
+  import Fumetto from '../Fumetto.svelte';
   import ModuloFoglio from '../ModuloFoglio.svelte';
   import { api, type Campagna, type CriterioCampagna, type GruppoClienti, type TipoCriterio } from '../../lib/api';
   import { nomeCriterio } from '../../lib/campagne';
@@ -50,7 +51,7 @@
 
 <Foglio titolo="Criteri della graduatoria" {chiudi}>
   <ModuloFoglio primario="Salva i criteri" {chiudi} onsalva={salva}>
-    <p class="muted small nomargin">{campagna.nome}. Chi soddisfa il primo criterio passa davanti: trascina per cambiare l'ordine.</p>
+    <p class="muted small nomargin nome-c">{campagna.nome}<Fumetto tema="l'ordine dei criteri">Chi soddisfa il primo criterio passa davanti: trascina per cambiare l'ordine.</Fumetto></p>
     <div class="elenco">
       <ElencoModificabile elementi={criteri} nome={(c) => nomeCriterio(c)} nomeElemento="criterio" conferma="Rimuovi?" haInterruttore={() => false} soloCestino
         riga={rigaCriterio} onriordina={riordina} onaggiungi={apriAggiunta} onelimina={togli} />
@@ -85,6 +86,7 @@
 
 <style>
   .nomargin { margin: 0; }
+  .nome-c { display: flex; align-items: center; gap: var(--space-4); }
   .elenco { display: flex; flex-direction: column; gap: var(--space-10); }
   .crit { display: inline-flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
   .arrivo { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-10) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-sunken); }

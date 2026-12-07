@@ -261,7 +261,7 @@
           <span class="lbl">Chi frequenta</span>
           {#if persona}
             <div class="scelta"><span class="inp pers"><b>{persona.nome} {persona.cognome}</b>{#if persona.dataNascita}<span class="small muted nascita">nata/o il {dataBreve(persona.dataNascita)}</span>{/if}</span>
-              <button type="button" class="btn btn-ghost" onclick={cambiaPersona}>Cambia</button></div>
+              <button type="button" class="btn btn-secondary" onclick={cambiaPersona}>Cambia</button></div>
           {:else if creaPersona}
             <div class="due">
               <label class="field"><span class="muted small">Nome</span><input class="inp" bind:value={nome} autocomplete="off" aria-label="Nome" /></label>
@@ -341,10 +341,10 @@
         <div class="field"><span class="lbl">Arrivata il</span>
           {#if arrivoManuale}
             <input class="inp m" type="datetime-local" bind:value={arrivoValore} max={perCampoDataOra(new Date())} min={raccoltaMin} aria-label="Quando è arrivata" aria-invalid={nelFuturo} />
-            <button type="button" class="btn btn-ghost sx" onclick={() => (arrivoManuale = false)}>{modifica ? 'Lascia com\'è' : 'Adesso'}</button>
+            <button type="button" class="btn btn-secondary sx" onclick={() => (arrivoManuale = false)}>{modifica ? 'Lascia com\'è' : 'Adesso'}</button>
           {:else}
             <span class="inp m arrivo">{modifica ? arrivataIlBreve(modifica.arrivataIl) : adessoTesto}</span>
-            {#if puoCambiareArrivo}<button type="button" class="btn btn-ghost sx" onclick={() => { arrivoManuale = true; arrivoValore = perCampoDataOra(new Date(modifica?.arrivataIl ?? Date.now())); }}>Cambia la data</button>{/if}
+            {#if puoCambiareArrivo}<button type="button" class="btn btn-secondary sx" onclick={() => { arrivoManuale = true; arrivoValore = perCampoDataOra(new Date(modifica?.arrivataIl ?? Date.now())); }}>Cambia la data</button>{/if}
           {/if}
         </div>
       </div>

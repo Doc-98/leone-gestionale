@@ -33,8 +33,7 @@
       <button type="button" class="tessera" class:scelto={!!ordine} class:senza-segno={!!ordine} class:pieno={turnoPieno(t)} aria-pressed={!!ordine} disabled={qualsiasi}
         aria-label={etichettaTessera(t, ordine)} onclick={() => tocca(t.lezioneId)}>
         <span class="m ora">{turnoBreve(t)}</span>
-        <span class="small posti" aria-hidden="true">{testoLiberi(t)}</span>
-        {#if ordine}<span class="numero" aria-hidden="true">{ordine}</span>{/if}
+        <span class="sotto-t"><span class="small posti" aria-hidden="true">{testoLiberi(t)}</span>{#if ordine}<span class="numero" aria-hidden="true">{ordine}</span>{/if}</span>
       </button>
     {/each}
   </div>
@@ -46,16 +45,17 @@
 
 <style>
   .titolo { display: flex; align-items: center; gap: var(--space-4); white-space: nowrap; }
-  .tessere { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-6); }
+  .tessere { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-6); }
   .tessera { position: relative; min-height: 64px; padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface);
     color: var(--ink); font: inherit; text-align: left; display: flex; flex-direction: column; justify-content: center; cursor: pointer; min-width: 0; }
   .tessera:disabled { opacity: 0.5; cursor: default; }
-  .tessera .ora { font-size: var(--text-md); white-space: nowrap; }
+  .tessera .ora { font-size: var(--text-md); white-space: nowrap; overflow: hidden; }
   .tessera .posti { color: var(--muted); white-space: nowrap; }
   .tessera.pieno { background: var(--surface-sunken); border-style: dashed; }
   .tessera.scelto { border-width: 2px; padding: calc(var(--space-8) - 1px) calc(var(--space-10) - 1px); }
   .tessera.scelto .posti { color: inherit; }
-  .numero { position: absolute; top: var(--space-6); right: var(--space-6); width: 22px; height: 22px; border-radius: 50%; background: var(--cloro); color: var(--on-cloro);
+  .sotto-t { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 22px; }
+  .numero { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--cloro); color: var(--on-cloro);
     display: grid; place-items: center; font-size: var(--text-xs); font-weight: 700; }
   .sintesi { display: flex; align-items: center; gap: var(--space-8); }
   .sint { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

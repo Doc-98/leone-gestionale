@@ -252,7 +252,7 @@
 {/snippet}
 
 <section class="pagina">
-  <BarraPagina titolo="Graduatoria" sopra={nomeCampagna} periodo={corsoBarra} azioni={azioniBarra} dopoTitolo={infoBarra}
+  <BarraPagina titolo="Graduatoria" sopra={nomeCampagna} periodo={corsoBarra} azioni={azioniBarra} dopoTitolo={schermo.stretta ? undefined : infoBarra}
     indietro={{ etichetta: `Torna a ${nomeCampagna || 'la campagna'}`, href: `#/campagne/${id}` }} />
 
   {#if ricercaAperta && !schermo.larga}<div class="card ric-tel">{@render formCerca(true)}</div>{/if}
@@ -264,7 +264,7 @@
   {:else if !grad}
     <div class="card"><StatoVuoto testo="Graduatoria non disponibile." /></div>
   {:else}
-    <p class="muted riepilogo">{riepilogoGraduatoria(grad)}</p>
+    <p class="muted riepilogo">{riepilogoGraduatoria(grad)}{#if schermo.stretta}{@render infoBarra()}{/if}</p>
 
     <div class="colonne-p">
       <div class="princ">
@@ -273,7 +273,7 @@
             <StatoVuoto testo="Nessuna richiesta nuova in {nomeCorso}." />
           {:else if schermo.media}
             <div class="scorri">
-              <table class="grad" aria-label="Richieste nuove di {nomeCorso}">
+              <table class="grad" class:stretta={schermo.larga && !!indirizzo?.richiesta} aria-label="Richieste nuove di {nomeCorso}">
                 <thead>
                   <tr>
                     <th class="num" scope="col"><span class="lbl nw">Pos.</span></th>
@@ -286,15 +286,15 @@
                 </thead>
                 {#each blocchi as b, bi (`${b.indice}-${bi}`)}
                   <tbody>
-                    <tr class="gruppo"><th colspan="6" scope="colgroup"><span class="nw">{b.indice} · {b.nome}</span> <span class="muted small quante">· {b.righe.length}</span></th></tr>
+                    <tr class="banda"><th colspan="6" scope="colgroup"><span class="nw">{b.indice} · {b.nome}</span> <span class="muted small quante">· {b.righe.length}</span></th></tr>
                     {#each b.righe as { r, globale } (r.richiestaId)}
                       <tr class:sc={aperta(r)}>
                         <td class="num m">{r.posizione != null ? ordinale(r.posizione) : ''}</td>
                         <td class="m small codice">{r.codice}</td>
-                        <td><button type="button" class="chi-b" aria-label={nomeAzione(r)} aria-current={aperta(r) ? 'true' : undefined} onclick={() => apriRichiesta(r.richiestaId)}><b>{chi(r)}</b></button></td>
-                        <td class="m small">{arrivataIlBreve(r.arrivataIl)}</td>
+                        <td class="persona"><button type="button" class="chi-b" aria-label={nomeAzione(r)} aria-current={aperta(r) ? 'true' : undefined} onclick={() => apriRichiesta(r.richiestaId)}><b>{chi(r)}</b></button></td>
+                        <td class="m small nw">{arrivataIlBreve(r.arrivataIl)}</td>
                         <td><Preferenze turni={r.preferenze} qualsiasi={r.qualsiasiTurno} /></td>
-                        <td>{@render pillola(r)}</td>
+                        <td class="stato">{@render pillola(r)}</td>
                       </tr>
                       {#if lineaVisibile && globale === ultima}
                         <tr class="linea" data-testid="linea-posti"><td colspan="6">{@render lineaPosti()}</td></tr>
@@ -404,19 +404,26 @@
 
   /* la tabella, da 768 px */
   .grad { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
-  .grad thead th { text-align: left; padding: var(--space-12) var(--space-12); border-bottom: 1px solid var(--line); }
+  .grad thead th { text-align: left; padding: 0 var(--space-12); border-bottom: 1px solid var(--line); background: var(--surface-sunken); }
+  .grad thead .nw { display: inline-block; padding: var(--space-12) 0; }
+  .grad.stretta td, .grad.stretta thead th { padding-inline: var(--space-8); }
+  .grad.stretta th:first-child, .grad.stretta td:first-child { padding-left: var(--space-12); }
+  .grad.stretta th:last-child, .grad.stretta td:last-child { padding-right: var(--space-12); }
+  .grad .persona { min-width: 96px; }
+  .grad .stato { white-space: nowrap; }
+  .grad .stato :global(.pill) { white-space: nowrap; }
   .grad th:first-child, .grad td:first-child { padding-left: var(--space-16); }
   .grad th:last-child, .grad td:last-child { padding-right: var(--space-16); }
   .grad td { padding: var(--space-8) var(--space-12); border-top: 1px solid var(--line-soft); vertical-align: middle; }
   .grad .num { text-align: right; white-space: nowrap; width: 1%; }
   .grad .codice { white-space: nowrap; letter-spacing: 0.04em; }
-  .grad tr.gruppo th { text-align: left; height: 40px; padding: 0 var(--space-16); background: var(--surface); font-weight: 700; font-size: var(--text-md); border-top: 1px solid var(--line); }
-  .grad tbody:first-of-type tr.gruppo th { border-top: none; }
+  .grad tr.banda th { text-align: left; height: 40px; padding: 0 var(--space-16); white-space: nowrap; background: var(--surface); font-weight: 700; font-size: var(--text-md); border-top: 1px solid var(--line); }
+  .grad tbody:first-of-type tr.banda th { border-top: none; }
   .grad .quante { font-weight: 400; }
   .grad tr.sc td { background: var(--cloro-soft); color: var(--cloro-ink); }
   .grad tr.linea td { height: 34px; padding: 0 var(--space-10); border-top: 2px dashed var(--cloro); background: var(--cloro-soft); }
   .testo-linea { color: var(--cloro-ink); white-space: nowrap; }
-  .chi-b { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .chi-b { display: inline-flex; white-space: normal; align-items: center; min-height: 44px; padding: 0; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 
   /* le schede, sotto 768 px */
   .schede { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12); }

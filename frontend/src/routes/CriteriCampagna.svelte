@@ -5,6 +5,7 @@
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import { api, messaggioErrore, type Campagna } from '../lib/api';
   import { nomeCriterio } from '../lib/campagne';
+  import { schermo } from '../lib/schermo.svelte';
   import { ambiente } from '../lib/ambiente.svelte';
   import { dataBreve } from '../lib/date';
   import { leggiIndirizzoGraduatoria } from '../lib/graduatoria';
@@ -32,7 +33,7 @@
 {/snippet}
 
 <section class="pagina">
-  <BarraPagina titolo="Criteri della campagna" sopra={campagna?.nome ?? ''} azioni={azioniBarra} indietro={{ etichetta: `Torna a ${campagna?.nome ?? 'la campagna'}`, href: `#/campagne/${id}` }} />
+  <BarraPagina titolo={schermo.stretta ? 'Criteri' : 'Criteri della campagna'} sopra={campagna?.nome ?? ''} azioni={azioniBarra} indietro={{ etichetta: `Torna a ${campagna?.nome ?? 'la campagna'}`, href: `#/campagne/${id}` }} />
 
   {#if errore}<MessaggioBlocco testo={errore} chiave={errore} />{/if}
   {#if !caricato}
@@ -50,7 +51,7 @@
       <ol class="criteri">
         {#each criteri as c, i (i)}<li>{c}</li>{/each}
       </ol>
-      <p>Chi soddisfa il primo criterio passa davanti a chi soddisfa solo i successivi. A parità conta l'ordine di arrivo della richiesta.{#if chiusura} Chi chiede dopo il {chiusura} va in fondo, in ordine di arrivo. Dopo quel giorno le posizioni di chi ha già chiesto non peggiorano.{/if}</p>
+      <p>Chi soddisfa il primo criterio passa davanti a chi soddisfa solo i successivi. A parità conta l'ordine di arrivo della richiesta.{#if chiusura}{' '}Chi chiede dopo il {chiusura} va in fondo, in ordine di arrivo. Dopo quel giorno le posizioni di chi ha già chiesto non peggiorano.{/if}</p>
       <p>Non pubblichiamo elenchi con i nomi. Ognuno conosce la sua posizione con il codice di domanda.</p>
       <p class="piccolo">Se ti proponiamo un turno, avrai {quanti(campagna.durataNuova, 'giorno', 'giorni')} per rispondere.</p>
     </article>
@@ -72,9 +73,10 @@
   /* in stampa resta solo il foglio dei criteri: tutto il resto della pagina (menu, barra, pulsanti) si nasconde, il colore è quello della carta */
   @media print {
     :global(:root) { color-scheme: light; }
-    :global(body *) { visibility: hidden; }
-    .carta, .carta :global(*) { visibility: visible; }
-    .carta { position: absolute; top: 0; left: 0; width: 100%; max-width: none; border: none; background: Canvas; color: CanvasText; padding: 0; }
+    /* resta solo il foglio dei criteri: tutto ciò che non lo contiene sparisce (niente pagine bianche), chi lo contiene perde altezze e scorrimenti */
+    :global(body *:not(:has(.carta)):not(.carta):not(.carta *)) { display: none !important; }
+    :global(html), :global(body), :global(body *:has(.carta)) { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; position: static !important; margin: 0 !important; padding: 0 !important; }
+    .carta { max-width: none; border: none; background: Canvas; color: CanvasText; padding: 0; }
     .carta :global(.lbl), .piccolo, .dati dt { color: CanvasText; }
   }
 </style>
