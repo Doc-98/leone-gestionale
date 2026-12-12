@@ -33,6 +33,7 @@ class NuoveRichiesteService {
     private final Contesto ctx;
     private final RichiesteCampagneService vista;
     private final RichiesteCampagnaRepository richieste;
+    private final PropostaRepository proposte;
     private final Storico storico;
     private final GraduatoriaService graduatoria;
     private final CategorieCampagna categorie;
@@ -41,8 +42,9 @@ class NuoveRichiesteService {
     private final Iscrizioni iscrizioni;
     private final Clock orologio;
 
-    NuoveRichiesteService(Contesto ctx, RichiesteCampagneService vista, RichiesteCampagnaRepository richieste, Storico storico, GraduatoriaService graduatoria,
+    NuoveRichiesteService(Contesto ctx, RichiesteCampagneService vista, RichiesteCampagnaRepository richieste, PropostaRepository proposte, Storico storico, GraduatoriaService graduatoria,
                           CategorieCampagna categorie, Persone persone, Clienti clienti, Iscrizioni iscrizioni, Clock orologio) {
+        this.proposte = proposte;
         this.ctx = ctx;
         this.vista = vista;
         this.richieste = richieste;
@@ -158,7 +160,7 @@ class NuoveRichiesteService {
         if (in == null || in.corsoId() == null || !c.getCorsi().contains(in.corsoId()))
             throw errore("il corso non è tra quelli della campagna", "Scegli un corso della campagna: poi riprova.");
         Contesto.Finestra f = ctx.finestra(c);
-        List<UUID> pref = preferenze(in.preferenze(), false, 1, ctx.turniDelCorso(in.corsoId(), f), false);
+        List<UUID> pref = preferenze(in.preferenze(), false, 1, ctx.turniDelCorso(c, in.corsoId(), f), false);
         UUID personaId = in.persona() == null ? null : in.persona().personaId();
         if (personaId != null && persone.schede(List.of(personaId)).isEmpty()) throw new NonTrovato("Non si trova la persona: forse è stata tolta.\nCercala di nuovo: poi riprova.");
         List<Dto.GruppoInput> gr = gruppi(in.gruppi());
@@ -239,7 +241,7 @@ class NuoveRichiesteService {
         }
         int volte = volte(in.volte());
         boolean qualsiasi = Boolean.TRUE.equals(in.qualsiasiTurno());
-        List<UUID> pref = preferenze(in.preferenze(), qualsiasi, volte, ctx.turniDelCorso(in.corsoId(), f), true);
+        List<UUID> pref = preferenze(in.preferenze(), qualsiasi, volte, ctx.turniDelCorso(c, in.corsoId(), f), true);
         UUID stesso = stessoTurnoDi(c, personaId, in.stessoTurnoDi());
         if (in.stessoTurnoDi() != null && personaId == null) throw errore("una persona nuova non ha fratelli registrati", "Registra prima la persona: poi scegli lo stesso turno del fratello.");
         UUID richiedente = richiedente(personaId, in.richiedenteId());
@@ -298,9 +300,13 @@ class NuoveRichiesteService {
             if (nota == null) throw errore("manca la nota che spiega perché «arrivata il» cambia", "Scrivi la nota: resta nello storico della richiesta.");
         }
         int volte = in.volte() != null ? volte(in.volte()) : r.getVolte();
+        // la bozza di assegnazione (fase 3) non può avere più turni delle volte a settimana
+        int turniInBozza = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().filter(x -> x.getStato() == StatoProposta.BOZZA).mapToInt(x -> x.getTurni().size()).max().orElse(0);
+        if (volte < turniInBozza)
+            throw errore("le volte a settimana (" + volte + ") sono meno dei turni della bozza (" + turniInBozza + ")", "Togli un turno dalla bozza nella griglia di assegnazione: poi cambia le volte.");
         boolean qualsiasi = in.qualsiasiTurno() != null ? in.qualsiasiTurno() : r.isQualsiasiTurno();
         List<UUID> pref = in.preferenze() != null ? in.preferenze() : (qualsiasi ? List.of() : r.getPreferenze());
-        pref = preferenze(pref, qualsiasi, volte, ctx.turniDelCorso(r.getCorsoId(), f), true);
+        pref = preferenze(pref, qualsiasi, volte, ctx.turniDelCorso(c, r.getCorsoId(), f), true);
         // null = non cambia; per toglierli c'è il campo esplicito «togliStessoTurnoDi» / «togliRichiedente»
         boolean togliStesso = Boolean.TRUE.equals(in.togliStessoTurnoDi()), togliRichiedente = Boolean.TRUE.equals(in.togliRichiedente());
         if ((togliStesso && in.stessoTurnoDi() != null) || (togliRichiedente && in.richiedenteId() != null))
@@ -382,7 +388,7 @@ class NuoveRichiesteService {
         if (!richieste.nuoveAttiveDi(c.getId(), r.getPersonaId()).isEmpty())
             throw new Conflitto("Non si può far rientrare tra le nuove: la persona ha già una richiesta nuova in questa campagna.\nApri quella che c'è: oppure annullala e riprova.", "GIA_RICHIESTA");
         Contesto.Finestra f = ctx.finestra(c);
-        Set<UUID> validi = ctx.turniDelCorso(r.getCorsoId(), f).stream().map(Contesto.TurnoPosti::lezioneId).collect(Collectors.toSet());
+        Set<UUID> validi = ctx.turniDelCorso(c, r.getCorsoId(), f).stream().map(Contesto.TurnoPosti::lezioneId).collect(Collectors.toSet());
         List<UUID> valide = r.getPreferenze().stream().filter(validi::contains).toList();
         // come alla creazione: o ci sono almeno tante preferenze quante «volte», o la richiesta è «qualsiasi turno» e senza preferenze
         boolean qualsiasi = valide.size() < r.getVolte();

@@ -269,7 +269,7 @@ class RiconfermeService {
         boolean soprannumero = Boolean.TRUE.equals(in.soprannumero());
         if (!soprannumero) {
             if (in.lezioneId() != null) {
-                Contesto.TurnoPosti t = ctx.turniDelCorso(in.corsoId(), f).stream().filter(x -> x.lezioneId().equals(in.lezioneId())).findFirst().orElseThrow();
+                Contesto.TurnoPosti t = ctx.turniDelCorso(c, in.corsoId(), f).stream().filter(x -> x.lezioneId().equals(in.lezioneId())).findFirst().orElseThrow();
                 Integer liberi = t.posti().senza(in.personaId()).liberi();
                 if (liberi != null && liberi < 1) throw postoNonLibero("il turno è al completo");
             } else {

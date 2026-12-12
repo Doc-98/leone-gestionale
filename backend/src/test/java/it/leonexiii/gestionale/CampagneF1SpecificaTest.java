@@ -939,7 +939,8 @@ class CampagneF1SpecificaTest extends ProvaApi {
         var sc = scena(2, 9, true);
         String a = rid(sc, 0);
         Foto prima = foto(a);
-        assertErrore(invio(segr, sc.camp, null, "EMAIL", "", a), 400, null);                                    // email: oggetto e testo obbligatori
+        // CAMBIATO (backend, fase 3): oggetto e testo entrambi vuoti non sono più un errore (vale il testo di partenza del tipo); ne basta uno solo per dare 400
+        assertErrore(invio(segr, sc.camp, null, "EMAIL", ",\"oggetto\":\"Solo l'oggetto\"", a), 400, null);
         assertErrore(invio(segr, sc.camp, null, "A_VOCE", ",\"canale\":\"APP\"", a), 400, null);
         assertErrore(invio(segr, sc.camp, null, "A_VOCE", ",\"canale\":\"EMAIL\"", a), 400, null);
         var vuoto = segr.post("/api/campagne/" + sc.camp + "/proposte/invio", "{\"richieste\":[],\"modo\":\"A_VOCE\",\"canale\":\"TELEFONO\"}");
@@ -1123,7 +1124,9 @@ class CampagneF1SpecificaTest extends ProvaApi {
         assertErrore(segr.post("/api/campagne/richieste/" + id + "/iscrivi", corpoIscrivi(false, null, tAltro)), 400, null);        // di un altro corso
         var piena = segr.post("/api/campagne/richieste/" + id + "/iscrivi", corpoIscrivi(false, null, t2));
         assertErrore(piena, 409, "TURNO_PIENO");
-        assertThat(json(piena).get("detail").toString()).contains(t2);
+        // CAMBIATO (backend, fase 3): il turno sta nel corpo (lezioneId) e il testo ha solo l'etichetta («mar 17:00»), mai l'id
+        assertThat(json(piena)).containsEntry("lezioneId", t2);
+        assertThat(json(piena).get("detail").toString()).doesNotContain(t2);
         assertThat(foto(id)).isEqualTo(prima);
         assertThat(rich(id).get("iscrizioneId")).isNull();
         assertThat(iscrittoIl(sc.turno, sc.persone.getFirst(), sc.dal)).isNull();

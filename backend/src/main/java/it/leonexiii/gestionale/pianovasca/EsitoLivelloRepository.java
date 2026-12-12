@@ -11,4 +11,6 @@ interface EsitoLivelloRepository extends JpaRepository<EsitoLivello, UUID> {
 
     /** Gli esiti di fine stagione registrati per una stagione. */
     long countByStagioneId(UUID stagioneId);
+
+    List<EsitoLivello> findByStagioneIdAndPersonaIdIn(UUID stagioneId, Collection<UUID> persone);
 }

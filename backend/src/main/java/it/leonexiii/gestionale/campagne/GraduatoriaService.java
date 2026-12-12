@@ -96,18 +96,19 @@ class GraduatoriaService {
     }
 
     /**
-     * I posti per i nuovi del corso: la somma, sui turni validi nel periodo, dei posti meno chi continua (iscritti nel giorno di conto e
+     * I posti per i nuovi del corso: la somma, sui turni validi nel periodo, dei posti della campagna (il limite di {@code campagna_turno},
+     * o i posti del turno) meno chi continua (iscritti nel giorno di conto e
      * persone con una proposta di riconferma), meno le riconferme senza turno; mai meno di 0; null se un turno è senza limite.
      */
     Integer postiPerINuovi(Campagna c, Contesto.Finestra f, UUID corsoId) {
-        List<Contesto.TurnoPosti> turni = ctx.turniDelCorso(corsoId, f);
+        List<Contesto.TurnoPosti> turni = ctx.turniDelCorso(c, corsoId, f);
         int somma = 0;
         Map<UUID, Set<UUID>> riconf = new HashMap<>();
         if (!turni.isEmpty())
             for (Object[] r : proposte.riconfermeSuiTurni(c.getId(), turni.stream().map(Contesto.TurnoPosti::lezioneId).toList()))
                 riconf.computeIfAbsent((UUID) r[0], k -> new HashSet<>()).add((UUID) r[1]);
         for (Contesto.TurnoPosti t : turni) {
-            Integer posti = t.turno().posti();
+            Integer posti = t.posti().posti();
             if (posti == null) return null;
             Set<UUID> continuano = new HashSet<>(t.turno().iscritti());
             continuano.addAll(riconf.getOrDefault(t.lezioneId(), Set.of()));
@@ -193,7 +194,7 @@ class GraduatoriaService {
         Map<UUID, Persone.PersonaScheda> schede = persone.schede(k.richieste().stream().map(Richiesta::getPersonaId).collect(Collectors.toSet()));
         Set<UUID> lezioni = new HashSet<>();
         k.richieste().forEach(r -> lezioni.addAll(r.getPreferenze()));
-        Map<UUID, Contesto.TurnoPosti> turni = ctx.turniPerId(lezioni, f.g());
+        Map<UUID, Contesto.TurnoPosti> turni = ctx.turniPerId(c, lezioni, f.g());
         Map<UUID, Proposta> corrente = new HashMap<>();
         proposte.findByRichiestaIdInOrderByNumeroDesc(perId.keySet()).forEach(p -> corrente.putIfAbsent(p.getRichiestaId(), p));
         Map<UUID, List<String>> daVerificare = daVerificare(c, k.richieste());

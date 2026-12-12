@@ -36,9 +36,11 @@ class CampagneController {
     private final NuoveRichiesteService nuove;
     private final GraduatoriaService graduatoria;
     private final RicevutaDomandaService ricevute;
+    private final AssegnazioneService assegnazione;
 
     CampagneController(CampagneService campagne, RiconfermeService riconferme, RichiesteCampagneService richieste, AzioniService azioni,
-                       NuoveRichiesteService nuove, GraduatoriaService graduatoria, RicevutaDomandaService ricevute) {
+                       NuoveRichiesteService nuove, GraduatoriaService graduatoria, RicevutaDomandaService ricevute, AssegnazioneService assegnazione) {
+        this.assegnazione = assegnazione;
         this.nuove = nuove;
         this.graduatoria = graduatoria;
         this.ricevute = ricevute;
@@ -243,5 +245,27 @@ class CampagneController {
     @ResponseStatus(HttpStatus.CREATED)
     Dto.Richiesta rientraNuova(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody(required = false) Dto.RientraInput in) {
         return nuove.rientra(u, id, in);
+    }
+
+    // ── Fase 3: griglia di assegnazione, bozze, posti della campagna ────────
+
+    @GetMapping("/campagne/{id}/assegnazione")
+    Dto.Assegnazione assegnazione(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestParam(required = false) UUID corso) {
+        return assegnazione.leggi(u, id, corso);
+    }
+
+    @PutMapping("/campagne/richieste/{id}/bozza")
+    Dto.Assegnazione bozza(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.BozzaInput in) {
+        return assegnazione.bozza(u, id, in);
+    }
+
+    @DeleteMapping("/campagne/richieste/{id}/bozza")
+    Dto.Assegnazione togliBozza(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        return assegnazione.togliBozza(u, id);
+    }
+
+    @PutMapping("/campagne/{id}/turni/{lezioneId}/posti")
+    Dto.Assegnazione postiDelTurno(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @PathVariable UUID lezioneId, @RequestBody Dto.PostiTurnoInput in) {
+        return assegnazione.posti(u, id, lezioneId, in);
     }
 }

@@ -131,18 +131,24 @@ class CategorieCampagna {
     // ── Frequentava prima ───────────────────────────────────────────────────
 
     /** Le date da guardare: il periodo precedente (campagna di un periodo che non è il primo) o la stagione precedente. */
-    private record Prima(LocalDate dal, LocalDate al, String nome) {}
+    private record Prima(LocalDate dal, LocalDate al, String nome, UUID stagioneId) {}
+
+    /** La stagione in cui cercare «prima»: la stessa della campagna se è di un periodo che non è il primo, altrimenti quella precedente (null se non c'è). */
+    UUID stagionePrima(Campagna c, Contesto.Finestra f) {
+        Prima p = prima(c, f);
+        return p == null ? null : p.stagioneId();
+    }
 
     private Prima prima(Campagna c, Contesto.Finestra f) {
         if (c.getPeriodoId() != null) {
             List<Societa.Periodo> pp = societa.periodi(c.getStagioneId());
             for (int i = 1; i < pp.size(); i++)
-                if (pp.get(i).id().equals(c.getPeriodoId())) return new Prima(pp.get(i - 1).dal(), pp.get(i - 1).al(), pp.get(i - 1).nome());
+                if (pp.get(i).id().equals(c.getPeriodoId())) return new Prima(pp.get(i - 1).dal(), pp.get(i - 1).al(), pp.get(i - 1).nome(), c.getStagioneId());
             if (pp.stream().noneMatch(p -> p.id().equals(c.getPeriodoId()))) return null;
             // è il primo periodo: vale la stagione precedente
         }
         return societa.stagioni().stream().filter(s -> s.al().isBefore(f.stagione().dal())).max(Comparator.comparing(Societa.Stagione::al))
-            .map(s -> new Prima(s.dal(), s.al(), s.nome())).orElse(null);
+            .map(s -> new Prima(s.dal(), s.al(), s.nome(), s.id())).orElse(null);
     }
 
     private String etichettaPrima(Campagna c, Contesto.Finestra f) {

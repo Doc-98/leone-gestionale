@@ -81,10 +81,10 @@ class CampagneService {
         if (corsoId == null || !c.getCorsi().contains(corsoId))
             throw new IllegalArgumentException("Non si possono leggere i posti: il corso non è tra quelli della campagna.\nScegli un corso della campagna: poi riprova.");
         Contesto.Finestra f = ctx.finestra(c);
-        return ctx.turniDelCorso(corsoId, f).stream().map(t -> {
+        return ctx.turniDelCorso(c, corsoId, f).stream().map(t -> {
             int iscritti = t.turno().iscritti().size();
             return new Dto.TurnoPosti(t.lezioneId(), t.turno().giornoSettimana(), t.turno().inizio(), t.turno().fine(), t.posti().posti(),
-                iscritti, t.posti().occupati() - iscritti, t.posti().liberi());
+                iscritti, t.posti().occupati() - iscritti, t.posti().liberi(), t.posti().postiTurno());
         }).toList();
     }
 
@@ -150,7 +150,7 @@ class CampagneService {
             campagneP && c.getStato() == StatoCampagna.BOZZA && (!conRiconferme || iscr),
             campagneP && c.getStato() != StatoCampagna.CHIUSA && !f.iniziata() && (c.getStato() == StatoCampagna.BOZZA || iscr),
             iscr && c.getStato() == StatoCampagna.APERTA, iscr && c.getStato() == StatoCampagna.APERTA,
-            campagneP && c.getStato() != StatoCampagna.CHIUSA && !b.criteriBloccati());
+            campagneP && c.getStato() != StatoCampagna.CHIUSA && !b.criteriBloccati(), iscr && c.getStato() == StatoCampagna.APERTA);
         return new Dto.Campagna(b.id(), b.nome(), b.impiantoId(), b.stagioneId(), b.periodoId(), b.periodoNome(), b.dal(), b.al(), b.stato(), b.apertaIl(), b.chiusaIl(),
             b.contatori(), b.contatoriNuove(), b.precedenzeFotografateIl(), b.criteriBloccati(), f.stagione().nome(), c.getDataRiferimento(), c.getDurataRiconferma(), c.getDurataNuova(), c.getDurataScorrimento(), c.isScadenzaAutomatica(),
             c.getRifiutoTurno(), c.isFratelliStessoTurno(), c.getPrefisso(), c.getRaccoltaDal(), c.getChiusuraPrecedenze(), cr, righeCorsi(c, f),
@@ -167,18 +167,20 @@ class CampagneService {
         Map<UUID, Set<UUID>> senzaTurno = ctx.senzaTurno(c.getId());
         Map<UUID, Integer> nuove = new HashMap<>();
         for (Object[] r : richieste.nuovePerCorso(c.getId())) nuove.put((UUID) r[0], ((Number) r[1]).intValue());
+        Map<UUID, Integer> bozze = new HashMap<>();
+        for (Object[] r : proposte.richiesteConBozzaPerCorso(c.getId())) bozze.put((UUID) r[0], ((Number) r[1]).intValue());
         List<Dto.RigaCorso> out = new ArrayList<>();
         for (UUID id : c.getCorsi()) {
             Iscrizioni.CorsoBreve co = corsi.get(id);
             if (co == null) continue;
-            List<PostiCampagna.Turno> turni = ctx.turniDelCorso(id, f).stream().map(Contesto.TurnoPosti::posti).toList();
+            List<PostiCampagna.Turno> turni = ctx.turniDelCorso(c, id, f).stream().map(Contesto.TurnoPosti::posti).toList();
             int senza = senzaTurno.getOrDefault(id, Set.of()).size();
             Integer posti = PostiCampagna.postiDelCorso(turni), liberi = PostiCampagna.liberiDelCorso(turni, senza);
             int occupati = posti != null ? posti - liberi : turni.stream().mapToInt(PostiCampagna.Turno::occupati).sum() + senza;
             Map<StatoRichiesta, Integer> n = perCorso.getOrDefault(id, Map.of());
             out.add(new Dto.RigaCorso(id, co.nome(), co.colore(), iscritti.getOrDefault(id, Set.of()).size(),
                 n.getOrDefault(StatoRichiesta.ACCETTATA, 0) + n.getOrDefault(StatoRichiesta.ISCRITTA, 0), n.getOrDefault(StatoRichiesta.RINUNCIATA, 0),
-                n.getOrDefault(StatoRichiesta.DA_PROPORRE, 0), posti, occupati, liberi, nuove.getOrDefault(id, 0), graduatoria.postiPerINuovi(c, f, id)));
+                n.getOrDefault(StatoRichiesta.DA_PROPORRE, 0), posti, occupati, liberi, nuove.getOrDefault(id, 0), graduatoria.postiPerINuovi(c, f, id), bozze.getOrDefault(id, 0)));
         }
         out.sort(Comparator.comparing(Dto.RigaCorso::nome));
         return out;
