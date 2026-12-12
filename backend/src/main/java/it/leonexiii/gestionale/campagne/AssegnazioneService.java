@@ -461,7 +461,7 @@ class AssegnazioneService {
         int occupati = turno.posti().occupati(); // lo stesso conto della griglia: continuano + proposte + bozze + altre campagne
         if (posti != null && posti < occupati && !Boolean.TRUE.equals(in.confermaOltre()))
             throw new Conflitto("Sono già occupati " + occupati + " posti: portarli a " + posti + " metterebbe in soprannumero chi c'è già.\n"
-                + "Conferma per portarli lo stesso a " + posti + " (nessuno perde il posto): oppure lascia i posti come sono.", "POSTI_SOTTO_OCCUPATI", Map.of("occupati", occupati));
+                + "Conferma per portarli lo stesso a " + posti + ": nessuno perde il posto. Oppure lascia i posti come sono.", "POSTI_SOTTO_OCCUPATI", Map.of("occupati", occupati));
         var riga = postiRepo.findById(new CampagnaTurno.Chiave(c.getId(), lezioneId)).orElse(null);
         if (posti == null || (postiTurno != null && posti.equals(postiTurno))) {
             if (riga != null) postiRepo.delete(riga);

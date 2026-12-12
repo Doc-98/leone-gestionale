@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   avvisiDellaRiga, avvisiVisibili, daInviare, indirizzoAssegnazione, leggiIndirizzoAssegnazione, letteraOccupante, mancaNeiPosti, riepilogoAssegnazione, riepilogoBreve, sceltaDelTurno, segmentiPosti, senzaSpezzare,
-  serveSoprannumero, testoBozza, testoEsitoInvio, testoPostiSalvati, testoPostiSottoOccupati, testoDelloInvio, testoInvia, testoLiberi, testoSottoTurno, testoTenuti, toccaA, turniDopoAssegna, turniDopoTogli,
+  serveSoprannumero, testoBozza, testoEsitoInvio, testoPostiSalvati, testoDelloInvio, testoInvia, testoLiberi, testoSottoTurno, testoTenuti, toccaA, turniDopoAssegna, turniDopoTogli,
 } from './assegnazione';
 
 describe('avvisiDellaRiga', () => {
@@ -33,10 +33,6 @@ describe('testoEsitoInvio', () => {
 });
 
 describe('testi dei posti per i nuovi', () => {
-  it('sposta i due punti del 409 dove non spezzano il senso', () => {
-    const server = 'Sono già occupati 7 posti: portarli a 5 metterebbe in soprannumero chi c\'è già.\nConferma per portarli lo stesso a 5 (nessuno perde il posto): oppure lascia i posti come sono.';
-    expect(testoPostiSottoOccupati(server)).toBe('Sono già occupati 7 posti. Portarli a 5 metterebbe in soprannumero chi c\'è già.\nConferma per portarli lo stesso a 5: nessuno perde il posto.\nOppure lascia i posti come sono.');
-  });
   it('l\'esito: «sab 11:25: 6 posti per la campagna.»', () => {
     expect(testoPostiSalvati('sab 11:25', { postiCambiati: true, postiCampagna: 6 })).toBe('sab 11:25: 6 posti per la campagna.');
     expect(testoPostiSalvati('sab 11:25', { postiCambiati: false, postiCampagna: null })).toBe('sab 11:25: tornano i posti del turno.');
