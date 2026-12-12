@@ -5,7 +5,7 @@
   import MessaggioBlocco from '../../MessaggioBlocco.svelte';
   import ModuloFoglio from '../../ModuloFoglio.svelte';
   import { api, eCodice, messaggioErrore, type Assegnazione, type TurnoAssegnazione } from '../../../lib/api';
-  import { mancaNeiPosti, testoPostiSottoOccupati, testoTenuti } from '../../../lib/assegnazione';
+  import { mancaNeiPosti, testoTenuti } from '../../../lib/assegnazione';
   import { turnoBreve } from '../../../lib/campagne';
 
   /**
@@ -48,7 +48,7 @@
     } catch (e) {
       if (eCodice(e, 'POSTI_SOTTO_OCCUPATI')) {
         const n = typeof e.dati?.occupati === 'number' ? e.dati.occupati : Number(/\d+/.exec(e.message)?.[0] ?? 0);
-        oltre = { occupati: n, testo: testoPostiSottoOccupati(e.message || `Sono già occupati ${n} posti.\nConferma per salvare lo stesso: nessuno perde il posto.`) };
+        oltre = { occupati: n, testo: e.message || `Sono già occupati ${n} posti.\nConferma per salvare lo stesso: nessuno perde il posto.` };
         return false;
       }
       throw e;

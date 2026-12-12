@@ -468,7 +468,7 @@ describe('Assegnazione · posti per i nuovi', () => {
     let n = 0;
     prepara({
       'PUT /api/campagne/c1/turni/l1/posti': () => (++n === 1
-        ? json(409, { detail: 'Sono già occupati 7 posti: salva comunque?\nCosa fare: nessuno perde il posto.', codice: 'POSTI_SOTTO_OCCUPATI', occupati: 7 })
+        ? json(409, { detail: 'Sono già occupati 7 posti: portarli a 5 metterebbe in soprannumero chi c\'è già.\nConferma per portarli lo stesso a 5: nessuno perde il posto. Oppure lascia i posti come sono.', codice: 'POSTI_SOTTO_OCCUPATI', occupati: 7 })
         : a),
     });
     await pagina();
@@ -682,6 +682,9 @@ describe('Assegnazione · barra dei posti e avvisi sui fratelli', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Tommaso Modello, 3ª/ }));
     expect(screen.getAllByText(/Fratelli in orari diversi/)).toHaveLength(1);
     expect(document.querySelector('[data-card="richieste"]')).toHaveTextContent('Fratelli in orari diversi');
-    expect(screen.getAllByText('Orario diverso dal fratello').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Orario diverso dal fratello')).toBeNull();
+    // i turni senza l'avviso (l3, l4, l5) sono quelli compatibili
+    expect(screen.getAllByText('Stesso orario del fratello')).toHaveLength(3);
+    expect(document.querySelector('[data-card="turno:l1"]')).not.toHaveTextContent('Stesso orario del fratello');
   });
 });

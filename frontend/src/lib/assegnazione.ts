@@ -117,13 +117,6 @@ export function testoEsitoInvio(
   return { tipo: avviso ? 'avviso' : 'ok', testo: parti.join(avviso ? '\n' : ' ') };
 }
 
-/** Il testo del 409 «posti sotto gli occupati» con i due punti al posto giusto (il server li mette a metà frase). */
-export function testoPostiSottoOccupati(testo: string): string {
-  return testo
-    .replace(/(occupati \d+ posti): ([pP]ortarli)/, '$1. Portarli')
-    .replace(/ \(nessuno perde il posto\): [oO]ppure/, ': nessuno perde il posto.\nOppure');
-}
-
 /** L'esito di «Posti per i nuovi»: «sab 11:25: 6 posti per la campagna.». */
 export function testoPostiSalvati(quando: string, t: { postiCambiati?: boolean; postiCampagna: number | null }): string {
   if (!t.postiCambiati) return `${quando}: tornano i posti del turno.`;

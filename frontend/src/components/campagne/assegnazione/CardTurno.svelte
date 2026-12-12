@@ -5,7 +5,7 @@
   import MessaggioBlocco from '../../MessaggioBlocco.svelte';
   import type { RigaAssegnazione, TurnoAssegnazione } from '../../../lib/api';
   import {
-    avvisiVisibili, letteraOccupante, senzaSpezzare, segmentiPosti, sceltaDelTurno, serveSoprannumero, testoLiberi, testoSottoTurno, testoTenuti,
+    avvisiDellaRiga, avvisiVisibili, letteraOccupante, senzaSpezzare, segmentiPosti, sceltaDelTurno, serveSoprannumero, testoLiberi, testoSottoTurno, testoTenuti,
   } from '../../../lib/assegnazione';
   import { turnoBreve } from '../../../lib/campagne';
   import { ordinale } from '../../../lib/graduatoria';
@@ -41,9 +41,11 @@
   const barra = $derived(segmentiPosti(turno));
   const scelta = $derived(riga ? sceltaDelTurno(riga, turno.lezioneId) : null);
   const tuttiAvvisi = $derived(riga ? avvisiVisibili(riga.avvisiPerTurno?.[turno.lezioneId] ?? [], fratelli) : []);
-  // il testo sui fratelli sta una volta sola nella riga della richiesta: nella card resta un segno breve
+  // il testo sui fratelli sta una volta sola nella riga della richiesta; il server lo mette sui turni che NON si accavallano con
+  // quelli del fratello: nella card resta un segno positivo sui turni compatibili (senza quell'avviso)
   const avvisi = $derived(tuttiAvvisi.filter((a) => a.tipo !== 'FRATELLI_ORARI'));
-  const orarioFratello = $derived(tuttiAvvisi.some((a) => a.tipo === 'FRATELLI_ORARI'));
+  const rigaConFratelli = $derived(!!riga && fratelli && avvisiDellaRiga(riga.avvisi, riga.avvisiPerTurno, true).some((a) => a.tipo === 'FRATELLI_ORARI'));
+  const stessoOrarioFratello = $derived(rigaConFratelli && !tuttiAvvisi.some((a) => a.tipo === 'FRATELLI_ORARI'));
   const pieno = $derived(turno.liberi != null && turno.liberi <= 0);
   // una riconferma accettata si iscrive dal foglio, che chiede lui il soprannumero: niente doppia conferma
   const chiedeSopra = $derived(!riga?.daIscrivere && (serveSoprannumero(avvisi) || soprannumero));
@@ -114,7 +116,7 @@
         {#each avvisi as a, k (k)}<li class="small"><Icona nome="avviso" /><span>{a.testo}</span></li>{/each}
       </ul>
     {/if}
-    {#if orarioFratello}<span class="small fratello"><Icona nome="avviso" />Orario diverso dal fratello</span>{/if}
+    {#if stessoOrarioFratello}<span class="small fratello">Stesso orario del fratello</span>{/if}
     {#if rifiutato}
       <span class="small muted">{nome} ha rifiutato questo turno.</span>
     {:else if giaQui}
@@ -165,8 +167,7 @@
   .avvisi { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); color: var(--warn); }
   .avvisi li { display: flex; align-items: flex-start; gap: var(--space-6); }
   .avvisi :global(.ic) { width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; }
-  .fratello { display: flex; align-items: center; gap: var(--space-6); color: var(--warn); }
-  .fratello :global(.ic) { width: 16px; height: 16px; flex-shrink: 0; }
+  .fratello { color: var(--muted); font-weight: 600; }
   .az { display: flex; justify-content: flex-end; margin-top: auto; }
   .az :global(.btn), .togli { height: 44px; }
   .turno { height: 100%; box-sizing: border-box; }
