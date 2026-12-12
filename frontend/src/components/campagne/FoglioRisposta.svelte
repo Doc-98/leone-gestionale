@@ -23,8 +23,10 @@
    * domanda. Il testo sotto dice cosa succede secondo `rifiutoTurno` della campagna: resta in graduatoria (fuori da quel turno)
    * oppure esce.
    */
-  let { richiesta, inizio = 'CONFERMA', rifiutoTurno = 'RESTA', chiudi, fatto }: {
+  let { richiesta, inizio = 'CONFERMA', rifiutoTurno = 'RESTA', turnoIniziale, chiudi, fatto }: {
     richiesta: RichiestaCampagna;
+    /** il turno già segnato quando si apre (dalla griglia di assegnazione: «Assegna» su un turno); se non è tra quelli validi si ignora */
+    turnoIniziale?: string;
     inizio?: 'CONFERMA' | 'RINUNCIA' | 'RIFIUTA_TURNO';
     /** l'impostazione della campagna: cosa succede a chi rifiuta il turno */
     rifiutoTurno?: RifiutoTurno;
@@ -73,7 +75,9 @@
         // il turno proposto, se c'è ancora; altrimenti quelli con lo stesso giorno e orario
         const proposti = richiesta.proposta?.turni.map((t) => t.lezioneId) ?? [];
         const dallaProposta = d.turni.filter((t) => proposti.includes(t.lezioneId)).map((t) => t.lezioneId);
-        scelti = (dallaProposta.length ? dallaProposta : d.turni.filter((t) => t.stessoOrario).map((t) => t.lezioneId)).slice(0, d.volte);
+        const base = (dallaProposta.length ? dallaProposta : d.turni.filter((t) => t.stessoOrario).map((t) => t.lezioneId));
+        const segnato = turnoIniziale && d.turni.some((t) => t.lezioneId === turnoIniziale) ? [turnoIniziale] : [];
+        scelti = [...segnato, ...base.filter((id) => id !== turnoIniziale)].slice(0, d.volte);
       } else {
         scelti = scelti.filter((id) => d.turni.some((t) => t.lezioneId === id));
       }

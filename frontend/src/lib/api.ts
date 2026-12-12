@@ -1174,6 +1174,14 @@ export const api = {
   proponiTurno: (id: string, p: ProponiTurno) => richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${id}/proposta`, p),
   rientraNuova: (id: string, r: { canale: CanaleCampagna | null; nota: string | null }) =>
     richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${id}/rientra-nuova`, r),
+  // ── Campagne di iscrizione, fase 3: la griglia di assegnazione (ADR 0026, 7b). Ogni scrittura risponde con l'`Assegnazione` aggiornata. ──
+  assegnazione: (id: string, corsoId: string) => richiesta<Assegnazione>('GET', `/api/campagne/${id}/assegnazione?corso=${encodeURIComponent(corsoId)}`),
+  salvaBozza: (richiestaId: string, b: { turni: string[]; soprannumero?: boolean | null }) =>
+    richiesta<Assegnazione>('PUT', `/api/campagne/richieste/${richiestaId}/bozza`, b),
+  togliBozza: (richiestaId: string) => richiesta<Assegnazione>('DELETE', `/api/campagne/richieste/${richiestaId}/bozza`),
+  /** `posti` null = torna ai posti del turno. */
+  salvaPostiCampagna: (id: string, lezioneId: string, p: { posti: number | null; confermaOltre?: boolean | null }) =>
+    richiesta<Assegnazione>('PUT', `/api/campagne/${id}/turni/${lezioneId}/posti`, p),
   livelli: () => richiesta<PaginaLivelli>('GET', '/api/livelli'),
   turnoLivelli: (lezioneId: string) => richiesta<DettaglioLivelli>('GET', `/api/livelli/turni/${lezioneId}`),
   esitiLivello: (lezioneId: string, esiti: { personaId: string; esito: EsitoLivello | null }[]) =>
@@ -2574,6 +2582,8 @@ export interface TurnoBreve {
   posti: number | null;
   occupati: number;
   liberi: number | null;
+  /** i posti del turno, senza il limite della campagna (`posti` è quello della campagna; fase 3, assente nei server più vecchi) */
+  postiTurno?: number | null;
   /** stesso giorno e ora del turno di provenienza */
   stessoOrario: boolean;
   /** posizione tra i turni preferiti della richiesta (1 = il primo) */
@@ -2641,6 +2651,8 @@ export interface RigaCorso {
   nuove: number;
   /** null = un turno senza limite */
   postiPerINuovi: number | null;
+  /** richieste con una bozza di assegnazione (fase 3; assente nei server più vecchi) */
+  bozze?: number;
 }
 export interface Campagna extends Omit<CampagnaBreve, 'corsi'> {
   stagioneNome: string;
@@ -2659,7 +2671,9 @@ export interface Campagna extends Omit<CampagnaBreve, 'corsi'> {
   prossimaScadenza: string | null;
   quantiAllaProssimaScadenza: number;
   /** ciò che l'utente può fare adesso */
-  azioni: { modifica: boolean; elimina: boolean; apri: boolean; prepara: boolean; invia: boolean; nuovaRichiesta: boolean; criteri: boolean };
+  azioni: { modifica: boolean; elimina: boolean; apri: boolean; prepara: boolean; invia: boolean; nuovaRichiesta: boolean; criteri: boolean;
+    /** campagna aperta e permesso «Iscrizioni»: fase 3, assente nei server più vecchi */
+    assegna?: boolean };
 }
 export interface CampagnaInput {
   nome: string;
@@ -2810,6 +2824,7 @@ export interface InvioProposte {
   richieste: string[];
   scadeIl: string | null;
   modo: 'EMAIL' | 'A_VOCE';
+  /** Entrambi null (o assenti) = per ogni richiesta il testo di partenza del suo tipo; uno solo → 400. */
   oggetto?: string | null;
   testo?: string | null;
   canale?: 'TELEFONO' | 'SPORTELLO' | null;
@@ -2942,4 +2957,92 @@ export interface ProponiTurno {
   canale?: 'TELEFONO' | 'SPORTELLO' | null;
   giorno?: string | null;
   soprannumero?: boolean | null;
+}
+
+// ── Campagne di iscrizione, fase 3: la griglia di assegnazione (ADR 0026, sezione 7b) ──────────────────
+
+export type TipoAvviso = 'LIVELLO_ETA' | 'LIVELLO_ESITO' | 'FRATELLI_ORARI' | 'TURNO_PIENO' | 'TURNO_NON_SCELTO' | 'SCAVALCAMENTO';
+export type SezioneAssegnazione = 'RICONFERME' | 'GRADUATORIA';
+/** Una frase pronta del server: non blocca mai; il client non calcola avvisi. */
+export interface Avviso {
+  tipo: TipoAvviso;
+  testo: string;
+  lezioneId: string | null;
+  altraRichiestaId: string | null;
+}
+export interface Occupante {
+  richiestaId: string;
+  personaId: string;
+  nome: string;
+  cognome: string;
+  tipo: TipoRichiestaCampagna;
+  statoProposta: 'BOZZA' | 'APERTA' | 'ACCETTATA';
+  posizione: number | null;
+}
+export interface TurnoAssegnazione {
+  lezioneId: string;
+  giornoSettimana: number;
+  inizio: string;
+  fine: string;
+  /** i posti del turno (null = senza limite) */
+  postiTurno: number | null;
+  /** i posti della campagna: quelli del turno, o quelli scelti con la matita */
+  postiCampagna: number | null;
+  tenuti: number;
+  postiCambiati: boolean;
+  continuano: number;
+  proposte: number;
+  bozze: number;
+  /** proposte di altre campagne aperte con il periodo che si accavalla: occupano posti (assente nei server più vecchi) */
+  altreCampagne?: number;
+  occupati: number;
+  /** negativo = oltre i posti; null = senza limite */
+  liberi: number | null;
+  /** solo chi ha una proposta della campagna sul turno: gli iscritti che continuano sono solo contati */
+  occupanti: Occupante[];
+}
+export interface RigaAssegnazione {
+  richiestaId: string;
+  sezione: SezioneAssegnazione;
+  tipo: TipoRichiestaCampagna;
+  stato: StatoRichiestaCampagna;
+  personaId: string;
+  nome: string;
+  cognome: string;
+  eta: number | null;
+  posizione: number | null;
+  categoria: CategoriaRichiesta | null;
+  codice: string | null;
+  volte: number;
+  /** i turni scelti, in ordine */
+  preferenze: string[];
+  qualsiasiTurno: boolean;
+  turniEsclusi: string[];
+  conEmail: boolean;
+  /** quella che occupa i posti */
+  proposta: { id: string; stato: 'BOZZA' | 'APERTA' | 'ACCETTATA'; turni: string[]; scadeIl: string | null } | null;
+  bozzaCompleta: boolean;
+  assegnabile: boolean;
+  daIscrivere: boolean;
+  avvisi: Avviso[];
+  /** solo se assegnabile o da iscrivere: per ogni turno del corso non ancora nella proposta */
+  avvisiPerTurno: Record<string, Avviso[]>;
+}
+export interface Assegnazione {
+  campagnaId: string;
+  corsoId: string;
+  corso: string;
+  colore: string | null;
+  etaDa: number | null;
+  etaA: number | null;
+  statoCampagna: StatoCampagna;
+  /** campagna aperta e permesso «Iscrizioni»: bozze, «Assegna», invio */
+  modificabile: boolean;
+  /** campagna non chiusa e permesso «Campagne»: la matita dei posti */
+  postiModificabili: boolean;
+  fratelliStessoTurno: boolean;
+  riepilogo: { liberi: number | null; turniConPosto: number; turni: number; bozze: number; daInviare: number; senzaPosto: number };
+  turni: TurnoAssegnazione[];
+  /** prima le riconferme per cognome e nome, poi la graduatoria per posizione */
+  richieste: RigaAssegnazione[];
 }

@@ -27,6 +27,7 @@
     premuto,
     type = 'button',
     cornice = false,
+    tabindex,
   }: {
     icona: NomeIcona;
     etichetta: string;
@@ -41,6 +42,8 @@
     premuto?: boolean;
     type?: 'button' | 'submit';
     cornice?: boolean;
+    /** `-1` toglie il pulsante dal giro di Tab (le righe di un elenco con una riga sola nel giro) */
+    tabindex?: number;
   } = $props();
 
   let armata = $state(false);
@@ -67,7 +70,7 @@
 <svelte:window onkeydowncapture={tasto} />
 
 {#if href && !disabled}
-  <a class="azione" class:cornice class:danger={tono === 'danger'} class:cloro={tono === 'cloro'} {href} {download} {target} rel={target === '_blank' ? 'noopener' : undefined} aria-label={etichetta} title={etichetta} onclick={() => onclick?.()}>
+  <a class="azione" class:cornice class:danger={tono === 'danger'} class:cloro={tono === 'cloro'} {href} {download} {target} rel={target === '_blank' ? 'noopener' : undefined} aria-label={etichetta} title={etichetta} {tabindex} onclick={() => onclick?.()}>
     <Icona nome={icona} />
   </a>
 {:else}
@@ -82,6 +85,7 @@
     title={armata ? undefined : etichetta}
     aria-pressed={premuto}
     {disabled}
+    {tabindex}
     onclick={clic}
     onblur={due.disarma}
   >
