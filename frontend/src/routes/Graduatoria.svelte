@@ -20,6 +20,7 @@
   import PannelloRichiesta from '../components/campagne/PannelloRichiesta.svelte';
   import Preferenze from '../components/campagne/Preferenze.svelte';
   import { api, messaggioErrore, type Campagna, type Graduatoria, type RichiestaCampagna, type RigaGraduatoria, type TestoCampagna } from '../lib/api';
+  import { indirizzoAssegnazione } from '../lib/assegnazione';
   import {
     arrivataIlBreve, fasce, indirizzoCriteri, indirizzoGraduatoria, leggiIndirizzoGraduatoria, normalizzaCodice, ordinale, riepilogoGraduatoria, testoLineaPosti,
     testoStatoGraduatoria, toneStatoGraduatoria, ultimaEntroIPosti,
@@ -221,10 +222,12 @@
 {#snippet azioniBarra()}
   {#if schermo.larga}
     {@render formCerca(false)}
+    <a class="btn btn-secondary" href={indirizzoAssegnazione(id, { corso: corsoId })}><Icona nome="piano" />Assegnazione</a>
     <a class="btn btn-secondary" href={indirizzoCriteri(id)}><Icona nome="stampa" />Stampa i criteri</a>
     {#if puoNuova}<button type="button" class="btn btn-primary" onclick={() => (foglio = { tipo: 'nuova' })}><Icona nome="piu" />Nuova richiesta…</button>{/if}
   {:else}
     <Azione cornice icona="cerca" etichetta="Cerca un codice" premuto={ricercaAperta} onclick={() => (ricercaAperta = !ricercaAperta)} />
+    <Azione cornice icona="piano" etichetta="Assegnazione" href={indirizzoAssegnazione(id, { corso: corsoId })} />
     {#if puoNuova}<Azione cornice icona="piu" etichetta="Nuova richiesta…" onclick={() => (foglio = { tipo: 'nuova' })} />{/if}
   {/if}
 {/snippet}

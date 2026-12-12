@@ -52,14 +52,57 @@ describe('Campagne', () => {
     expect(screen.getByRole('button', { name: /Invia 6 riconferme/ })).toBeTruthy();
   });
 
-  it('la fase 3 «Richieste nuove» porta alla graduatoria; le fasi 4 e 5 non sono cliccabili e dicono che arrivano con le prossime versioni', async () => {
+  it('la fase 3 «Richieste nuove» porta alla graduatoria, la 4 «Assegnazione» alla griglia; la 5 non è cliccabile e dice che arriva con le prossime versioni', async () => {
     prepara();
     render(Campagne);
     await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
     expect(screen.getByRole('link', { name: /^Richieste nuove: dal 01\/08\/2027/ })).toHaveAttribute('href', '#/campagne/c1/graduatoria');
+    expect(screen.getByRole('link', { name: /^Assegnazione: precedenze chiuse 20\/08\/2027/ })).toHaveAttribute('href', '#/campagne/c1/assegnazione');
     const spente = screen.getAllByRole('button', { name: /Arriva con le prossime versioni/ });
-    expect(spente).toHaveLength(2);
-    for (const b of spente) expect(b).toHaveAttribute('aria-disabled', 'true');
+    expect(spente).toHaveLength(1);
+    expect(spente[0]).toHaveAttribute('aria-disabled', 'true');
+    // non è la fase in corso: il pulsante della fase resta quello delle riconferme
+    expect(screen.queryByRole('link', { name: 'Assegna i turni' })).toBeNull();
+  });
+
+  describe('fase 4 · assegnazione', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-08-25T10:00:00'));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('quando è in corso il pulsante della fase è «Assegna i turni» e porta alla griglia', async () => {
+      prepara();
+      render(Campagne);
+      await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+      expect(screen.getByRole('link', { name: 'Assegna i turni' })).toHaveAttribute('href', '#/campagne/c1/assegnazione');
+      expect(screen.getByRole('list', { name: 'Le fasi della campagna' }).querySelector('[aria-current="step"]')?.textContent).toContain('Assegnazione');
+    });
+
+    it('senza `azioni.assegna` (campagna chiusa, o permesso mancante) il pulsante non c\'è', async () => {
+      c = campagna({ azioni: { ...campagna().azioni, assegna: false } });
+      prepara();
+      render(Campagne);
+      await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+      expect(screen.queryByRole('link', { name: 'Assegna i turni' })).toBeNull();
+    });
+  });
+
+  it('la card dei corsi ha la colonna «Bozze» e le pagine di ogni corso nel menu', async () => {
+    c = campagna({ corsi: [corso('k1', 'Delfino Giallo', { bozze: 3 }), corso('k2', 'Delfino Verde', { bozze: 0 })] });
+    schermo.larga = true;
+    prepara();
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    const tabella = screen.getByRole('table', { name: 'Corsi della campagna' });
+    const intestazioni = within(tabella).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    expect(intestazioni).toContain('Bozze');
+    const giallo = within(tabella).getByText('Delfino Giallo').closest('tr')!;
+    expect(within(giallo).getByText('3')).toBeTruthy();
+    await userEvent.click(within(giallo).getByRole('button', { name: 'Pagine di Delfino Giallo' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Assegnazione' }));
+    expect(location.hash).toBe('#/campagne/c1/assegnazione?corso=k1');
   });
 
   it('i riquadri portano alle code di Riconferme; «Richieste nuove» porta alla graduatoria con la cifra e la nota', async () => {
@@ -84,7 +127,7 @@ describe('Campagne', () => {
     await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
     const tabella = screen.getByRole('table', { name: 'Corsi della campagna' });
     expect(within(tabella).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(
-      expect.arrayContaining(['Corso', 'Confermati', 'Rinunce', 'Da fare', 'Posti liberi']));
+      expect.arrayContaining(['Corso', 'Confermati', 'Rinunce', 'Da fare', 'Liberi']));
     expect(within(tabella).getByText('Delfino Giallo')).toBeTruthy();
     expect(within(tabella).getByText('4 da proporre')).toBeTruthy();
     expect(within(tabella).getByText('senza limite')).toBeTruthy();

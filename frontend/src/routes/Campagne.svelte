@@ -19,6 +19,7 @@
     NOME_STATO_CAMPAGNA,
   } from '../lib/campagne';
   import { dataBreve, dataDi, iso } from '../lib/date';
+  import { indirizzoAssegnazione } from '../lib/assegnazione';
   import { indirizzoCriteri, indirizzoGraduatoria, notaNuove } from '../lib/graduatoria';
   import type { VoceMenu } from '../lib/menu';
   import type { MessaggioPagina } from '../lib/messaggio';
@@ -30,7 +31,7 @@
   /**
    * La pagina delle campagne di iscrizione (ADR 0026, fase 1; mockup «1A»): la campagna in evidenza della stagione scelta
    * con la barra delle sei fasi e il pulsante di quella in corso, i riquadri che portano alle code di «Riconferme», i corsi
-   * e le impostazioni. La fase 3 porta alla graduatoria; le fasi 4–5 sono sulla barra ma arrivano con le prossime versioni. Indirizzi: `#/campagne` (quella in
+   * e le impostazioni. La fase 3 porta alla graduatoria, la 4 alla griglia di assegnazione (con «Assegna i turni» quando è in corso); la 5 è sulla barra ma arriva con le prossime versioni. Indirizzi: `#/campagne` (quella in
    * evidenza) e `#/campagne/<id>`.
    */
   const oggi = iso(new Date());
@@ -108,6 +109,8 @@
   const adesso = $derived(campagna ? fraseAdesso(campagna) : '');
   const co = $derived(campagna?.contatori);
   const cn = $derived(campagna?.contatoriNuove);
+  /** Nella fase dell'assegnazione il pulsante della fase è «Assegna i turni» (campagna aperta e permesso «Iscrizioni»). */
+  const assegnaInFase = $derived(!!campagna && fase === 4 && campagna.stato === 'APERTA' && !!campagna.azioni.assegna);
   /** Nella fase delle richieste nuove il pulsante della fase è «Nuova richiesta…»; le riconferme restano a portata di mano. */
   const nuovaInFase = $derived(!!campagna && fase === 3 && campagna.stato === 'APERTA' && campagna.azioni.nuovaRichiesta && puoIscrizioni);
   /** I criteri si modificano (permesso «Campagne») finché la campagna non ha una richiesta nuova non annullata. */
@@ -167,13 +170,14 @@
   const tuttiPosti = (r: RigaCorso) => r.liberi;
   const colonne = $derived<ColonnaTabella<RigaCorso>[]>([
     { id: 'corso', titolo: 'Corso', principale: true, cella: corso },
-    { id: 'iscritti', titolo: campagna ? `Iscritti al ${dataBreve(campagna.dataRiferimento).slice(0, 5)}` : 'Iscritti', breve: 'Iscritti', allinea: 'dx', cella: iscritti },
+    { id: 'iscritti', titolo: 'Iscritti', breve: campagna ? `Iscritti al ${dataBreve(campagna.dataRiferimento).slice(0, 5)}` : 'Iscritti', allinea: 'dx', cella: iscritti },
     { id: 'confermati', titolo: 'Confermati', allinea: 'dx', cella: confermati },
     { id: 'rinunce', titolo: 'Rinunce', allinea: 'dx', cella: rinunce },
     { id: 'dafare', titolo: 'Da fare', cella: daFare },
-    { id: 'liberi', titolo: 'Posti liberi', allinea: 'dx', cella: liberi },
+    { id: 'liberi', titolo: 'Liberi', breve: 'Posti liberi', allinea: 'dx', cella: liberi },
     { id: 'nuove', titolo: 'Nuove', allinea: 'dx', cella: nuove },
-    { id: 'postinuovi', titolo: 'Posti per i nuovi', breve: 'Posti nuovi', allinea: 'dx', cella: postiNuovi },
+    { id: 'postinuovi', titolo: 'Per i nuovi', breve: 'Posti nuovi', allinea: 'dx', cella: postiNuovi },
+    { id: 'bozze', titolo: 'Bozze', allinea: 'dx', cella: bozze },
   ]);
 </script>
 
@@ -189,6 +193,7 @@
 {/snippet}
 
 {#snippet nuove(r: RigaCorso)}<span class="m">{r.nuove}</span>{/snippet}
+{#snippet bozze(r: RigaCorso)}{#if r.bozze}<span class="m">{r.bozze}</span>{:else}<span class="muted">—</span>{/if}{/snippet}
 {#snippet postiNuovi(r: RigaCorso)}
   {#if r.postiPerINuovi == null}<span class="muted small">senza limite</span>{:else}<span class="m" class:esaurito={r.postiPerINuovi <= 0}>{r.postiPerINuovi}</span>{/if}
 {/snippet}
@@ -247,7 +252,11 @@
                   <a class="fase-c" href={indirizzoGraduatoria(c.id)} aria-label="Richieste nuove: {date?.[3]}">
                     <b>{#if stato === 'fatta'}<Icona nome="check" />{:else}<span class="m num-f">{f.n}</span>{/if}{f.nome}</b><span>{date?.[3]}</span>
                   </a>
-                {:else if f.n === 4 || f.n === 5}
+                {:else if f.n === 4}
+                  <a class="fase-c" href={indirizzoAssegnazione(c.id)} aria-label="Assegnazione: {date?.[4]}">
+                    <b>{#if stato === 'fatta'}<Icona nome="check" />{:else}<span class="m num-f">{f.n}</span>{/if}{f.nome}</b><span>{date?.[4]}</span>
+                  </a>
+                {:else if f.n === 5}
                   <button type="button" class="fase-c spenta" aria-disabled="true" title="Arriva con le prossime versioni" aria-label="{f.nome}: {date?.[f.n]}. Arriva con le prossime versioni">
                     <b><span class="m num-f">{f.n}</span>{f.nome}</b><span>{date?.[f.n]}</span>
                   </button>
@@ -263,7 +272,10 @@
 
           <div class="adesso">
             <span class="small frase"><b>Adesso:</b> {adesso}</span>
-            {#if nuovaInFase}
+            {#if assegnaInFase}
+              <a class="btn btn-primary" href={indirizzoAssegnazione(c.id)}><Icona nome="piano" />Assegna i turni</a>
+              {#if azioneFase?.tipo === 'invia'}<button type="button" class="btn btn-secondary" onclick={perFase}><Icona nome="promemoria" />{azioneFase.testo}</button>{/if}
+            {:else if nuovaInFase}
               <button type="button" class="btn btn-primary" onclick={() => (foglio = { tipo: 'nuovaRichiesta' })}><Icona nome="piu" />Nuova richiesta…</button>
               {#if azioneFase?.tipo === 'invia'}<button type="button" class="btn btn-secondary" onclick={perFase}><Icona nome="promemoria" />{azioneFase.testo}</button>{/if}
             {:else if azioneFase}
@@ -346,8 +358,11 @@
 </section>
 
 {#snippet apriRiconferme(r: RigaCorso)}
-  <Azione icona="dx" etichetta="Apri le riconferme di {r.nome}" href={indirizzoRiconferme(campagna!.id, { corso: r.corsoId })} />
-  <Azione icona="persone" etichetta="Apri la graduatoria di {r.nome}" href={indirizzoGraduatoria(campagna!.id, { corso: r.corsoId })} />
+  <MenuAltro etichetta="Pagine di {r.nome}" voci={[
+    { testo: 'Riconferme', icona: 'dx', onclick: () => (location.hash = indirizzoRiconferme(campagna!.id, { corso: r.corsoId })) },
+    { testo: 'Graduatoria', icona: 'persone', onclick: () => (location.hash = indirizzoGraduatoria(campagna!.id, { corso: r.corsoId })) },
+    { testo: 'Assegnazione', icona: 'piano', onclick: () => (location.hash = indirizzoAssegnazione(campagna!.id, { corso: r.corsoId })) },
+  ]} />
 {/snippet}
 
 {#if foglio?.tipo === 'nuova' || foglio?.tipo === 'campagna'}
@@ -399,6 +414,8 @@
 
   .tile.spento { opacity: 0.6; cursor: default; }
   /* la tabella dei corsi sta nella card: il primo e l'ultimo campo hanno il respiro dei bordi */
+  /* otto colonne e tre icone: il respiro tra le colonne è più stretto, così la tabella non scorre di lato */
+  .corsi-c :global(.piatta th), .corsi-c :global(.piatta td) { padding-inline: var(--space-6); }
   .corsi-c :global(.piatta th:first-child), .corsi-c :global(.piatta td:first-child) { padding-left: var(--space-16); }
   .corsi-c :global(.piatta th:last-child), .corsi-c :global(.piatta td:last-child) { padding-right: var(--space-16); }
   .corso-c { display: inline-flex; align-items: center; gap: var(--space-8); }
