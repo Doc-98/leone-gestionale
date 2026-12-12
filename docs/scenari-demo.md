@@ -84,6 +84,30 @@ anche in minuscolo, i criteri da stampare. La conferma «quando delle posizioni 
 precedenze (il giorno dopo la chiusura, che nei dati è tra 10 giorni): per vederla serve spostare la data di chiusura nel
 passato e aspettare il giro notturno.
 
-Cosa non c'è: assegnazione dei turni e scorrimento (fasi 3–4). Nessuna stampa o esportazione della graduatoria: è una regola.
+Cosa non c'è: lo scorrimento (fase 4). Nessuna stampa o esportazione della graduatoria: è una regola.
 
 L'app delle famiglie non mostra ancora le campagne; quando lo farà ogni famiglia vedrà solo la sua posizione, con lo stesso codice.
+
+## Campagne di iscrizione, fase 3
+
+File `V1033`, corso «Stella Marina» della campagna «Piscina · 1° periodo» (da «Assegna i turni»). La griglia ha cinque richieste
+nuove ancora da assegnare, quattro bozze e due riconferme senza turno, senza oltrepassare i posti. Persone inventate; le date sono
+relative a oggi e i turni si scelgono dal piano vasca, quindi cambiano da un'installazione all'altra, non i casi.
+
+| Persona | Codice | Cosa mostra |
+|---|---|---|
+| Gaia Immaginaria | `…-Q4LB7S` | Chiede due volte a settimana e ha una sola bozza: «bozza 1 di 2», non si invia finché non è completa |
+| Chiara Sbagliata | `…-V8DN3K` | 7 anni in un corso per i 5: avviso sul livello, sulla bozza |
+| Marco Prova | `…-K7QH4M` | Bozza in un orario diverso da quello del fratello già iscritto (fase 2): avviso sui fratelli |
+| Sofia Demo | `…-H9ZD6F` | Bozza nel secondo turno che chiedeva anche Emma |
+| Emma Esempio | `…-M3XN8R` | Precede Sofia e resta senza posto: avviso di scavalcamento sul turno di Sofia |
+| Elio Fantasia, Ada Finzione | `…-H3KP9T`, `…-J6WM2A` | Nuove senza bozza, chiedono il turno più richiesto |
+| Teo Racconto | `…-L8RC5Y` | Nuova senza bozza, «qualsiasi turno» |
+| Nora Provvista | (riconferma) | Riconferma da proporre senza turno; vorrebbe lo stesso turno di Chiara |
+| Ivo Confermato | (riconferma) | Riconferma accettata senza turno: «Assegna» apre «Conferma e iscrivi» |
+
+Un turno è pieno per la campagna: il limite è il numero degli iscritti, quindi nessuno è in soprannumero e restano due posti tenuti per i
+passaggi («N per la campagna, 2 tenuti per i passaggi»). Si provano a mano: «Assegna» da tastiera, il soprannumero a due tocchi sul turno
+pieno, la matita dei posti, «Rimuovi» una bozza, «Invia N proposte…» (le riconferme e le nuove insieme: ognuna col suo testo).
+
+Cosa non c'è: lo scorrimento e le rinunce con il recesso (fase 4). Le bozze non esistono per la famiglia: l'app non le mostrerà mai.

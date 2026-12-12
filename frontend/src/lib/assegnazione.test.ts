@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  avvisiVisibili, daInviare, indirizzoAssegnazione, leggiIndirizzoAssegnazione, letteraOccupante, mancaNeiPosti, riepilogoAssegnazione, sceltaDelTurno, segmentiPosti,
+  avvisiVisibili, daInviare, indirizzoAssegnazione, leggiIndirizzoAssegnazione, letteraOccupante, mancaNeiPosti, riepilogoAssegnazione, riepilogoBreve, sceltaDelTurno, segmentiPosti,
   serveSoprannumero, testoBozza, testoDelloInvio, testoInvia, testoLiberi, testoSottoTurno, testoTenuti, toccaA, turniDopoAssegna, turniDopoTogli,
 } from './assegnazione';
 
@@ -222,6 +222,11 @@ describe('frasi della schermata', () => {
     expect(riepilogoAssegnazione({ liberi: 13, turniConPosto: 8, bozze: 5, senzaPosto: 18 })).toBe('13 posti liberi in 8 turni · 5 bozze · 18 richieste senza posto');
     expect(riepilogoAssegnazione({ liberi: 1, turniConPosto: 1, bozze: 1, senzaPosto: 1 })).toBe('1 posto libero in 1 turno · 1 bozza · 1 richiesta senza posto');
     expect(riepilogoAssegnazione({ liberi: null, turniConPosto: 3, bozze: 0, senzaPosto: 0 })).toBe('Posti senza limite in 3 turni · 0 bozze · 0 richieste senza posto');
+  });
+  it('riepilogoBreve', () => {
+    expect(riepilogoBreve({ liberi: 13, bozze: 5 })).toBe('13 liberi · 5 bozze');
+    expect(riepilogoBreve({ liberi: 1, bozze: 1 })).toBe('1 libero · 1 bozza');
+    expect(riepilogoBreve({ liberi: null, bozze: 0 })).toBe('senza limite · 0 bozze');
   });
   it('testoInvia', () => {
     expect(testoInvia(5)).toBe('Invia 5 proposte…');

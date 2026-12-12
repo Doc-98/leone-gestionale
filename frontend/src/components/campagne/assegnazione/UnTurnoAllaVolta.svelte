@@ -136,6 +136,8 @@
   .th { display: flex; align-items: center; gap: var(--space-8); min-height: 44px; margin-block: calc(-1 * var(--space-6)); }
   .th b { font-weight: 500; font-size: var(--text-base); white-space: nowrap; }
   .grow { flex: 1 1 auto; }
+  .riga :global(.btn), .th :global(.azione) { height: 44px; }
+  .th :global(.azione) { width: 44px; }
   .d { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.01em; font-size: var(--text-xl); }
   .vuoto { padding: var(--space-12) var(--space-16); }
   .nomargin { margin: 0; }
@@ -151,7 +153,7 @@
   .riga-p { border-top: 1px solid var(--line-soft); }
   .apri { width: 100%; display: flex; align-items: center; gap: var(--space-12); min-height: 52px; padding: var(--space-8) var(--space-16); border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
   .apri .ora { font-size: var(--text-base); white-space: nowrap; flex-shrink: 0; }
-  .apri .sotto { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .apri .sotto { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
   .apri :global(.ic) { width: 18px; height: 18px; color: var(--muted); transition: transform 0.15s; }
   .apri[aria-expanded='true'] :global(.ic) { transform: rotate(90deg); }
   .dentro { display: flex; flex-direction: column; gap: var(--space-6); padding: 0 var(--space-16) var(--space-12); }

@@ -372,6 +372,37 @@ describe('Assegnazione · tastiera e stati', () => {
   });
 });
 
+describe('Assegnazione · Home, Fine, Esc e tablet', () => {
+  it('Home e Fine vanno alla prima e all\'ultima richiesta', async () => {
+    prepara();
+    await pagina();
+    richiestaRiga(/^Ada Esempio/).focus();
+    await userEvent.keyboard('{End}');
+    expect(richiestaRiga(/^Chiara Demo/)).toHaveFocus();
+    await userEvent.keyboard('{Home}');
+    expect(richiestaRiga(/^Sofia Fittizia/)).toHaveFocus();
+  });
+
+  it('Esc toglie la scelta', async () => {
+    prepara();
+    await pagina();
+    await userEvent.click(richiestaRiga(/^Marco Prova/));
+    expect(location.hash).toContain('richiesta=n1');
+    await userEvent.keyboard('{Escape}');
+    expect(location.hash).toBe('#/campagne/c1/assegnazione?corso=k2');
+    expect(richiestaRiga(/^Marco Prova/)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('il selettore ha l\'etichetta «Corso»; sul tablet accanto c\'è «N liberi · N bozze» e non la riga lunga', async () => {
+    prepara();
+    schermo.larga = false;
+    await pagina();
+    expect(screen.getByText('Corso')).toBeTruthy();
+    expect(screen.getByText('10 liberi · 3 bozze')).toBeTruthy();
+    expect(screen.queryByText(/posti liberi in 4 turni/)).toBeNull();
+  });
+});
+
 describe('Assegnazione · riconferma accettata senza turno', () => {
   it('«Assegna» apre la risposta in modalità iscrizione con il turno già segnato', async () => {
     const iscrizione = { dal: '2027-09-14', al: '2028-06-10', volte: 1, turni: [turno({ lezioneId: 'l1', giornoSettimana: 1, inizio: '17:00:00', fine: '17:45:00' }), turno({ lezioneId: 'l4', giornoSettimana: 3, inizio: '16:15:00', fine: '17:00:00' })],

@@ -89,7 +89,7 @@ describe('Campagne', () => {
     });
   });
 
-  it('la card dei corsi ha la colonna «Bozze» e il link all\'assegnazione di ogni corso', async () => {
+  it('la card dei corsi ha la colonna «Bozze» e le pagine di ogni corso nel menu', async () => {
     c = campagna({ corsi: [corso('k1', 'Delfino Giallo', { bozze: 3 }), corso('k2', 'Delfino Verde', { bozze: 0 })] });
     schermo.larga = true;
     prepara();
@@ -100,7 +100,9 @@ describe('Campagne', () => {
     expect(intestazioni).toContain('Bozze');
     const giallo = within(tabella).getByText('Delfino Giallo').closest('tr')!;
     expect(within(giallo).getByText('3')).toBeTruthy();
-    expect(within(giallo).getByRole('link', { name: "Apri l'assegnazione di Delfino Giallo" })).toHaveAttribute('href', '#/campagne/c1/assegnazione?corso=k1');
+    await userEvent.click(within(giallo).getByRole('button', { name: 'Pagine di Delfino Giallo' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Assegnazione' }));
+    expect(location.hash).toBe('#/campagne/c1/assegnazione?corso=k1');
   });
 
   it('i riquadri portano alle code di Riconferme; «Richieste nuove» porta alla graduatoria con la cifra e la nota', async () => {
@@ -125,7 +127,7 @@ describe('Campagne', () => {
     await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
     const tabella = screen.getByRole('table', { name: 'Corsi della campagna' });
     expect(within(tabella).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(
-      expect.arrayContaining(['Corso', 'Confermati', 'Rinunce', 'Da fare', 'Posti liberi']));
+      expect.arrayContaining(['Corso', 'Confermati', 'Rinunce', 'Da fare', 'Liberi']));
     expect(within(tabella).getByText('Delfino Giallo')).toBeTruthy();
     expect(within(tabella).getByText('4 da proporre')).toBeTruthy();
     expect(within(tabella).getByText('senza limite')).toBeTruthy();

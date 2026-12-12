@@ -67,10 +67,9 @@
 <section class="card turno" class:punta={scelta != null} class:pieno data-card="turno:{turno.lezioneId}" tabindex="-1" aria-label={quando}>
   <div class="th">
     <b>{quando}</b>
-    <span class="grow"></span>
-    {#if scelta != null}<span class="pill cloro">{ordinale(scelta)} scelta</span>{/if}
     {#if postiModificabili}<Azione icona="matita" etichetta="Cambia i posti per i nuovi di {quando}" onclick={cambiaPosti} />{/if}
   </div>
+  {#if scelta != null}<span class="pill cloro badge">{ordinale(scelta)} scelta</span>{/if}
 
   {#if barra}
     <div class="posti" aria-hidden="true" data-testid="barra-posti">
@@ -136,9 +135,10 @@
   .turno:focus-visible { outline: 2px solid var(--cloro); outline-offset: 2px; }
   .turno.punta { border: 2px solid var(--cloro); padding: calc(var(--space-12) - 1px) calc(var(--space-14) - 1px); }
   .turno.pieno { background: var(--surface-sunken); }
-  .th { display: flex; align-items: center; gap: var(--space-8); min-height: 44px; margin-block: calc(-1 * var(--space-6)); }
-  .th b { font-family: var(--font-mono); font-weight: 500; font-size: var(--text-md); white-space: nowrap; }
-  .grow { flex: 1 1 auto; }
+    .th { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 44px; margin-block: calc(-1 * var(--space-6)); }
+  .th b { flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); font-weight: 500; font-size: var(--text-md); white-space: nowrap; }
+  .th :global(.azione) { width: 44px; height: 44px; margin-right: calc(-1 * var(--space-8)); }
+  .badge { align-self: flex-start; }
   .nw { white-space: nowrap; }
   .forte { font-weight: 700; }
   .posti { display: flex; gap: 2px; height: 10px; }
@@ -161,5 +161,7 @@
   .avvisi { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); color: var(--warn); }
   .avvisi li { display: flex; align-items: flex-start; gap: var(--space-6); }
   .avvisi :global(.ic) { width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; }
-  .az { display: flex; justify-content: flex-end; }
+  .az { display: flex; justify-content: flex-end; margin-top: auto; }
+  .az :global(.btn), .togli { height: 44px; }
+  .turno { height: 100%; box-sizing: border-box; }
 </style>

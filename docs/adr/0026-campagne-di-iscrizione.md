@@ -1,9 +1,9 @@
 # 0026 · Campagne di iscrizione: riconferme, graduatoria a categorie, assegnazione assistita, proposte con scadenza
 
 **Stato:** accettata il 06/12/2026 per il software dello staff (decisioni dell'utente della stessa data, dopo la ricerca
-sulle pratiche del settore). **Fasi 1 e 2 applicate** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
-richieste nuove, codice, graduatoria, ricevuta; regole della fase 2 nella sezione 6a; fasi 3–4 da fare; regole della
-fase 3 nella sezione 7b). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
+sulle pratiche del settore). **Fasi 1–3 applicate** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
+richieste nuove, codice, graduatoria, ricevuta; regole della fase 2 nella sezione 6a; griglia di assegnazione, bozze e
+posti della campagna, regole nella sezione 7b; fase 4 da fare). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
 non si costruisce ora: qui c'è solo ciò che serve perché si possa agganciare dopo (ADR 0027).
 
 Questa versione **sostituisce la proposta di novembre 2026**, che non era mai stata accettata. Si riscrive lo stesso ADR,
@@ -277,6 +277,16 @@ con i pulsanti «Assegna» (prima la richiesta, poi il turno), niente trasciname
 - **Permessi**: vedere la griglia con «Iscrizioni» o «Campagne»; bozze con «Iscrizioni»; posti della campagna con
   «Campagne». Ogni azione blocca la riga della campagna e i turni del corso, come le altre.
 - **App delle famiglie**: le bozze non esistono per la famiglia; la classe pubblica `Campagne` non le mostra mai.
+- **Indice unico.** «Una proposta che occupa per richiesta» (bozza, aperta o accettata) è l'indice `proposta_che_occupa`
+  già creato dalla V48: la V51 non ne aggiunge un altro, crea solo `campagna_turno`.
+- **Conti della griglia.** Per ogni turno `occupati = continuano + proposte + bozze + altreCampagne` e
+  `liberi = postiCampagna - occupati`, in **qualsiasi stato** della campagna (anche in bozza o chiusa). `continuano` sono
+  gli iscritti senza proposta né bozza della campagna; `altreCampagne` le proposte di altre campagne aperte il cui
+  periodo si accavalla. Lo stesso conto vale per «posti per la campagna» sotto gli occupati.
+- **Turno pieno.** Il 409 `TURNO_PIENO` porta `lezioneId` nel corpo (come in proposta e iscrizione) e l'etichetta del
+  turno nel testo: il gestionale sa quale turno chiede il soprannumero anche se gli avvisi non lo dicevano.
+- **Invio misto.** Un invio con riconferme e richieste nuove usa per ognuna il testo di partenza del suo tipo, senza
+  testo modificabile; la scadenza vuota vale la durata del tipo.
 
 ### 8. Scadenze, ripristino, attesa, chiusura
 

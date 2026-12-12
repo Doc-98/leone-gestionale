@@ -348,7 +348,7 @@ erDiagram
 - `impostazioni_campagne` (una riga): durate delle proposte (riconferma, nuova, scorrimento), scadenza automatica,
   acconto per confermare, rifiuto del turno, fratelli nello stesso turno, criteri predefiniti, prefisso del codice, testi.
 - `campagna` (impianto, stagione, periodo facoltativo, stato bozza/aperta/chiusa, date, impostazioni copiate),
-  `campagna_corso`, `campagna_turno` (posti per i nuovi di un turno; fase 3, non ancora nello schema: per ora si calcolano), `criterio_graduatoria` (categorie in ordine;
+  `campagna_corso`, `campagna_turno` (posti della campagna in un turno, V51; nessuna riga = i posti del turno; gli altri sono «tenuti per i passaggi»), `criterio_graduatoria` (categorie in ordine;
   per i gruppi la copia del nome).
 - `richiesta` (riconferma o nuova; persona che frequenta e chi chiede; corso, volte, codice di domanda univoco, arrivata
   il, canale, nota, categoria fotografata, «aspetta fino al», stato), `richiesta_preferenza` (turni preferiti in ordine),
@@ -361,11 +361,12 @@ erDiagram
   `richiesta_turno_escluso` (turni rifiutati); `campagna.precedenze_fotografate_il`; indice univoco: una richiesta nuova
   attiva per persona e campagna; nuovi tipi di evento dello storico. Categoria e posizione si calcolano (`GraduatoriaService`)
   finché non sono fotografate; il codice di domanda lo fa `CodiceDomanda`, la ricevuta `PdfRicevutaDomanda`.
-- Schermate (fasi 1–2): «Campagne» (`#/campagne`, `#/campagne/<id>`), «Riconferme» (`#/campagne/<id>/riconferme`, code e
+- Assegnazione (fase 3): `AssegnazioneService` calcola la griglia del corso (`GET /api/campagne/{id}/assegnazione`: turni con `occupati = continuano + proposte + bozze + altreCampagne`, richieste in ordine, avvisi di `AvvisiAssegnazione`), le bozze (`PUT`/`DELETE …/richieste/{id}/bozza`, sono proposte in stato BOZZA: occupano il posto, non scadono, non vanno all'app delle famiglie; l'indice unico è `proposta_che_occupa` di V48) e i posti della campagna (`PUT …/turni/{lezioneId}/posti`).
+- Schermate (fasi 1–3): «Assegnazione» (`#/campagne/<id>/assegnazione?corso=&richiesta=`), «Campagne» (`#/campagne`, `#/campagne/<id>`), «Riconferme» (`#/campagne/<id>/riconferme`, code e
   pannello della richiesta), «Graduatoria» (`#/campagne/<id>/graduatoria`), «Criteri della campagna» (`#/campagne/<id>/criteri`,
   stampabile), Impostazioni › «Campagne di iscrizione» e i periodi dentro la card della stagione. Il
   riquadro «Campagne» sta nella scheda del cliente. Permessi: `CAMPAGNE` per creare e impostare, `ISCRIZIONI` per
-  lavorare le riconferme e registrare le richieste nuove; verificare un gruppo dichiarato richiede `CLIENTI`.
+  lavorare le riconferme, registrare le richieste nuove, mettere le bozze e inviare le proposte; `CAMPAGNE` anche per i posti della campagna in un turno; verificare un gruppo dichiarato richiede `CLIENTI`.
 
 ## Fasi
 
@@ -396,7 +397,7 @@ erDiagram
    Account dello staff (ADR 0012); pagina Scadenze e promemoria email automatici (ADR 0013).
    Scheda cliente completa: anagrafica con codice fiscale, tutori e fratelli, consensi privacy. *(fatto — ADR 0014)*
    Liste d'attesa dei turni pieni con avviso alle famiglie, cambio di turno in un passaggio. *(fatto — ADR 0015)*
-   Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(fasi 1–2 applicate: periodi, campagna, riconferme, posti tenuti, impostazioni, V47–V49; richieste nuove, graduatoria, ricevuta, V50; fasi 3–4 da fare)*
+   Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(fasi 1–3 applicate: periodi, campagna, riconferme, posti tenuti, impostazioni, V47–V49; richieste nuove, graduatoria, ricevuta, V50; griglia di assegnazione, bozze, posti della campagna, V51; fase 4 da fare)*
 4. **Poi** – notifiche, altri sport, area per tutori/clienti, importazione dal vecchio gestionale.
 
 ## Domande aperte

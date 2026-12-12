@@ -170,13 +170,13 @@
   const tuttiPosti = (r: RigaCorso) => r.liberi;
   const colonne = $derived<ColonnaTabella<RigaCorso>[]>([
     { id: 'corso', titolo: 'Corso', principale: true, cella: corso },
-    { id: 'iscritti', titolo: campagna ? `Iscritti al ${dataBreve(campagna.dataRiferimento).slice(0, 5)}` : 'Iscritti', breve: 'Iscritti', allinea: 'dx', cella: iscritti },
+    { id: 'iscritti', titolo: 'Iscritti', breve: campagna ? `Iscritti al ${dataBreve(campagna.dataRiferimento).slice(0, 5)}` : 'Iscritti', allinea: 'dx', cella: iscritti },
     { id: 'confermati', titolo: 'Confermati', allinea: 'dx', cella: confermati },
     { id: 'rinunce', titolo: 'Rinunce', allinea: 'dx', cella: rinunce },
     { id: 'dafare', titolo: 'Da fare', cella: daFare },
-    { id: 'liberi', titolo: 'Posti liberi', allinea: 'dx', cella: liberi },
+    { id: 'liberi', titolo: 'Liberi', breve: 'Posti liberi', allinea: 'dx', cella: liberi },
     { id: 'nuove', titolo: 'Nuove', allinea: 'dx', cella: nuove },
-    { id: 'postinuovi', titolo: 'Posti per i nuovi', breve: 'Posti nuovi', allinea: 'dx', cella: postiNuovi },
+    { id: 'postinuovi', titolo: 'Per i nuovi', breve: 'Posti nuovi', allinea: 'dx', cella: postiNuovi },
     { id: 'bozze', titolo: 'Bozze', allinea: 'dx', cella: bozze },
   ]);
 </script>
@@ -358,9 +358,11 @@
 </section>
 
 {#snippet apriRiconferme(r: RigaCorso)}
-  <Azione icona="dx" etichetta="Apri le riconferme di {r.nome}" href={indirizzoRiconferme(campagna!.id, { corso: r.corsoId })} />
-  <Azione icona="persone" etichetta="Apri la graduatoria di {r.nome}" href={indirizzoGraduatoria(campagna!.id, { corso: r.corsoId })} />
-  <Azione icona="piano" etichetta="Apri l'assegnazione di {r.nome}" href={indirizzoAssegnazione(campagna!.id, { corso: r.corsoId })} />
+  <MenuAltro etichetta="Pagine di {r.nome}" voci={[
+    { testo: 'Riconferme', icona: 'dx', onclick: () => (location.hash = indirizzoRiconferme(campagna!.id, { corso: r.corsoId })) },
+    { testo: 'Graduatoria', icona: 'persone', onclick: () => (location.hash = indirizzoGraduatoria(campagna!.id, { corso: r.corsoId })) },
+    { testo: 'Assegnazione', icona: 'piano', onclick: () => (location.hash = indirizzoAssegnazione(campagna!.id, { corso: r.corsoId })) },
+  ]} />
 {/snippet}
 
 {#if foglio?.tipo === 'nuova' || foglio?.tipo === 'campagna'}
@@ -412,6 +414,8 @@
 
   .tile.spento { opacity: 0.6; cursor: default; }
   /* la tabella dei corsi sta nella card: il primo e l'ultimo campo hanno il respiro dei bordi */
+  /* otto colonne e tre icone: il respiro tra le colonne è più stretto, così la tabella non scorre di lato */
+  .corsi-c :global(.piatta th), .corsi-c :global(.piatta td) { padding-inline: var(--space-6); }
   .corsi-c :global(.piatta th:first-child), .corsi-c :global(.piatta td:first-child) { padding-left: var(--space-16); }
   .corsi-c :global(.piatta th:last-child), .corsi-c :global(.piatta td:last-child) { padding-right: var(--space-16); }
   .corso-c { display: inline-flex; align-items: center; gap: var(--space-8); }

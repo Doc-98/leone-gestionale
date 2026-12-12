@@ -16,7 +16,7 @@
    * si può rimuovere, il cestino («Rimuovi?», due tocchi).
    * Tastiera: frecce su e giù spostano il fuoco da una richiesta all'altra, Invio sceglie, Canc rimuove la bozza della riga
    * che ha il fuoco (se il fuoco non è su una riga non fa niente). Una sola riga sta nel giro di Tab (la scelta, o la prima): Tab porta
-   * dall'elenco ai turni, le frecce muovono tra le richieste. Niente trascinamento, niente stampa: l'elenco ha i nomi.
+   * dall'elenco ai turni, le frecce muovono tra le richieste (Home e Fine vanno alla prima e all'ultima). Esc, dalla pagina, toglie la scelta. Niente trascinamento, niente stampa: l'elenco ha i nomi.
    */
   let { richieste, turni, scelta, fratelli, modificabile, messaggio = null, scegli, apri, togli }: {
     richieste: RigaAssegnazione[];
@@ -64,6 +64,11 @@
       e.preventDefault();
       const prossima = e.key === 'ArrowDown' ? Math.min(tutte.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1);
       tutte[prossima]?.focus();
+    } else if (e.key === 'Home' || e.key === 'End') {
+      const tutte = righeFuoco();
+      if (!tutte.length || !(e.target as HTMLElement).closest('.riga')) return;
+      e.preventDefault();
+      (e.key === 'Home' ? tutte[0] : tutte[tutte.length - 1]).focus();
     } else if (e.key === 'Delete') {
       const su = (e.target as HTMLElement).closest<HTMLElement>('.riga')?.dataset.riga;
       const r = richieste.find((x) => x.richiestaId === su);
@@ -139,13 +144,14 @@
     font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
   .testa-r { display: flex; align-items: center; gap: var(--space-8); width: 100%; min-width: 0; }
   .pos { width: 30px; flex-shrink: 0; color: var(--muted); }
-  .nome { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .nome { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
   .testa-r .pill { flex-shrink: 0; white-space: nowrap; }
   .sotto-r { display: flex; flex-wrap: wrap; gap: var(--space-4); padding-left: 38px; }
   .avvisi { list-style: none; margin: 0; padding: 0 var(--space-4) var(--space-8) 50px; display: flex; flex-direction: column; gap: var(--space-4); color: var(--warn); }
   .avvisi li { display: flex; align-items: flex-start; gap: var(--space-6); }
   .avvisi :global(.ic) { width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; }
   .az { display: flex; flex-direction: column; flex-shrink: 0; }
+  .az :global(.azione) { width: 44px; height: 44px; }
   .pref { display: inline-flex; align-items: center; gap: var(--space-6); height: 28px; padding: 0 var(--space-10) 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--line-strong);
     font-size: var(--text-sm); font-weight: 600; white-space: nowrap; background: var(--surface); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .pref i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-sunken); color: var(--seg-fg); display: grid; place-items: center; font-size: var(--text-2xs); font-weight: 700; }

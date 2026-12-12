@@ -137,6 +137,11 @@ export function riepilogoAssegnazione(r: { liberi: number | null; turniConPosto:
   return `${posti} · ${quanti(r.bozze, 'bozza', 'bozze')} · ${quanti(r.senzaPosto, 'richiesta senza posto', 'richieste senza posto')}`;
 }
 
+/** Sul tablet, accanto al corso: «13 liberi · 5 bozze» (posti senza limite: «senza limite · 5 bozze»). */
+export function riepilogoBreve(r: { liberi: number | null; bozze: number }): string {
+  return `${r.liberi == null ? 'senza limite' : r.liberi === 1 ? '1 libero' : `${r.liberi} liberi`} · ${r.bozze === 1 ? '1 bozza' : `${r.bozze} bozze`}`;
+}
+
 /** «Invia 5 proposte…», «Invia 1 proposta…». */
 export const testoInvia = (n: number): string => `Invia ${quanti(n, 'proposta', 'proposte')}…`;
 

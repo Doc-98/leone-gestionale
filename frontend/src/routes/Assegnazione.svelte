@@ -17,7 +17,7 @@
     api, eTurnoPieno, messaggioErrore, type Assegnazione, type Campagna, type EsitoInvio, type RichiestaCampagna, type RigaAssegnazione, type TestoCampagna, type TurnoAssegnazione,
   } from '../lib/api';
   import {
-    daInviare, indirizzoAssegnazione, leggiIndirizzoAssegnazione, riepilogoAssegnazione, testoDelloInvio, testoInvia, turniDopoAssegna, turniDopoTogli,
+    daInviare, indirizzoAssegnazione, leggiIndirizzoAssegnazione, riepilogoAssegnazione, riepilogoBreve, testoDelloInvio, testoInvia, turniDopoAssegna, turniDopoTogli,
   } from '../lib/assegnazione';
   import { turnoBreve } from '../lib/campagne';
   import type { MessaggioPagina } from '../lib/messaggio';
@@ -187,6 +187,13 @@
     }
   }
 
+  /** Esc toglie la scelta (non con un foglio aperto, un campo in uso o una conferma armata: loro hanno già preso l'Esc). */
+  function esc(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.defaultPrevented || foglio || !sceltaId) return;
+    if ((e.target as HTMLElement | null)?.closest('input, select, textarea, [role=dialog]')) return;
+    scegli(sceltaId);
+  }
+
   // ── fogli ──
   async function apriRichiesta(rid: string) {
     try {
@@ -224,11 +231,17 @@
 </script>
 
 {#snippet corsoBarra()}
+  <span class="corso-riga">
   {#if campagna && campagna.corsi.length > 1}
-    <select class="inp scelta-corso" aria-label="Corso" value={corsoId} onchange={(e) => cambiaCorso(e.currentTarget.value)}>
-      {#each campagna.corsi as c (c.corsoId)}<option value={c.corsoId}>{c.nome}</option>{/each}
-    </select>
+    <label class="corso-sel"><span class="lbl">Corso</span>
+      <select class="inp scelta-corso" value={corsoId} onchange={(e) => cambiaCorso(e.currentTarget.value)}>
+        {#each campagna.corsi as c (c.corsoId)}<option value={c.corsoId}>{c.nome}</option>{/each}
+      </select>
+    </label>
   {/if}
+  <!-- sul tablet (come nel mockup) accanto al corso c'è la sintesi breve; sul computer la riga intera sta sotto il titolo -->
+  {#if ass && schermo.media && !schermo.larga}<span class="muted small nw">{riepilogoBreve(ass.riepilogo)}</span>{/if}
+  </span>
 {/snippet}
 {#snippet azioniBarra()}
   {#if modificabile && idDaInviare.length}
@@ -263,7 +276,7 @@
     <UnTurnoAllaVolta {ass} soprannumero={dopoPieno} {lavoro} messaggio={msg} assegna={assegna} cambiaPosti={(t) => (foglio = { tipo: 'posti', turno: t })} apriBozze={() => (foglio = { tipo: 'bozze' })} />
   {:else}
     <div class="sotto-titolo">
-      <p class="muted riepilogo nw">{riepilogoAssegnazione(ass.riepilogo)}</p>
+      {#if schermo.larga}<p class="muted riepilogo nw">{riepilogoAssegnazione(ass.riepilogo)}</p>{/if}
       <span class="grow"></span>
       {#if schermo.larga}{@render legenda()}{/if}
     </div>
@@ -320,13 +333,16 @@
   {/if}
 {/if}
 
-<svelte:window onhashchange={() => (indirizzo = leggiIndirizzoAssegnazione(location.hash) ?? indirizzo)} />
+<svelte:window onhashchange={() => (indirizzo = leggiIndirizzoAssegnazione(location.hash) ?? indirizzo)} onkeydown={esc} />
 
 <style>
   /* l'elenco ha i nomi: in stampa la pagina non c'è */
   @media print { .pagina, :global(.velo), :global(.foglio) { display: none; } }
   .pagina { display: flex; flex-direction: column; gap: var(--space-16); }
   .scelta-corso { height: 44px; width: 200px; max-width: 100%; appearance: auto; }
+  .corso-riga { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); }
+  .corso-sel { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .corso-sel .lbl { white-space: nowrap; }
   .sotto-titolo { display: flex; align-items: center; gap: var(--space-16); margin-top: calc(-1 * var(--space-8)); flex-wrap: wrap; }
   .riepilogo { margin: 0; }
   .nw { white-space: nowrap; }
@@ -344,5 +360,6 @@
   .corpo { display: flex; gap: var(--space-16); align-items: flex-start; }
   .a-sinistra { width: 340px; flex-shrink: 0; position: sticky; top: var(--space-16); max-height: calc(100dvh - 2 * var(--space-16)); overflow-y: auto; border-radius: var(--radius-lg); }
   .a-sinistra.stretta { width: 300px; }
-  .turni { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--space-12); align-items: start; }
+  /* al più `--n` colonne, ma mai card sotto i 210 px: con poco posto le colonne scendono */
+  .turni { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(210px, calc((100% - (var(--n) - 1) * var(--space-12)) / var(--n))), 1fr)); gap: var(--space-12); align-items: stretch; }
 </style>

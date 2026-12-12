@@ -376,7 +376,7 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
 - **Campagne di iscrizione, fase 1** (ADR 0026; dati in `V1031`): da `segreteria@demo.leone` o `coordinatore@demo.leone`, voce
   «Campagne» nel gruppo Piscina (stagione prossima). La stagione è divisa in due periodi (1° da settembre a gennaio, 2° da
   febbraio ad agosto: si cambiano in «Impostazioni → Dati, stagioni e gruppi», card della stagione). La campagna «Piscina · 1° periodo» è aperta, con la barra delle sei fasi
-  (le fasi 3–5 sono sulla barra ma spente: arrivano dopo) e i riquadri che portano alle code; «Piscina · 2° periodo» è in bozza e
+  (le fasi 5–6 sono sulla barra ma spente: arrivano dopo) e i riquadri che portano alle code; «Piscina · 2° periodo» è in bozza e
   senza richieste. Le dieci riconferme sono di persone che frequentano oggi Stella Marina o i tre Delfini, negli stati più
   diversi: 3 da inviare, 3 che aspettano risposta (scadenze tra 2, 9 e 9 giorni), 1 confermata con il turno da assegnare, 1
   già iscritta, 1 scaduta, 1 rinunciata (telefonata, con la nota). Apri «Riconferme» da un riquadro: l'elenco è in ordine di
@@ -405,6 +405,17 @@ riceve un avviso. Anche il codice decimale del vecchio gestionale funziona (es. 
   in minuscolo o senza trattino. «Stampa i criteri» (pagina della campagna o della graduatoria) apre la pagina dei criteri, senza nomi.
   Per provare «Rientra tra le richieste nuove…» apri nelle Riconferme la riconferma scaduta della demo (la 9ª della fase 1,
   che nei dati resta com'è). Non c'è nessun pulsante per stampare o esportare la graduatoria: è voluto.
+- **Campagne di iscrizione, fase 3** (ADR 0026, §7b; dati in `V1033`): da `segreteria@demo.leone` o `coordinatore@demo.leone`, nella
+  campagna «Piscina · 1° periodo» apri «Assegna i turni» dalla barra (o `#/campagne/<id>/assegnazione`) e scegli il corso **Stella Marina**.
+  Scegli una richiesta a sinistra (anche con le frecce e Invio), poi tocca «Assegna» sul turno: nasce una bozza, che non scrive a nessuno;
+  «Rimuovi» la toglie. Cosa trovi: **Gaia Immaginaria** chiede due volte a settimana e ha una bozza «1 di 2»; **Marco Prova** ha la bozza in un
+  orario diverso da quello del fratello già iscritto (avviso sui fratelli); **Chiara Sbagliata** ha 7 anni e il corso è per i 5 (avviso del livello);
+  **Sofia Demo** ha la bozza sul turno chiesto anche da **Emma Esempio**, che la precede e resta senza posto (avviso di scavalcamento); **Elio Fantasia**,
+  **Ada Finzione** e **Teo Racconto** sono ancora da assegnare; **Nora Provvista** è una riconferma da proporre e **Ivo Confermato** una riconferma
+  accettata: per lui «Assegna» apre «Conferma e iscrivi». Un turno ha due posti tenuti per i passaggi («N per la campagna, 2 tenuti per i
+  passaggi»): la matita sul turno (serve «Campagne») cambia i posti della campagna. Su un turno pieno «Assegna» chiede «Assegna in soprannumero?»
+  a due tocchi. «Invia N proposte…» manda le bozze complete; con riconferme e nuove insieme ognuna ha il suo testo. Sul telefono (o con la finestra
+  stretta) la pagina mostra un turno alla volta. I turni scelti dai dati dipendono dal piano vasca della tua installazione, ma restano gli stessi casi.
 
 ## Provare l'NFC dal telefono
 
