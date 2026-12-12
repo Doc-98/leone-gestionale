@@ -4,7 +4,7 @@
   import Icona from '../../Icona.svelte';
   import MessaggioBlocco from '../../MessaggioBlocco.svelte';
   import type { Assegnazione, RigaAssegnazione, TurnoAssegnazione } from '../../../lib/api';
-  import { avvisiVisibili, serveSoprannumero, testoLiberi, testoSottoTurno, testoTenuti, toccaA } from '../../../lib/assegnazione';
+  import { avvisiVisibili, senzaSpezzare, serveSoprannumero, testoLiberi, testoSottoTurno, testoTenuti, toccaA } from '../../../lib/assegnazione';
   import { turnoBreve } from '../../../lib/campagne';
   import { ordinale } from '../../../lib/graduatoria';
   import type { MessaggioPagina } from '../../../lib/messaggio';
@@ -107,7 +107,7 @@
       <div class="riga-p" data-card={dove(t)} tabindex="-1">
         <button type="button" class="apri" aria-expanded={aperto === t.lezioneId} aria-label="{quando}, {testoLiberi(t)}" onclick={() => (aperto = aperto === t.lezioneId ? null : t.lezioneId)}>
           <span class="m ora">{quando}</span>
-          <span class="small muted sotto">{testoLiberi(t)} · {testoSottoTurno(t)}</span>
+          <span class="small muted sotto">{senzaSpezzare(`${testoLiberi(t)} · ${testoSottoTurno(t)}`)}</span>
           <Icona nome="dx" />
         </button>
         {#if aperto === t.lezioneId || msgDi(t)}
@@ -153,7 +153,7 @@
   .riga-p { border-top: 1px solid var(--line-soft); }
   .apri { width: 100%; display: flex; align-items: center; gap: var(--space-12); min-height: 52px; padding: var(--space-8) var(--space-16); border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
   .apri .ora { font-size: var(--text-base); white-space: nowrap; flex-shrink: 0; }
-  .apri .sotto { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  .apri .sotto { flex: 1 1 0; min-width: 0; }
   .apri :global(.ic) { width: 18px; height: 18px; color: var(--muted); transition: transform 0.15s; }
   .apri[aria-expanded='true'] :global(.ic) { transform: rotate(90deg); }
   .dentro { display: flex; flex-direction: column; gap: var(--space-6); padding: 0 var(--space-16) var(--space-12); }

@@ -5,7 +5,7 @@
   import MessaggioBlocco from '../../MessaggioBlocco.svelte';
   import type { RigaAssegnazione, TurnoAssegnazione } from '../../../lib/api';
   import {
-    avvisiVisibili, letteraOccupante, segmentiPosti, sceltaDelTurno, serveSoprannumero, testoLiberi, testoSottoTurno, testoTenuti,
+    avvisiVisibili, letteraOccupante, senzaSpezzare, segmentiPosti, sceltaDelTurno, serveSoprannumero, testoLiberi, testoSottoTurno, testoTenuti,
   } from '../../../lib/assegnazione';
   import { turnoBreve } from '../../../lib/campagne';
   import { ordinale } from '../../../lib/graduatoria';
@@ -40,7 +40,10 @@
   const quando = $derived(turnoBreve(turno, true));
   const barra = $derived(segmentiPosti(turno));
   const scelta = $derived(riga ? sceltaDelTurno(riga, turno.lezioneId) : null);
-  const avvisi = $derived(riga ? avvisiVisibili(riga.avvisiPerTurno?.[turno.lezioneId] ?? [], fratelli) : []);
+  const tuttiAvvisi = $derived(riga ? avvisiVisibili(riga.avvisiPerTurno?.[turno.lezioneId] ?? [], fratelli) : []);
+  // il testo sui fratelli sta una volta sola nella riga della richiesta: nella card resta un segno breve
+  const avvisi = $derived(tuttiAvvisi.filter((a) => a.tipo !== 'FRATELLI_ORARI'));
+  const orarioFratello = $derived(tuttiAvvisi.some((a) => a.tipo === 'FRATELLI_ORARI'));
   const pieno = $derived(turno.liberi != null && turno.liberi <= 0);
   // una riconferma accettata si iscrive dal foglio, che chiede lui il soprannumero: niente doppia conferma
   const chiedeSopra = $derived(!riga?.daIscrivere && (serveSoprannumero(avvisi) || soprannumero));
@@ -84,8 +87,8 @@
     {#if solo}<span class="sr">{solo}</span>{/if}
   {/if}
   <div class="riga-p">
-    {#if pieno}<span class="pill" class:warn={(turno.liberi ?? 0) < 0}>{testoLiberi(turno)}</span>{:else}<span class="small nw forte">{testoLiberi(turno)}</span>{/if}
-    <span class="small muted nw">{testoSottoTurno(turno)}</span>
+    {#if pieno}<span class="pill nw" class:warn={(turno.liberi ?? 0) < 0}>{testoLiberi(turno)}</span>{:else}<span class="small nw forte">{testoLiberi(turno)}</span>{/if}
+    <span class="small muted nw">{senzaSpezzare(testoSottoTurno(turno))}</span>
   </div>
   {#if altre > 0}<span class="small muted altre">{altre} da altre campagne</span>{/if}
   {#if tenuti}<span class="small muted tenuti">{tenuti}</span>{/if}
@@ -111,6 +114,7 @@
         {#each avvisi as a, k (k)}<li class="small"><Icona nome="avviso" /><span>{a.testo}</span></li>{/each}
       </ul>
     {/if}
+    {#if orarioFratello}<span class="small fratello"><Icona nome="avviso" />Orario diverso dal fratello</span>{/if}
     {#if rifiutato}
       <span class="small muted">{nome} ha rifiutato questo turno.</span>
     {:else if giaQui}
@@ -143,7 +147,7 @@
   .forte { font-weight: 700; }
   .posti { display: flex; gap: 2px; height: 10px; }
   .posti i { flex: 1; border-radius: 2px; background: var(--surface-sunken); border: 1px solid var(--line); }
-  .turno.pieno .posti i { background: var(--surface); }
+  .turno.pieno .posti i:not(.c, .r, .b, .a, .x, .o) { background: var(--surface); }
   .posti i.c { background: var(--fill); border-color: var(--fill); }
   .posti i.r { background: var(--cloro); border-color: var(--cloro); }
   .posti i.b { background: repeating-linear-gradient(45deg, var(--cloro) 0 2px, var(--cloro-soft) 2px 5px); border-color: var(--cloro); }
@@ -161,6 +165,8 @@
   .avvisi { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); color: var(--warn); }
   .avvisi li { display: flex; align-items: flex-start; gap: var(--space-6); }
   .avvisi :global(.ic) { width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; }
+  .fratello { display: flex; align-items: center; gap: var(--space-6); color: var(--warn); }
+  .fratello :global(.ic) { width: 16px; height: 16px; flex-shrink: 0; }
   .az { display: flex; justify-content: flex-end; margin-top: auto; }
   .az :global(.btn), .togli { height: 44px; }
   .turno { height: 100%; box-sizing: border-box; }

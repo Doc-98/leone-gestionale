@@ -63,6 +63,7 @@
   .elenco { list-style: none; margin: 0; padding: 0; }
   .riga { display: flex; align-items: center; gap: var(--space-10); min-height: 56px; padding: var(--space-6) 0; border-top: 1px solid var(--line-soft); }
   .riga:first-child { border-top: none; }
+  .riga .btn { height: 44px; flex-shrink: 0; }
   .pos { width: 30px; flex-shrink: 0; }
   .nome { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
   .nome b { font-weight: 600; overflow-wrap: anywhere; }

@@ -82,6 +82,57 @@ export function testoSottoTurno(t: { postiTurno: number | null; continuano: numb
   return t.continuano > 0 ? `di ${t.postiTurno} · ${continuano}` : `di ${t.postiTurno}`;
 }
 
+/**
+ * Gli avvisi della riga di una richiesta: i suoi, più (una volta sola) quello sui fratelli, che il server ripete su ogni turno
+ * non scelto. Con l'opzione spenta, nessun avviso sui fratelli.
+ */
+export function avvisiDellaRiga<A extends { tipo: string; testo: string }>(avvisi: A[], perTurno: Record<string, A[]> | undefined, fratelliStessoTurno: boolean): A[] {
+  const proprio = avvisiVisibili(avvisi, fratelliStessoTurno);
+  if (!fratelliStessoTurno || proprio.some((a) => a.tipo === 'FRATELLI_ORARI')) return proprio;
+  const visti = new Set<string>();
+  const fratelli = Object.values(perTurno ?? {}).flat().filter((a) => a.tipo === 'FRATELLI_ORARI' && !visti.has(a.testo) && !!visti.add(a.testo));
+  return [...proprio, ...fratelli];
+}
+
+/**
+ * Cosa è successo davvero all'invio: le richieste registrate come proposte, le email partite, quelle che non sono partite perché la
+ * posta non è configurata, e chi resta da chiamare (la famiglia senza email, con il nome del bambino tra parentesi se è diverso).
+ * `tipo` dice se erano proposte alle nuove o riconferme; `bambini` dà il nome di chi è la richiesta, per richiestaId.
+ */
+export function testoEsitoInvio(
+  e: { inviate: number; aVoce: number; nonInviate: number; daChiamare: { richiestaId: string; nome: string }[] },
+  modo: 'EMAIL' | 'A_VOCE', registrate: number, tipo: 'proposta' | 'riconferma' | 'misto', bambini: Record<string, string>,
+): { tipo: 'ok' | 'avviso'; testo: string } {
+  const parole = tipo === 'riconferma' ? (['riconferma registrata', 'riconferme registrate'] as const) : (['proposta registrata', 'proposte registrate'] as const);
+  const parti = [`${quanti(registrate, parole[0], parole[1])}.`];
+  if (modo === 'A_VOCE') parti.push(`${quanti(e.aVoce, 'famiglia avvisata', 'famiglie avvisate')} a voce.`);
+  if (e.inviate) parti.push(`${quanti(e.inviate, 'email inviata', 'email inviate')}.`);
+  if (e.nonInviate) parti.push(`${e.nonInviate === 1 ? 'Email non partita' : `${e.nonInviate} email non partite`}: posta non configurata.`);
+  if (e.daChiamare.length) {
+    const chi = e.daChiamare.map((d) => (bambini[d.richiestaId] && bambini[d.richiestaId] !== d.nome ? `${d.nome} (per ${bambini[d.richiestaId]})` : d.nome));
+    parti.push(`Da chiamare: ${chi.join(', ')}.`);
+  }
+  // con qualcosa da sapere ogni fatto va a riga sua (l'avviso mette in grassetto l'attacco fino ai due punti)
+  const avviso = e.nonInviate > 0 || e.daChiamare.length > 0;
+  return { tipo: avviso ? 'avviso' : 'ok', testo: parti.join(avviso ? '\n' : ' ') };
+}
+
+/** Il testo del 409 «posti sotto gli occupati» con i due punti al posto giusto (il server li mette a metà frase). */
+export function testoPostiSottoOccupati(testo: string): string {
+  return testo
+    .replace(/(occupati \d+ posti): ([pP]ortarli)/, '$1. Portarli')
+    .replace(/ \(nessuno perde il posto\): [oO]ppure/, ': nessuno perde il posto.\nOppure');
+}
+
+/** L'esito di «Posti per i nuovi»: «sab 11:25: 6 posti per la campagna.». */
+export function testoPostiSalvati(quando: string, t: { postiCambiati?: boolean; postiCampagna: number | null }): string {
+  if (!t.postiCambiati) return `${quando}: tornano i posti del turno.`;
+  return t.postiCampagna == null ? `${quando}: nessun limite di posti per la campagna.` : `${quando}: ${quanti(t.postiCampagna, 'posto', 'posti')} per la campagna.`;
+}
+
+/** Spazi che non vanno a capo dentro ogni pezzo («di 7», «7 continuano»): si va a capo solo accanto ai «·». */
+export const senzaSpezzare = (testo: string): string => testo.replace(/(?<!·) (?!·)/g, '\u00a0');
+
 /** I posti tenuti: «», oppure «6 per la campagna, 2 tenuti per i passaggi» («1 tenuto per i passaggi»). */
 export function testoTenuti(t: { postiCampagna: number | null; tenuti: number }): string {
   if (t.tenuti <= 0) return '';

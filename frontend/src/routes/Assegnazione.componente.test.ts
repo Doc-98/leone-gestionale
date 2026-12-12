@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { schermo } from '../lib/schermo.svelte';
 import { sessione } from '../lib/sessione.svelte';
-import { assegnazione, campagna, corso, entra, installaFetch, json, nuova, richiesta, turno } from '../prova/campagne';
+import { assegnazione, avviso, campagna, corso, entra, installaFetch, json, nuova, richiesta, turno } from '../prova/campagne';
 import Assegnazione from './Assegnazione.svelte';
 
 /**
@@ -496,7 +496,30 @@ describe('Assegnazione · invio', () => {
     await waitFor(() => expect(rete.chiamate.some((c) => c.url === '/api/campagne/c1/proposte/invio')).toBe(true));
     const corpo = rete.chiamate.find((c) => c.url === '/api/campagne/c1/proposte/invio')!.corpo;
     expect(corpo).toMatchObject({ richieste: ['r1', 'n3'], modo: 'EMAIL', oggetto: null, testo: null, scadeIl: null });
-    expect(await screen.findByText('2 email inviate.')).toBeTruthy();
+    expect(await screen.findByText('2 proposte registrate. 2 email inviate.')).toBeTruthy();
+  });
+
+  it('l\'esito dice cosa è successo: email non partita per la posta e chi va chiamato (con il nome del bambino), nella card delle richieste', async () => {
+    prepara({ 'POST /api/campagne/c1/proposte/invio': () => ({ inviate: 0, aVoce: 0, nonInviate: 1, daChiamare: [{ richiestaId: 'n3', nome: 'Giulia Bassi' }] }) });
+    await pagina();
+    await userEvent.click(screen.getByRole('button', { name: 'Invia 2 proposte…' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Invia 2 email' }));
+    await screen.findByText('2 proposte registrate.');
+    await screen.findByText(/Email non partita:/);
+    const m = screen.getByText(/Email non partita:/);
+    await screen.findByText(/Giulia Bassi \(per Tommaso Modello\)\./);
+    expect(m.closest('[data-card="richieste"]')).not.toBeNull();
+  });
+
+  it('una sola riconferma o proposta senza il testo delle impostazioni: nessun campo, parte il testo di partenza (null)', async () => {
+    a.richieste = a.richieste.map((r) => (r.richiestaId === 'r1' ? { ...r, assegnabile: false } : r));
+    prepara({ 'POST /api/campagne/c1/proposte/invio': () => ({ inviate: 1, aVoce: 0, nonInviate: 0, daChiamare: [] }) });
+    await pagina();
+    await userEvent.click(screen.getByRole('button', { name: 'Invia 1 proposta…' }));
+    expect(await screen.findByText('Parte il testo di partenza delle proposte, quello delle Impostazioni.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Invia 1 email' }));
+    await waitFor(() => expect(rete.chiamate.some((c) => c.url === '/api/campagne/c1/proposte/invio')).toBe(true));
+    expect(rete.chiamate.find((c) => c.url === '/api/campagne/c1/proposte/invio')!.corpo).toMatchObject({ oggetto: null, testo: null });
   });
 
   it('tutte nuove: il testo «proposta» delle impostazioni, modificabile', async () => {
@@ -638,5 +661,27 @@ describe('Assegnazione · altri corsi', () => {
     render(Assegnazione);
     expect(await screen.findByText('Non hai i permessi per questa operazione.')).toBeTruthy();
     expect(screen.getByText('Assegnazione non disponibile.')).toBeTruthy();
+  });
+});
+
+
+describe('Assegnazione · barra dei posti e avvisi sui fratelli', () => {
+  it('un turno pieno mostra gli stessi segmenti pieni degli altri: continuano, proposte, bozze e soprannumero', async () => {
+    prepara();
+    await pagina();
+    const barra = document.querySelector('[data-card="turno:l3"] [data-testid="barra-posti"]')!;
+    expect(barra.querySelectorAll('i.c').length).toBeGreaterThan(0);
+    expect(barra.querySelectorAll('i.r').length).toBeGreaterThan(0);
+    expect(barra.querySelectorAll('i:not(.c, .r, .b, .a, .x, .o)')).toHaveLength(0);
+  });
+
+  it('l\'avviso sui fratelli sta una volta nella riga della richiesta; nelle card solo un segno breve', async () => {
+    a.richieste = a.richieste.map((r) => (r.richiestaId === 'n3' ? { ...r, avvisiPerTurno: { l1: [avviso('FRATELLI_ORARI', 'Fratelli in orari diversi: Lia Modello è in Stella Marina mer 17:00.', { lezioneId: 'l1' })], l2: [avviso('FRATELLI_ORARI', 'Fratelli in orari diversi: Lia Modello è in Stella Marina mer 17:00.', { lezioneId: 'l2' })] } } : r));
+    prepara();
+    await pagina();
+    await userEvent.click(screen.getByRole('button', { name: /^Tommaso Modello, 3ª/ }));
+    expect(screen.getAllByText(/Fratelli in orari diversi/)).toHaveLength(1);
+    expect(document.querySelector('[data-card="richieste"]')).toHaveTextContent('Fratelli in orari diversi');
+    expect(screen.getAllByText('Orario diverso dal fratello').length).toBeGreaterThan(0);
   });
 });

@@ -17,7 +17,7 @@
     api, eTurnoPieno, messaggioErrore, type Assegnazione, type Campagna, type EsitoInvio, type RichiestaCampagna, type RigaAssegnazione, type TestoCampagna, type TurnoAssegnazione,
   } from '../lib/api';
   import {
-    daInviare, indirizzoAssegnazione, leggiIndirizzoAssegnazione, riepilogoAssegnazione, riepilogoBreve, testoDelloInvio, testoInvia, turniDopoAssegna, turniDopoTogli,
+    daInviare, indirizzoAssegnazione, leggiIndirizzoAssegnazione, riepilogoAssegnazione, riepilogoBreve, testoDelloInvio, testoEsitoInvio, testoInvia, testoPostiSalvati, turniDopoAssegna, turniDopoTogli,
   } from '../lib/assegnazione';
   import { turnoBreve } from '../lib/campagne';
   import type { MessaggioPagina } from '../lib/messaggio';
@@ -212,14 +212,11 @@
     foglio = { tipo: 'invio', testo };
   }
   function esitoInvio(e: EsitoInvio, modo: 'EMAIL' | 'A_VOCE') {
-    const parti: string[] = [];
-    if (e.inviate) parti.push(`${quanti(e.inviate, 'email inviata', 'email inviate')}.`);
-    if (e.aVoce) parti.push(`${quanti(e.aVoce, 'famiglia avvisata', 'famiglie avvisate')} a voce.`);
-    if (!parti.length && modo === 'EMAIL') parti.push('Nessuna email è partita.');
-    if (e.daChiamare.length) {
-      parti.push(`Da chiamare: ${e.daChiamare.map((d) => d.nome).join(', ')}.`);
-      msg = { dove: 'pagina', tipo: 'avviso', testo: parti.join('\n') };
-    } else msg = { dove: 'pagina', tipo: 'ok', testo: parti.join(' ') };
+    const inviate = ass?.richieste.filter((r) => idDaInviare.includes(r.richiestaId)) ?? [];
+    const bambini = Object.fromEntries(ass?.richieste.map((r) => [r.richiestaId, `${r.nome} ${r.cognome}`]) ?? []);
+    const esito = testoEsitoInvio(e, modo, inviate.length, testoDelloInvio(inviate.map((r) => r.tipo)), bambini);
+    // nella card delle richieste (come gli altri esiti), non sopra la griglia: la pagina non si sposta
+    msg = { dove: schermo.media ? 'richieste' : 'pagina', tipo: esito.tipo, testo: esito.testo };
     foglio = null;
     void Promise.all([caricaAssegnazione(), caricaCampagna()]);
   }
@@ -309,7 +306,7 @@
       applica(a);
       if (t) {
         const ora = a.turni.find((x) => x.lezioneId === t.lezioneId);
-        msg = { dove: `turno:${t.lezioneId}`, tipo: 'ok', testo: ora?.postiCambiati ? `Posti per i nuovi di ${turnoBreve(t)}: ${ora.postiCampagna ?? 'senza limite'}.` : `Posti per i nuovi di ${turnoBreve(t)}: tornano quelli del turno.` };
+        msg = { dove: `turno:${t.lezioneId}`, tipo: 'ok', testo: ora ? testoPostiSalvati(turnoBreve(t), ora) : `${turnoBreve(t)}: posti salvati.` };
         void fuoco(`turno:${t.lezioneId}`);
       }
     }} />

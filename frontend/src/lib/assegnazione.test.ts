@@ -1,8 +1,53 @@
 import { describe, expect, it } from 'vitest';
 import {
-  avvisiVisibili, daInviare, indirizzoAssegnazione, leggiIndirizzoAssegnazione, letteraOccupante, mancaNeiPosti, riepilogoAssegnazione, riepilogoBreve, sceltaDelTurno, segmentiPosti,
-  serveSoprannumero, testoBozza, testoDelloInvio, testoInvia, testoLiberi, testoSottoTurno, testoTenuti, toccaA, turniDopoAssegna, turniDopoTogli,
+  avvisiDellaRiga, avvisiVisibili, daInviare, indirizzoAssegnazione, leggiIndirizzoAssegnazione, letteraOccupante, mancaNeiPosti, riepilogoAssegnazione, riepilogoBreve, sceltaDelTurno, segmentiPosti, senzaSpezzare,
+  serveSoprannumero, testoBozza, testoEsitoInvio, testoPostiSalvati, testoPostiSottoOccupati, testoDelloInvio, testoInvia, testoLiberi, testoSottoTurno, testoTenuti, toccaA, turniDopoAssegna, turniDopoTogli,
 } from './assegnazione';
+
+describe('avvisiDellaRiga', () => {
+  const f = { tipo: 'FRATELLI_ORARI', testo: 'Fratelli in orari diversi: Lia Modello è in Stella Marina mer 17:00.' };
+  const e = { tipo: 'LIVELLO_ETA', testo: 'Età' };
+  it('mostra una volta sola l\'avviso sui fratelli ripetuto sui turni', () => {
+    expect(avvisiDellaRiga([e], { l1: [f], l2: [f] }, true)).toEqual([e, f]);
+  });
+  it('non lo duplica se la riga lo ha già e lo toglie con l\'opzione spenta', () => {
+    expect(avvisiDellaRiga([f], { l1: [f] }, true)).toEqual([f]);
+    expect(avvisiDellaRiga([e], { l1: [f] }, false)).toEqual([e]);
+  });
+});
+
+describe('testoEsitoInvio', () => {
+  const vuoto = { inviate: 0, aVoce: 0, nonInviate: 0, daChiamare: [] };
+  it('dice cosa è successo: registrata, email non partita, da chiamare con il nome del bambino', () => {
+    const r = testoEsitoInvio({ ...vuoto, nonInviate: 1, daChiamare: [{ richiestaId: 'r1', nome: 'Giulia Bassi' }] }, 'EMAIL', 2, 'proposta', { r1: 'Marco Prova' });
+    expect(r.tipo).toBe('avviso');
+    expect(r.testo).toBe('2 proposte registrate.\nEmail non partita: posta non configurata.\nDa chiamare: Giulia Bassi (per Marco Prova).');
+  });
+  it('tutto bene: ok, con le email partite', () => {
+    expect(testoEsitoInvio({ ...vuoto, inviate: 1 }, 'EMAIL', 1, 'proposta', {})).toEqual({ tipo: 'ok', testo: '1 proposta registrata. 1 email inviata.' });
+  });
+  it('a voce, e senza ripetere il nome se coincide', () => {
+    expect(testoEsitoInvio({ ...vuoto, aVoce: 2 }, 'A_VOCE', 2, 'riconferma', {}).testo).toBe('2 riconferme registrate. 2 famiglie avvisate a voce.');
+    expect(testoEsitoInvio({ ...vuoto, daChiamare: [{ richiestaId: 'r1', nome: 'Marco Prova' }] }, 'EMAIL', 1, 'proposta', { r1: 'Marco Prova' }).testo).toContain('Da chiamare: Marco Prova.');
+  });
+});
+
+describe('testi dei posti per i nuovi', () => {
+  it('sposta i due punti del 409 dove non spezzano il senso', () => {
+    const server = 'Sono già occupati 7 posti: portarli a 5 metterebbe in soprannumero chi c\'è già.\nConferma per portarli lo stesso a 5 (nessuno perde il posto): oppure lascia i posti come sono.';
+    expect(testoPostiSottoOccupati(server)).toBe('Sono già occupati 7 posti. Portarli a 5 metterebbe in soprannumero chi c\'è già.\nConferma per portarli lo stesso a 5: nessuno perde il posto.\nOppure lascia i posti come sono.');
+  });
+  it('l\'esito: «sab 11:25: 6 posti per la campagna.»', () => {
+    expect(testoPostiSalvati('sab 11:25', { postiCambiati: true, postiCampagna: 6 })).toBe('sab 11:25: 6 posti per la campagna.');
+    expect(testoPostiSalvati('sab 11:25', { postiCambiati: false, postiCampagna: null })).toBe('sab 11:25: tornano i posti del turno.');
+  });
+});
+
+describe('senzaSpezzare', () => {
+  it('lega le parole di ogni pezzo e lascia liberi i punti attorno al «·»', () => {
+    expect(senzaSpezzare('pieno · di 7 · 7 continuano')).toBe('pieno · di\u00a07 · 7\u00a0continuano');
+  });
+});
 
 describe('indirizzi', () => {
   it('legge id, corso e richiesta in qualsiasi ordine', () => {

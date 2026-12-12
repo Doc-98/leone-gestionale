@@ -3,7 +3,7 @@
   import Icona from '../../Icona.svelte';
   import MessaggioBlocco from '../../MessaggioBlocco.svelte';
   import type { RigaAssegnazione, TurnoAssegnazione } from '../../../lib/api';
-  import { avvisiVisibili, testoBozza } from '../../../lib/assegnazione';
+  import { avvisiDellaRiga, testoBozza } from '../../../lib/assegnazione';
   import { ETICHETTE_STATO, turnoBreve } from '../../../lib/campagne';
   import { ordinale } from '../../../lib/graduatoria';
   import type { MessaggioPagina } from '../../../lib/messaggio';
@@ -89,7 +89,7 @@
       <div class="lbl sez">{s.titolo} · {s.righe.length}</div>
       {#each s.righe as r (r.richiestaId)}
         {@const p = pillola(r)}
-        {@const avvisi = avvisiVisibili(r.avvisi, fratelli)}
+        {@const avvisi = avvisiDellaRiga(r.avvisi, r.avvisiPerTurno, fratelli)}
         <div class="riga" class:sc={r.richiestaId === scelta} data-riga={r.richiestaId} onfocusin={() => (ultimaConFuoco = r.richiestaId)}>
           <div class="corpo">
             <button type="button" class="scegli" data-richiesta={r.richiestaId} tabindex={r.richiestaId === attiva ? 0 : -1} aria-pressed={r.richiestaId === scelta} aria-label={etichetta(r)} onclick={() => scegli(r.richiestaId)}>
@@ -131,7 +131,7 @@
 <style>
   .richieste { overflow: hidden; }
   .richieste:focus { outline: none; }
-  .testa { display: flex; align-items: center; gap: var(--space-8); min-height: 52px; padding: var(--space-8) var(--space-12) var(--space-8) var(--space-16); }
+  .testa { background: var(--surface-sunken); border-bottom: 1px solid var(--line-soft); display: flex; align-items: center; gap: var(--space-8); min-height: 52px; padding: var(--space-8) var(--space-12) var(--space-8) var(--space-16); }
   .testa h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 800; white-space: nowrap; }
   .msg-r { padding: 0 var(--space-12) var(--space-8); }
   .lista { display: flex; flex-direction: column; }

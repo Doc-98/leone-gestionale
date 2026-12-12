@@ -39,13 +39,15 @@
 
   const tipoTesto = $derived(testoDelloInvio(richieste.map((r) => r.tipo)));
   const misto = $derived(tipoTesto === 'misto');
+  /** Niente campi del testo: tipi diversi, oppure il testo di partenza non c'è (manca il permesso sulle Impostazioni): al server arriva null e usa il suo */
+  const senzaCampi = $derived(misto || !testo);
   const soloNuove = $derived(tipoTesto === 'proposta');
-  const valido = $derived((!scadeIl || scadeIl >= oggi) && (modo === 'A_VOCE' ? !!giorno && giorno <= oggi : (misto || (!!oggetto.trim() && !!corpo.trim())) && conEmail > 0));
+  const valido = $derived((!scadeIl || scadeIl >= oggi) && (modo === 'A_VOCE' ? !!giorno && giorno <= oggi : (senzaCampi || (!!oggetto.trim() && !!corpo.trim())) && conEmail > 0));
 
   async function invia() {
     const e = await api.inviaProposte(campagna.id, {
       richieste: richieste.map((r) => r.id), scadeIl: scadeIl || null, modo,
-      ...(modo === 'EMAIL' ? (misto ? { oggetto: null, testo: null } : { oggetto: oggetto.trim(), testo: corpo.trim() }) : { canale, giorno }),
+      ...(modo === 'EMAIL' ? (senzaCampi ? { oggetto: null, testo: null } : { oggetto: oggetto.trim(), testo: corpo.trim() }) : { canale, giorno }),
     });
     fatto(e, modo);
   }
@@ -62,8 +64,8 @@
       {#if senzaEmail > 0}
         <p class="muted small nomargin" role="status">{conEmail > 0 ? `${quanti(senzaEmail, 'famiglia', 'famiglie')} senza email: ${senzaEmail === 1 ? 'resta' : 'restano'} da chiamare.` : 'Nessuna famiglia ha un indirizzo email: avvisale a voce.'}</p>
       {/if}
-      {#if misto}
-        <p class="muted small nomargin">Ognuna con il testo di partenza del suo tipo: riconferma o proposta.</p>
+      {#if senzaCampi}
+        <p class="muted small nomargin">{misto ? 'Ognuna con il testo di partenza del suo tipo: riconferma o proposta.' : `Parte il testo di partenza ${soloNuove ? 'delle proposte' : 'delle riconferme'}, quello delle Impostazioni.`}</p>
       {:else}
         <label class="field"><span class="lbl">Oggetto</span>
           <input class="inp" bind:value={oggetto} maxlength="200" aria-label="Oggetto dell'email" autocomplete="off" />
@@ -97,4 +99,5 @@
 <style>
   .testo { min-height: 160px; resize: vertical; font: inherit; }
   .nomargin { margin: 0; }
+  .seg button { min-height: 44px; }
 </style>
