@@ -74,4 +74,34 @@ interface PropostaRepository extends JpaRepository<Proposta, UUID> {
               and not exists (select 1 from proposta_turno pt where pt.proposta_id = p.id)
         """, nativeQuery = true)
     List<Object[]> riconfermeSenzaTurno(@Param("campagna") UUID campagna);
+
+    // ── Fase 3: griglia di assegnazione ─────────────────────────────────────
+
+    /**
+     * Chi occupa un posto in questa campagna sui turni indicati (bozza, aperta o accettata; chi è già iscritto è nelle iscrizioni):
+     * turno, richiesta, persona, stato della proposta.
+     */
+    @Query(value = """
+        select pt.lezione_id, r.id, r.persona_id, p.stato
+        from proposta p join richiesta r on r.id = p.richiesta_id join proposta_turno pt on pt.proposta_id = p.id
+        where r.campagna_id = :campagna and p.stato in ('BOZZA', 'APERTA', 'ACCETTATA') and r.stato <> 'ISCRITTA' and pt.lezione_id in (:lezioni)
+        """, nativeQuery = true)
+    List<Object[]> occupantiDellaCampagna(@Param("campagna") UUID campagna, @Param("lezioni") Collection<UUID> lezioni);
+
+    /** Come sopra, per tutta la campagna (anche le proposte che occupano senza turno): richiesta, persona, lezione (null se senza turno). */
+    @Query(value = """
+        select r.id, r.persona_id, pt.lezione_id
+        from proposta p join richiesta r on r.id = p.richiesta_id left join proposta_turno pt on pt.proposta_id = p.id
+        where r.campagna_id = :campagna and p.stato in ('BOZZA', 'APERTA', 'ACCETTATA') and r.stato <> 'ISCRITTA'
+        """, nativeQuery = true)
+    List<Object[]> turniChiTieneLaCampagna(@Param("campagna") UUID campagna);
+
+    /** Quante richieste hanno una bozza, per corso. */
+    @Query(value = """
+        select r.corso_id, count(distinct r.id)
+        from proposta p join richiesta r on r.id = p.richiesta_id
+        where r.campagna_id = :campagna and p.stato = 'BOZZA'
+        group by r.corso_id
+        """, nativeQuery = true)
+    List<Object[]> richiesteConBozzaPerCorso(@Param("campagna") UUID campagna);
 }

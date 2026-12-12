@@ -79,7 +79,7 @@ class RicevutaDomandaService {
         Societa.Dati s = societa.dati();
         String indirizzo = java.util.stream.Stream.of(s.indirizzo(), java.util.stream.Stream.of(s.cap(), s.citta()).filter(x -> x != null && !x.isBlank()).collect(Collectors.joining(" ")))
             .filter(x -> x != null && !x.isBlank()).collect(Collectors.joining(" · "));
-        Map<UUID, Contesto.TurnoPosti> turni = ctx.turniPerId(r.getPreferenze(), f.g());
+        Map<UUID, Contesto.TurnoPosti> turni = ctx.turniPerId(c, r.getPreferenze(), f.g());
         List<String> turniTesto = new ArrayList<>();
         int i = 0;
         for (UUID l : r.getPreferenze()) {

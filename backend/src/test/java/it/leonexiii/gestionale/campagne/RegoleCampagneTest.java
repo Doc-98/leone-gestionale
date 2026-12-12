@@ -89,6 +89,33 @@ class RegoleCampagneTest {
     }
 
     @Test
+    void ilLimiteDellaCampagnaSostituisceIPostiDelTurnoEIlRestoESonoITenutiPerIPassaggi() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
+        var t = PostiCampagna.turno(TURNO, 8, 6, List.of(a), List.of(b));
+        assertThat(t.posti()).isEqualTo(6);
+        assertThat(t.postiTurno()).isEqualTo(8);
+        assertThat(t.tenuti()).isEqualTo(2);
+        assertThat(t.liberi()).isEqualTo(4);
+        // senza riga della campagna vale il turno e non c'è niente di tenuto
+        var senza = PostiCampagna.turno(TURNO, 8, null, List.of(a), List.of(b));
+        assertThat(senza.posti()).isEqualTo(8);
+        assertThat(senza.tenuti()).isZero();
+        // sotto gli occupati: negativo, nessuno perde il posto
+        assertThat(PostiCampagna.turno(TURNO, 8, 1, List.of(a, b, c), List.of()).liberi()).isEqualTo(-2);
+        // il turno senza limite non ha tenuti; la campagna può comunque darsi un limite
+        assertThat(PostiCampagna.turno(TURNO, null, null, List.of(a), List.of()).liberi()).isNull();
+        var conLimite = PostiCampagna.turno(TURNO, null, 3, List.of(a), List.of());
+        assertThat(conLimite.liberi()).isEqualTo(2);
+        assertThat(conLimite.tenuti()).isZero();
+        // il limite non supera i posti del turno
+        assertThat(PostiCampagna.turno(TURNO, 4, 9, List.of(), List.of()).posti()).isEqualTo(4);
+        // il limite conta nei posti del corso e senza contare una persona
+        assertThat(PostiCampagna.postiDelCorso(List.of(t, senza))).isEqualTo(14);
+        assertThat(t.senza(a).liberi()).isEqualTo(5);
+        assertThat(t.senza(a).postiTurno()).isEqualTo(8);
+    }
+
+    @Test
     void unPassaggioNonAmmessoDa409ConMessaggioADueRighe() {
         assertThatThrownBy(() -> StatoRichiesta.ISCRITTA.controllaPassaggio(StatoRichiesta.RINUNCIATA, "registrare la rinuncia"))
             .isInstanceOf(Conflitto.class)

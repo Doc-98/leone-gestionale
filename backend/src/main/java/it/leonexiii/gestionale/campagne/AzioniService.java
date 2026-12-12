@@ -155,8 +155,10 @@ class AzioniService {
             throw new IllegalArgumentException("Non si possono inviare le proposte: manca il modo.\nScegli «email» oppure «a voce»: poi invia di nuovo.");
         if (in.scadeIl() != null && in.scadeIl().isBefore(oggi))
             throw new IllegalArgumentException("Non si possono inviare le proposte: la scadenza è già passata.\nScegli una scadenza da oggi in poi: poi invia di nuovo.");
-        if (email && (in.oggetto() == null || in.oggetto().isBlank() || in.testo() == null || in.testo().isBlank()))
-            throw new IllegalArgumentException("Non si può inviare l'email: l'oggetto o il testo è vuoto.\nScrivili entrambi: poi invia di nuovo.");
+        // senza testo scritto (oggetto e testo entrambi vuoti) vale il testo di partenza del tipo; scritto, uno solo dei due non basta
+        boolean testoSuo = in.oggetto() != null || in.testo() != null;
+        if (email && testoSuo && (in.oggetto() == null || in.oggetto().isBlank() || in.testo() == null || in.testo().isBlank()))
+            throw new IllegalArgumentException("Non si può inviare l'email: l'oggetto o il testo è vuoto.\nScrivili entrambi: oppure lasciali vuoti entrambi per usare il testo di partenza.");
         Canale canale = in.canale();
         if (!email) {
             if (canale != Canale.TELEFONO && canale != Canale.SPORTELLO)
@@ -168,25 +170,47 @@ class AzioniService {
             Richiesta r = richieste.findById(id).orElse(null);
             if (r == null || !r.getCampagnaId().equals(c.getId()))
                 throw new IllegalArgumentException("Non si possono inviare le proposte: una richiesta non è di questa campagna.\nAggiorna l'elenco: poi scegli di nuovo le richieste.");
+            // una nuova in graduatoria si invia dalla sua bozza (fase 3); le altre devono essere «da proporre»
+            if (r.getTipo() == TipoRichiesta.NUOVA && r.getStato() == StatoRichiesta.IN_GRADUATORIA) {
+                rs.add(r);
+                continue;
+            }
             r.getStato().controllaPassaggio(StatoRichiesta.PROPOSTA, "inviare la proposta");
             if (r.getStato() != StatoRichiesta.DA_PROPORRE)
-                throw new Conflitto("Non si può inviare la proposta: la richiesta è " + r.getStato().testo() + ".\nInvia solo richieste «da proporre»: aggiorna l'elenco.", "STATO_NON_VALIDO");
+                throw new Conflitto("Non si può inviare la proposta: la richiesta è " + r.getStato().testo() + ".\nInvia solo richieste «da proporre» o nuove con una bozza: aggiorna l'elenco.", "STATO_NON_VALIDO");
             rs.add(r);
         }
         Map<UUID, Persone.PersonaScheda> schede = persone.schede(rs.stream().map(Richiesta::getPersonaId).collect(Collectors.toSet()));
         Map<UUID, List<String>> dest = email ? persone.destinatari(schede.keySet()) : Map.of();
         Map<UUID, Iscrizioni.CorsoBreve> corsi = iscrizioni.corsi(rs.stream().map(Richiesta::getCorsoId).collect(Collectors.toSet())).stream().collect(Collectors.toMap(Iscrizioni.CorsoBreve::id, x -> x));
+        // prima di toccare qualcosa: ogni richiesta ha la sua bozza, e la bozza è completa (una che non lo è ferma tutto, senza salvare niente)
+        Map<UUID, Proposta> bozze = new HashMap<>();
+        for (Richiesta r : rs) {
+            Proposta b = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().filter(x -> x.getStato() == StatoProposta.BOZZA).findFirst().orElse(null);
+            Persone.PersonaScheda persona = schede.get(r.getPersonaId());
+            String nome = persona == null ? "una persona" : persona.nomeCompleto();
+            if (b == null && r.getTipo() == TipoRichiesta.NUOVA)
+                throw new Conflitto("Non si può inviare la proposta a " + nome + ": la richiesta non ha una bozza.\nAssegna i turni dalla griglia di assegnazione: poi invia di nuovo.", "STATO_NON_VALIDO");
+            if (b == null) b = corrente(r);
+            boolean completa = r.getTipo() == TipoRichiesta.NUOVA ? b.getTurni().size() == r.getVolte() : b.getTurni().isEmpty() || b.getTurni().size() == r.getVolte();
+            if (!completa)
+                throw new Conflitto("Non si può inviare la proposta a " + nome + ": la bozza ha " + b.getTurni().size() + " di " + r.getVolte() + " turni.\n"
+                    + "Completa i turni dalla griglia di assegnazione: poi invia di nuovo.", "BOZZA_INCOMPLETA");
+            bozze.put(r.getId(), b);
+        }
         int aVoce = 0;
         List<Dto.DaChiamare> daChiamare = new ArrayList<>();
         List<DaInviare> daSpedire = new ArrayList<>();
+        ImpostazioniCampagne modelli = email && !testoSuo ? impostazioni.riga() : null;
         for (Richiesta r : rs) {
-            Proposta p = corrente(r);
+            Proposta p = bozze.get(r.getId());
             Persone.PersonaScheda persona = schede.get(r.getPersonaId());
             LocalDate scade = in.scadeIl() != null ? in.scadeIl() : scadenzaDiBase(c, r, oggi);
             if (email) {
                 List<String> a = dest.getOrDefault(r.getPersonaId(), List.of());
-                String testo = segnaposto(in.testo(), persona, corsi.get(r.getCorsoId()), p, scade, ctx);
-                String oggetto = segnaposto(in.oggetto(), persona, corsi.get(r.getCorsoId()), p, scade, ctx);
+                String[] modello = modelli == null ? new String[] {in.oggetto(), in.testo()} : r.getTipo() == TipoRichiesta.RICONFERMA ? modelli.riconferma() : modelli.proposta();
+                String testo = segnaposto(modello[1], persona, corsi.get(r.getCorsoId()), p, scade, ctx);
+                String oggetto = segnaposto(modello[0], persona, corsi.get(r.getCorsoId()), p, scade, ctx);
                 if (!a.isEmpty()) {
                     p.apri(scade, orologio.instant());
                     r.passaA(StatoRichiesta.PROPOSTA, "inviare la proposta");
@@ -225,8 +249,9 @@ class AzioniService {
     private String segnaposto(String modello, Persone.PersonaScheda p, Iscrizioni.CorsoBreve corso, Proposta proposta, LocalDate scade, Contesto contesto) {
         String turno = "turno da assegnare";
         if (!proposta.getTurni().isEmpty()) {
-            var t = iscrizioni.turniPerId(proposta.getTurni(), contesto.oggi()).stream().findFirst().orElse(null);
-            if (t != null) turno = DayOfWeek.of(t.giornoSettimana()).getDisplayName(TextStyle.FULL, Locale.ITALIAN) + " alle " + t.inizio();
+            String elenco = iscrizioni.turniPerId(proposta.getTurni(), contesto.oggi()).stream()
+                .map(t -> DayOfWeek.of(t.giornoSettimana()).getDisplayName(TextStyle.FULL, Locale.ITALIAN) + " alle " + t.inizio()).collect(Collectors.joining(" e "));
+            if (!elenco.isEmpty()) turno = elenco;
         }
         return modello.replace("{nome}", p.nome()).replace("{corso}", corso == null ? "" : corso.nome()).replace("{turno}", turno)
             .replace("{scadenza}", scade.format(DATA)).replace("{societa}", societa.nome());
@@ -281,7 +306,7 @@ class AzioniService {
         if (rifiuta) return rifiutaTurno(u, k, in, giorno, nota);
         if (in.iscrivi() != null && !conferma)
             throw new IllegalArgumentException("Non si può iscrivere con una rinuncia.\nScegli «conferma»: oppure togli l'iscrizione dal foglio.");
-        List<Contesto.TurnoPosti> validi = ctx.turniDelCorso(r.getCorsoId(), k.f());
+        List<Contesto.TurnoPosti> validi = ctx.turniDelCorso(k.c(), r.getCorsoId(), k.f());
         if (in.turni() != null) validaTurni(in.turni(), validi);
         Proposta p = correnteONull(r);
         StatoRichiesta stato = r.getStato();
@@ -292,7 +317,7 @@ class AzioniService {
             if (conferma) {
                 // il turno della proposta può essere stato riempito nel frattempo: come nel ripristino, il turno pieno si toglie
                 // dalla proposta (resta il posto nel corso, se c'è); mai un soprannumero implicito
-                Map<UUID, Contesto.TurnoPosti> turniDellaProposta = ctx.turniPerId(p.getTurni(), k.f().g());
+                Map<UUID, Contesto.TurnoPosti> turniDellaProposta = ctx.turniPerId(k.c(), p.getTurni(), k.f().g());
                 p.getTurni().removeIf(l -> {
                     var t = turniDellaProposta.get(l);
                     if (t == null) return false;
@@ -324,7 +349,8 @@ class AzioniService {
             }
         } else {
             r.passaA(StatoRichiesta.RINUNCIATA, "registrare la rinuncia");
-            if (p != null && p.getStato() != StatoProposta.RIFIUTATA && p.getStato() != StatoProposta.RITIRATA) p.stato(StatoProposta.RIFIUTATA);
+            if (r.getTipo() == TipoRichiesta.NUOVA && p != null && p.getStato() == StatoProposta.BOZZA) togliBozzaDiNuova(r); // la bozza non è mai stata inviata: sparisce
+            else if (p != null && p.getStato() != StatoProposta.RIFIUTATA && p.getStato() != StatoProposta.RITIRATA) p.stato(StatoProposta.RIFIUTATA);
             storico.scrivi(r.getId(), TipoEvento.RINUNCIA, u, giorno, in.canale(), nota, true);
         }
         richieste.flush();
@@ -397,7 +423,7 @@ class AzioniService {
         List<UUID> turni = in.turni() == null ? List.of() : in.turni();
         if (turni.size() != r.getVolte() || new HashSet<>(turni).size() != turni.size())
             throw new IllegalArgumentException("Non si può proporre il turno: i turni devono essere " + r.getVolte() + (r.getVolte() == 1 ? " (una volta a settimana)" : " (le volte a settimana)") + ", tutti diversi.\nScegli i turni giusti: poi riprova.");
-        List<Contesto.TurnoPosti> validi = ctx.turniDelCorso(r.getCorsoId(), k.f());
+        List<Contesto.TurnoPosti> validi = ctx.turniDelCorso(k.c(), r.getCorsoId(), k.f());
         validaTurni(turni, validi);
         if (in.scadeIl() != null && in.scadeIl().isBefore(oggi))
             throw new IllegalArgumentException("Non si può proporre il turno: la scadenza è già passata.\nScegli una scadenza da oggi in poi: poi riprova.");
@@ -411,20 +437,22 @@ class AzioniService {
         }
         for (UUID l : turni)
             if (r.getTurniEsclusi().contains(l))
-                throw new Conflitto("Non si può proporre il turno " + l + ": la famiglia lo ha già rifiutato.\nScegli un altro turno: oppure rimettilo tra le preferenze dalla modifica della richiesta.", "TURNO_ESCLUSO");
+                throw new Conflitto("Non si può proporre il turno " + validi.stream().filter(v -> v.lezioneId().equals(l)).findFirst().map(AzioniService::descrizione).orElse("scelto") + ": la famiglia lo ha già rifiutato.\nScegli un altro turno: oppure rimettilo tra le preferenze dalla modifica della richiesta.", "TURNO_ESCLUSO", Map.of("lezioneId", l));
         boolean sopra = Boolean.TRUE.equals(in.soprannumero());
         Map<UUID, Contesto.TurnoPosti> perId = validi.stream().collect(Collectors.toMap(Contesto.TurnoPosti::lezioneId, t -> t));
         for (UUID l : turni) {
             PostiCampagna.Turno t = perId.get(l).posti().senza(r.getPersonaId());
             if (!sopra && t.liberi() != null && t.liberi() < 1)
-                throw new Conflitto("Non si può proporre: il turno " + descrizione(perId.get(l)) + " è al completo (turno " + l + ").\nScegli un altro turno: oppure conferma il soprannumero.", "TURNO_PIENO");
+                throw new Conflitto("Non si può proporre: il turno " + descrizione(perId.get(l)) + " è al completo.\nScegli un altro turno: oppure conferma il soprannumero.", "TURNO_PIENO", Map.of("lezioneId", l));
         }
         Persone.PersonaScheda persona = persone.schede(List.of(r.getPersonaId())).get(r.getPersonaId());
         List<String> dest = email ? persone.destinatari(List.of(r.getPersonaId())).getOrDefault(r.getPersonaId(), List.of()) : List.of();
         if (email && dest.isEmpty())
             throw new Conflitto("Non si può inviare l'email: " + persona.nomeCompleto() + " non ha un indirizzo email.\nAvvisa la famiglia a voce o per telefono: poi scegli «a voce».", "SENZA_EMAIL");
         LocalDate scade = in.scadeIl() != null ? in.scadeIl() : scadenzaDiBase(c, r, oggi);
+        // la proposta sostituisce la bozza (fase 3): una richiesta ha al più una proposta che occupa
         List<Proposta> prima = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId());
+        togliBozzaDiNuova(r);
         Proposta p = new Proposta(r.getId(), prima.isEmpty() ? 1 : prima.getFirst().getNumero() + 1, TipoProposta.NUOVA, StatoProposta.BOZZA, new LinkedHashSet<>(turni), u.personaId(), orologio.instant());
         p.apri(scade, orologio.instant());
         proposte.saveAndFlush(p);
@@ -444,6 +472,15 @@ class AzioniService {
         richieste.flush();
         proposte.flush();
         return new PropostaPreparata(esito(u, k), daInviare);
+    }
+
+    /** Una richiesta nuova non ha più bisogno della bozza (proposta fatta, rinuncia, annullo): la riga sparisce, senza storico. */
+    private void togliBozzaDiNuova(Richiesta r) {
+        if (r.getTipo() != TipoRichiesta.NUOVA) return;
+        List<Proposta> bozze = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().filter(x -> x.getStato() == StatoProposta.BOZZA).toList();
+        if (bozze.isEmpty()) return;
+        proposte.deleteAll(bozze);
+        proposte.flush();
     }
 
     private static void validaTurni(List<UUID> turni, List<Contesto.TurnoPosti> validi) {
@@ -466,7 +503,7 @@ class AzioniService {
         k.r().getStato().controllaPassaggio(StatoRichiesta.ISCRITTA, "iscrivere");
         if (k.r().getStato() != StatoRichiesta.ACCETTATA)
             throw new Conflitto("Non si può iscrivere così: la richiesta è " + k.r().getStato().testo() + ".\nPer una richiesta da proporre o proposta registra prima la risposta della famiglia.", "STATO_NON_VALIDO");
-        eseguiIscrizione(u, k, corrente(k.r()), in, ctx.turniDelCorso(k.r().getCorsoId(), k.f()));
+        eseguiIscrizione(u, k, corrente(k.r()), in, ctx.turniDelCorso(k.c(), k.r().getCorsoId(), k.f()));
         richieste.flush();
         return esito(u, k);
     }
@@ -487,8 +524,8 @@ class AzioniService {
         for (UUID l : in.turni()) {
             PostiCampagna.Turno t = perId.get(l).posti().senza(r.getPersonaId());
             if (!sopra && t.liberi() != null && t.liberi() < 1)
-                throw new Conflitto("Non si può iscrivere: il turno " + descrizione(perId.get(l)) + " è al completo (turno " + l + ").\n"
-                    + "Scegli un altro turno: oppure conferma il soprannumero.", "TURNO_PIENO");
+                throw new Conflitto("Non si può iscrivere: il turno " + descrizione(perId.get(l)) + " è al completo.\n"
+                    + "Scegli un altro turno: oppure conferma il soprannumero.", "TURNO_PIENO", Map.of("lezioneId", l));
         }
         Dto.AbbonamentoIscrivi ab = in.abbonamento();
         AbbonamentiListino.Vendita vendita = null;
@@ -510,7 +547,10 @@ class AzioniService {
         }
         UUID prima = null;
         for (UUID l : in.turni()) {
-            var fatta = iscrizioni.iscrivi(u, l, r.getPersonaId(), f.g(), f.al(), sopra);
+            // il soprannumero confermato è oltre il limite della campagna; a pianovasca si passa solo se si superano i posti del turno
+            PostiCampagna.Turno t = perId.get(l).posti().senza(r.getPersonaId());
+            boolean oltreIPostiDelTurno = sopra && t.postiTurno() != null && t.occupati() >= t.postiTurno();
+            var fatta = iscrizioni.iscrivi(u, l, r.getPersonaId(), f.g(), f.al(), oltreIPostiDelTurno);
             if (prima == null) prima = fatta.iscrizioneId();
         }
         UUID abbonamentoId = vendita == null ? null : abbonamenti.vendi(u, c.getImpiantoId(), r.getPersonaId(), vendita);
@@ -522,7 +562,7 @@ class AzioniService {
     }
 
     private static String descrizione(Contesto.TurnoPosti t) {
-        return DayOfWeek.of(t.turno().giornoSettimana()).getDisplayName(TextStyle.FULL, Locale.ITALIAN) + " alle " + t.turno().inizio();
+        return AvvisiAssegnazione.etichetta(t.turno().giornoSettimana(), t.turno().inizio());
     }
 
     // ── Dati del foglio «Conferma e iscrivi» ────────────────────────────────
@@ -539,7 +579,7 @@ class AzioniService {
             if (prov != null) rif = iscrizioni.turniPerId(List.of(prov.lezioneId()), f.g()).stream().findFirst().orElse(null);
         }
         final Iscrizioni.Turno riferimento = rif;
-        List<Dto.TurnoBreve> turni = ctx.turniDelCorso(r.getCorsoId(), f).stream().map(t -> ctx.vista(t, r.getPersonaId(), riferimento, r.getPreferenze())).toList();
+        List<Dto.TurnoBreve> turni = ctx.turniDelCorso(c, r.getCorsoId(), f).stream().map(t -> ctx.vista(t, r.getPersonaId(), riferimento, r.getPreferenze())).toList();
         List<Listino.OffertaDto> offerte = listino.pagina(c.getStagioneId()).offerte().stream()
             .filter(Listino.OffertaDto::attiva)
             .filter(o -> r.getCorsoId().equals(o.corsoId()) || (o.corsi() != null && o.corsi().contains(r.getCorsoId()))).toList();
@@ -596,7 +636,7 @@ class AzioniService {
         List<Proposta> tutte = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId());
         Proposta scaduta = tutte.getFirst();
         // il turno di prima, se ha ancora un posto libero (senza contare questa persona)
-        Map<UUID, Contesto.TurnoPosti> turni = ctx.turniPerId(scaduta.getTurni(), k.f().g());
+        Map<UUID, Contesto.TurnoPosti> turni = ctx.turniPerId(c, scaduta.getTurni(), k.f().g());
         Set<UUID> tenuti = scaduta.getTurni().stream().filter(l -> {
             var t = turni.get(l);
             return t != null && (t.posti().senza(r.getPersonaId()).liberi() == null || t.posti().senza(r.getPersonaId()).liberi() >= 1);
@@ -678,6 +718,7 @@ class AzioniService {
         Richiesta r = k.r();
         String motivo = nota(in == null ? null : in.motivo());
         r.passaA(StatoRichiesta.ANNULLATA, "annullare");
+        togliBozzaDiNuova(r);
         for (Proposta p : proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()))
             if (p.getStato().occupa()) p.stato(StatoProposta.RITIRATA);
         r.annullata(motivo);

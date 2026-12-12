@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Le forme JSON dell'API delle campagne (contratto della fase 1). Orari «HH:MM», date «AAAA-MM-GG». */
@@ -15,15 +16,15 @@ final class Dto {
 
     // ── Comuni ──────────────────────────────────────────────────────────────
 
-    /** posti null = senza limite (liberi null); stessoOrario: stesso giorno e ora del turno di provenienza; preferenza: 1 = la prima. */
+    /** posti = il limite della campagna in quel turno (i posti del turno se non l'ha cambiato), postiTurno = i posti del turno; null = senza limite (liberi null); stessoOrario: stesso giorno e ora del turno di provenienza; preferenza: 1 = la prima. */
     record TurnoBreve(UUID lezioneId, int giornoSettimana,
                       @JsonFormat(pattern = "HH:mm") LocalTime inizio, @JsonFormat(pattern = "HH:mm") LocalTime fine,
-                      Integer posti, int occupati, Integer liberi, boolean stessoOrario, Integer preferenza) {}
+                      Integer posti, int occupati, Integer liberi, boolean stessoOrario, Integer preferenza, Integer postiTurno) {}
 
-    /** Un turno del corso con i posti contati come nel 409 POSTO_NON_LIBERO: liberi = posti - iscritti - posti tenuti (null se senza limite). */
+    /** Un turno del corso con i posti contati come nel 409 POSTO_NON_LIBERO: liberi = posti - iscritti - posti tenuti (null se senza limite); posti è il limite della campagna, postiTurno quello del turno. */
     record TurnoPosti(UUID lezioneId, int giornoSettimana,
                       @JsonFormat(pattern = "HH:mm") LocalTime inizio, @JsonFormat(pattern = "HH:mm") LocalTime fine,
-                      Integer posti, int iscritti, int postiTenuti, Integer liberi) {}
+                      Integer posti, int iscritti, int postiTenuti, Integer liberi, Integer postiTurno) {}
 
     record Contatori(int totale, int daProporre, int daChiamare, int proposte, int scadute, int accettate, int iscritte, int rinunciate, int annullate) {}
 
@@ -69,9 +70,9 @@ final class Dto {
                          NuoveContatori contatoriNuove, Instant precedenzeFotografateIl, boolean criteriBloccati) {}
 
     record RigaCorso(UUID corsoId, String nome, String colore, int iscrittiAlRiferimento, int confermati, int rinunce, int daProporre,
-                     Integer posti, int occupati, Integer liberi, int nuove, Integer postiPerINuovi) {}
+                     Integer posti, int occupati, Integer liberi, int nuove, Integer postiPerINuovi, int bozze) {}
 
-    record Azioni(boolean modifica, boolean elimina, boolean apri, boolean prepara, boolean invia, boolean nuovaRichiesta, boolean criteri) {}
+    record Azioni(boolean modifica, boolean elimina, boolean apri, boolean prepara, boolean invia, boolean nuovaRichiesta, boolean criteri, boolean assegna) {}
 
     record Campagna(UUID id, String nome, UUID impiantoId, UUID stagioneId, UUID periodoId, String periodoNome, LocalDate dal, LocalDate al,
                     StatoCampagna stato, Instant apertaIl, Instant chiusaIl, Contatori contatori,
@@ -214,4 +215,38 @@ final class Dto {
     record RientraInput(Canale canale, String nota) {}
 
     record EsitoRicevutaEmail(String stato, List<String> destinatari) {}
+
+    // ── Fase 3: griglia di assegnazione, bozze, posti della campagna ────────
+
+    record Avviso(TipoAvviso tipo, String testo, UUID lezioneId, UUID altraRichiestaId) {}
+
+    /** Chi ha una proposta della campagna (bozza, aperta o accettata) sul turno. */
+    record Occupante(UUID richiestaId, UUID personaId, String nome, String cognome, TipoRichiesta tipo, StatoProposta statoProposta, Integer posizione) {}
+
+    /**
+     * Un turno nella griglia. occupati = continuano + proposte + bozze; liberi = postiCampagna - occupati (null se senza limite, negativo se oltre i posti);
+     * tenuti = postiTurno - postiCampagna (i posti tenuti per i passaggi).
+     */
+    record TurnoAssegnazione(UUID lezioneId, int giornoSettimana,
+                             @JsonFormat(pattern = "HH:mm") LocalTime inizio, @JsonFormat(pattern = "HH:mm") LocalTime fine,
+                             Integer postiTurno, Integer postiCampagna, int tenuti, boolean postiCambiati, int continuano, int proposte, int bozze,
+                             int altreCampagne, int occupati, Integer liberi, List<Occupante> occupanti) {}
+
+    /** La proposta che occupa un posto per la richiesta (bozza, aperta o accettata). */
+    record PropostaAssegnazione(UUID id, StatoProposta stato, List<UUID> turni, LocalDate scadeIl) {}
+
+    record RigaAssegnazione(UUID richiestaId, Sezione sezione, TipoRichiesta tipo, StatoRichiesta stato, UUID personaId, String nome, String cognome, Integer eta,
+                            Integer posizione, Categoria categoria, String codice, int volte, List<UUID> preferenze, boolean qualsiasiTurno, List<UUID> turniEsclusi,
+                            boolean conEmail, PropostaAssegnazione proposta, boolean bozzaCompleta, boolean assegnabile, boolean daIscrivere,
+                            List<Avviso> avvisi, Map<UUID, List<Avviso>> avvisiPerTurno) {}
+
+    record RiepilogoAssegnazione(Integer liberi, int turniConPosto, int turni, int bozze, int daInviare, int senzaPosto) {}
+
+    record Assegnazione(UUID campagnaId, UUID corsoId, String corso, String colore, Integer etaDa, Integer etaA, StatoCampagna statoCampagna,
+                        boolean modificabile, boolean postiModificabili, boolean fratelliStessoTurno, RiepilogoAssegnazione riepilogo,
+                        List<TurnoAssegnazione> turni, List<RigaAssegnazione> richieste) {}
+
+    record BozzaInput(List<UUID> turni, Boolean soprannumero) {}
+
+    record PostiTurnoInput(Integer posti, Boolean confermaOltre) {}
 }

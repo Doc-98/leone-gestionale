@@ -54,6 +54,12 @@ public class Iscrizioni {
     /** Una persona iscritta a un turno di un corso dell'impianto. */
     public record PersonaInCorso(UUID personaId, UUID corsoId) {}
 
+    /** Un turno a cui una persona è iscritta: dove e quando, con il corso. */
+    public record TurnoDiPersona(UUID personaId, UUID lezioneId, UUID corsoId, String corso, int giornoSettimana, LocalTime inizio, LocalTime fine) {}
+
+    /** L'ultimo esito di fine stagione di una persona in un corso dell'impianto. */
+    public record EsitoDiPersona(UUID personaId, UUID corsoId, Esito esito) {}
+
     public record VoceInAttesa(UUID attesaId, UUID lezioneId, UUID personaId, int posizione) {}
 
     private final LezioneRepository lezioni;
@@ -229,5 +235,35 @@ public class Iscrizioni {
     @Transactional(readOnly = true)
     public java.util.Set<UUID> personeIscritteNellImpianto(UUID impiantoId, LocalDate dal, LocalDate al, Collection<UUID> persone) {
         return iscrizioniNellImpianto(impiantoId, dal, al, persone).stream().map(PersonaInCorso::personaId).collect(Collectors.toSet());
+    }
+
+    /**
+     * I turni a cui le persone indicate sono iscritte (corsi dell'impianto), in un giorno qualsiasi di {@code dal}..{@code al}: per ogni
+     * iscrizione persona, turno, corso, giorno della settimana e orario. Una sola query per tutte le persone.
+     */
+    @Transactional(readOnly = true)
+    public List<TurnoDiPersona> turniDellePersone(UUID impiantoId, LocalDate dal, LocalDate al, Collection<UUID> persone) {
+        if (persone.isEmpty()) return List.of();
+        return iscrizioni.turniNellImpianto(impiantoId, persone, dal, al).stream()
+            .map(r -> new TurnoDiPersona((UUID) r[0], (UUID) r[1], (UUID) r[2], (String) r[3], ((Number) r[4]).intValue(), (LocalTime) r[5], (LocalTime) r[6])).toList();
+    }
+
+    /**
+     * Per ogni persona che ne ha uno, l'ultimo esito di fine stagione dato nella stagione indicata in un corso dell'impianto
+     * (se ne ha più d'uno vale l'ultimo deciso). Una sola query per tutte le persone.
+     */
+    @Transactional(readOnly = true)
+    public List<EsitoDiPersona> esitiDellePersone(UUID impiantoId, UUID stagioneId, Collection<UUID> persone) {
+        if (persone.isEmpty() || stagioneId == null) return List.of();
+        List<EsitoLivello> trovati = esiti.findByStagioneIdAndPersonaIdIn(stagioneId, persone);
+        if (trovati.isEmpty()) return List.of();
+        Map<UUID, UUID> impiantoDelCorso = new HashMap<>();
+        corsi.findAllById(trovati.stream().map(EsitoLivello::getCorsoId).distinct().toList()).forEach(c -> impiantoDelCorso.put(c.getId(), c.getImpiantoId()));
+        Map<UUID, EsitoLivello> ultimo = new HashMap<>();
+        for (EsitoLivello e : trovati) {
+            if (!impiantoId.equals(impiantoDelCorso.get(e.getCorsoId()))) continue;
+            ultimo.merge(e.getPersonaId(), e, (a, b) -> b.getDecisoIl().isAfter(a.getDecisoIl()) ? b : a);
+        }
+        return ultimo.values().stream().map(e -> new EsitoDiPersona(e.getPersonaId(), e.getCorsoId(), Esito.valueOf(e.getEsito().name()))).toList();
     }
 }

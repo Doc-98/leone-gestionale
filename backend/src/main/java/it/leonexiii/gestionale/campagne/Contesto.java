@@ -41,14 +41,17 @@ class Contesto {
     }
 
     private final CampagnaRepository campagne;
+    private final CampagnaTurnoRepository postiCampagna;
     private final PropostaRepository proposte;
     private final Societa societa;
     private final Iscrizioni iscrizioni;
     private final Autorizzazioni autorizzazioni;
     private final Clock orologio;
 
-    Contesto(CampagnaRepository campagne, PropostaRepository proposte, Societa societa, Iscrizioni iscrizioni, Autorizzazioni autorizzazioni, Clock orologio) {
+    Contesto(CampagnaRepository campagne, CampagnaTurnoRepository postiCampagna, PropostaRepository proposte, Societa societa, Iscrizioni iscrizioni,
+             Autorizzazioni autorizzazioni, Clock orologio) {
         this.campagne = campagne;
+        this.postiCampagna = postiCampagna;
         this.proposte = proposte;
         this.societa = societa;
         this.iscrizioni = iscrizioni;
@@ -121,16 +124,19 @@ class Contesto {
 
     // ── Posti ───────────────────────────────────────────────────────────────
 
-    /** I turni del corso validi nel periodo, con chi li occupa nel giorno di conto. */
-    List<TurnoPosti> turniDelCorso(UUID corsoId, Finestra f) {
+    /**
+     * I turni del corso validi nel periodo, con chi li occupa nel giorno di conto. Il limite dei posti è quello della campagna
+     * ({@code campagna_turno}, se c'è): è il solo punto in cui entra, così ogni conto della campagna lo usa.
+     */
+    List<TurnoPosti> turniDelCorso(Campagna c, UUID corsoId, Finestra f) {
         List<Iscrizioni.Turno> turni = iscrizioni.turniDelCorso(corsoId, f.dal(), f.al(), f.g());
-        return unisci(turni, f.dal(), f.al());
+        return unisci(c, turni, f.dal(), f.al());
     }
 
-    /** I turni indicati, con chi li occupa nel giorno. */
-    Map<UUID, TurnoPosti> turniPerId(Collection<UUID> lezioni, LocalDate giorno) {
+    /** I turni indicati, con chi li occupa nel giorno e il limite dei posti della campagna. */
+    Map<UUID, TurnoPosti> turniPerId(Campagna c, Collection<UUID> lezioni, LocalDate giorno) {
         Map<UUID, TurnoPosti> out = new HashMap<>();
-        unisci(iscrizioni.turniPerId(lezioni, giorno), giorno, giorno).forEach(t -> out.put(t.lezioneId(), t));
+        unisci(c, iscrizioni.turniPerId(lezioni, giorno), giorno, giorno).forEach(t -> out.put(t.lezioneId(), t));
         return out;
     }
 
@@ -138,18 +144,36 @@ class Contesto {
      * Iscritti e proposte, uniti. Contano solo le proposte delle campagne aperte il cui periodo si accavalla con le date
      * considerate: la stessa regola dei posti tenuti del piano ({@code PostiTenutiCampagne}), così i due conti coincidono.
      */
-    private List<TurnoPosti> unisci(List<Iscrizioni.Turno> turni, LocalDate dal, LocalDate al) {
+    private List<TurnoPosti> unisci(Campagna c, List<Iscrizioni.Turno> turni, LocalDate dal, LocalDate al) {
         if (turni.isEmpty()) return List.of();
+        Map<UUID, Integer> limiti = new HashMap<>();
+        postiCampagna.deiTurni(c.getId(), turni.stream().map(Iscrizioni.Turno::lezioneId).toList()).forEach(x -> limiti.put(x.getLezioneId(), x.getPosti()));
+        List<UUID> ids = turni.stream().map(Iscrizioni.Turno::lezioneId).toList();
         Map<UUID, Set<UUID>> conProposta = new HashMap<>();
+        // le proposte di questa campagna contano sempre, in qualsiasi stato della campagna
+        for (Object[] r : proposte.occupantiDellaCampagna(c.getId(), ids)) conProposta.computeIfAbsent((UUID) r[0], k -> new HashSet<>()).add((UUID) r[2]);
+        altreCampagne(c, ids, dal, al).forEach((l, persone) -> conProposta.computeIfAbsent(l, k -> new HashSet<>()).addAll(persone));
+        return turni.stream().map(t -> new TurnoPosti(t, PostiCampagna.turno(t.lezioneId(), t.posti(), limiti.get(t.lezioneId()), t.iscritti(), conProposta.getOrDefault(t.lezioneId(), Set.of())))).toList();
+    }
+
+    /**
+     * Chi ha una proposta (bozza, aperta o accettata) sul turno in un'altra campagna aperta il cui periodo si accavalla con le date
+     * considerate: turno, persone. Non include questa campagna.
+     */
+    Map<UUID, Set<UUID>> altreCampagne(Campagna c, Collection<UUID> lezioni, LocalDate dal, LocalDate al) {
+        Map<UUID, Set<UUID>> out = new HashMap<>();
+        if (lezioni.isEmpty()) return out;
         Map<UUID, Boolean> sovrapposta = new HashMap<>();
-        for (Object[] r : proposte.occupantiDeiTurni(turni.stream().map(Iscrizioni.Turno::lezioneId).toList())) {
-            boolean dentro = sovrapposta.computeIfAbsent((UUID) r[2], id -> {
+        for (Object[] r : proposte.occupantiDeiTurni(lezioni)) {
+            UUID altra = (UUID) r[2];
+            if (altra.equals(c.getId())) continue;
+            boolean dentro = sovrapposta.computeIfAbsent(altra, id -> {
                 Finestra f = finestra(campagne.findById(id).orElseThrow());
                 return !f.dal().isAfter(al) && !f.al().isBefore(dal);
             });
-            if (dentro) conProposta.computeIfAbsent((UUID) r[0], k -> new HashSet<>()).add((UUID) r[1]);
+            if (dentro) out.computeIfAbsent((UUID) r[0], k -> new HashSet<>()).add((UUID) r[1]);
         }
-        return turni.stream().map(t -> new TurnoPosti(t, PostiCampagna.turno(t.lezioneId(), t.posti(), t.iscritti(), conProposta.getOrDefault(t.lezioneId(), Set.of())))).toList();
+        return out;
     }
 
     /** Le persone con una proposta senza turno, per corso, nella campagna. */
@@ -172,7 +196,7 @@ class Contesto {
 
     /** I posti liberi del corso (null = illimitati), senza contare la persona indicata. */
     Integer liberiDelCorso(Campagna c, Finestra f, UUID corsoId, UUID senzaPersona) {
-        List<PostiCampagna.Turno> turni = turniDelCorso(corsoId, f).stream().map(t -> t.posti().senza(senzaPersona)).toList();
+        List<PostiCampagna.Turno> turni = turniDelCorso(c, corsoId, f).stream().map(t -> t.posti().senza(senzaPersona)).toList();
         Set<UUID> senza = new HashSet<>(senzaTurno(c.getId()).getOrDefault(corsoId, Set.of()));
         if (senzaPersona != null) senza.remove(senzaPersona);
         return PostiCampagna.liberiDelCorso(turni, senza.size());
@@ -186,7 +210,7 @@ class Contesto {
         Iscrizioni.Turno x = t.turno();
         boolean stesso = riferimento != null && riferimento.giornoSettimana() == x.giornoSettimana() && riferimento.inizio().equals(x.inizio());
         int pos = preferenze == null ? -1 : preferenze.indexOf(x.lezioneId());
-        return new Dto.TurnoBreve(x.lezioneId(), x.giornoSettimana(), x.inizio(), x.fine(), p.posti(), p.occupati(), p.liberi(), stesso, pos < 0 ? null : pos + 1);
+        return new Dto.TurnoBreve(x.lezioneId(), x.giornoSettimana(), x.inizio(), x.fine(), p.posti(), p.occupati(), p.liberi(), stesso, pos < 0 ? null : pos + 1, p.postiTurno());
     }
 
     static <T> List<T> senzaNull(Collection<T> c) {

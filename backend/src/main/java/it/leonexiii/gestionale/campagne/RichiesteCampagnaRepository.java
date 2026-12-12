@@ -60,6 +60,10 @@ interface RichiesteCampagnaRepository extends JpaRepository<Richiesta, UUID> {
     @Query("select r from Richiesta r where r.campagnaId = :campagna and r.corsoId = :corso and r.tipo = 'NUOVA' and r.stato <> 'ANNULLATA'")
     List<Richiesta> nuoveDelCorso(@Param("campagna") UUID campagna, @Param("corso") UUID corso);
 
+    /** Le riconferme del corso che la griglia di assegnazione può mostrare (da proporre, proposte o accettate). */
+    @Query("select r from Richiesta r where r.campagnaId = :campagna and r.corsoId = :corso and r.tipo = 'RICONFERMA' and r.stato in ('DA_PROPORRE', 'PROPOSTA', 'ACCETTATA')")
+    List<Richiesta> riconfermeAttiveDelCorso(@Param("campagna") UUID campagna, @Param("corso") UUID corso);
+
     @Query("select r from Richiesta r where r.campagnaId = :campagna and r.personaId = :persona and r.tipo = 'NUOVA' and r.stato not in ('ANNULLATA', 'RINUNCIATA', 'CHIUSA')")
     List<Richiesta> nuoveAttiveDi(@Param("campagna") UUID campagna, @Param("persona") UUID persona);
 

@@ -143,7 +143,7 @@ class RichiesteCampagneService {
             .stream().collect(Collectors.toMap(Iscrizioni.IscrizioneAttiva::iscrizioneId, x -> x));
         prov.values().forEach(x -> lezioniPerCampagna.values().forEach(l -> l.add(x.lezioneId())));
         Map<UUID, Map<UUID, Contesto.TurnoPosti>> turni = new HashMap<>();
-        lezioniPerCampagna.forEach((camp, l) -> turni.put(camp, ctx.turniPerId(l, ff.get(camp).g())));
+        lezioniPerCampagna.forEach((camp, l) -> turni.put(camp, ctx.turniPerId(cc.get(camp), l, ff.get(camp).g())));
         Map<UUID, Iscrizioni.Turno> provTurno = new HashMap<>();
         for (Richiesta r : rs) {
             var x = r.getIscrizioneProvenienzaId() == null ? null : prov.get(r.getIscrizioneProvenienzaId());
