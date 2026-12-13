@@ -1,19 +1,25 @@
 # Leone Gestionale – istruzioni per le sessioni di lavoro
 
-- Si lavora su più sessioni in parallelo: **prima di ogni lavoro riallineati con `main`** (`git pull --ff-only`).
+- Si lavora su più sessioni in parallelo: **prima di ogni lavoro riallineati con `main`** (`git pull --ff-only`) e
+  controlla l'issue GitHub **«Lavori in corso» (#68)**.
 - Lingua: codice di dominio, commenti, messaggi e documentazione in **italiano** (nomi come `Turno`, `persona_id`).
   Termini tecnici standard (controller, repository, DTO) restano in inglese.
-- Architettura e decisioni: `docs/architettura.md` e `docs/adr/`. Una decisione nuova e importante → un nuovo ADR.
+- Architettura e decisioni: `docs/architettura.md`, `docs/modello-dati.md` e `docs/adr/`. Una decisione nuova e
+  importante → un nuovo ADR.
 - Backend: monolite modulare, un pacchetto per modulo sotto `it.leonexiii.gestionale`. Un modulo non legge le
   tabelle di un altro: usa le classi pubbliche dell'altro modulo (es. `identita.Persone`) o gli id.
 - Lo schema si modifica **solo** con nuove migrazioni Flyway (`V<n>__descrizione.sql`), mai cambiando quelle già
-  pubblicate. Dati demo in `db/demo` (profilo `demo`), solo persone inventate.
+  pubblicate. Dati demo in `db/demo` (profilo `demo`), solo persone inventate; scenari in `docs/scenari-demo.md`.
 - Dati personali di minori: niente dati reali nel repository, nei test o negli screenshot.
 - Orari «da calendario» come data + ora locale, fuso Europe/Rome.
-- Prima di pubblicare: `mvn verify` nel backend, `npm run check && npm test && npm run build` nel frontend.
-  Se si tocca il programma per Windows: `cargo build` in `desktop/src-tauri` (l'installer lo fa la CI su Windows).
-- Aprire una pull request solo quando l'utente lo chiede.
-- Regole di dominio e principi che valgono ovunque: `docs/regole-dominio.md`.
+- Verifica compatta prima di pubblicare: `scripts\verifica.cmd` (Windows) oppure `./scripts/verifica.sh` (Linux/cloud)
+  con `backend`, `frontend`, `static` o `tutto` (stampano il percorso del log completo). Se si tocca Windows:
+  `cargo build` in `desktop/src-tauri` (l'installer lo fa la CI su Windows).
+- Regole di dominio e principi: `docs/regole-dominio.md`. Design system «Corsia»: `docs/design-system/README.md`
+  (leggi solo i sottofile delle aree toccate).
+- Stile con l'utente: risposte e resoconti **sintetici** (un solo resoconto completo a fine area); domande nella forma
+  «com'è oggi / cosa cambia / perché» con la raccomandazione per prima. App delle famiglie in pausa (progettiamo lo
+  staff pensando alla futura app, senza costruirla ora).
 
 ## Orchestrazione con i subagenti
 
@@ -22,36 +28,61 @@ ricompone. Il lavoro esecutivo va ai subagenti in `.claude/agents/`, ciascuno co
 
 | Subagente | Modello | Quando |
 |---|---|---|
-| `architetto` | opus | ADR, piani che toccano più moduli, controllo dei principi |
+| `architetto` | opus | ADR, piani che toccano più moduli, controllo dei principi, brief |
 | `designer` | opus | Varianti di mockup sui canvas, dal design system |
-| `backend` | sonnet | Migrazioni, servizi, controller, test d'integrazione → `mvn verify` |
-| `frontend` | sonnet | Schermate e `src/lib` con Vitest → check, test, build; differenze dal mockup |
-| `tester` | sonnet | Test dalla specifica, senza leggere l'implementazione |
-| `qa-visuale` | sonnet | Foto Playwright per ruolo × computer, tablet, telefono × tema chiaro e scuro |
-| `documentazione` | sonnet | Indice ADR, architettura, README demo, design system, scenari della demo |
-| `revisore` | opus | Revisione di sola lettura del diff prima di pubblicare |
-| `coerenza` | opus | Coerenza di aspetto e comportamento: giro completo o solo le schermate toccate |
+| `backend` | sonnet | Migrazioni, servizi, controller, test d'integrazione → `scripts/verifica` |
+| `frontend` | sonnet | Schermate e `src/lib` con Vitest → `scripts/verifica`; differenze dal mockup |
+| `tester` | sonnet | Test in scatola nera dal brief/ADR, senza leggere l'implementazione |
+| `qa-visuale` | sonnet | Controllo visivo in sola lettura (2 foto + controlli JS su 5 larghezze × 2 temi) |
+| `documentazione` | sonnet | Indice ADR, architettura, modello dati, scenari demo, design system |
+| `revisore` | sonnet | Revisione di sola lettura del diff + coerenza mirata sulle schermate toccate |
+| `coerenza` | sonnet | Giri periodici di coerenza su tutta l'app o intere aree (non su ogni PR) |
 | `ricerca-dominio` | sonnet | Pratiche del settore per pagamenti, cassa, ricevute e simili |
 
 **Come si procede**
 
 1. **Piccole correzioni** (un testo, un colore, un bug evidente): le fa direttamente la sessione principale, senza
    subagenti.
-2. **Esplorazione e mockup**: restano nella sessione principale, che parla con l'utente. Il `designer` prepara le
-   varianti; la sessione principale le presenta, raccoglie i commenti sul canvas e fa scegliere l'utente. Nessuna
-   variante si sceglie senza di lui.
-3. **Lavoro grande**: `architetto` (piano e ADR) → `backend`, `frontend` e `tester` in parallelo dallo stesso brief →
-   `qa-visuale` → `documentazione` → `revisore` (e `coerenza` sulle schermate toccate) → la sessione principale
-   sistema, ricompone, fa il commit e riferisce all'utente, con le differenze dal mockup.
-4. **Aree amministrative** (soldi, cassa, ricevute): prima `ricerca-dominio`, poi `architetto`.
+2. **Lavoro medio** (modifica su un solo modulo, piccolo ritocco UI, lotto di coerenza): sessione principale + 1
+   subagente esecutivo (`backend` o `frontend`) → `revisore` (o revisione incrociata). Niente fan-out sugli altri ruoli
+   se non servono.
+3. **Esplorazione e mockup**: restano nella sessione principale, che parla con l'utente. Il `designer` prepara le
+   varianti; la sessione principale le presenta e fa scegliere l'utente. Nessuna variante si sceglie senza di lui.
+4. **Lavoro grande**: `architetto` (piano, ADR e `docs/brief/<funzione>.md`) → `backend` e `frontend` in parallelo (più
+   `tester` in scatola nera, anche sull'altro agente) → `qa-visuale` → `documentazione` → un solo giro di `revisore`
+   (con `npm run coerenza:static` e controllo mirato sulle schermate toccate) → la sessione principale sistema,
+   ricompone, fa il commit e riferisce all'utente.
+5. **Aree amministrative** (soldi, cassa, ricevute): prima `ricerca-dominio`, poi `architetto`.
 
-**Il brief di un subagente** deve stare in piedi da solo: il subagente non vede la conversazione. Contiene obiettivo,
-decisioni dell'utente (con il link al mockup scelto), file e ADR da leggere, vincoli, cosa restituire e come verificarlo.
+**Il brief di un subagente** deve stare in piedi da solo (il subagente non vede la conversazione) e chiedere un resoconto
+sintetico (4–5 righe dove basta). Contiene obiettivo, scelte dell'utente, file/sottofile/ADR da leggere, vincoli, cosa
+restituire e come verificarlo.
+
+## Lavoro in parallelo con Antigravity
+
+Claude e Antigravity condividono questo file, `docs/regole-dominio.md`, il design system e i ruoli in `.claude/agents/`
+(Antigravity legge anche `GEMINI.md` e `.agents/skills/`).
+
+- **Cartelle, DB e porte separati** (`git worktree` sullo stesso repository):
+  - Claude: `..\leone-gestionale-claude`, DB `gestionale_claude`, backend `8080`, Vite `5173`.
+  - Antigravity: `leone-gestionale`, DB `gestionale_agy`, backend `8081`, Vite `5174` (`BACKEND_URL=http://localhost:8081`).
+- **Coordinamento live:** l'issue GitHub **«Lavori in corso» (#68)** (`gh issue view 68` / `gh issue edit 68`) elenca
+  chi lavora su cosa, branch, aree, file condivisi (`App.svelte`, `api.ts`, `app.css`) e **numeri prenotati**. Prima di
+  creare `V<n>`, `V10xx` o un ADR, prenotare lì il numero sequenziale successivo (niente intervalli saltati per Flyway;
+  se due PR portano entrambe migrazioni, la seconda rinumera al rebase prima del merge).
+- **Test incrociati sullo stesso branch:** ogni lavoro grande ha un brief in `docs/brief/<funzione>.md`. Chi implementa
+  scrive **«pronto per i test»** nell'issue #68 e **non fa altri push** finché i test non ci sono. Chi scrive i test fa
+  `git pull --ff-only`, legge solo brief e ADR, e committa solo file di test.
+- **Revisione incrociata:** per PR grandi o delicate (soldi, cassa, privacy, campagne), la revisione la fa l'agente
+  opposto a chi ha scritto il codice.
+- **PR e merge su `main`:** aprire una pull request quando l'utente lo chiede. Con la protezione di `main` attiva su
+  GitHub (controlli `backend` e `frontend` verdi e branch aggiornato a `main`), chi ha aperto la PR la unisce dopo i
+  test incrociati e i controlli verdi.
 
 **Regole per tutti**
 
-- **Solo la sessione principale fa commit e push**, dopo aver controllato lo stato di `main` (altre sessioni lavorano in
-  parallelo). I subagenti scrivono file e riferiscono.
+- **Solo la sessione principale fa commit e push**, dopo aver controllato lo stato di `main`. I subagenti scrivono file
+  e riferiscono.
 - `backend` e `frontend` lavorano in cartelle diverse e possono andare in parallelo; due subagenti non toccano mai gli
   stessi file nello stesso momento.
 - Un subagente che trova una regola ambigua non indovina: lo scrive nel resoconto, e la sessione principale chiede

@@ -17,7 +17,7 @@ export default defineConfig(({ command }) => ({
   plugins: [svelte(), svelteTesting()],
   define: { __INDIRIZZI_RETE__: JSON.stringify(command === 'serve' ? indirizziRete() : []) },
   server: {
-    proxy: { '/api': 'http://localhost:8080' },
+    proxy: { '/api': process.env.BACKEND_URL || 'http://localhost:8080' },
   },
   // «npm run copertura»: quanta parte di src/lib provano i test (rapporto anche in coverage/index.html)
   // Due gruppi: la logica (src/lib, ambiente node, veloce) e i componenti (src/components e src/famiglie, ambiente jsdom,
