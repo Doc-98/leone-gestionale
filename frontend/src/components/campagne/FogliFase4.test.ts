@@ -144,6 +144,32 @@ describe('FoglioChiusura', () => {
     expect(rete.chiamate.find((c) => c.url === '/api/campagne/c1/chiudi')!.corpo).toEqual({ rimaste: 'ATTESA', finoAl: '2099-09-30' });
   });
 
+  it('senza «Iscrizioni» la scelta «In lista d\'attesa» è spenta col motivo, e «Chiudi tutte» chiude tutto', async () => {
+    entra('CAMPAGNE');
+    rete = installaFetch({
+      'GET /api/campagne/c1/chiusura/anteprima': () => ({ proposteAperte: [], bozze: 0, rimaste: { nuoveInGraduatoria: 4, nuoveScadute: 1, riconferme: 2 }, finoAlDiBase: '2099-09-30' }),
+      'POST /api/campagne/c1/chiudi': () => chiusa,
+    });
+    const fatto = apri();
+    expect(await screen.findByRole('button', { name: 'In lista d\'attesa' })).toBeDisabled();
+    expect(screen.getByTestId('attesa-spenta')).toHaveTextContent('serve il permesso «Iscrizioni»');
+    expect(screen.getByRole('button', { name: 'Chiudi tutte' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('effetto-chiusura')).toHaveTextContent('7 si chiudono.');
+    expect(screen.queryByLabelText('Aspettano fino al')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Chiudi la campagna' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Chiudi\?/ }));
+    await waitFor(() => expect(fatto).toHaveBeenCalled());
+    expect(rete.chiamate.find((c) => c.url === '/api/campagne/c1/chiudi')!.corpo).toEqual({ rimaste: 'CHIUDI' });
+  });
+
+  it('senza «Iscrizioni» ma con sole riconferme rimaste non c\'è niente da mettere in attesa: la scelta resta accesa', async () => {
+    entra('CAMPAGNE');
+    rete = installaFetch({ 'GET /api/campagne/c1/chiusura/anteprima': () => ({ proposteAperte: [], bozze: 0, rimaste: { nuoveInGraduatoria: 0, nuoveScadute: 0, riconferme: 3 }, finoAlDiBase: null }) });
+    apri();
+    expect(await screen.findByRole('button', { name: 'In lista d\'attesa' })).toBeEnabled();
+    expect(screen.queryByTestId('attesa-spenta')).toBeNull();
+  });
+
   it('PROPOSTE_APERTE dal server: mostra l\'errore e rilegge l\'elenco', async () => {
     let n = 0;
     rete = installaFetch({

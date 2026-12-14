@@ -140,6 +140,8 @@
 
 <style>
   .sx-l { align-self: flex-start; }
+  /* su tablet, telefono e schermi a tocco il pulsante è alto 44 px davvero, non solo nell'area invisibile */
+  @media (max-width: 1023px), (pointer: coarse) { .sx-l { height: 44px; } }
   .turno { padding: var(--space-12) var(--space-14); display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
   .turno:focus { outline: none; }
   .turno:focus-visible { outline: 2px solid var(--cloro); outline-offset: 2px; }

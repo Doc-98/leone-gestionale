@@ -274,7 +274,10 @@ oggi**; una richiesta **iscritta con abbonamento e un pagamento** (per provare l
 
 ### R7 · Chiusura della campagna
 
-- Permesso **«Campagne»**; campagna `APERTA` (altrimenti 409 `CAMPAGNA_NON_APERTA`).
+- Permesso **«Campagne»**; campagna `APERTA` (altrimenti 409 `CAMPAGNA_NON_APERTA`). Con `rimaste: ATTESA` e almeno
+  una richiesta da mettere in lista serve **anche «Iscrizioni»** (mettere in lista d'attesa è un'azione delle
+  iscrizioni; decisione dell'utente del 14/12/2026): senza, 403. Il foglio «Chiudi la campagna» lo dice prima di
+  confermare (scelta «in attesa» spenta con il motivo, «Chiudi tutte» resta possibile).
 - **Prima**: non devono esserci richieste `PROPOSTA` né `ACCETTATA` (in attesa di turno o d'acconto): 409
   **`PROPOSTE_APERTE`** con `quante` nel corpo; l'anteprima le elenca con i loro pulsanti.
 - **Bozze** della griglia: si tolgono (le bozze delle riconferme diventano `RITIRATA`, quelle delle nuove spariscono).

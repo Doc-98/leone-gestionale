@@ -9,6 +9,7 @@
   import { iso } from '../../lib/date';
   import { indirizzoGraduatoria } from '../../lib/graduatoria';
   import { quanti } from '../../lib/plurali';
+  import { sessione } from '../../lib/sessione.svelte';
   import { effettoChiusura, puoChiudere, testoEffettoChiusura, testoEsitoChiusura } from '../../lib/scorrimentoCampagna';
 
   /**
@@ -44,7 +45,11 @@
   void carica();
 
   const libera = $derived(!!anteprima && puoChiudere(anteprima));
-  const effetto = $derived(anteprima ? effettoChiusura(anteprima, rimaste) : { inAttesa: 0, chiuse: 0 });
+  // mettere le nuove in lista d'attesa richiede anche «Iscrizioni» (il server risponde 403): senza, quella scelta è spenta e restano «Chiudi tutte»
+  const nuoveRimaste = $derived(anteprima ? anteprima.rimaste.nuoveInGraduatoria + anteprima.rimaste.nuoveScadute : 0);
+  const attesaSpenta = $derived(nuoveRimaste > 0 && !sessione.puo('ISCRIZIONI'));
+  const scelta = $derived(attesaSpenta ? 'CHIUDI' : rimaste);
+  const effetto = $derived(anteprima ? effettoChiusura(anteprima, scelta) : { inAttesa: 0, chiuse: 0 });
   const finoAlOk = $derived(!finoAl || finoAl >= oggi);
   const apri = (r: AnteprimaChiusura['proposteAperte'][number]) => (r.tipo === 'NUOVA'
     ? indirizzoGraduatoria(campagna.id, { corso: r.corsoId, richiesta: r.id })
@@ -55,7 +60,7 @@
     lavoro = true;
     errore = '';
     try {
-      const c = await api.chiudiCampagna(campagna.id, { rimaste, ...(rimaste === 'ATTESA' && effetto.inAttesa > 0 ? { finoAl: finoAl || null } : {}) });
+      const c = await api.chiudiCampagna(campagna.id, { rimaste: scelta, ...(scelta === 'ATTESA' && effetto.inAttesa > 0 ? { finoAl: finoAl || null } : {}) });
       fatto(c, testoEsitoChiusura(campagna.nome, effetto));
     } catch (e) {
       errore = messaggioErrore(e);
@@ -92,13 +97,14 @@
       <div class="field">
         <span class="lbl titolo-c">Le richieste rimaste <Fumetto tema="le richieste rimaste">Sono quelle ancora in graduatoria, scadute o da proporre. In lista d'attesa vanno solo le nuove: una riconferma rimasta si chiude (se la famiglia la vuole ancora, «Rientra tra le richieste nuove» c'è prima della chiusura).</Fumetto></span>
         <div class="seg" style:--n="2" role="group" aria-label="Le richieste rimaste">
-          <button type="button" aria-pressed={rimaste === 'ATTESA'} onclick={() => (rimaste = 'ATTESA')}>In lista d'attesa</button>
-          <button type="button" aria-pressed={rimaste === 'CHIUDI'} onclick={() => (rimaste = 'CHIUDI')}>Chiudi tutte</button>
+          <button type="button" aria-pressed={scelta === 'ATTESA'} disabled={attesaSpenta} onclick={() => (rimaste = 'ATTESA')}>In lista d'attesa</button>
+          <button type="button" aria-pressed={scelta === 'CHIUDI'} onclick={() => (rimaste = 'CHIUDI')}>Chiudi tutte</button>
         </div>
+        {#if attesaSpenta}<span class="muted small" data-testid="attesa-spenta">Per mettere le richieste in lista d'attesa serve il permesso «Iscrizioni»: senza, restano «Chiudi tutte».</span>{/if}
         <span class="muted small" data-testid="effetto-chiusura">{testoEffettoChiusura(effetto)}</span>
       </div>
 
-      {#if rimaste === 'ATTESA' && effetto.inAttesa > 0}
+      {#if scelta === 'ATTESA' && effetto.inAttesa > 0}
         <label class="field"><span class="lbl">Aspettano fino al <span class="muted obbl">facoltativo</span></span>
           <input class="inp m" type="date" bind:value={finoAl} min={oggi} aria-label="Aspettano fino al" aria-invalid={!finoAlOk} />
           <span class="muted small">Uno per tutte. Vuoto: restano in lista finché non si tolgono.</span></label>

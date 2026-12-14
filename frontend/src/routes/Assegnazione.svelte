@@ -271,7 +271,7 @@
   {:else if !ass}
     <div class="card"><StatoVuoto testo="Assegnazione non disponibile." /></div>
   {:else if !schermo.media}
-    <UnTurnoAllaVolta {ass} soprannumero={dopoPieno} {lavoro} messaggio={msg} assegna={assegna} cambiaPosti={(t) => (foglio = { tipo: 'posti', turno: t })} apriBozze={() => (foglio = { tipo: 'bozze' })} />
+    <UnTurnoAllaVolta {ass} soprannumero={dopoPieno} postiLiberati={modificabile && campagna?.azioni.scorrimento ? indirizzoScorrimento(id, { corso: corsoId }) : null} {lavoro} messaggio={msg} assegna={assegna} cambiaPosti={(t) => (foglio = { tipo: 'posti', turno: t })} apriBozze={() => (foglio = { tipo: 'bozze' })} />
   {:else}
     <div class="sotto-titolo">
       {#if schermo.larga}<p class="muted riepilogo nw">{riepilogoAssegnazione(ass.riepilogo)}</p>{/if}

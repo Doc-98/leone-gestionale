@@ -215,5 +215,7 @@
   .vuoto { overflow: hidden; display: flex; flex-direction: column; gap: var(--space-8); }
   .msg-v { padding: var(--space-16) var(--space-16) 0; }
   .nota-v { margin: 0; padding: 0 var(--space-16) var(--space-16); }
+  /* a 320 px la coda laterale (base 300 px) non deve allargare la pagina di qualche pixel */
+  .lato-p { min-width: 0; }
   @media (min-width: 900px) { .lato-p { width: 300px; } }
 </style>

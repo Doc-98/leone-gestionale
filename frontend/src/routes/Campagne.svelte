@@ -459,6 +459,8 @@
 
   .criteri { margin: 0; padding-left: var(--space-20); font-size: var(--text-md); line-height: 1.7; }
   .azioni-p { display: flex; gap: var(--space-8); flex-wrap: wrap; }
+  /* a tocco i pulsanti del pannello sono alti 44 px davvero */
+  @media (max-width: 1023px), (pointer: coarse) { .azioni-p .btn { height: 44px; } }
   .nomargin { margin: 0; }
   .altre .testa { border-bottom: none; padding-bottom: 0; }
   .riga-a { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--space-16); border-top: 1px solid var(--line-soft); min-height: 56px; }

@@ -47,7 +47,7 @@
     <h3 class="nome-g">{nome}</h3>
     <div class="riga-i">
       {#each rigaPersona(persona) as parte, k (k)}
-        {#if k > 0}<span aria-hidden="true">·</span>{/if}
+        {#if k > 0}<span class="punto" class:prima-cod={parte === persona.codice} aria-hidden="true">·</span>{/if}
         {#if parte === persona.codice}<span class="cod">{parte}</span>{:else if parte.endsWith('in graduatoria')}<b>{parte}</b>{:else}<span>{parte}</span>{/if}
       {/each}
     </div>
@@ -98,6 +98,8 @@
   .dec { overflow: hidden; min-width: 0; }
   .testa { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); min-height: 56px; border-bottom: 1px solid var(--line-soft); flex-wrap: wrap; }
   .testa.colorata { background: color-mix(in srgb, var(--corso) 14%, var(--surface)); border-bottom-color: color-mix(in srgb, var(--corso) 35%, var(--surface)); }
+  /* nel tema scuro il 14% sulla superficie scura si perde in un grigio-bruno: più colore del corso, con il filo del suo colore */
+  :global(:root[data-tema='scuro']) .testa.colorata { background: color-mix(in srgb, var(--corso) 34%, var(--surface)); border-bottom-color: color-mix(in srgb, var(--corso) 70%, var(--surface)); }
   .testa h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 800; white-space: nowrap; }
   .avanz { margin-left: auto; font-size: var(--text-sm); color: var(--muted); white-space: nowrap; }
   .blk { padding: var(--space-16) var(--space-20); display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
@@ -135,6 +137,9 @@
   @media (max-width: 639px) {
     .blk { padding: var(--space-14) var(--space-16); }
     .nome-g { font-size: var(--text-3xl); }
+    /* il codice sta su una riga sua, senza il «·» che resterebbe solo in fondo alla riga sopra */
+    .punto.prima-cod { display: none; }
+    .cod { flex-basis: 100%; }
     .tc { flex: 1 1 100%; flex-direction: row; align-items: baseline; gap: var(--space-10); }
     .ora { font-size: var(--text-base); }
     .trow.inbozza .ora { font-size: var(--text-xl); }
