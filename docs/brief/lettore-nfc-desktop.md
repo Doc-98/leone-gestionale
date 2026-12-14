@@ -31,6 +31,9 @@ Eventi emessi sulla finestra `principale`:
 - `nfc-lettura`: `{ codice: string, lettore: string, istante: string }`
 - `nfc-stato`: `StatoLettoreNfc`
 
+API pubblica Rust per test in scatola nera (`leone_gestionale_lib::nfc`):
+- `APDU_GET_UID`, `PAUSA_DEBOUNCE_MS`, `OrdineByte::{Standard, Invertito}`, `OrdineByte::da_testo(Option<&str>)`, `estrai_uid(&[u8], OrdineByte) -> Result<String, String>`, `FiltroDebounce::nuovo(Duration)` + `accetta(&str, Instant) -> bool`.
+
 ## 3. Contratti Frontend (`frontend/src/lib/`)
 
 - `lib/dispositivi.ts`: wrapper Tauri per `lettoriNfc`, `statoLettoreNfc`, `avviaLettoreNfc`, `fermaLettoreNfc`,
@@ -39,14 +42,15 @@ Eventi emessi sulla finestra `principale`:
   - `invertiByteCodice(codice: string): string`: inverte a coppie di byte esadecimali (`04A1B2C3` → `C3B2A104`; se
     lunghezza dispari o non esadecimale restituisce invariato).
   - `creaCatturaTastiera(suCodice, opzioni?)`: macchina a stati pura che accumula tasti singoli con intervallo massimo
-    `maxIntervalloMs` (default `60 ms`), lunghezza minima `minLunghezza` (default `4`, max `32`), conferma su `Enter`,
+    `maxIntervalloMs` (default `60 ms`; se trascorre una pausa `> maxIntervalloMs`, i caratteri precedenti vengono scartati
+    e il buffer riparte dal nuovo tasto), lunghezza minima `minLunghezza` (default `4`, max `32`), conferma su `Enter`,
     normalizza con `normalizzaCodice`, applica `codiceValido` e debounce `pausaMs` (default `2500 ms`), ignora tasti con
     `ctrlKey`/`altKey`/`metaKey` e ignora quando il bersaglio è un campo modificabile (`INPUT`/`TEXTAREA`/`SELECT`/`contentEditable`).
-- `components/LettoreTelefonoPc.svelte`:
+- `components/LettoreTelefonoPc.svelte` (prop opzionale `compatto?: boolean`):
+  - Pulsante chip di apertura: ruolo `button` con testo `Lettori` (o `Lettore collegato` / `Telefono collegato` / `Lettore tastiera attivo` / `In attesa del lettore…`), apre `region` «I lettori di questo PC».
   - Riga «Lettore da scrivania»:
-    - Nel programma Windows: stato PC/SC, tendina lettore (se >1), segmentato **Standard | Invertito** (2 voci), pulsante
-      **Attiva / Ferma**, ultimo codice letto; ricorda stato attivo, lettore e ordine byte in `localStorage`.
-    - Sempre (Windows + browser): interruttore «Cattura tastiera fuori dai campi» con fumetto «i».
+    - Nel programma Windows: stato PC/SC, tendina lettore (se >1), gruppo «Ordine dei byte del lettore NFC» con pulsanti **Standard** / **Invertito** (`aria-pressed`), pulsanti **Attiva** / **Ferma** e «Aggiorna i lettori collegati», ultimo codice letto; ricorda stato attivo, lettore e ordine byte in `localStorage`.
+    - Sempre (Windows + browser): interruttore `role="switch"` «Cattura tastiera fuori dai campi» (`aria-checked`) con fumetto «i».
   - Il chip «Lettori» mostra stato verde se è collegato il lettore PC/SC o il telefono o la cattura tastiera.
 
 ## 4. Casi limite da provare (`tester` in scatola nera)

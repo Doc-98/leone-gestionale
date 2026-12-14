@@ -22,7 +22,8 @@ i byte dell'UID in ordine standard (`04A1B2C3`) e talvolta invertito (`C3B2A104`
 - **Emulazione tastiera anche fuori dal campo (opzionale).** Nel pannello «Lettori» un interruttore locale (di base
   spento, ricordato per quel browser/PC) abilita la cattura delle raffiche veloci dello scanner USB tastiera (caratteri
   esadecimali/alfanumerici ravvicinati entro 60 ms seguiti da `Enter` quando il fuoco non è su `input`/`textarea`/`select`).
-  Funziona sia nel programma per Windows sia nel browser.
+  Se tra due tasti passa più di 60 ms, il buffer precedente viene scartato e riparte dal nuovo carattere (ignorando così
+  la digitazione manuale lenta). Funziona sia nel programma per Windows sia nel browser.
 - **Un solo canale nel frontend.** Sia le letture PC/SC (Tauri) sia quelle da emulazione tastiera globale confluiscono
   nello stesso canale di ascolto del telefono-lettore (`lettoreTelefono.ascolta(...)`), così funzionano subito nel
   **Tornello**, in **Assegna un braccialetto** e nella **ricerca Clienti** senza duplicare logica nelle pagine.

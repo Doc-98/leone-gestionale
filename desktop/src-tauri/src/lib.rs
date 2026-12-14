@@ -11,7 +11,7 @@
 //! Aggiornamenti (ADR 0016): il programma controlla le nuove versioni pubblicate dalla CI su GitHub Releases
 //! (`latest.json`, firmato), le scarica e le installa. L'interfaccia invece si aggiorna già da sola dal server.
 
-mod nfc;
+pub mod nfc;
 
 use serde::{Deserialize, Serialize};
 use std::fs;
