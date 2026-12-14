@@ -538,9 +538,11 @@ test nuovi.
 - `docs/design-system/aree/campagne.md`, `docs/modello-dati.md`, `docs/adr/0026-…`, `docs/adr/0015-…`,
   `docs/adr/README.md`: solo `documentazione`.
 
-## Domande per l'utente
+## Decisioni dell'utente sulle domande D1–D7 (14/12/2026)
 
-Le regole sopra seguono la raccomandazione; se l'utente sceglie diversamente si cambia il brief prima del lavoro.
+L'utente ha **confermato tutte le raccomandazioni** qui sotto (le alternative non valgono), insieme a due scelte
+dell'architetto: la bozza del pannello non si salva (uscendo dalla pagina nessun posto resta tenuto) e il contatore
+dice «N da proporre». D3 resta da riconfermare con l'amministrazione prima di usarla su soldi veri.
 
 - **D1 · Ordine della coda con «Tutti i corsi».** Com'è oggi: la graduatoria è per corso, le posizioni di corsi diversi
   non si confrontano (il mockup mescola i corsi). Cosa cambia: con «Tutti i corsi» la coda va **corso per corso**
