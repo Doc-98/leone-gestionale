@@ -11,10 +11,12 @@
 //! Aggiornamenti (ADR 0016): il programma controlla le nuove versioni pubblicate dalla CI su GitHub Releases
 //! (`latest.json`, firmato), le scarica e le installa. L'interfaccia invece si aggiorna già da sola dal server.
 
+mod nfc;
+
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use tauri::{ipc::CapabilityBuilder, AppHandle, Manager, Url};
+use tauri::{ipc::CapabilityBuilder, AppHandle, Manager, State, Url};
 
 #[derive(Serialize, Deserialize, Default)]
 struct Impostazioni {
@@ -60,10 +62,15 @@ fn autorizza(app: &AppHandle, server: &Url) -> Result<(), String> {
             .remote(modello)
             .window("principale")
             .permission("core:default")
+            .permission("core:event:default")
             .permission("allow-informazioni")
             .permission("allow-torna-all-avvio")
             .permission("allow-cerca-aggiornamento")
-            .permission("allow-installa-aggiornamento"),
+            .permission("allow-installa-aggiornamento")
+            .permission("allow-lettori-nfc")
+            .permission("allow-stato-lettore-nfc")
+            .permission("allow-avvia-lettore-nfc")
+            .permission("allow-ferma-lettore-nfc"),
     )
     .map_err(|e| e.to_string())
 }
@@ -134,10 +141,40 @@ fn testo_errore(e: &str) -> String {
     format!("Aggiornamento non riuscito: {e}. Controlla la connessione a internet e riprova.")
 }
 
+/// Elenco dei lettori NFC PC/SC collegati al PC.
+#[tauri::command]
+fn lettori_nfc(gestore: State<'_, nfc::GestoreNfc>) -> Result<Vec<String>, String> {
+    gestore.elenca_lettori()
+}
+
+/// Stato attuale del lettore NFC da scrivania.
+#[tauri::command]
+fn stato_lettore_nfc(gestore: State<'_, nfc::GestoreNfc>) -> nfc::StatoLettoreNfc {
+    gestore.stato()
+}
+
+/// Avvia (o riavvia) l'ascolto PC/SC in background per i braccialetti NFC.
+#[tauri::command]
+fn avvia_lettore_nfc(
+    app: AppHandle,
+    gestore: State<'_, nfc::GestoreNfc>,
+    lettore: Option<String>,
+    ordine_byte: Option<String>,
+) -> Result<nfc::StatoLettoreNfc, String> {
+    gestore.avvia(app, lettore, ordine_byte)
+}
+
+/// Ferma l'ascolto PC/SC in background.
+#[tauri::command]
+fn ferma_lettore_nfc(app: AppHandle, gestore: State<'_, nfc::GestoreNfc>) -> nfc::StatoLettoreNfc {
+    gestore.ferma(&app)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(nfc::GestoreNfc::nuovo())
         .setup(|app| {
             if let Some(s) = leggi(app.handle()).server {
                 if let Ok(url) = origine(&s) {
@@ -152,7 +189,11 @@ pub fn run() {
             torna_all_avvio,
             informazioni,
             cerca_aggiornamento,
-            installa_aggiornamento
+            installa_aggiornamento,
+            lettori_nfc,
+            stato_lettore_nfc,
+            avvia_lettore_nfc,
+            ferma_lettore_nfc
         ])
         .run(tauri::generate_context!())
         .expect("errore all'avvio di Leone Gestionale");

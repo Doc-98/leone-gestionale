@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-lettori-nfc"
+description = "Enables the lettori_nfc command without any pre-configured scope."
+commands.allow = ["lettori_nfc"]
+
+[[permission]]
+identifier = "deny-lettori-nfc"
+description = "Denies the lettori_nfc command without any pre-configured scope."
+commands.deny = ["lettori_nfc"]

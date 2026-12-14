@@ -14,6 +14,7 @@
   import { eta } from '../lib/attesa';
   import { euro } from '../lib/numeri';
   import { codiceValido, normalizzaCodice } from '../lib/nfc';
+  import { lettoreTelefono } from '../lib/lettore.svelte';
   import { recenti, type Recente } from '../lib/recenti';
   import { schermo } from '../lib/schermo.svelte';
   import { sessione } from '../lib/sessione.svelte';
@@ -57,9 +58,14 @@
       campo?.select();
     };
     window.addEventListener('keydown', tasto);
+    const smettiLettore = lettoreTelefono.ascolta((codice) => {
+      if (document.querySelector('[role=dialog][aria-modal=true]')) return;
+      void apriDaBraccialetto(codice);
+    });
     return () => {
       window.removeEventListener('hashchange', f);
       window.removeEventListener('keydown', tasto);
+      smettiLettore();
     };
   });
 
@@ -91,7 +97,20 @@
     cerca = '';
     trovate = [];
     cercato = false;
+    errore = '';
     location.hash = `#/clienti/${id}`;
+  }
+
+  async function apriDaBraccialetto(grezzo: string) {
+    const c = normalizzaCodice(grezzo);
+    if (!codiceValido(c)) return;
+    try {
+      const r = await api.braccialettoDiChi(c);
+      if (r.personaId) return apri(r.personaId);
+      errore = `Braccialetto sconosciuto: il ${c} non è di nessun cliente.\nCerca per nome: oppure assegnalo dalla scheda.`;
+    } catch (e) {
+      errore = messaggioErrore(e);
+    }
   }
 
   /** Frecce per scegliere, Invio per aprire; un codice di braccialetto (dal lettore) apre la scheda di chi lo porta. */
