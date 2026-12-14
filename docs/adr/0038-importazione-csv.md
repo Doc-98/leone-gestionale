@@ -32,7 +32,7 @@ Accesso riservato a chi ha il permesso **`IMPOSTAZIONI`** (che include automatic
 2. `POST /api/importazione/anteprima` — riceve la richiesta JSON (righe già parsate oppure testo CSV grezzo + mappatura colonne + strategia duplicati `SALTA` / `COMPLETA_VUOTI` + `stagioneId` opzionale) e restituisce un'anteprima **senza scrivere nulla nel DB**:
    - riepilogo numerico (`totaleRighe`, `nuovi`, `aggiornabili`, `saltati`, `errori`, `braccialetti`, `certificati`, `tesseramenti`, `gruppi`);
    - dettaglio per ogni riga (`numeroRiga`, `stato`: `NUOVO` | `AGGIORNA` | `SALTA` | `ERRORE`, `persona`, `dettaglio`, `errore`, `valoriOriginali`).
-3. `POST /api/importazione/esegui` — esegue l'importazione validata riga per riga (una riga con errore non blocca le righe valide; i duplicati interni allo stesso file per CF o braccialetto vengono rilevati e segnalati come errore senza creare doppioni). Restituisce il consuntivo finale e l'elenco delle righe scartate (per scaricare il CSV degli scarti lato frontend).
+3. `POST /api/importazione/esegui` — esegue l'importazione validata riga per riga in transazioni isolate (`REQUIRES_NEW`): una riga con errore su qualsiasi campo (anagrafico o collegato, es. braccialetto già assegnato o gruppo inesistente) viene **scartata interamente** senza creare persone parziali e senza bloccare le altre righe valide. Richieste strutturalmente invalide (lista `righe` vuota, `mappatura` vuota o senza `nome`+`cognome`/`codiceFiscale`, `stagioneId` inesistente, `duplicati` non riconosciuto) rispondono `400 Bad Request` senza scrivere nulla. Restituisce il consuntivo finale e l'elenco delle righe scartate (per scaricare il CSV degli scarti lato frontend).
 
 ### 3. Regole di abbinamento e gestione duplicati
 
@@ -42,11 +42,11 @@ Accesso riservato a chi ha il permesso **`IMPOSTAZIONI`** (che include automatic
   - Collegati opzionali sulla stessa riga:
     - `braccialetto`: normalizzato come al tornello (`Codici.normalizza`, 10 cifre decimali → 8 hex maiuscolo). Assegnato **senza addebitare cauzione** (il cliente lo possedeva già nel vecchio gestionale). Se il braccialetto è già attivo su un'altra persona → errore sulla riga. Se è già attivo sulla stessa persona → ignorato senza errore.
     - `certificatoScadenza` (+ `certificatoTipo` opzionale: `NON_AGONISTICO` default, `AGONISTICO`, `PROVVISORIO`; mai note cliniche/sanitarie). Ignorato se la persona ha già un certificato identico per tipo e scadenza.
-    - `tesseramentoPagatoIl` (o flag booleano `tesseramento`: `si`/`sì`/`true`/`1`/`x`/`pagato`, oppure una data valida) associato alla `stagioneId` scelta (default: stagione in corso oggi). Ignorato se la persona ha già un tesseramento valido per quella stagione.
-    - `gruppo`: nome di un gruppo attivo già configurato in Impostazioni › Dati, stagioni e gruppi (ricerca case-insensitive). Se il gruppo non esiste → avviso/errore chiaro; se la persona è già nel gruppo → ignorato senza duplicati.
+    - `tesseramentoPagatoIl` (o flag booleano `tesseramento`: `si`/`sì`/`s`/`true`/`1`/`x`/`ok`/`pagato`/`attivo`/`yes`/`y`, oppure una data valida; `no`/`n`/`false`/`0`/`non pagato`/`da pagare`/vuoto = non registra nulla) associato alla `stagioneId` scelta (default: stagione in corso oggi). Ignorato se la persona ha già un tesseramento valido per quella stagione.
+    - `gruppo`: nome di un gruppo attivo già configurato in Impostazioni › Dati, stagioni e gruppi (ricerca case-insensitive). Se il gruppo non esiste → `ERRORE` sull'intera riga; se la persona è già nel gruppo → ignorato senza duplicati.
 - **Identificazione di persona già esistente:**
   1. Per **Codice Fiscale** normalizzato (prioritario e univoco).
-  2. In assenza di CF nel CSV, per **`nome + cognome + dataNascita`** (case-insensitive, solo se `dataNascita` è presente e c'è esattamente 1 corrispondenza in anagrafica).
+  2. In assenza di CF nel CSV, per **`nome + cognome + dataNascita`** (case-insensitive, solo se `dataNascita` è presente e c'è esattamente 1 corrispondenza in anagrafica; se esistono più omonimi nati lo stesso giorno → `ERRORE` con invito a indicare il Codice Fiscale, senza modificare nessuna persona).
 - **Strategia per chi esiste già (scelta dall'utente nel passo 2):**
   - `SALTA` (default): la riga viene saltata, nulla viene modificato.
   - `COMPLETA_VUOTI`: compila **solo i campi oggi vuoti** in anagrafica/contatti (mai sovrascrive valori esistenti) e aggiunge eventuali braccialetto, certificato, tesseramento e gruppo mancanti. Permette anche di caricare un secondo CSV (es. solo `Codice Fiscale + Braccialetto` o `Codice Fiscale + Scadenza certificato`).

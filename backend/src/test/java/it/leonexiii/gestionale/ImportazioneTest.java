@@ -25,9 +25,8 @@ class ImportazioneTest extends ProvaApi {
         assertThat(mod.body()).startsWith("\uFEFFCognome;Nome;Codice Fiscale;");
 
         // Anteprima a secco: 2 righe valide + 1 riga con errore (senza cognome)
+        // Usa un UID decimale dedicato (0987654321 → 3ADE68B1) non usato dai dati demo né da TornelloTest
         String cf1 = "PRVMRC85A01F205W";
-        String cf2 = "SMPELN90B42F205I"; // calcoliamolo valido? Usiamo un CF senza bisogno se vogliamo, oppure verifichiamo:
-        // Usiamo solo cf1 (verificato) sulla riga 2 e nessun CF sulla riga 3 (con nome+cognome+data) per testare entrambi i criteri!
         String corpoAnteprima = """
             {
               "mappatura": {
@@ -42,7 +41,7 @@ class ImportazioneTest extends ProvaApi {
               },
               "duplicati": "SALTA",
               "righe": [
-                { "numeroRiga": 2, "valori": { "Cognome": "ImportProva", "Nome": "Marco", "CF": "%s", "Nascita": "01/01/1985", "Email": "marco.import@esempio.test", "Badge": "0983503556", "ScadCert": "30/06/2027", "Tess": "SI" } },
+                { "numeroRiga": 2, "valori": { "Cognome": "ImportProva", "Nome": "Marco", "CF": "%s", "Nascita": "01/01/1985", "Email": "marco.import@esempio.test", "Badge": "0987654321", "ScadCert": "30/06/2027", "Tess": "SI" } },
                 { "numeroRiga": 3, "valori": { "Cognome": "ImportSeconda", "Nome": "Elena", "Nascita": "1990-02-10" } },
                 { "numeroRiga": 4, "valori": { "Cognome": "", "Nome": "SenzaCognome" } }
               ]
@@ -73,8 +72,8 @@ class ImportazioneTest extends ProvaApi {
         assertThat(jEs.get("certificati")).isEqualTo(1);
         assertThat(jEs.get("tesseramenti")).isEqualTo(1);
 
-        // Il braccialetto decimale 0983503556 è stato normalizzato in 3A9F12C4
-        var chi = admin.get("/api/accessi/braccialetti?codice=3A9F12C4");
+        // Il braccialetto decimale 0987654321 è stato normalizzato in 3ADE68B1
+        var chi = admin.get("/api/accessi/braccialetti?codice=3ADE68B1");
         assertThat(chi.statusCode()).isEqualTo(200);
         String personaIdDaBraccialetto = (String) json(chi).get("personaId");
         assertThat(personaIdDaBraccialetto).isNotBlank();
