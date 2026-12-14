@@ -35,7 +35,8 @@
   Se i dati demo non si caricano tutti, ripartire da un database demo nuovo invece di correggerlo a mano.
 - Backend demo: `SPRING_PROFILES_ACTIVE=demo DB_URL=jdbc:postgresql://localhost:5432/<db> DB_USER=… DB_PASSWORD=…
   java -jar backend/target/gestionale-0.1.0-SNAPSHOT.jar` (porta con `SERVER_PORT`); frontend: `npx vite` in
-  `frontend/` (porta e `BACKEND_URL` come sotto).
+  `frontend/` (porta e `BACKEND_URL` come sotto). Su Windows il backend acceso blocca `backend/target/*.jar` e fa
+  fallire il `repackage` di `scripts/verifica`: avviare la demo da una copia del jar (fuori da `target/`).
 - Test del backend senza Docker: `TEST_DB_ESTERNO=true` con `DB_URL` su un Postgres esterno (meglio uno schema privato
   per ogni giro); con Docker valgono i Testcontainers come in CI.
 
