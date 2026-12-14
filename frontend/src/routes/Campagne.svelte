@@ -10,6 +10,7 @@
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import Tabella, { type ColonnaTabella } from '../components/Tabella.svelte';
   import FoglioCampagna from '../components/campagne/FoglioCampagna.svelte';
+  import FoglioChiusura from '../components/campagne/FoglioChiusura.svelte';
   import FoglioCriteri from '../components/campagne/FoglioCriteri.svelte';
   import FoglioNuovaRichiesta from '../components/campagne/FoglioNuovaRichiesta.svelte';
   import FoglioTardiva from '../components/campagne/FoglioTardiva.svelte';
@@ -19,6 +20,8 @@
     NOME_STATO_CAMPAGNA,
   } from '../lib/campagne';
   import { dataBreve, dataDi, iso } from '../lib/date';
+  import { euroColonna } from '../lib/numeri';
+  import { indirizzoScorrimento, offerteFineCampagna, testoContatore } from '../lib/scorrimentoCampagna';
   import { indirizzoAssegnazione } from '../lib/assegnazione';
   import { indirizzoCriteri, indirizzoGraduatoria, notaNuove } from '../lib/graduatoria';
   import type { VoceMenu } from '../lib/menu';
@@ -44,9 +47,12 @@
   let caricato = $state(false);
   /** Un solo messaggio per pagina: nella card dove si è agito («campagna») o sopra («pagina»). */
   let msg = $state<MessaggioPagina | null>(null);
-  let foglio = $state<{ tipo: 'campagna' | 'nuova' | 'tardiva' | 'nuovaRichiesta' | 'criteri' } | null>(null);
+  let foglio = $state<{ tipo: 'campagna' | 'nuova' | 'tardiva' | 'nuovaRichiesta' | 'criteri' | 'chiusura' } | null>(null);
   let apriArmata = $state(false);
   let lavoro = $state(false);
+
+  /** Quanti posti liberati aspettano una proposta (lo dà lo scorrimento): `null` finché non si sa o se il server non lo offre. */
+  let daProporre = $state<number | null>(null);
 
   const puoCampagne = $derived(sessione.puo('CAMPAGNE'));
   const puoIscrizioni = $derived(sessione.puo('ISCRIZIONI'));
@@ -94,6 +100,18 @@
     else if (stagioni.length === 0) caricato = false;
   });
   const ricarica = () => carica(stagioneId, indirizzo.id);
+  // il contatore dello scorrimento: solo dove il server lo offre; un errore qui non disturba la pagina
+  let contatoreDi = '';
+  $effect(() => {
+    const c = campagna;
+    // il numero resta finché si rilegge (niente lampeggio); cambia campagna o non c'è più lo scorrimento: si azzera
+    if (!c || c.id !== contatoreDi || c.stato !== 'APERTA' || !c.azioni.scorrimento) daProporre = null;
+    contatoreDi = c?.id ?? '';
+    if (!c || c.stato !== 'APERTA' || !c.azioni.scorrimento) return;
+    let vivo = true;
+    api.scorrimento(c.id).then((s) => { if (vivo) daProporre = s.totale; }).catch(() => {});
+    return () => { vivo = false; };
+  });
   /** Chi cambia stagione lascia la campagna dell'indirizzo (di un'altra stagione); la scelta automatica del primo disegno no. */
   function cambiaStagione() {
     if (!caricato || !indirizzo.id) return;
@@ -115,6 +133,9 @@
   const nuovaInFase = $derived(!!campagna && fase === 3 && campagna.stato === 'APERTA' && campagna.azioni.nuovaRichiesta && puoIscrizioni);
   /** I criteri si modificano (permesso «Campagne») finché la campagna non ha una richiesta nuova non annullata. */
   const criteriModificabili = $derived(!!campagna && puoCampagne && campagna.azioni.criteri && !campagna.criteriBloccati && campagna.stato !== 'CHIUSA');
+  /** Nella fase finale la campagna aperta offre «Apri i posti liberati» e «Chiudi la campagna…». */
+  const finale = $derived(campagna ? offerteFineCampagna(campagna, daProporre, puoIscrizioni || puoCampagne) : { scorrimento: false, chiudi: false });
+  const finaleInFase = $derived(!!campagna && fase >= 5 && (finale.scorrimento || finale.chiudi));
   const periodoRighe = $derived(campagna ? `${dataBreve(campagna.dal)} – ${dataBreve(campagna.al)}` : '');
 
   /** Lo stato in una pillola: aperta verde, bozza e chiusa neutre. */
@@ -162,6 +183,7 @@
   const vociCampagna = $derived.by((): VoceMenu[] => {
     const v: VoceMenu[] = [];
     if (campagna?.azioni.modifica) v.push({ testo: 'Modifica le impostazioni…', icona: 'matita', onclick: () => (foglio = { tipo: 'campagna' }) });
+    if (campagna?.stato === 'APERTA' && campagna.azioni.chiudi && puoCampagne && !finaleInFase) v.push({ testo: 'Chiudi la campagna…', icona: 'termina', onclick: () => (foglio = { tipo: 'chiusura' }) });
     if (campagna?.stato === 'APERTA' && sessione.puo('ISCRIZIONI')) v.push({ testo: 'Aggiungi una riconferma tardiva…', icona: 'piu', onclick: () => (foglio = { tipo: 'tardiva' }) });
     return v;
   });
@@ -256,6 +278,10 @@
                   <a class="fase-c" href={indirizzoAssegnazione(c.id)} aria-label="Assegnazione: {date?.[4]}">
                     <b>{#if stato === 'fatta'}<Icona nome="check" />{:else}<span class="m num-f">{f.n}</span>{/if}{f.nome}</b><span>{date?.[4]}</span>
                   </a>
+                {:else if f.n === 5 && c.stato === 'APERTA' && finale.scorrimento}
+                  <a class="fase-c" href={indirizzoScorrimento(c.id)} aria-label="Scorrimento: {daProporre != null ? testoContatore(daProporre) : date?.[5]}">
+                    <b>{#if stato === 'fatta'}<Icona nome="check" />{:else}<span class="m num-f">{f.n}</span>{/if}{f.nome}</b><span>{daProporre != null ? testoContatore(daProporre) : date?.[5]}</span>
+                  </a>
                 {:else if f.n === 5}
                   <button type="button" class="fase-c spenta" aria-disabled="true" title="Arriva con le prossime versioni" aria-label="{f.nome}: {date?.[f.n]}. Arriva con le prossime versioni">
                     <b><span class="m num-f">{f.n}</span>{f.nome}</b><span>{date?.[f.n]}</span>
@@ -278,6 +304,13 @@
             {:else if nuovaInFase}
               <button type="button" class="btn btn-primary" onclick={() => (foglio = { tipo: 'nuovaRichiesta' })}><Icona nome="piu" />Nuova richiesta…</button>
               {#if azioneFase?.tipo === 'invia'}<button type="button" class="btn btn-secondary" onclick={perFase}><Icona nome="promemoria" />{azioneFase.testo}</button>{/if}
+            {:else if finaleInFase}
+              {#if finale.scorrimento}
+                <a class="btn btn-primary" href={indirizzoScorrimento(c.id)}><Icona nome="persone" />Apri i posti liberati</a>
+                {#if finale.chiudi}<button type="button" class="btn btn-secondary" onclick={() => (foglio = { tipo: 'chiusura' })}><Icona nome="termina" />Chiudi la campagna…</button>{/if}
+              {:else}
+                <button type="button" class="btn btn-primary" onclick={() => (foglio = { tipo: 'chiusura' })}><Icona nome="termina" />Chiudi la campagna…</button>
+              {/if}
             {:else if azioneFase}
               {#if azioneFase.tipo === 'apri'}
                 <Conferma domanda="Apri?" tono="cloro" class="btn btn-primary" disabled={lavoro} onclick={apri}><Icona nome="campagne" />{azioneFase.testo}</Conferma>
@@ -319,7 +352,7 @@
           <div class="lbl">Durata delle proposte</div>
           <div class="small">Riconferma {c.durataRiconferma} g · nuova {c.durataNuova} g · scorrimento {c.durataScorrimento} g</div>
           <div class="lbl">Per confermare</div>
-          <div class="small">Senza pagare · scadenza automatica {c.scadenzaAutomatica ? 'accesa' : 'spenta'}</div>
+          <div class="small">{c.acconto && c.accontoImporto != null ? `Acconto ${euroColonna(c.accontoImporto)}` : 'Senza pagare'} · scadenza automatica {c.scadenzaAutomatica ? 'accesa' : 'spenta'}</div>
           <div class="lbl">Chiusura delle precedenze</div>
           <div class="small" class:m={!!c.chiusuraPrecedenze}>{c.chiusuraPrecedenze ? dataBreve(c.chiusuraPrecedenze) : 'da fissare'}</div>
           {#if c.azioni.modifica}
@@ -374,6 +407,8 @@
   }} />
 {:else if foglio?.tipo === 'criteri' && campagna}
   <FoglioCriteri {campagna} chiudi={() => (foglio = null)} fatto={() => { foglio = null; msg = { dove: 'campagna', tipo: 'ok', testo: 'Criteri salvati.' }; void ricarica(); }} />
+{:else if foglio?.tipo === 'chiusura' && campagna}
+  <FoglioChiusura campagna={campagna} chiudi={() => (foglio = null)} fatto={(_c, testo) => { foglio = null; msg = { dove: 'campagna', tipo: 'ok', testo }; void ricarica(); }} />
 {:else if foglio?.tipo === 'tardiva' && campagna}
   <FoglioTardiva {campagna} chiudi={() => (foglio = null)} fatto={() => { foglio = null; msg = { dove: 'campagna', tipo: 'ok', testo: 'Riconferma tardiva aggiunta.' }; void ricarica(); }} />
 {/if}

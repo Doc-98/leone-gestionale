@@ -22,6 +22,7 @@
   import { turnoBreve } from '../lib/campagne';
   import type { MessaggioPagina } from '../lib/messaggio';
   import { quanti } from '../lib/plurali';
+  import { indirizzoScorrimento } from '../lib/scorrimentoCampagna';
   import { schermo } from '../lib/schermo.svelte';
   import { sessione } from '../lib/sessione.svelte';
 
@@ -288,6 +289,7 @@
         {#each ass.turni as t (t.lezioneId)}
           <CardTurno turno={t} riga={sceltaRiga} richieste={ass.richieste} {fratelli} {modificabile} postiModificabili={ass.postiModificabili}
             soprannumero={!!sceltaRiga && dopoPieno(sceltaRiga.richiestaId, t.lezioneId)} {lavoro} messaggio={messaggioDi(`turno:${t.lezioneId}`)}
+            postiLiberati={modificabile && campagna?.azioni.scorrimento ? indirizzoScorrimento(id, { corso: corsoId }) : null}
             assegna={() => sceltaRiga && assegna(sceltaRiga, t)}
             togli={(rid) => { const r = rigaDi(rid); if (r) void togli(r, { lezioneId: t.lezioneId, dove: `turno:${t.lezioneId}` }); }}
             cambiaPosti={() => (foglio = { tipo: 'posti', turno: t })} />
@@ -321,7 +323,7 @@
     </Foglio>
   {:else if foglio?.tipo === 'iscrivi' && campagna}
     {@const l = foglio.lezioneId}
-    <FoglioRisposta richiesta={foglio.richiesta} rifiutoTurno={campagna.rifiutoTurno} turnoIniziale={l} chiudi={() => (foglio = null)} fatto={(r, testo) => {
+    <FoglioRisposta richiesta={foglio.richiesta} rifiutoTurno={campagna.rifiutoTurno} acconto={campagna.acconto ? { importo: campagna.accontoImporto ?? null } : false} turnoIniziale={l} chiudi={() => (foglio = null)} fatto={(r, testo) => {
       foglio = null;
       msg = { dove: `turno:${l}`, tipo: 'ok', testo };
       void caricaAssegnazione();

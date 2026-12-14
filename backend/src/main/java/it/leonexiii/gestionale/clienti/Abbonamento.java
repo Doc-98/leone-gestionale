@@ -110,8 +110,29 @@ class Abbonamento {
     }
 
     void termina(LocalDate ultimoGiorno) {
-        if (ultimoGiorno == null || ultimoGiorno.isBefore(dal)) throw new IllegalArgumentException("L'ultimo giorno è prima dell'inizio dell'abbonamento.");
+        termina(ultimoGiorno, false);
+    }
+
+    /**
+     * Ultimo giorno di validità. Con il recesso può essere anche il giorno prima dell'inizio (chi rinuncia prima di cominciare:
+     * zero giorni, mai valido al tornello).
+     */
+    void termina(LocalDate ultimoGiorno, boolean recesso) {
+        LocalDate primo = recesso ? dal.minusDays(1) : dal;
+        if (ultimoGiorno == null || ultimoGiorno.isBefore(primo)) throw new IllegalArgumentException("L'ultimo giorno è prima dell'inizio dell'abbonamento.");
         this.al = ultimoGiorno;
+    }
+
+    /**
+     * Annullato a catena dal gestionale (es. l'acconto di una campagna non pagato alla scadenza): senza chi lo ha fatto, segnato
+     * automatico, con la voce di sistema e il testo della causa. Un secondo annullo non cambia niente.
+     */
+    void annullaAutomatico(Instant ora, MotiviAnnullamento.Copia causa) {
+        if (annullatoIl != null) return;
+        annullatoIl = ora;
+        annulloAutomatico = true;
+        motivoVoce = causa.voce();
+        motivoTesto = causa.testo();
     }
 
     boolean validoIl(LocalDate g) {
@@ -134,6 +155,7 @@ class Abbonamento {
     String getMotivoImporto() { return motivoImporto; }
     String getNote() { return note; }
     Instant getAnnullatoIl() { return annullatoIl; }
+    boolean isAnnulloAutomatico() { return annulloAutomatico; }
     UUID getAnnullatoDa() { return annullatoDa; }
     String getMotivoVoce() { return motivoVoce; }
     String getMotivoTesto() { return motivoTesto; }

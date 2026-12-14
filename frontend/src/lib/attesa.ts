@@ -339,7 +339,17 @@ const COSA: Record<EventoAttesa['tipo'], string> = {
   ISCRITTA: 'iscrizione dalla lista ·',
   RINUNCIA: 'esce dalla lista ·',
   ENTRATA_ALTROVE: 'entrata in un altro turno del livello, esce da',
+  USCITA: 'uscita alla data ·',
 };
+
+/**
+ * Una voce arrivata da una campagna (fase 4): «Campagna · ISC27-K7QH4M · fino al 10/06». Senza codice o senza «fino al» le parti
+ * mancano; una voce normale non ha riga (`null`). «Fino al» è la data dopo la quale la voce esce da sola.
+ */
+export function rigaDaCampagna(v: Pick<VoceAttesa, 'daCampagna' | 'codiceDomanda' | 'finoAl'>): string | null {
+  if (!v.daCampagna) return null;
+  return ['Campagna', v.codiceDomanda ?? '', v.finoAl ? `fino al ${dataBreve(v.finoAl).slice(0, 5)}` : ''].filter(Boolean).join(' · ');
+}
 
 /** «Sara Neri · avviso per email · Delfino Giallo mar 17:00 · ieri» */
 export function descriviEvento(e: EventoAttesa, oggi: string): { chi: string; cosa: string; quando: string } {

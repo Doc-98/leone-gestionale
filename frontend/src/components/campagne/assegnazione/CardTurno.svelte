@@ -18,7 +18,7 @@
    * «1ª scelta». Un turno pieno chiede il soprannumero a due tocchi («Assegna in soprannumero?»): mai implicito. La matita cambia i
    * posti per i nuovi (solo con il permesso). Tutto quello che si vede viene dal server: la scheda non fa conti.
    */
-  let { turno, riga = null, richieste, fratelli, modificabile, postiModificabili, soprannumero = false, lavoro = false, messaggio = null, assegna, togli, cambiaPosti }: {
+  let { turno, riga = null, richieste, fratelli, modificabile, postiModificabili, soprannumero = false, lavoro = false, messaggio = null, postiLiberati = null, assegna, togli, cambiaPosti }: {
     turno: TurnoAssegnazione;
     /** la richiesta scelta */
     riga?: RigaAssegnazione | null;
@@ -32,6 +32,8 @@
     /** una scrittura è in corso: i pulsanti «Assegna» sono spenti e dicono «Assegno…» */
     lavoro?: boolean;
     messaggio?: MessaggioPagina | null;
+    /** dove porta «Posti liberati» (lo scorrimento del corso): c'è solo con posti liberi e nessuna bozza che li prenda */
+    postiLiberati?: string | null;
     assegna: () => void;
     togli: (richiestaId: string) => void;
     cambiaPosti: () => void;
@@ -92,6 +94,7 @@
     {#if pieno}<span class="pill nw" class:warn={(turno.liberi ?? 0) < 0}>{testoLiberi(turno)}</span>{:else}<span class="small nw forte">{testoLiberi(turno)}</span>{/if}
     <span class="small muted nw">{senzaSpezzare(testoSottoTurno(turno))}</span>
   </div>
+  {#if postiLiberati && !pieno && turno.bozze === 0}<a class="btn btn-quieto btn-sm sx-l" href={postiLiberati}>Posti liberati</a>{/if}
   {#if altre > 0}<span class="small muted altre">{altre} da altre campagne</span>{/if}
   {#if tenuti}<span class="small muted tenuti">{tenuti}</span>{/if}
 
@@ -136,6 +139,7 @@
 </section>
 
 <style>
+  .sx-l { align-self: flex-start; }
   .turno { padding: var(--space-12) var(--space-14); display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
   .turno:focus { outline: none; }
   .turno:focus-visible { outline: 2px solid var(--cloro); outline-offset: 2px; }
