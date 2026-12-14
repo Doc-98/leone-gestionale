@@ -39,3 +39,4 @@ Ogni decisione importante ha un file breve: contesto, decisione, conseguenze.
 | [0033](0033-percorsi-dei-corsi.md) | Percorsi dei corsi: pagina in Piscina, più collegamenti salvati insieme, giri rifiutati dal server | accettata |
 | [0034](0034-esportazioni-tabelle-ordinamento.md) | Esportazioni con un nome di file unico e il pulsante nella barra; tabelle a schede sul telefono; ordinamento comune dalle intestazioni | accettata |
 | [0035](0035-uscite-di-cassa-e-da-pagare-di-famiglia.md) | Uscite di cassa oltre i contanti attesi con avviso; «Da pagare» del genitore con i debiti dei figli | accettata |
+| [0038](0038-importazione-csv.md) | Importazione guidata da CSV (anagrafica, braccialetti, certificati, tesseramenti, gruppi) in Impostazioni › Sistema | accettata |

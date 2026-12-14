@@ -68,6 +68,7 @@
   import PhonDocce from './routes/PhonDocce.svelte';
   import RegolePrezzo from './routes/RegolePrezzo.svelte';
   import Aspetto from './routes/Aspetto.svelte';
+  import ImportazioneDati from './routes/ImportazioneDati.svelte';
   import MioAccount from './routes/MioAccount.svelte';
   import CercaImpostazioni from './components/impostazioni/CercaImpostazioni.svelte';
   import PanoramicaImpostazioni from './components/impostazioni/PanoramicaImpostazioni.svelte';
@@ -76,7 +77,7 @@
   import Icona from './components/Icona.svelte';
   import Azione from './components/Azione.svelte';
 
-  type Scheda = 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'attesa' | 'campagne' | 'campagne-impostazioni' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
+  type Scheda = 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'attesa' | 'campagne' | 'campagne-impostazioni' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'importazione' | 'mio-account' | 'impostazioni';
   type AreaImpostazioni = 'La società' | 'Prezzi e pagamenti' | 'Clienti e accessi' | 'Staff' | 'Sistema';
   interface Sezione {
     id: Scheda;
@@ -151,6 +152,8 @@
       spiega: 'Mansioni, tariffe, postazioni', dettaglio: 'Ogni mansione è un ruolo pagato, con la sua tariffa e la sua colonna nel foglio ore; le postazioni sono le righe della pianificazione, divise per area, e il loro ordine qui è quello della pianificazione. Si eliminano sempre: i turni passati restano nello storico con il nome; se ci sono turni da oggi in poi o richieste aperte, prima compare l\'elenco di cosa succede.' },
     { id: 'account', nome: 'Account e ruoli', titolo: 'Account e ruoli', gruppo: 'Impostazioni', area: 'Sistema', permessi: ['ACCOUNT', 'RUOLI'], larga: true, icona: 'ruoli',
       spiega: 'Chi accede e cosa può fare', dettaglio: 'Chi accede al gestionale e cosa può fare, con i ruoli e i permessi.' },
+    { id: 'importazione', nome: 'Importazione dati', titolo: 'Importazione dati', gruppo: 'Impostazioni', area: 'Sistema', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'scarica',
+      spiega: 'Clienti e braccialetti da CSV', dettaglio: 'Porta clienti, braccialetti, certificati e tesseramenti da un file CSV esportato dal vecchio gestionale o da Excel, con anteprima prima di salvare.' },
     // di chi usa il dispositivo, non della società: la vedono tutti
     { id: 'aspetto', nome: 'Aspetto', titolo: 'Aspetto', gruppo: 'Impostazioni', area: 'Sistema', larga: true, icona: 'aspetto',
       spiega: 'Tema chiaro o scuro', dettaglio: 'Tema chiaro, scuro o come il sistema, su questo dispositivo.' },
@@ -439,6 +442,7 @@
     {:else if corrente.id === 'prezzi'}<RegolePrezzo />
     {:else if corrente.id === 'promemoria'}<Promemoria />
     {:else if corrente.id === 'account'}<AccountRuoli />
+    {:else if corrente.id === 'importazione'}<ImportazioneDati />
     {:else if corrente.id === 'aspetto'}<Aspetto />
     {:else if corrente.id === 'mio-account'}<MioAccount />{/if}
   {/key}

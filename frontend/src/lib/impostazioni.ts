@@ -74,6 +74,7 @@ export const VOCI_RICERCA: VoceRicerca[] = [
   { titolo: 'Account', dove: 'Sistema › Account e ruoli', sezione: 'account', parole: 'account accesso email disattiva utente' },
   { titolo: 'Password temporanea', dove: 'Sistema › Account e ruoli', sezione: 'account', parole: 'password temporanea reimposta accesso' },
   { titolo: 'Ruoli e permessi', dove: 'Sistema › Account e ruoli', sezione: 'account', ancora: 'ruoli', parole: 'ruolo permesso admin coordinatore segreteria staff' },
+  { titolo: 'Importazione dati da CSV', dove: 'Sistema › Importazione dati', sezione: 'importazione', parole: 'importa importazione csv excel migrazione clienti anagrafica braccialetti certificati tesseramenti teamsystem' },
 ];
 
 const piega = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');

@@ -1440,6 +1440,9 @@ export const api = {
   riepilogoMio: (mese: string) => richiesta<Riepilogo>('GET', `/api/riepilogo/mio?mese=${mese}`),
   riepilogo: (mese: string, gruppo?: string | null) => richiesta<Riepilogo>('GET', `/api/riepilogo?mese=${mese}${gruppo ? `&gruppo=${gruppo}` : ''}`),
   urlCsv: (mese: string, gruppo?: string | null) => `/api/riepilogo/csv?mese=${mese}${gruppo ? `&gruppo=${gruppo}` : ''}`,
+  urlModelloImportazione: () => '/api/importazione/modello',
+  anteprimaImportazione: (inData: RichiestaImportazioneCsv) => richiesta<EsitoImportazioneCsv>('POST', '/api/importazione/anteprima', inData),
+  eseguiImportazione: (inData: RichiestaImportazioneCsv) => richiesta<EsitoImportazioneCsv>('POST', '/api/importazione/esegui', inData),
 };
 
 // ── Clienti e tornello ─────────────────────────────────────────────────────
@@ -3045,4 +3048,39 @@ export interface Assegnazione {
   turni: TurnoAssegnazione[];
   /** prima le riconferme per cognome e nome, poi la graduatoria per posizione */
   richieste: RigaAssegnazione[];
+}
+
+// ── Importazione guidata da CSV (ADR 0038) ─────────────────────────────────
+
+export type StrategiaDuplicatiImportazione = 'SALTA' | 'COMPLETA_VUOTI';
+export type StatoRigaImportazione = 'NUOVO' | 'AGGIORNA' | 'SALTA' | 'ERRORE';
+
+export interface RichiestaImportazioneCsv {
+  righe: { numeroRiga: number; valori: Record<string, string> }[];
+  mappatura: Record<string, string>;
+  duplicati: StrategiaDuplicatiImportazione;
+  stagioneId?: string | null;
+}
+
+export interface EsitoRigaImportazione {
+  numeroRiga: number;
+  stato: StatoRigaImportazione;
+  persona: string;
+  dettaglio: string | null;
+  errore: string | null;
+  valori: Record<string, string>;
+}
+
+export interface EsitoImportazioneCsv {
+  anteprima: boolean;
+  totaleRighe: number;
+  nuovi: number;
+  aggiornati: number;
+  saltati: number;
+  errori: number;
+  braccialetti: number;
+  certificati: number;
+  tesseramenti: number;
+  gruppi: number;
+  righe: EsitoRigaImportazione[];
 }

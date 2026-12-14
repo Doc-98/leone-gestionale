@@ -235,7 +235,8 @@ Il diagramma ER e il riepilogo delle tabelle per modulo (`Identità`, `Struttura
    Scheda cliente completa: anagrafica con codice fiscale, tutori e fratelli, consensi privacy. *(fatto — ADR 0014)*
    Liste d'attesa dei turni pieni con avviso alle famiglie, cambio di turno in un passaggio. *(fatto — ADR 0015)*
    Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(fasi 1–3 applicate: periodi, campagna, riconferme, posti tenuti, impostazioni, V47–V49; richieste nuove, graduatoria, ricevuta, V50; griglia di assegnazione, bozze, posti della campagna, V51; fase 4 da fare)*
-4. **Poi** – notifiche, altri sport, area per tutori/clienti, importazione dal vecchio gestionale.
+4. **Poi** – notifiche, altri sport, area per tutori/clienti.
+   Importazione guidata da CSV (anagrafica, braccialetti, certificati, tesseramenti, gruppi) in Impostazioni › Sistema. *(fatto — ADR 0038)*
 
 ## Domande aperte
 

@@ -35,6 +35,23 @@ public class Persone {
         return anagrafica(trova(id));
     }
 
+    /** Ripulisce e verifica un codice fiscale (null se vuoto; {@link IllegalArgumentException} se non valido). */
+    public String normalizzaCodiceFiscale(String grezzo) {
+        return CodiceFiscale.normalizza(grezzo);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<Anagrafica> perCodiceFiscale(String codiceFiscale) {
+        String cf = CodiceFiscale.normalizza(codiceFiscale);
+        return cf == null ? java.util.Optional.empty() : repo.findByCodiceFiscale(cf).map(Persone::anagrafica);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Anagrafica> perNomeCognomeData(String nome, String cognome, LocalDate dataNascita) {
+        if (nome == null || nome.isBlank() || cognome == null || cognome.isBlank() || dataNascita == null) return List.of();
+        return repo.perNomeCognomeData(nome.strip(), cognome.strip(), dataNascita).stream().map(Persone::anagrafica).toList();
+    }
+
     private static Anagrafica anagrafica(Persona p) {
         return new Anagrafica(p.getId(), p.getNome(), p.getCognome(), p.getDataNascita(), p.getSesso(), p.getLuogoNascita(), p.getCodiceFiscale(),
             p.getIndirizzo(), p.getCap(), p.getCitta(), p.getProvincia(), p.getNazione(), p.getNote(), p.getEmail(), p.getTelefono());
