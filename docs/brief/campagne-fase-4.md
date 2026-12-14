@@ -495,6 +495,102 @@ per un istruttore sulla lettura della coda.
 **Concorrenza**: due invii di scorrimento sull'ultimo posto dello stesso turno in parallelo → uno va, l'altro 409
 `TURNO_PIENO`.
 
+## Logica pura del frontend (per i test in scatola nera)
+
+Aggiunta il 15/12/2026: la prima versione del brief chiedeva al `tester` i test della logica pura del frontend senza dire
+quali funzioni. Il contratto è qui sotto. Modulo `frontend/src/lib/scorrimentoCampagna.ts` (il nome non è
+`scorrimento.ts`, che esiste già per altro) e una funzione di `frontend/src/lib/attesa.ts`. I tipi stanno in
+`src/lib/api.ts` (si possono leggere: sono il contratto); non leggere il modulo né i suoi test. Tutte le funzioni sono
+pure: la data di oggi arriva dal chiamante come `AAAA-MM-GG` e non cambiano gli array in ingresso. Gli importi sono
+scritti come `60,00 €` (spazio non divisibile prima di «€»); i giorni come `mer 07/07`; un turno come `mer 17:00`
+(`giornoSettimana` 0 = domenica … 6 = sabato); gli ordinali come `15ª`.
+
+**Indirizzo**
+- `leggiIndirizzoScorrimento(hash)`: `#/campagne/<id>/scorrimento` → `{ id, corso: null, richiesta: null }`;
+  `?corso=X&richiesta=Y` li legge; ogni altro indirizzo (anche `#/campagne/<id>`) → `null`.
+- `indirizzoScorrimento(id, { corso?, richiesta? })`: l'inverso; parametri solo se dati, in quest'ordine.
+
+**La persona corrente e i suoi turni**
+- `ordinaTurni(turni)`: prima le sue scelte (`preferenza` non nulla) per preferenza; poi i turni `scelto` senza
+  preferenza («qualsiasi turno»); poi i non scelti. Dentro gli ultimi due gruppi per giorno della settimana e ora.
+- `etichettaScelta(t)`: «1ª scelta» (dalla preferenza), «Qualsiasi turno», «Non l'aveva scelto».
+- `avvisiDelTurno(t)`: gli avvisi senza `TURNO_NON_SCELTO` e `TURNO_PIENO`.
+- `testoSceltePiene(p)`: `null` se non ci sono scelte piene o se almeno un turno con posto era scelto; altrimenti «La
+  sua scelta, mer 17:00, è piena» / «Le sue scelte, mer 17:00 e gio 17:45, sono piene» (con tre: «a, b e c»).
+- `testoAvevaScelto(p)`: «Aveva scelto mer 17:00, oggi piena.» / «… oggi piene.»; senza scelte piene «Non era tra i
+  turni che aveva scelto.»
+- `rigaPersona(p)`: `["7 anni", "15ª in graduatoria", "1 volta a settimana", "<codice>"]`, senza le parti che mancano.
+
+**La coda a lato**
+- `dividiPoi(poi, quante = 3)`: `{ prossime, altre, saltate }`: le prime `quante` non saltate nell'ordine dato, quante
+  altre non saltate restano, tutte le saltate.
+- `rigaPoi(r)`: «16ª · Delfino Verde · lun 17:45»; senza turno con posto e `sceltePiene` «… · scelte piene»; saltata
+  «21ª · torna dopo gli altri».
+- `testoAspettano({ proposte, scadonoOggi })`: «3 proposte»; «1 proposta · scade oggi»; «2 proposte · 1 scade oggi»;
+  «3 proposte · 2 scadono oggi».
+- `testoContatore(7)` = «7 da proporre»; `testoAltre(1)` = «e un'altra persona», `testoAltre(2)` = «e altre 2 persone».
+
+**La bozza della proposta**
+- `avanzamentoTurni(scelti, volte)`: «1 di 2 turni» con `volte` > 1; con `volte` 1 `null`.
+- `turniDopoProponi(scelti, lezioneId, volte)`: con `volte` 1 la bozza diventa `[lezioneId]`; con più volte il turno si
+  aggiunge in fondo (già presente: invariata); a bozza piena `{ errore: "Ha già 2 turni nella proposta: togline uno
+  prima." }`.
+- `manca(bozza)` (tipo `DatiBozza`): il **primo** controllo che non passa, in quest'ordine, oppure `''`:
+  1. turni diversi da `volte` → «Scegli il turno.» (con `volte` > 1 «Scegli 2 turni.»);
+  2. `serveMotivo` e motivo vuoto (spazi contano come vuoto) → «Scrivi perché proponi questo turno.»; oltre 300
+     caratteri → «Il motivo è al massimo di 300 caratteri.»;
+  3. `scadeIl` vuota o prima di oggi → «La scadenza non può essere prima di oggi.» (oggi va);
+  4. con `EMAIL`: senza indirizzo → «Nessun indirizzo email: segna la proposta avvisata a voce.»; testo modificato a
+     mano con oggetto o testo vuoti → «Servono l'oggetto e il testo del messaggio.»;
+     con `A_VOCE`: canale diverso da `TELEFONO`/`SPORTELLO` → «Scegli come hai avvisato la famiglia.»; giorno vuoto o
+     futuro → «Il giorno dell'avviso non può essere nel futuro.»;
+  5. nota oltre 300 → «La nota è al massimo di 300 caratteri.»
+- `corpoProposta(bozza + scadenzaDiBase, soprannumero?)`: sempre `turni` e `modo`; con `EMAIL` oggetto e testo (puliti
+  dagli spazi) solo se modificati a mano; con `A_VOCE` `canale` e `giorno`; `scadeIl` solo se diversa da quella di
+  base; `motivo` solo se `serveMotivo`; `nota` solo se non vuota; `soprannumero: true` solo se chiesto.
+- `corpoAnteprima(bozza, scadenzaDiBase)`: `turni`, più `scadeIl` se cambiata e `motivo` se serve e non è vuoto.
+- `testoEsitoProposta(esito)`: email `INVIATA` → `{ tipo: 'ok', testo: "Proposta inviata a Chiara Prova per Nina ·
+  scade mer 07/07" }` (più destinatari uniti da « e »); `A_VOCE` → «Avvisata a voce (Chiara Prova) per Nina · scade …»;
+  email non partita → `tipo: 'avviso'`, «Proposta registrata per Nina · scade …» e una seconda riga che dice di
+  avvisare la famiglia a voce o per telefono.
+
+**Metti in lista d'attesa…**
+- `turniPerAttesa(richiesta, tutti)`: le preferenze nell'ordine dato; con «qualsiasi turno» o senza preferenze tutti i
+  turni del corso; in entrambi i casi meno i turni esclusi.
+- `finoAlProposto(fineCampagna, oggi)`: la fine della campagna se non è passata (oggi va), altrimenti `''`.
+- `attesaValida(turni, finoAl, oggi, nota)`: almeno un turno, «fino al» vuoto o da oggi in poi, nota fino a 300.
+- `testoEsitoAttesa(nome, finoAl)`: «Nina Prova è in lista d'attesa fino al 10/06.»; senza data senza «fino al».
+- `rigaDaCampagna(voce)` in `attesa.ts`: voce da campagna → «Campagna · ISC27-K7QH4M · fino al 10/06» senza le parti
+  che mancano; voce normale → `null`.
+
+**Rinuncia**
+- `testoProposto(anteprima)`: regola spenta → «Nessuna regola di recesso accesa: rimborso proposto 0,00 €.»; niente
+  pagato → «Non ha pagato niente: rimborso proposto 0,00 €.»; altrimenti «Recesso al 40%: 60,00 € su 150,00 € pagati.»
+- `importoFinale(d)`: importo scritto vuoto → il proposto; scritto → quel numero (accetta la virgola: «20,5» = 20,5),
+  arrotondato al centesimo; testo che non è un numero → `null`. `importoCorretto(d)`: vero se differisce dal proposto
+  di almeno mezzo centesimo.
+- `mancaRinuncia(d)` (tipo `DatiRinuncia`): il primo che non passa, in quest'ordine, oppure `''`:
+  canale fuori da `SPORTELLO`/`TELEFONO`/`EMAIL`/`MODULO` → «Scegli come ha avvisato.»; giorno vuoto o futuro → «Il
+  giorno non può essere nel futuro.»; nota oltre 300; importo non valido → «Scrivi un importo valido.»; negativo o oltre
+  il pagato → «L'importo va da 0,00 € a 150,00 €.»; importo corretto senza `puoCorreggere` → «Per cambiare l'importo
+  serve il permesso «Cambiare l'importo proposto».»; corretto senza motivo → «Scrivi il motivo della correzione.»;
+  regola `A_SCELTA`, importo > 0 e nessun modo → «Scegli dove va il rimborso.»
+- `corpoRinuncia(d)`: `{ canale, giorno, nota (null se vuota), rimborso }`; in `rimborso` `importo` e `nota` (il
+  motivo) solo se l'importo è corretto; `modo` solo con `A_SCELTA`, importo > 0 e modo scelto.
+- `testoEsitoRinuncia(nome, d)`: importo 0 → «Nina Prova ha rinunciato: nessun rimborso.»; altrimenti «… rimborso
+  60,00 € nel borsellino.» / «… da restituire in denaro.» (con `A_SCELTA` il modo scelto).
+
+**Chiusura e pagina della campagna**
+- `puoChiudere(anteprima)`: vero solo senza proposte aperte.
+- `effettoChiusura(anteprima, 'ATTESA' | 'CHIUDI')`: con `ATTESA` `{ inAttesa: nuove in graduatoria + nuove scadute,
+  chiuse: riconferme }`; con `CHIUDI` tutto in `chiuse`.
+- `testoEffettoChiusura(e)`: «12 vanno in lista d'attesa, 3 si chiudono.»; al singolare «1 va …», «1 si chiude»; le
+  parti a zero mancano; tutto a zero → «Nessuna richiesta rimasta.» `testoEsitoChiusura(nome, e)`: «Campagna «Estate
+  2027» chiusa. » seguito dalla stessa frase.
+- `offerteFineCampagna(campagna, daProporre, puoLeggere)`: campagna non `APERTA` → niente; altrimenti `chiudi` =
+  `azioni.chiudi`; `scorrimento` solo se si può leggere e la coda ha qualcuno (`daProporre` > 0; con `daProporre`
+  sconosciuto vale `azioni.scorrimento`).
+
 ## Lotti
 
 Ordine: **backend A** (V52 e facciate) → in parallelo **backend B** (campagne) e **frontend** (contro i contratti di
@@ -509,13 +605,13 @@ questo brief, con dati finti nei test) e **tester** (scatola nera) → `qa-visua
   acconto (conferma, ascolto della rata pagata dopo il commit, giro notturno), chiusura, stati nuovi, DTO e azioni,
   testo «non scelto» nelle impostazioni, demo V1034. Blocco della riga della campagna in ogni azione di R9.
 - **frontend** — pagina «Posti liberati» e pannello della bozza (`routes/Scorrimento.svelte`,
-  `components/campagne/scorrimento/…`, logica pura in `src/lib/scorrimento.ts` con Vitest: ordine dei turni, motivo
+  `components/campagne/scorrimento/…`, logica pura in `src/lib/scorrimentoCampagna.ts` con Vitest: ordine dei turni, motivo
   obbligatorio, «1 di 2 turni», etichette), fogli «Metti in lista d'attesa…», «Rinuncia», «Chiudi la campagna»,
   acconto in Impostazioni › Campagne, nel foglio della campagna e nel foglio della risposta, fasi 6 della pagina della
   campagna, collegamento dalla griglia, voci da campagna in «Liste d'attesa». Misure: 320/390/834/1194/1440, chiaro e
   scuro. Riferire le differenze dal mockup.
 - **tester** — test d'integrazione del backend (MockMvc, scatola nera) per tutti i casi sopra e test della logica pura
-  del frontend dalla specifica; non legge l'implementazione.
+  del frontend dalla sezione «Logica pura del frontend»; non legge l'implementazione.
 - **documentazione** (alla fine): ADR 0026 §7c, §8, §9, §13 e indice; ADR 0015 (ordine e «fino al»); `modello-dati.md`
   (V52); `architettura.md` (fase 4 fatta); `docs/design-system/aree/campagne.md`; scenari della demo; poi si elimina
   questo brief.
