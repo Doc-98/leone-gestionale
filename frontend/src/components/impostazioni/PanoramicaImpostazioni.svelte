@@ -141,6 +141,13 @@
       }
       if (ruoli) aggiungi('Sistema', { k: 'Ruoli', v: String(ruoli.ruoli.length) });
     }
+    if (visibile('dispositivi-registrati')) {
+      const disp = await prova(api.dispositiviRegistrati);
+      if (disp) {
+        const attivi = disp.filter((d) => d.stato === 'ATTIVO').length;
+        aggiungi('Sistema', { k: 'Dispositivi', v: `${n(attivi, 'attivo', 'attivi')} su ${disp.length}` });
+      }
+    }
     if (visibile('aspetto'))
       aggiungi('Sistema', { k: 'Tema', v: tema.scelta === 'sistema' ? `come il sistema (ora ${tema.effettivo})` : tema.scelta });
   }

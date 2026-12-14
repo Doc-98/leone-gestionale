@@ -14,8 +14,15 @@ export type Ruolo = string;
 export type Permesso =
   | 'TURNI' | 'PIANIFICAZIONE' | 'APPROVAZIONI' | 'ORE_STAFF' | 'ANAGRAFICHE_STAFF'
   | 'PIANO_MODIFICA' | 'ISCRIZIONI' | 'CAMPAGNE' | 'PRESENZE' | 'LIVELLI'
-  | 'CLIENTI' | 'PROMEMORIA' | 'BRACCIALETTI' | 'GOLDEN_PASS' | 'SCONTI' | 'PAGAMENTI' | 'PAGAMENTI_FLESSIBILI' | 'PAGAMENTI_ANNULLA' | 'ANNULLA_SENZA_LIMITE' | 'ANNULLAMENTI_ELENCO' | 'BORSELLINO' | 'BORSELLINO_RIMBORSI'
-  | 'REGOLE_TORNELLO' | 'RUOLI' | 'ACCOUNT' | 'IMPOSTAZIONI';
+  | 'CLIENTI' | 'CLIENTI_ESSENZIALE' | 'PROMEMORIA' | 'BRACCIALETTI' | 'GOLDEN_PASS' | 'SCONTI' | 'PAGAMENTI' | 'PAGAMENTI_FLESSIBILI' | 'PAGAMENTI_ANNULLA' | 'ANNULLA_SENZA_LIMITE' | 'ANNULLAMENTI_ELENCO' | 'BORSELLINO' | 'BORSELLINO_RIMBORSI'
+  | 'REGOLE_TORNELLO' | 'RUOLI' | 'ACCOUNT' | 'DISPOSITIVI' | 'IMPOSTAZIONI';
+
+export interface DispositivoAttivo {
+  id: string;
+  nome: string;
+  postazione: string | null;
+  impiantoId: string | null;
+}
 
 export interface Me {
   accountId: string;
@@ -28,6 +35,10 @@ export interface Me {
   admin: boolean;
   /** password temporanea: prima di tutto va cambiata */
   deveCambiarePassword: boolean;
+  /** se questo browser è un dispositivo registrato attivo della società (ADR 0036) */
+  dispositivo?: DispositivoAttivo | null;
+  /** se la società richiede un dispositivo registrato anche per la scheda completa */
+  richiediDispositivoSchedaCompleta?: boolean;
 }
 
 export interface Account {
@@ -1440,6 +1451,36 @@ export const api = {
   riepilogoMio: (mese: string) => richiesta<Riepilogo>('GET', `/api/riepilogo/mio?mese=${mese}`),
   riepilogo: (mese: string, gruppo?: string | null) => richiesta<Riepilogo>('GET', `/api/riepilogo?mese=${mese}${gruppo ? `&gruppo=${gruppo}` : ''}`),
   urlCsv: (mese: string, gruppo?: string | null) => `/api/riepilogo/csv?mese=${mese}${gruppo ? `&gruppo=${gruppo}` : ''}`,
+  // ── Dispositivi registrati e scheda essenziale (ADR 0036) ──
+  dispositiviRegistrati: () => richiesta<DispositivoRegistrato[]>('GET', '/api/dispositivi-registrati'),
+  creaDispositivoRegistrato: (d: { nome: string; postazione?: string | null; impiantoId?: string | null }) =>
+    richiesta<DispositivoConCodice>('POST', '/api/dispositivi-registrati', d),
+  modificaDispositivoRegistrato: (id: string, d: { nome: string; postazione?: string | null; impiantoId?: string | null }) =>
+    richiesta<DispositivoRegistrato>('PUT', `/api/dispositivi-registrati/${id}`, d),
+  rigeneraCodiceDispositivo: (id: string) =>
+    richiesta<DispositivoConCodice>('POST', `/api/dispositivi-registrati/${id}/rigenera-codice`, {}),
+  revocaDispositivoRegistrato: (id: string, motivo?: string | null) =>
+    richiesta<DispositivoRegistrato>('POST', `/api/dispositivi-registrati/${id}/revoca`, { motivo: motivo ?? null }),
+  eliminaDispositivoRegistrato: (id: string) =>
+    richiesta<void>('DELETE', `/api/dispositivi-registrati/${id}`),
+  abbinaDispositivo: (codice: string) =>
+    richiesta<DispositivoAttivo>('POST', '/api/dispositivi-registrati/abbina', { codice }),
+  scollegaQuestoDispositivo: () =>
+    richiesta<void>('POST', '/api/dispositivi-registrati/scollega-questo', {}),
+  impostazioniSicurezza: () =>
+    richiesta<ImpostazioniSicurezza>('GET', '/api/dispositivi-registrati/impostazioni'),
+  salvaImpostazioniSicurezza: (imp: ImpostazioniSicurezza) =>
+    richiesta<ImpostazioniSicurezza>('PUT', '/api/dispositivi-registrati/impostazioni', imp),
+  schedaEssenziale: (id: string) =>
+    richiesta<SchedaEssenziale>('GET', `/api/clienti/${id}/essenziale`),
+  consultazioniSchede: (filtri?: { dispositivoId?: string; personaId?: string; limite?: number }) => {
+    const p = new URLSearchParams();
+    if (filtri?.dispositivoId) p.set('dispositivoId', filtri.dispositivoId);
+    if (filtri?.personaId) p.set('personaId', filtri.personaId);
+    if (filtri?.limite) p.set('limite', String(filtri.limite));
+    const q = p.toString();
+    return richiesta<ConsultazioneScheda[]>('GET', `/api/clienti/consultazioni${q ? `?${q}` : ''}`);
+  },
 };
 
 // ── Clienti e tornello ─────────────────────────────────────────────────────
@@ -3045,4 +3086,58 @@ export interface Assegnazione {
   turni: TurnoAssegnazione[];
   /** prima le riconferme per cognome e nome, poi la graduatoria per posizione */
   richieste: RigaAssegnazione[];
+}
+
+// ── Dispositivi registrati e scheda essenziale (ADR 0036) ───────────────────
+
+export type StatoDispositivo = 'IN_ATTESA' | 'ATTIVO' | 'REVOCATO';
+
+export interface DispositivoRegistrato {
+  id: string;
+  nome: string;
+  postazione: string | null;
+  impiantoId: string | null;
+  impiantoNome: string | null;
+  stato: StatoDispositivo;
+  codiceScadeIl: string | null;
+  creatoIl: string;
+  abbinatoIl: string | null;
+  ultimoUsoIl: string | null;
+  revocatoIl: string | null;
+  motivoRevoca: string | null;
+  eQuestoDispositivo: boolean;
+}
+
+export interface DispositivoConCodice {
+  dispositivo: DispositivoRegistrato;
+  codice: string;
+  scadeIl: string;
+}
+
+export interface ImpostazioniSicurezza {
+  richiediDispositivoSchedaCompleta: boolean;
+  durataCodiceOre: number;
+}
+
+export type StatoCertificatoEssenziale = 'VALIDO' | 'SCADUTO' | 'MANCANTE' | 'NON_VALIDO';
+
+export interface SchedaEssenziale {
+  persona: { id: string; nome: string; cognome: string; dataNascita: string | null; eta: number | null; minorenne: boolean };
+  certificato: { stato: StatoCertificatoEssenziale; tipo: string | null; scadenza: string | null };
+  tesseramento: { valido: boolean; stagione: string | null };
+  abbonamenti: { id: string; tipo: string; corso: string | null; dal: string; al: string; residui: number | null; sospesoOggi: boolean }[];
+  turni: { corso: string; giornoSettimana: number; inizio: string; fine: string }[];
+  tutori: { nome: string; cognome: string; relazione: string | null; telefono: string | null; delegatoRitiro: boolean }[];
+}
+
+export interface ConsultazioneScheda {
+  id: string;
+  personaId: string;
+  personaNome: string;
+  consultataDaId: string;
+  consultataDaNome: string;
+  istante: string;
+  livello: 'ESSENZIALE' | 'COMPLETA';
+  dispositivoId: string | null;
+  dispositivoNome: string | null;
 }

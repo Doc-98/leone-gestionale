@@ -59,6 +59,7 @@
   import Calendario from './routes/Calendario.svelte';
   import Promemoria from './routes/Promemoria.svelte';
   import AccountRuoli from './routes/AccountRuoli.svelte';
+  import DispositiviRegistrati from './routes/DispositiviRegistrati.svelte';
   import Incassi from './routes/Incassi.svelte';
   import MetodiPagamento from './routes/MetodiPagamento.svelte';
   import Annullamenti from './routes/Annullamenti.svelte';
@@ -76,7 +77,7 @@
   import Icona from './components/Icona.svelte';
   import Azione from './components/Azione.svelte';
 
-  type Scheda = 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'attesa' | 'campagne' | 'campagne-impostazioni' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
+  type Scheda = 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'dispositivi-registrati' | 'attesa' | 'campagne' | 'campagne-impostazioni' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
   type AreaImpostazioni = 'La società' | 'Prezzi e pagamenti' | 'Clienti e accessi' | 'Staff' | 'Sistema';
   interface Sezione {
     id: Scheda;
@@ -115,7 +116,8 @@
     { id: 'corsi', nome: 'Corsi', breve: 'Corsi', titolo: 'Corsi', gruppo: 'Piscina', permessi: ['PIANO_MODIFICA'], larga: true, barra: true, icona: 'corsi' },
     { id: 'percorsi', nome: 'Percorsi dei corsi', breve: 'Percorsi', titolo: 'Percorsi dei corsi', gruppo: 'Piscina', permessi: ['PIANO_MODIFICA'], larga: true, barra: true, icona: 'percorsi' },
     { id: 'tornello', nome: 'Tornello', breve: 'Tornello', titolo: 'Tornello', gruppo: 'Accessi', larga: true, barra: true, icona: 'tornello' },
-    { id: 'clienti', nome: 'Clienti', breve: 'Clienti', titolo: 'Clienti', gruppo: 'Accessi', permessi: ['CLIENTI', 'BRACCIALETTI'], larga: true, barra: true, icona: 'clienti' },
+    { id: 'clienti', nome: 'Clienti', breve: 'Clienti', titolo: 'Clienti', gruppo: 'Accessi', permessi: ['CLIENTI', 'BRACCIALETTI'],
+      anche: () => sessione.puo('CLIENTI_ESSENZIALE') && !!sessione.utente?.dispositivo, larga: true, barra: true, icona: 'clienti' },
     { id: 'scadenze', nome: 'Scadenze', breve: 'Scadenze', titolo: 'Scadenze', gruppo: 'Accessi', permessi: ['CLIENTI'], larga: true, barra: true, icona: 'scadenze' },
     { id: 'incassi', nome: 'Incassi', breve: 'Incassi', titolo: 'Incassi', gruppo: 'Accessi', permessi: ['PAGAMENTI'], larga: true, barra: true, icona: 'incassi' },
     { id: 'macchine', nome: 'Phon e docce', breve: 'Phon', titolo: 'Phon e docce', gruppo: 'Accessi', permessi: ['BORSELLINO', 'IMPOSTAZIONI'], larga: true, barra: true, icona: 'macchine' },
@@ -151,6 +153,8 @@
       spiega: 'Mansioni, tariffe, postazioni', dettaglio: 'Ogni mansione è un ruolo pagato, con la sua tariffa e la sua colonna nel foglio ore; le postazioni sono le righe della pianificazione, divise per area, e il loro ordine qui è quello della pianificazione. Si eliminano sempre: i turni passati restano nello storico con il nome; se ci sono turni da oggi in poi o richieste aperte, prima compare l\'elenco di cosa succede.' },
     { id: 'account', nome: 'Account e ruoli', titolo: 'Account e ruoli', gruppo: 'Impostazioni', area: 'Sistema', permessi: ['ACCOUNT', 'RUOLI'], larga: true, icona: 'ruoli',
       spiega: 'Chi accede e cosa può fare', dettaglio: 'Chi accede al gestionale e cosa può fare, con i ruoli e i permessi.' },
+    { id: 'dispositivi-registrati', nome: 'Dispositivi registrati', titolo: 'Dispositivi registrati', titoloBreve: 'Dispositivi', gruppo: 'Impostazioni', area: 'Sistema', permessi: ['DISPOSITIVI'], larga: true, icona: 'qr',
+      spiega: 'Tablet e PC della società', dettaglio: 'Dispositivi registrati per la scheda essenziale (Livello 2), revoca immediata e regole di accesso alle schede complete.' },
     // di chi usa il dispositivo, non della società: la vedono tutti
     { id: 'aspetto', nome: 'Aspetto', titolo: 'Aspetto', gruppo: 'Impostazioni', area: 'Sistema', larga: true, icona: 'aspetto',
       spiega: 'Tema chiaro o scuro', dettaglio: 'Tema chiaro, scuro o come il sistema, su questo dispositivo.' },
@@ -161,10 +165,10 @@
 
   const AREE: AreaImpostazioni[] = ['La società', 'Prezzi e pagamenti', 'Clienti e accessi', 'Staff', 'Sistema'];
   /** Gli indirizzi di prima della riorganizzazione portano alla pagina che ora contiene quella impostazione. */
-  const VECCHI: Record<string, Scheda> = { borsellino: 'servizi', tariffe: 'postazioni', ruoli: 'account' };
+  const VECCHI: Record<string, Scheda> = { borsellino: 'servizi', tariffe: 'postazioni', ruoli: 'account', 'registra-dispositivo': 'mio-account' };
 
   const leggiScheda = (): Scheda => {
-    const parte = location.hash.replace('#/', '').split('/')[0];
+    const parte = location.hash.replace('#/', '').split('?')[0].split('/')[0];
     const h = (VECCHI[parte] ?? parte) as Scheda;
     return ID.includes(h) || h === 'impostazioni' ? h : 'turni';
   };
@@ -439,6 +443,7 @@
     {:else if corrente.id === 'prezzi'}<RegolePrezzo />
     {:else if corrente.id === 'promemoria'}<Promemoria />
     {:else if corrente.id === 'account'}<AccountRuoli />
+    {:else if corrente.id === 'dispositivi-registrati'}<DispositiviRegistrati />
     {:else if corrente.id === 'aspetto'}<Aspetto />
     {:else if corrente.id === 'mio-account'}<MioAccount />{/if}
   {/key}

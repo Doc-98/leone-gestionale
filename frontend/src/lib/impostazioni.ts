@@ -74,6 +74,9 @@ export const VOCI_RICERCA: VoceRicerca[] = [
   { titolo: 'Account', dove: 'Sistema › Account e ruoli', sezione: 'account', parole: 'account accesso email disattiva utente' },
   { titolo: 'Password temporanea', dove: 'Sistema › Account e ruoli', sezione: 'account', parole: 'password temporanea reimposta accesso' },
   { titolo: 'Ruoli e permessi', dove: 'Sistema › Account e ruoli', sezione: 'account', ancora: 'ruoli', parole: 'ruolo permesso admin coordinatore segreteria staff' },
+  { titolo: 'Dispositivi registrati', dove: 'Sistema › Dispositivi registrati', sezione: 'dispositivi-registrati', ancora: 'dispositivi', parole: 'dispositivo tablet computer registrato codice qr revoca consultazioni banco atrio livello 2' },
+  { titolo: 'Scheda completa solo su dispositivi registrati', dove: 'Sistema › Dispositivi registrati', sezione: 'dispositivi-registrati', ancora: 'regole-dispositivi', parole: 'sicurezza scheda completa vincolo dispositivo registrato tempo abbinare ore' },
+  { titolo: 'Registra questo dispositivo', dove: 'Il mio account › Questo dispositivo', sezione: 'mio-account', ancora: 'dispositivo', parole: 'abbina registra dispositivo codice tablet scollega' },
 ];
 
 const piega = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');

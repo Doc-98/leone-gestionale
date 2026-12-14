@@ -3,6 +3,18 @@
 I personaggi dei dati demo (`backend/src/main/resources/db/demo`, profilo `demo`) e cosa mostra ciascuno. Gestionale e app
 delle famiglie raccontano la stessa storia sugli stessi dati. Sono tutte persone inventate. Questo elenco raccoglie tutti gli scenari della demo (inclusi quelli spostati dalla sezione «Provare il gestionale» del README).
 
+## Dispositivi registrati (Livello 2, fase 1)
+
+File `V1035`. Tre dispositivi inventati in **Impostazioni › Sistema › Dispositivi registrati** (visibile con `admin@demo.leone`):
+
+| Dispositivo | Stato | Cosa mostra |
+|---|---|---|
+| Tablet atrio tornelli | Attivo | Abbinato alla Piscina, postazione «Atrio · tornello ingresso», con una consultazione essenziale registrata da `staff@demo.leone` |
+| PC segreteria 1 | Attivo | Valido per tutta la società, con una consultazione completa registrata da `segreteria@demo.leone` |
+| Tablet vecchio spogliatoi | Revocato | Motivo «Sostituito con nuovo tablet»; conserva comunque nello storico la consultazione passata di `coordinatore@demo.leone` |
+
+Cosa si prova a mano: «Nuovo dispositivo…» mostra una sola volta codice monouso e QR; incollando il codice in «Il mio account › Questo dispositivo» (anche da `staff@demo.leone`) il browser diventa un dispositivo registrato attivo e abilita la scheda essenziale in sola lettura dal Tornello o da Clienti.
+
 ## Annullamenti con motivo
 
 Persone dedicate: non compaiono negli altri scenari, così le loro registrazioni non cambiano i conti di nessun altro. Gli

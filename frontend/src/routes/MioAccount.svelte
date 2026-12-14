@@ -2,21 +2,60 @@
   import { annunciando } from '../lib/annuncia';
   import Avatar from '../components/Avatar.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
+  import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
+  import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import Aspetto from './Aspetto.svelte';
   import CambioPassword from './CambioPassword.svelte';
+  import { api, messaggioErrore } from '../lib/api';
+  import { formattaCodiceAbbinamento, leggiCodiceDaHash } from '../lib/dispositiviRegistrati';
   import { nomiRuoli } from '../lib/navigazione';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
    * «Il mio account»: ciò che riguarda chi sta usando il programma e non la società. Si apre dall'avatar (telefono e computer)
-   * e può stare nella barra in basso. Raccoglie «Cambia password», l'aspetto (tema chiaro o scuro, di questo dispositivo)
-   * ed «Esci»: tre cose che prima stavano sparse nel menu «Altro» e nella barra laterale.
+   * e può stare nella barra in basso. Raccoglie «Cambia password», l'aspetto (tema chiaro o scuro, di questo dispositivo),
+   * la registrazione di questo dispositivo (ADR 0036) ed «Esci».
    */
   const utente = $derived(sessione.utente);
   const nome = $derived(utente ? `${utente.nome} ${utente.cognome}`.trim() : '');
   const iniziali = $derived(utente ? ((utente.nome[0] ?? '') + (utente.cognome[0] ?? '')).toUpperCase() : '');
+  const dispositivo = $derived(utente?.dispositivo ?? null);
   let cambiata = $state(false);
+
+  let codice = $state(leggiCodiceDaHash(typeof location !== 'undefined' ? location.hash : ''));
+  let abbinaInCorso = $state(false);
+  let confermaScollega = $state(false);
+  let esitoDisp = $state<{ testo: string; tipo: 'ok' | 'err' } | null>(null);
+
+  async function abbina(e: SubmitEvent) {
+    e.preventDefault();
+    if (!codice.trim()) return;
+    abbinaInCorso = true;
+    esitoDisp = null;
+    try {
+      const d = await api.abbinaDispositivo(codice);
+      codice = '';
+      await sessione.aggiorna();
+      esitoDisp = { testo: `Dispositivo registrato come «${d.nome}»: resta attivo fino a revoca.`, tipo: 'ok' };
+    } catch (err) {
+      esitoDisp = { testo: messaggioErrore(err), tipo: 'err' };
+    } finally {
+      abbinaInCorso = false;
+    }
+  }
+
+  async function scollega() {
+    confermaScollega = false;
+    esitoDisp = null;
+    try {
+      await api.scollegaQuestoDispositivo();
+      await sessione.aggiorna();
+      esitoDisp = { testo: 'Questo browser non è più collegato come dispositivo registrato.', tipo: 'ok' };
+    } catch (err) {
+      esitoDisp = { testo: messaggioErrore(err), tipo: 'err' };
+    }
+  }
 </script>
 
 <BarraPagina titolo="Il mio account" />
@@ -27,6 +66,55 @@
     <span class="dati"><b class="tronca" title={nome}>{nome}</b><span class="muted small tronca" title={utente.email}>{utente.email}</span><span class="muted small tronca">{nomiRuoli(utente.ruoli)}</span></span>
   </section>
 {/if}
+
+<section class="card sez" id="imp-dispositivo" aria-labelledby="mio-dispositivo">
+  <div class="sez-t">
+    <h2 id="mio-dispositivo" class="grow">Questo dispositivo</h2>
+    <Fumetto tema="la registrazione del dispositivo">
+      I dispositivi registrati della società abilitano la scheda cliente essenziale al banco e restano attivi anche cambiando operatore, fino a revoca dell'amministratore.
+    </Fumetto>
+  </div>
+  <div class="sez-c">
+    {#if esitoDisp}
+      <MessaggioBlocco testo={esitoDisp.testo} tipo={esitoDisp.tipo} chiave={esitoDisp} />
+    {/if}
+    {#if dispositivo}
+      <div class="disp-attivo">
+        <div class="grow">
+          <div class="riga-stato">
+            <b>{dispositivo.nome}</b>
+            <span class="pill passa">Registrato</span>
+          </div>
+          <span class="muted small">{dispositivo.postazione ?? 'Dispositivo della società'} · attivo fino a revoca</span>
+        </div>
+        {#if confermaScollega}
+          <button type="button" class="btn btn-sm btn-scollega-arm" onclick={scollega}>Scollega?</button>
+        {:else}
+          <button type="button" class="btn btn-secondary btn-sm" onclick={() => (confermaScollega = true)}>
+            <Icona nome="scollega" />Scollega questo browser
+          </button>
+        {/if}
+      </div>
+    {:else}
+      <form class="abbina-form" onsubmit={abbina}>
+        <label class="campo-codice">
+          <span class="lbl">Codice di abbinamento</span>
+          <input
+            type="text"
+            class="inp mono codice-inp"
+            placeholder="Es. K7M4-P9X2"
+            autocomplete="off"
+            value={codice}
+            oninput={(e) => (codice = formattaCodiceAbbinamento((e.currentTarget as HTMLInputElement).value))}
+          />
+        </label>
+        <button type="submit" class="btn btn-primary sx" disabled={abbinaInCorso || codice.replace('-', '').length < 8}>
+          <Icona nome="qr" />{abbinaInCorso ? 'Registro…' : 'Registra questo dispositivo'}
+        </button>
+      </form>
+    {/if}
+  </div>
+</section>
 
 <section class="card sez" id="imp-password" aria-labelledby="mio-password">
   <div class="sez-t"><h2 id="mio-password" class="grow">Cambia password</h2></div>
@@ -50,4 +138,10 @@
   .dati { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
   .tronca { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sx { align-self: flex-start; }
+  .disp-attivo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-10); }
+  .riga-stato { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
+  .abbina-form { display: flex; flex-direction: column; gap: var(--space-10); }
+  .campo-codice { display: flex; flex-direction: column; gap: var(--space-6); max-width: 260px; }
+  .codice-inp { letter-spacing: 0.1em; text-transform: uppercase; }
+  .btn-scollega-arm { background: var(--ferma-bg); color: var(--ferma-fg); border: 1px solid var(--danger); font-weight: 700; }
 </style>

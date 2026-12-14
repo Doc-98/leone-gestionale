@@ -17,6 +17,7 @@ public enum Permesso {
     LIVELLI("Piscina", "Livelli", "Esiti di fine stagione e passaggi di livello di tutti i corsi (gli istruttori li danno per i loro turni)", true),
     CAMPAGNE("Piscina", "Campagne", "Creare, impostare, aprire e chiudere le campagne di iscrizione e preparare le riconferme", true),
     CLIENTI("Clienti e accessi", "Clienti", "Scheda cliente: certificati, tesseramenti, abbonamenti", true),
+    CLIENTI_ESSENZIALE("Clienti e accessi", "Scheda essenziale al banco", "Aprire la scheda essenziale in sola lettura da un dispositivo registrato", true),
     PROMEMORIA("Clienti e accessi", "Promemoria email", "Cambiare testi e giorni dei promemoria e mandare quelli di oggi", true),
     BRACCIALETTI("Clienti e accessi", "Braccialetti e ban", "Assegnare braccialetti, segnarli smarriti, bannare", true),
     GOLDEN_PASS("Clienti e accessi", "Golden pass", "Dare e togliere il golden pass", true),
@@ -31,6 +32,7 @@ public enum Permesso {
     REGOLE_TORNELLO("Sistema", "Regole del tornello", "Accendere, spegnere e configurare i controlli del tornello", true),
     RUOLI("Sistema", "Ruoli e permessi", "Creare ruoli, cambiarne i permessi e assegnarli alle persone", true),
     ACCOUNT("Sistema", "Account", "Creare gli account dello staff, disattivarli, reimpostare le password", true),
+    DISPOSITIVI("Sistema", "Dispositivi registrati", "Registrare, rinominare e revocare i dispositivi della società", true),
     IMPOSTAZIONI("Sistema", "Impostazioni della società", "Dati della società, stagioni e quota associativa, gruppi di clienti, listino e regole di prezzo", true);
 
     private final String gruppo;
