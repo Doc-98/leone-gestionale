@@ -55,12 +55,13 @@ create index attesa_richiesta on attesa (richiesta_id) where richiesta_id is not
 
 -- ── Abbonamento: il recesso prima dell'inizio (D7) ──────────────────────────
 -- L'abbonamento di chi rinuncia prima di cominciare finisce il giorno prima dell'inizio: zero giorni, mai valido al tornello.
--- Il vincolo «al >= dal» lo vietava: ora l'ultimo giorno può essere il giorno prima dell'inizio.
+-- Il vincolo «al >= dal» (solo quello di questa tabella, riconosciuto dalla definizione esatta) lo vietava: ora l'ultimo giorno può essere il giorno prima dell'inizio.
 do $$
 declare c text;
 begin
     for c in select conname from pg_constraint
-             where conrelid = 'abbonamento'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%al >= dal%' loop
+             where conrelid = 'abbonamento'::regclass and contype = 'c'
+               and regexp_replace(pg_get_constraintdef(oid), '[()\s]', '', 'g') = 'CHECKalISNULLORal>=dal' loop
         execute format('alter table abbonamento drop constraint %I', c);
     end loop;
 end $$;

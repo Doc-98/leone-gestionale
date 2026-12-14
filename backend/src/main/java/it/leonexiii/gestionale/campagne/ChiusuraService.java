@@ -86,6 +86,18 @@ class ChiusuraService {
         if (aperte > 0)
             throw new Conflitto("Non si può chiudere la campagna: " + aperte + (aperte == 1 ? " richiesta aspetta ancora una risposta o un acconto" : " richieste aspettano ancora una risposta o un acconto") + ".\n"
                 + "Registra la risposta, fai scadere la proposta o annullala: poi chiudi la campagna.", "PROPOSTE_APERTE", Map.<String, Object>of("quante", aperte));
+        boolean inAttesa = "ATTESA".equals(in.rimaste());
+        Map<UUID, List<Contesto.TurnoPosti>> turniPerCorso = new HashMap<>();
+        // mettere in lista d'attesa vuol dire iscrivere: serve «Iscrizioni», e si controlla prima di toccare bozze e richieste
+        if (inAttesa) {
+            boolean serveIscrizioni = false;
+            for (Richiesta r : tutte) {
+                if (!rimasta(r) || r.getTipo() != TipoRichiesta.NUOVA || (r.getStato() != StatoRichiesta.IN_GRADUATORIA && r.getStato() != StatoRichiesta.SCADUTA)) continue;
+                List<Contesto.TurnoPosti> validi = turniPerCorso.computeIfAbsent(r.getCorsoId(), k -> ctx.turniDelCorso(c, k, f));
+                if (!AttesaCampagneService.turniDiBase(r, validi).isEmpty()) { serveIscrizioni = true; break; }
+            }
+            if (serveIscrizioni) ctx.richiediIscrizioni(u, c.getImpiantoId());
+        }
         // le bozze della griglia: le nuove spariscono, quelle delle riconferme restano nello storico come ritirate
         for (Richiesta r : tutte) {
             for (Proposta p : proposte.findByRichiestaIdOrderByNumeroDesc(r.getId())) {
@@ -95,8 +107,6 @@ class ChiusuraService {
             }
         }
         proposte.flush();
-        boolean inAttesa = "ATTESA".equals(in.rimaste());
-        Map<UUID, List<Contesto.TurnoPosti>> turniPerCorso = new HashMap<>();
         Map<UUID, GraduatoriaService.Calcolo> calcoli = new HashMap<>();
         for (Richiesta r : tutte) {
             if (!rimasta(r)) continue;

@@ -580,6 +580,69 @@ class CampagneF4BackendBTest extends ProvaApi {
     }
 
     @Test
+    void chiudereInListaDAttesaServeIscrizioniSoloSeCiSonoNuoveDaMettere() throws Exception {
+        var admin = come("admin@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var segr = come("segreteria@demo.leone");
+        String[] st = stagione(admin);
+        String corso = corso(coord);
+        String t1 = turno(coord, corso, st, 2);
+        String camp = campagna(coord, st, corso, m());
+        String b = nuova(segr, camp, persona(segr, "Bruno"), corso, List.of(t1), false);
+        ok(segr.put("/api/campagne/richieste/" + b + "/bozza", js(m("turni", List.of(t1), "soprannumero", false))));
+        // una nuova da mettere in lista: «Campagne» da solo non basta, 403 prima di toccare qualunque cosa
+        senza(admin, "ISCRIZIONI", () -> {
+            assertThat(segr.post("/api/campagne/" + camp + "/chiudi", js(m("rimaste", "ATTESA", "finoAl", null))).statusCode()).isEqualTo(403);
+            // CHIUDI non iscrive nessuno: non serve «Iscrizioni»
+            assertThat(segr.get("/api/campagne/" + camp).statusCode()).isEqualTo(200);
+        });
+        assertThat(ok(segr.get("/api/campagne/" + camp))).containsEntry("stato", "APERTA");
+        assertThat(richiesta(segr, b)).containsEntry("stato", "IN_GRADUATORIA");
+        assertThat(mappa(richiesta(segr, b).get("azioni"))).containsEntry("attesa", true);
+        assertThat(ok(segr.get("/api/campagne/" + camp + "/chiusura/anteprima")).get("bozze")).isEqualTo(1);
+
+        // solo riconferme rimaste: nessuna da mettere in lista, la chiusura riesce anche senza «Iscrizioni»
+        String corso2 = corso(coord);
+        String t2 = turno(coord, corso2, st, 2);
+        String camp2 = campagna(coord, st, corso2, m());
+        String p = persona(segr, "Rita");
+        String isc = iscrivi(segr, t2, p, oggi().minusDays(30).toString());
+        ok(coord.post("/api/campagne/" + camp2 + "/riconferme", js(m("voci", List.of(m("iscrizioneId", isc, "corsoId", corso2))))));
+        senza(admin, "ISCRIZIONI", () -> assertThat(segr.post("/api/campagne/" + camp2 + "/chiudi", js(m("rimaste", "ATTESA", "finoAl", null))).statusCode()).isEqualTo(200));
+        assertThat(ok(segr.get("/api/campagne/" + camp2))).containsEntry("stato", "CHIUSA");
+    }
+
+    @Test
+    void laRinunciaRetrodatataTerminaLIscrizioneIniziataTraIlGiornoEOggi() throws Exception {
+        var admin = come("admin@demo.leone");
+        var coord = come("coordinatore@demo.leone");
+        var segr = come("segreteria@demo.leone");
+        String[] st = stagione(admin);
+        LocalDate oggi = LocalDate.of(2025, 3, 10); // nel passato: la scadenza automatica non deve toccare le proposte della demo
+        orologio.alle(oggi + "T10:00:00");
+        try {
+            String corso = corso(coord);
+            String t1 = turno(coord, corso, st, 3);
+            String offerta = offerta(admin, st[0], corso);
+            String camp = campagna(coord, st, corso, m("acconto", true, "accontoImporto", 100));
+            String pA = persona(segr, "Anna");
+            String a = nuova(segr, camp, pA, corso, List.of(t1), false);
+            ok(segr.post("/api/campagne/richieste/" + a + "/proposta", js(m("turni", List.of(t1), "scadeIl", oggi.plusDays(3).toString(), "modo", "A_VOCE", "canale", "TELEFONO"))));
+            var conf = ok(segr.post("/api/campagne/richieste/" + a + "/risposta", js(m("esito", "CONFERMA", "canale", "SPORTELLO", "abbonamento", m("offertaId", offerta)))));
+            assertThat(conf).containsEntry("stato", "ACCETTATA");
+            // un'iscrizione che inizia dopo il giorno della rinuncia ma prima di oggi: è già iniziata, non si può togliere
+            String isc = iscrivi(segr, t1, pA, oggi.minusDays(2).toString());
+            var fatta = ok(segr.post("/api/campagne/richieste/" + a + "/rinuncia", js(m("canale", "SPORTELLO", "giorno", oggi.minusDays(5).toString(), "nota", null, "rimborso", null))));
+            assertThat(fatta).containsEntry("stato", "RINUNCIATA");
+            // terminata (non tolta e non ancora attiva): all'inizio della stagione non risulta più tra gli iscritti
+            var elencoStagione = ok(segr.get("/api/lezioni/" + t1 + "/iscritti?data=" + st[1]));
+            assertThat(elenco(elencoStagione.get("iscritti"))).extracting(x -> x.get("iscrizioneId")).doesNotContain(isc);
+        } finally {
+            orologio.vero();
+        }
+    }
+
+    @Test
     void laCampagnaMostraLeAzioniDelleNuoveFunzioni() throws Exception {
         var admin = come("admin@demo.leone");
         var coord = come("coordinatore@demo.leone");

@@ -97,6 +97,7 @@ public class ScadenzeCampagne {
             } catch (RuntimeException e) {
                 log.error("Scadenze della campagna {} non riuscite", c.getId(), e);
             }
+            if (c.isScadenzaAutomatica()) totale += scadiAcconti(c, oggi);
         }
         return totale;
     }
@@ -153,15 +154,38 @@ public class ScadenzeCampagne {
                 storico.scrivi(r.getId(), TipoEvento.SCADUTA, null, oggi, null, null, false);
             }
         }
-        int n = scadute.size();
-        // l'acconto non pagato: la proposta accettata con l'abbonamento scade senza che sia stato pagato niente
-        LocalDate ieri = oggi;
-        for (Richiesta r : richieste.accettateConAbbonamento(campagnaId)) {
-            Proposta p = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().findFirst().orElse(null);
-            if (p == null || p.getStato() != StatoProposta.ACCETTATA || p.getScadeIl() == null || !p.getScadeIl().isBefore(ieri)) continue;
-            if (acconto.scadutoPerAcconto(r, p, null, oggi)) n++;
-        }
         proposte.flush();
+        return scadute.size();
+    }
+
+    /**
+     * L'acconto non pagato: la proposta accettata con l'abbonamento, scaduta prima di oggi, scade senza che sia stato pagato niente.
+     * Una richiesta alla volta, ognuna nella sua transazione: se una non si può fare (es. ci sono pagamenti registrati) resta alla
+     * segreteria e il giro continua con le altre.
+     */
+    private int scadiAcconti(Campagna campagna, LocalDate oggi) {
+        int n = 0;
+        for (Richiesta candidata : richieste.accettateConAbbonamento(campagna.getId())) {
+            UUID richiestaId = candidata.getId();
+            try {
+                Boolean fatta = transazione.execute(t -> scadiAcconto(campagna.getId(), richiestaId, oggi));
+                if (Boolean.TRUE.equals(fatta)) n++;
+            } catch (RuntimeException e) {
+                log.error("Scadenza per acconto della richiesta {} non riuscita: resta alla segreteria", richiestaId, e);
+            }
+        }
         return n;
+    }
+
+    private boolean scadiAcconto(UUID campagnaId, UUID richiestaId, LocalDate oggi) {
+        Campagna c = campagne.bloccata(campagnaId).orElse(null);
+        if (c == null || c.getStato() != StatoCampagna.APERTA || !c.isScadenzaAutomatica()) return false;
+        Richiesta r = richieste.findById(richiestaId).orElse(null);
+        if (r == null || r.getStato() != StatoRichiesta.ACCETTATA || r.getAbbonamentoId() == null) return false;
+        Proposta p = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().findFirst().orElse(null);
+        if (p == null || p.getStato() != StatoProposta.ACCETTATA || p.getScadeIl() == null || !p.getScadeIl().isBefore(oggi)) return false;
+        boolean fatta = acconto.scadutoPerAcconto(r, p, null, oggi);
+        proposte.flush();
+        return fatta;
     }
 }

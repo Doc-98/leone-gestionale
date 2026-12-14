@@ -133,6 +133,8 @@ class RinunciaService {
         }
         // le iscrizioni: non iniziate si tolgono, iniziate finiscono il giorno della rinuncia (non prima del loro inizio)
         for (Iscrizioni.IscrizioneAttiva i : ii) {
+            // togliere si può solo ciò che non è ancora iniziato davvero (oggi): giorno non è mai dopo oggi, quindi un'iscrizione che inizia
+            // tra il giorno della rinuncia e oggi non si toglie ma finisce il suo primo giorno (l'abbonamento invece vale zero giorni)
             if (i.dal().isAfter(oggi)) {
                 iscrizioni.togliIscrizioneNonIniziata(u, i.iscrizioneId());
                 if (i.iscrizioneId().equals(r.getIscrizioneId())) r.iscritta(null, r.getAbbonamentoId()); // la riga non c'è più: il riferimento si toglie
