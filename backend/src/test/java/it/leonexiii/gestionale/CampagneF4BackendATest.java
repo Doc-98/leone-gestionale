@@ -410,7 +410,7 @@ class CampagneF4BackendATest extends ProvaApi {
         String p4 = persona(segr, "Recesso4");
         UUID abb4 = vendiEPaga(segr, segreteria, p4, offerta, dal);
         assertThatThrownBy(() -> abbonamenti.recedi(segreteria, IMPIANTO_ID, abb4, new AbbonamentiListino.Recesso(g, g, null, null, null)))
-            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("nel borsellino o in denaro");
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Scegli «Nel borsellino» o «In denaro».");
         abbonamenti.recedi(segreteria, IMPIANTO_ID, abb4, new AbbonamentiListino.Recesso(g, g, null, null, "DENARO"));
         String conto = segr.get("/api/pagamenti/persone/" + p4).body();
         assertThat(conto).contains("Da restituire in denaro").contains("-200.0");
