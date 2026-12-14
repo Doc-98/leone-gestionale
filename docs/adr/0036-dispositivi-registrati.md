@@ -47,7 +47,12 @@ segreteria.
 - Le API usano `/api/dispositivi-registrati` (zero collisioni con `/api/dispositivi` di phon e docce).
 - `GET /api/me` include `dispositivo` (se il browser è un dispositivo registrato attivo) e
   `richiediDispositivoSchedaCompleta`, così il frontend mostra lo stato del dispositivo senza chiamate aggiuntive.
-- Il rate-limit sui tentativi di abbinamento con codice (5 tentativi falliti → 429) protegge da indovinamento del codice
-  breve.
+- Il rate-limit sui tentativi di abbinamento con codice vale **per singolo account autenticato** (non per IP condiviso in
+  NAT): dopo 5 tentativi falliti in una finestra scorrevole di 10 minuti risponde `429` fino alla scadenza della finestra;
+  un abbinamento riuscito azzera il contatore dei tentativi dell'account.
+- `POST /api/dispositivi-registrati/scollega-questo` rimuove solo il cookie `LEONE_DISPOSITIVO` dal browser corrente (senza
+  revocare il record lato server, operazione riservata a chi ha `DISPOSITIVI`).
+- Su `POST /api/dispositivi-registrati/{id}/revoca` la validazione del `motivo` (max 250 caratteri → `400`) viene sempre
+  eseguita prima del controllo idempotente su dispositivi già `REVOCATO`.
 - Compatibile con la futura app delle famiglie (gli account famiglia non possono né abbinare dispositivi né aprire
   schede essenziali).

@@ -115,8 +115,8 @@ class DispositiviService {
     @Transactional
     DispositivoDto revoca(Utente u, UUID id, RichiestaRevoca in) {
         DispositivoRegistrato d = trova(id);
+        String motivo = in == null ? null : facoltativo(in.motivo(), 250);
         if (!DispositivoRegistrato.REVOCATO.equals(d.getStato())) {
-            String motivo = in == null ? null : facoltativo(in.motivo(), 250);
             d.revoca(orologio.instant(), u.personaId(), motivo);
         }
         UUID correnteId = dispositivi.corrente().map(Dispositivi.DispositivoAttivo::id).orElse(null);

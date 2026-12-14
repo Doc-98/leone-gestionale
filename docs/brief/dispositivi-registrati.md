@@ -70,9 +70,9 @@ Questo brief definisce contratti, regole e casi limite per l'implementazione e p
   - Valido per dispositivi `IN_ATTESA` o `REVOCATO` (riporta a `IN_ATTESA`, azzera revoca/token); su `ATTIVO` risponde `409`
     («Prima revoca il dispositivo, poi genera un nuovo codice.»).
 - **`POST /api/dispositivi-registrati/{id}/revoca`** · Permesso: `DISPOSITIVI`
-  - Richiesta: `{ motivo? }` (facoltativo, max 250 caratteri)
+  - Richiesta: `{ motivo? }` (facoltativo, max 250 caratteri; validato sempre prima del caso idempotente, quindi oltre 250 caratteri dà `400` anche se il dispositivo è già `REVOCATO`)
   - Risposta `200`: `<DispositivoDto>` in stato `REVOCATO`, `token_hash = null`, `codice_abbinamento_hash = null`.
-  - Se già `REVOCATO`, idempotente o `200`. Revoca immediata dalla richiesta successiva.
+  - Se già `REVOCATO` con richiesta valida, idempotente (`200`). Revoca immediata dalla richiesta successiva.
 - **`DELETE /api/dispositivi-registrati/{id}`** · Permesso: `DISPOSITIVI`
   - Risposta `204` (ADR 0030: si elimina sempre; le consultazioni passate tengono `dispositivo_nome`).
 - **`POST /api/dispositivi-registrati/abbina`** · Qualsiasi utente dello staff autenticato (non account famiglia)
@@ -83,10 +83,9 @@ Questo brief definisce contratti, regole e casi limite per l'implementazione e p
     - Risposta `200`: `{ id, nome, postazione, impiantoId }`.
     - Codice inesistente o già usato → `400` («Codice non valido o già usato. Chiedi a un amministratore di generarne uno nuovo.»).
     - Codice scaduto → `400` («Il codice è scaduto. Chiedi a un amministratore di generarne uno nuovo.»).
-    - Rate limit: dopo 5 tentativi falliti consecutivi in 10 minuti per utente/IP → `429` («Troppi tentativi: riprova tra qualche minuto.»).
+    - Rate limit: vale **per account autenticato** (non per IP condiviso in NAT); dopo 5 tentativi falliti in una finestra scorrevole di 10 minuti → `429` («Troppi tentativi: riprova tra qualche minuto.») fino alla scadenza della finestra; un abbinamento riuscito azzera il contatore.
 - **`POST /api/dispositivi-registrati/scollega-questo`** · Qualsiasi utente autenticato
-  - Cancella il cookie `LEONE_DISPOSITIVO` (`Max-Age=0`) dal browser corrente (senza revocare il dispositivo lato server se
-    non si ha `DISPOSITIVI`, oppure scollega solo il browser; utile se si vuole togliere il cookie da un browser).
+  - Cancella solo il cookie `LEONE_DISPOSITIVO` (`Max-Age=0`) dal browser corrente, senza modificare né revocare il dispositivo lato server (la revoca resta riservata a chi ha `DISPOSITIVI`).
   - Risposta `204`.
 - **`GET /api/dispositivi-registrati/impostazioni`** · Permesso: `DISPOSITIVI`
   - Risposta `200`: `{ richiediDispositivoSchedaCompleta: boolean, durataCodiceOre: number }`

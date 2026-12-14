@@ -1,6 +1,5 @@
 package it.leonexiii.gestionale.identita;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.List;
@@ -78,9 +77,8 @@ class DispositiviController {
 
     @PostMapping("/abbina")
     Dispositivi.DispositivoAttivo abbina(@AuthenticationPrincipal Utente u, @RequestBody DispositiviService.RichiestaAbbina in,
-                                         HttpServletRequest req, HttpServletResponse res) {
-        String chiave = u.accountId() + "|" + req.getRemoteAddr();
-        DispositiviService.RisultatoAbbina esito = service.abbina(chiave, in == null ? null : in.codice());
+                                         HttpServletResponse res) {
+        DispositiviService.RisultatoAbbina esito = service.abbina(u.accountId().toString(), in == null ? null : in.codice());
         ResponseCookie cookie = ResponseCookie.from(Dispositivi.COOKIE_NOME, esito.tokenCookie())
             .httpOnly(true)
             .secure(cookieSecure)
