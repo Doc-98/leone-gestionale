@@ -579,6 +579,22 @@ dice «N da proporre». D3 resta da riconfermare con l'amministrazione prima di 
   tornello non lo vede mai valido e i soldi seguono la regola di recesso come per tutti. Alternativa: annullare
   l'abbonamento (ma l'annullo si ferma se ci sono pagamenti).
 
+## Chiarimenti dopo i test incrociati (14/12/2026)
+
+Risposte ai punti ambigui segnalati da Antigravity (issue #68); valgono come specifica:
+
+- **Anteprima della rinuncia**: `giorno` non può essere nel futuro, come per `POST …/rinuncia` → 400.
+- **Acconto con la regola «Rate» accesa (D3)**: la rata 1 è l'acconto; il resto si divide in parti uguali per difetto al
+  centesimo e **l'ultima rata prende il resto** (es. 100,00 € in 3 → 33,33 + 33,33 + 33,34). Le scadenze della regola
+  restano quelle anche se sono già passate alla conferma: la rata nasce già scaduta e la segreteria la vede da
+  incassare (nessuna data spostata da sola).
+- **Chiusura con `rimaste: ATTESA` e nessuna richiesta nuova da mettere in lista**: basta «Campagne»; «Iscrizioni» serve
+  solo se c'è almeno una richiesta nuova da mettere in lista d'attesa.
+- **Ordine dei corsi con «Tutti i corsi» (D1)**: corsi in ordine alfabetico di nome (come la pagina della campagna),
+  dentro ogni corso l'ordine della graduatoria; le saltate in fondo a tutto, nell'ordine in cui sono state saltate.
+- **Errori 400**: sempre su due righe (cosa non va, poi cosa fare). Gli importi nei testi seguono il formato del
+  progetto (`Importi.testo`: «100 €» se tondo, «100,50 €» altrimenti).
+
 ## Rischi e cose da sapere
 
 - L'acconto come prima rata cambia il calcolo delle rate (`listino`/`pagamenti`): provarlo con le ricevute.

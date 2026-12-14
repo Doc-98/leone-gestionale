@@ -472,7 +472,7 @@ class SchedaClientiService {
         if (Listino.A_SCELTA.equals(modo)) {
             // la regola lascia scegliere al cliente: senza niente da rimborsare non serve chiederlo
             if (finale.signum() > 0 && !(Listino.BORSELLINO.equals(modoScelto) || Listino.DENARO.equals(modoScelto)))
-                throw new IllegalArgumentException("Il cliente sceglie dove va il rimborso: nel borsellino o in denaro.");
+                throw new IllegalArgumentException("Manca dove va il rimborso: la regola lascia scegliere al cliente.\nScegli «Nel borsellino» o «In denaro».");
             modo = finale.signum() > 0 ? modoScelto : Listino.BORSELLINO;
         }
         a.termina(al, true);
