@@ -722,9 +722,8 @@ describe('Rinuncia con recesso', () => {
     expect(importoCorretto(datiRinuncia({ importo: '59,99' }))).toBe(true);
   });
 
-  it('importoFinale arrotonda al centesimo un importo con tre decimali come indicato nel brief', () => {
-    expect(importoFinale(datiRinuncia({ importo: '20,556' }))).toBe(20.56);
-    expect(importoFinale(datiRinuncia({ importo: '20.556' }))).toBe(20.56);
+  it('importoFinale rifiuta un importo con più di due decimali, come ogni importo dell app (brief chiarito)', () => {
+    expect(importoFinale(datiRinuncia({ importo: '20,556' }))).toBeNull();
   });
 
   it('mancaRinuncia applica tutti i controlli nell ordine del brief', () => {

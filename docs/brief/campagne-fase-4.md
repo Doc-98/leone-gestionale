@@ -531,7 +531,7 @@ scritti come `60,00 €` (spazio non divisibile prima di «€»); i giorni come
 - `testoContatore(7)` = «7 da proporre»; `testoAltre(1)` = «e un'altra persona», `testoAltre(2)` = «e altre 2 persone».
 
 **La bozza della proposta**
-- `avanzamentoTurni(scelti, volte)`: «1 di 2 turni» con `volte` > 1; con `volte` 1 `null`.
+- `avanzamentoTurni(scelti, volte)` (`scelti` è il numero dei turni già nella bozza): «1 di 2 turni» con `volte` > 1; con `volte` 1 `null`.
 - `turniDopoProponi(scelti, lezioneId, volte)`: con `volte` 1 la bozza diventa `[lezioneId]`; con più volte il turno si
   aggiunge in fondo (già presente: invariata); a bozza piena `{ errore: "Ha già 2 turni nella proposta: togline uno
   prima." }`.
@@ -545,7 +545,7 @@ scritti come `60,00 €` (spazio non divisibile prima di «€»); i giorni come
      con `A_VOCE`: canale diverso da `TELEFONO`/`SPORTELLO` → «Scegli come hai avvisato la famiglia.»; giorno vuoto o
      futuro → «Il giorno dell'avviso non può essere nel futuro.»;
   5. nota oltre 300 → «La nota è al massimo di 300 caratteri.»
-- `corpoProposta(bozza + scadenzaDiBase, soprannumero?)`: sempre `turni` e `modo`; con `EMAIL` oggetto e testo (puliti
+- `corpoProposta({ ...bozza, scadenzaDiBase, soprannumero? })` (un solo oggetto): sempre `turni` e `modo`; con `EMAIL` oggetto e testo (puliti
   dagli spazi) solo se modificati a mano; con `A_VOCE` `canale` e `giorno`; `scadeIl` solo se diversa da quella di
   base; `motivo` solo se `serveMotivo`; `nota` solo se non vuota; `soprannumero: true` solo se chiesto.
 - `corpoAnteprima(bozza, scadenzaDiBase)`: `turni`, più `scadeIl` se cambiata e `motivo` se serve e non è vuoto.
@@ -559,7 +559,7 @@ scritti come `60,00 €` (spazio non divisibile prima di «€»); i giorni come
   turni del corso; in entrambi i casi meno i turni esclusi.
 - `finoAlProposto(fineCampagna, oggi)`: la fine della campagna se non è passata (oggi va), altrimenti `''`.
 - `attesaValida(turni, finoAl, oggi, nota)`: almeno un turno, «fino al» vuoto o da oggi in poi, nota fino a 300.
-- `testoEsitoAttesa(nome, finoAl)`: «Nina Prova è in lista d'attesa fino al 10/06.»; senza data senza «fino al».
+- `testoEsitoAttesa(nome, finoAl)` (`finoAl` vuoto è `''`): «Nina Prova è in lista d'attesa fino al 10/06.»; senza data senza «fino al».
 - `rigaDaCampagna(voce)` in `attesa.ts`: voce da campagna → «Campagna · ISC27-K7QH4M · fino al 10/06» senza le parti
   che mancano; voce normale → `null`.
 
@@ -567,9 +567,10 @@ scritti come `60,00 €` (spazio non divisibile prima di «€»); i giorni come
 - `testoProposto(anteprima)`: regola spenta → «Nessuna regola di recesso accesa: rimborso proposto 0,00 €.»; niente
   pagato → «Non ha pagato niente: rimborso proposto 0,00 €.»; altrimenti «Recesso al 40%: 60,00 € su 150,00 € pagati.»
 - `importoFinale(d)`: importo scritto vuoto → il proposto; scritto → quel numero (accetta la virgola: «20,5» = 20,5),
-  arrotondato al centesimo; testo che non è un numero → `null`. `importoCorretto(d)`: vero se differisce dal proposto
+  letto come ogni importo dell'app: al massimo due decimali, quindi «20,556» → `null` come un testo che non è un
+  numero (il foglio dice «Scrivi un importo valido.»). `importoCorretto(d)`: vero se differisce dal proposto
   di almeno mezzo centesimo.
-- `mancaRinuncia(d)` (tipo `DatiRinuncia`): il primo che non passa, in quest'ordine, oppure `''`:
+- `mancaRinuncia(d)` (tipo `DatiRinuncia`: il motivo della correzione è `motivoImporto`, `modo` vuoto è `''`): il primo che non passa, in quest'ordine, oppure `''`:
   canale fuori da `SPORTELLO`/`TELEFONO`/`EMAIL`/`MODULO` → «Scegli come ha avvisato.»; giorno vuoto o futuro → «Il
   giorno non può essere nel futuro.»; nota oltre 300; importo non valido → «Scrivi un importo valido.»; negativo o oltre
   il pagato → «L'importo va da 0,00 € a 150,00 €.»; importo corretto senza `puoCorreggere` → «Per cambiare l'importo
