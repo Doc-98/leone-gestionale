@@ -32,10 +32,12 @@ public class ScadenzeCampagne {
     private final Clock orologio;
     private final String cron;
     private final GraduatoriaService graduatoria;
+    private final AccontoCampagne acconto;
 
     ScadenzeCampagne(CampagnaRepository campagne, PropostaRepository proposte, RichiesteCampagnaRepository richieste, Storico storico, TransactionTemplate transazione,
-                     Clock orologio, GraduatoriaService graduatoria, @Value("${gestionale.campagne.cron:0 5 0 * * *}") String cron) {
+                     Clock orologio, GraduatoriaService graduatoria, AccontoCampagne acconto, @Value("${gestionale.campagne.cron:0 5 0 * * *}") String cron) {
         this.graduatoria = graduatoria;
+        this.acconto = acconto;
         this.campagne = campagne;
         this.proposte = proposte;
         this.richieste = richieste;
@@ -65,6 +67,12 @@ public class ScadenzeCampagne {
             log.error("Scadenze delle campagne non riuscite ({})", quando, e);
         }
         try {
+            int a = ritentaAcconti();
+            if (a > 0) log.info("Acconti pagati ({}): {} iscrizioni recuperate", quando, a);
+        } catch (RuntimeException e) {
+            log.error("Iscrizione per acconto pagato non riuscita ({})", quando, e);
+        }
+        try {
             int f = fotografaPrecedenze();
             if (f > 0) log.info("Precedenze delle campagne ({}): {} campagne fotografate", quando, f);
         } catch (RuntimeException e) {
@@ -88,6 +96,24 @@ public class ScadenzeCampagne {
                 totale += n == null ? 0 : n;
             } catch (RuntimeException e) {
                 log.error("Scadenze della campagna {} non riuscite", c.getId(), e);
+            }
+        }
+        return totale;
+    }
+
+    /**
+     * Chi ha pagato l'acconto ma non risulta iscritto (l'iscrizione non era riuscita) si riprova, campagna per campagna. Ripeterlo non cambia niente.
+     *
+     * @return quante richieste sono diventate iscritte ora
+     */
+    public int ritentaAcconti() {
+        int totale = 0;
+        for (Campagna c : campagne.findAll()) {
+            if (c.getStato() != StatoCampagna.APERTA) continue;
+            try {
+                totale += acconto.ritenta(c.getId());
+            } catch (RuntimeException e) {
+                log.error("Acconti della campagna {} non riprovati", c.getId(), e);
             }
         }
         return totale;
@@ -127,7 +153,15 @@ public class ScadenzeCampagne {
                 storico.scrivi(r.getId(), TipoEvento.SCADUTA, null, oggi, null, null, false);
             }
         }
+        int n = scadute.size();
+        // l'acconto non pagato: la proposta accettata con l'abbonamento scade senza che sia stato pagato niente
+        LocalDate ieri = oggi;
+        for (Richiesta r : richieste.accettateConAbbonamento(campagnaId)) {
+            Proposta p = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().findFirst().orElse(null);
+            if (p == null || p.getStato() != StatoProposta.ACCETTATA || p.getScadeIl() == null || !p.getScadeIl().isBefore(ieri)) continue;
+            if (acconto.scadutoPerAcconto(r, p, null, oggi)) n++;
+        }
         proposte.flush();
-        return scadute.size();
+        return n;
     }
 }
