@@ -337,7 +337,7 @@
   .tabella { padding: var(--space-4) var(--space-8) var(--space-8); overflow-x: auto; }
   .tab-c { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-md); }
   .tab-c th { text-align: left; padding: var(--space-10) var(--space-12); border-bottom: 1px solid var(--line); white-space: nowrap; }
-  .tab-c td { padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+  .tab-c td { padding: var(--tab-pad-y) var(--space-12); border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
   .tab-c .num { text-align: right; }
   tr.riga { cursor: pointer; }
   /* righe alternate (bianco e cloro al 7%) dentro ogni gruppo; il passaggio del mouse le scurisce */

@@ -44,4 +44,24 @@ describe('PerPersona', () => {
     render(PerPersona, { props: { giorni, turni: [], personale, postazioni, assegna: vi.fn(), messaggio: { dove: 'pianta', tipo: 'err', testo: 'Altro.' } } as never });
     expect(screen.queryByTestId('messaggio')).toBeNull();
   });
+
+  it('raggruppa lo staff per mansione con sezioni collassabili quando si attiva «Per mansione»', async () => {
+    const staffDue: PersonaStaff[] = [
+      { id: 'l', nome: 'Luca Bianchi', sesso: 'M' },
+      { id: 'g', nome: 'Giulia Conti', sesso: 'F' },
+    ];
+    render(PerPersona, {
+      props: { giorni, turni: [turno('t1', 'm1', { id: 'l', nome: 'Luca Bianchi' })], personale: staffDue, postazioni, assegna: vi.fn() } as never,
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Per mansione' }));
+    const gruppo = screen.getByRole('button', { name: /Assistente spogliatoio/i });
+    expect(gruppo).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Luca Bianchi')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Senza turni questa settimana/i })).toBeInTheDocument();
+
+    await fireEvent.click(gruppo);
+    expect(gruppo).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Luca Bianchi')).toBeNull();
+  });
 });

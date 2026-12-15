@@ -102,6 +102,8 @@
   --space-16: 16px;
   --space-20: 20px;
   --tab-pad-y: var(--space-10);
+  --griglia-pad: var(--space-8);
+  --griglia-min-h: 52px;
   /* Raggi. Le forme piccolissime (barrette da 3px, quadratino dell'atrio da 2px) restano a mano. */
   --radius-xs: 6px;    /* etichetta «PDF» nel pulsante */
   --radius-sm: 10px;   /* segmenti, riquadro icona file */
@@ -213,9 +215,11 @@
   color-scheme: dark;
 }
 
-/* Densità delle tabelle (Impostazioni › Aspetto, src/lib/densita.svelte.ts) */
+/* Densità delle tabelle e delle griglie (Impostazioni › Aspetto, src/lib/densita.svelte.ts) */
 :root[data-densita='compatta'] {
   --tab-pad-y: var(--space-4);
+  --griglia-pad: var(--space-4);
+  --griglia-min-h: 36px;
 }
 
 * { box-sizing: border-box; }

@@ -426,7 +426,7 @@
   .grad .stato :global(.pill) { white-space: nowrap; }
   .grad th:first-child, .grad td:first-child { padding-left: var(--space-16); }
   .grad th:last-child, .grad td:last-child { padding-right: var(--space-16); }
-  .grad td { padding: var(--space-8) var(--space-12); border-top: 1px solid var(--line-soft); vertical-align: middle; }
+  .grad td { padding: var(--tab-pad-y) var(--space-12); border-top: 1px solid var(--line-soft); vertical-align: middle; }
   .grad .num { text-align: right; white-space: nowrap; width: 1%; }
   .grad .codice { white-space: nowrap; letter-spacing: 0.04em; }
   .grad tr.banda th { text-align: left; height: 40px; padding: 0 var(--space-16); white-space: nowrap; background: var(--surface); font-weight: 700; font-size: var(--text-md); border-top: 1px solid var(--line); }

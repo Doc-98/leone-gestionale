@@ -28,10 +28,12 @@
     sezioni,
     sezioniImpostazioni,
     chiudi,
+    apriScorciatoie,
   }: {
     sezioni: SezionePalette[];
     sezioniImpostazioni: string[];
     chiudi: () => void;
+    apriScorciatoie?: () => void;
   } = $props();
 
   interface VocePalette {
@@ -122,6 +124,19 @@
         esegui: () => {
           barraLato.inverti();
           chiudi();
+        },
+      });
+    }
+    if (apriScorciatoie) {
+      lista.push({
+        chiave: 'azione:scorciatoie',
+        gruppo: 'Azioni rapide',
+        titolo: 'Scorciatoie da tastiera',
+        sotto: 'Mostra tutti i tasti rapidi (?)',
+        icona: 'info',
+        esegui: () => {
+          chiudi();
+          apriScorciatoie();
         },
       });
     }

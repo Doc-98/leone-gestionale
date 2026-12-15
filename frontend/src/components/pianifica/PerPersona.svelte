@@ -6,6 +6,7 @@
   import Icona from '../Icona.svelte';
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import StatoVuoto from '../StatoVuoto.svelte';
+  import ToggleDensita from '../ToggleDensita.svelte';
   import type { PersonaStaff, Postazione, Turno } from '../../lib/api';
   import { ora } from '../../lib/date';
   import { ammessa, formatH, gruppoDi, orePerPersona, nomiBrevi, senzaPostazione, siAccavallano, testoRiservata } from '../../lib/gestione';
@@ -37,6 +38,8 @@
   let lavoro = $state(false);
   let cerca = $state('');
   let soloConTurni = $state(false);
+  let perMansione = $state(false);
+  let gruppiChiusi = $state<Record<string, boolean>>({});
   let limiteRighe = $state(PASSO_RIGHE);
 
   const postazioniPerId = $derived.by(() => new Map(postazioni.map((p) => [p.id, p])));
@@ -72,6 +75,47 @@
   });
   const righeVisibili = $derived(righeFiltrate.slice(0, limiteRighe));
   const restanti = $derived(righeFiltrate.length - righeVisibili.length);
+  /** Mansione principale della settimana (quella con più turni) per raggruppare elenchi numerosi (es. 300 staff). */
+  const mansioneDi = $derived.by(() => {
+    const conta = new Map<string, Map<string, number>>();
+    for (const t of turni) {
+      if (!t.persona) continue;
+      let m = conta.get(t.persona.id);
+      if (!m) { m = new Map(); conta.set(t.persona.id, m); }
+      const chiave = t.mansione || 'Altro';
+      m.set(chiave, (m.get(chiave) ?? 0) + 1);
+    }
+    const out = new Map<string, string>();
+    for (const [pid, m] of conta) {
+      let best = 'Altro';
+      let max = -1;
+      for (const [k, n] of m) {
+        if (n > max) { max = n; best = k; }
+      }
+      out.set(pid, best);
+    }
+    return out;
+  });
+  const gruppiMansione = $derived.by(() => {
+    if (!perMansione) return [] as { nome: string; persone: PersonaStaff[] }[];
+    const mappa = new Map<string, PersonaStaff[]>();
+    for (const p of righeVisibili) {
+      const g = mansioneDi.get(p.id) ?? 'Senza turni questa settimana';
+      const arr = mappa.get(g);
+      if (arr) arr.push(p);
+      else mappa.set(g, [p]);
+    }
+    return [...mappa.entries()]
+      .sort(([a], [b]) => {
+        if (a === 'Senza turni questa settimana') return 1;
+        if (b === 'Senza turni questa settimana') return -1;
+        return a.localeCompare(b, 'it');
+      })
+      .map(([nome, persone]) => ({ nome, persone }));
+  });
+  const invertiGruppo = (nome: string) => {
+    gruppiChiusi = { ...gruppiChiusi, [nome]: !gruppiChiusi[nome] };
+  };
   $effect(() => {
     void cerca;
     void soloConTurni;
@@ -124,7 +168,9 @@
 <div class="barra-persone">
   <input class="inp cerca-p" type="search" bind:value={cerca} placeholder="Cerca per nome" aria-label="Cerca una persona" />
   <button type="button" class="chip" aria-pressed={soloConTurni} onclick={() => (soloConTurni = !soloConTurni)}>Solo con turni</button>
+  <button type="button" class="chip" aria-pressed={perMansione} onclick={() => (perMansione = !perMansione)}>Per mansione</button>
   <span class="grow"></span>
+  <ToggleDensita />
   <span class="muted small conto-p">Mostrate {righeVisibili.length} di {righeFiltrate.length} persone</span>
 </div>
 
@@ -156,7 +202,7 @@
       </div>
     {/if}
 
-    {#each righeVisibili as p (p.id)}
+    {#snippet rigaPersona(p: PersonaStaff)}
       {@const st = stato(p)}
       {@const o = ore.get(p.id)?.ore ?? 0}
       <div class="riga" role="row">
@@ -178,9 +224,29 @@
         {/each}
         <span class="tot" class:spenta={st.spenta}><b class="m">{formatH(o)}</b><span class="ore-b"><i style="width: {Math.min(100, (o / 22) * 100)}%" class:troppe={o > 18}></i></span></span>
       </div>
+    {/snippet}
+
+    {#if perMansione}
+      {#each gruppiMansione as gr (gr.nome)}
+        {@const chiuso = !!gruppiChiusi[gr.nome]}
+        <button type="button" class="gr-mansione" aria-expanded={!chiuso} onclick={() => invertiGruppo(gr.nome)}>
+          <Icona nome={chiuso ? 'dx' : 'giu'} />
+          <span>{gr.nome}</span>
+          <span class="pill">{gr.persone.length}</span>
+        </button>
+        {#if !chiuso}
+          {#each gr.persone as p (p.id)}{@render rigaPersona(p)}{/each}
+        {/if}
+      {:else}
+        <div class="vuoto-griglia"><StatoVuoto testo={cerca.trim() || soloConTurni ? 'Nessuna persona con questi filtri.' : 'Nessuna persona nello staff.'} /></div>
+      {/each}
     {:else}
-      <div class="vuoto-griglia"><StatoVuoto testo={cerca.trim() || soloConTurni ? 'Nessuna persona con questi filtri.' : 'Nessuna persona nello staff.'} /></div>
-    {/each}
+      {#each righeVisibili as p (p.id)}
+        {@render rigaPersona(p)}
+      {:else}
+        <div class="vuoto-griglia"><StatoVuoto testo={cerca.trim() || soloConTurni ? 'Nessuna persona con questi filtri.' : 'Nessuna persona nello staff.'} /></div>
+      {/each}
+    {/if}
   </div>
 </div>
 
@@ -209,10 +275,18 @@
   /* se la tabella non sta nello spazio scorre dentro la card e la colonna delle persone resta ferma */
   .th.primo, .chi { position: sticky; left: 0; z-index: 1; background: var(--surface); }
   .th.ultimo { align-items: flex-end; justify-content: flex-end; padding-right: var(--space-12); }
-  .chi { padding: var(--space-8) var(--space-12); display: flex; align-items: center; gap: var(--space-10); border-top: 1px solid var(--line-soft); min-width: 0; font-size: var(--text-md); }
+  .gr-mansione {
+    display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: 40px;
+    padding: var(--space-6) var(--space-12); border: none; border-top: 1px solid var(--line);
+    background: var(--carta); color: var(--ink); font: inherit; font-size: var(--text-xs);
+    font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; text-align: left;
+  }
+  .gr-mansione:hover { background: var(--surface-sunken); }
+  .gr-mansione :global(.ic) { width: 16px; height: 16px; color: var(--muted); }
+  .chi { padding: var(--griglia-pad) var(--space-12); display: flex; align-items: center; gap: var(--space-10); border-top: 1px solid var(--line-soft); min-width: 0; font-size: var(--text-md); }
   .chi .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .c { padding: 4px; border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: 50px; min-width: 0; }
-  .tot { padding: var(--space-8) var(--space-12); border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; justify-content: center;
+  .c { padding: 4px; border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: var(--griglia-min-h); min-width: 0; }
+  .tot { padding: var(--griglia-pad) var(--space-12); border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; justify-content: center;
     align-items: flex-end; gap: 4px; font-size: var(--text-sm); }
   .ore-b { width: 64px; height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
   .ore-b i { display: block; height: 100%; background: var(--cloro); }

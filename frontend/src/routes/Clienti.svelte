@@ -10,6 +10,7 @@
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import Scheletro from '../components/Scheletro.svelte';
   import Tabella, { type ColonnaTabella } from '../components/Tabella.svelte';
+  import ToggleDensita from '../components/ToggleDensita.svelte';
   import { onDestroy, onMount, tick } from 'svelte';
   import { api, messaggioErrore, type ElencoClienti, type FiltroElencoClienti, type GiornataBanco, type PersonaRicerca, type VoceElencoClienti, type VoceScadenza } from '../lib/api';
   import { scaricaCsvClienti } from '../lib/csvClienti';
@@ -470,9 +471,12 @@
               {/each}
             </div>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" disabled={esportaDir || !paginaDir?.totale} onclick={esportaDirectoryCsv}>
-            <Icona nome="scarica" />{esportaDir ? 'Esporto…' : 'Esporta CSV'}
-          </button>
+          <div class="row">
+            <ToggleDensita />
+            <button type="button" class="btn btn-secondary btn-sm" disabled={esportaDir || !paginaDir?.totale} onclick={esportaDirectoryCsv}>
+              <Icona nome="scarica" />{esportaDir ? 'Esporto…' : 'Esporta CSV'}
+            </button>
+          </div>
         </div>
 
         {#if caricaDir && !paginaDir}

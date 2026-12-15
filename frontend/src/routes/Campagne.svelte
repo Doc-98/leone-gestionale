@@ -7,6 +7,7 @@
   import MenuAltro from '../components/MenuAltro.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import SceltaStagione from '../components/SceltaStagione.svelte';
+  import Scheletro from '../components/Scheletro.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import Tabella, { type ColonnaTabella } from '../components/Tabella.svelte';
   import FoglioCampagna from '../components/campagne/FoglioCampagna.svelte';
@@ -242,7 +243,7 @@
   {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
 
   {#if !caricato}
-    <div class="card"><StatoVuoto caricamento /></div>
+    <Scheletro variante="righe" righe={4} />
   {:else if !campagna}
     <div class="card vuoto">
       <StatoVuoto testo={`Nessuna campagna nella stagione ${nomeStagione}.`} />
