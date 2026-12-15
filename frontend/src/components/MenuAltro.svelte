@@ -200,8 +200,8 @@
   .mn-pannello {
     position: fixed; z-index: 50; box-sizing: border-box; padding: var(--space-6);
     width: max-content; min-width: 220px; max-width: calc(100vw - 2 * var(--space-16));
-    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md);
-    box-shadow: 0 6px 20px rgba(16, 33, 43, 0.14);
+    background: var(--surface-elevated); border: 1px solid var(--line); border-radius: var(--radius-md);
+    box-shadow: var(--shadow-float);
     visibility: hidden; /* finché non è misurato e messo al suo posto: niente salto */
   }
   .mn-pannello.misurato { visibility: visible; }

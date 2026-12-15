@@ -33,6 +33,7 @@
   import Clienti from './routes/Clienti.svelte';
   import Regole from './routes/Regole.svelte';
   import Segnalazioni from './components/Segnalazioni.svelte';
+  import Toast from './components/Toast.svelte';
   import Annunciatore from './components/Annunciatore.svelte';
   import BarraBasso from './components/BarraBasso.svelte';
   import AltroBasso from './components/AltroBasso.svelte';
@@ -676,6 +677,7 @@
     </main>
 
     {#if sessione.puo('CLIENTI', 'BRACCIALETTI')}<Segnalazioni />{/if}
+    <Toast />
     {#if !schermo.larga}
       <BarraBasso bind:this={barra} voci={inBasso} corrente={scheda} badge={numerinoDi} {altroAttivo} altroAperto={ambiente.menuAltro} altroBadge={nelAltro}
                   onaltro={() => (ambiente.menuAltro = !ambiente.menuAltro)} />
@@ -770,8 +772,8 @@
   .indietro-nav :global(.ic) { width: 20px; height: 20px; color: var(--cloro); }
   .indietro-nav:hover { background: var(--surface-sunken); }
   .briciole { color: var(--cloro-ink); }
-  /* la ricerca: fascia bianca con un filo sotto, così si stacca dal fondo carta della pagina */
-  .testa-cerca { position: sticky; top: 0; z-index: 15; margin: -28px -40px 0; padding: 12px 40px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  /* la ricerca: fascia traslucida con un filo sotto, così si stacca dal fondo carta della pagina */
+  .testa-cerca { position: sticky; top: 0; z-index: 15; margin: -28px -40px 0; padding: 12px 40px; background: var(--glass, var(--surface)); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
   .spiega { margin-top: var(--space-4); display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; }
 
   /* ── Elenco delle impostazioni (telefono) ── */

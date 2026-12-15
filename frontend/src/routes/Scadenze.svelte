@@ -8,6 +8,7 @@
   import Icona from '../components/Icona.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
+  import Scheletro from '../components/Scheletro.svelte';
   import { api, messaggioErrore, type Scadenze, type VoceScadenza } from '../lib/api';
   import {
     nelFiltro, perGiornoScadenze, promemoriaPossibile, quando, RIMEDI, settimane, tipoBreve, urgenza, URGENZE,
@@ -236,7 +237,7 @@
 
   {#if !dati}
     {#if msg?.dove === 'pagina'}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />
-    {:else}<div class="card"><StatoVuoto caricamento /></div>{/if}
+    {:else}<Scheletro variante="righe" righe={5} />{/if}
   {:else if vista === 'elenco'}
     {#if dove === 'pagina' && msg}<MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />{/if}
     {#if selezionate.length}

@@ -67,21 +67,30 @@
 </div>
 
 <style>
-  .velo { position: fixed; inset: 0; background: rgba(16, 33, 43, 0.45); z-index: 40; }
+  .velo { position: fixed; inset: 0; background: var(--velo-bg); backdrop-filter: blur(3px); z-index: 40; animation: velo-entra var(--dur-fast) var(--ease-corsia); }
   .foglio {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88vh; overflow-y: auto;
     max-width: 640px; margin: 0 auto; background: var(--carta); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    box-shadow: var(--shadow-float);
     padding: var(--space-16) var(--space-16) calc(env(safe-area-inset-bottom, 0px) + var(--space-20));
+    animation: foglio-su var(--dur-mid) var(--ease-corsia);
   }
   .foglio:focus { outline: none; }
   /* Sul PC: pannello laterale a destra, la pagina resta visibile accanto */
   @media (min-width: 1024px) {
-    .velo:not(.dal-basso) { background: rgba(16, 33, 43, 0.25); }
+    .velo:not(.dal-basso) { background: var(--velo-bg-pc); }
     .foglio:not(.dal-basso) {
       left: auto; top: 0; width: 440px; max-width: none; max-height: none; margin: 0;
       border-radius: 0; border-left: 1px solid var(--line); padding: var(--space-20) var(--space-20) var(--space-20);
-      box-shadow: -12px 0 32px rgba(16, 33, 43, 0.12);
+      box-shadow: var(--shadow-drawer);
+      animation: foglio-dx var(--dur-mid) var(--ease-corsia);
     }
+  }
+  @keyframes velo-entra { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes foglio-su { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes foglio-dx { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: translateX(0); } }
+  @media (prefers-reduced-motion: reduce) {
+    .velo, .foglio, .foglio:not(.dal-basso) { animation: none; }
   }
   header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); margin-bottom: var(--space-12); }
   .tit { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
