@@ -42,4 +42,5 @@ Ogni decisione importante ha un file breve: contesto, decisione, conseguenze.
 | [0036](0036-dispositivi-registrati.md) | Dispositivi registrati della società, scheda essenziale (Livello 2), vincolo facoltativo sulla scheda completa e traccia nelle consultazioni | accettata (fase 1 applicata; fase 2 in ADR 0040) |
 | [0037](0037-lettore-nfc-desktop.md) | Lettore NFC da scrivania nel programma Windows (PC/SC nativo con ordine byte configurabile + cattura tastiera opzionale fuori dal campo) | accettata |
 | [0038](0038-importazione-csv.md) | Importazione guidata da CSV (anagrafica, braccialetti, certificati, tesseramenti, gruppi) in Impostazioni › Sistema | accettata |
+| [0039](0039-notifiche.md) | Notifiche: campanella e avvisi per lo staff, comunicazioni con registro unico e canali collegabili, modelli di testo | accettata, in costruzione (fase 1 fatta: campanella dello staff, V56) |
 | [0040](0040-cambio-operatore-pin.md) | Cambio operatore rapido con PIN personale (4–6 cifre) e blocco per inattività sui dispositivi registrati (Fase 2) | accettata |

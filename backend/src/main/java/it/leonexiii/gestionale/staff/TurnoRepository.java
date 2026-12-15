@@ -91,4 +91,12 @@ interface TurnoRepository extends JpaRepository<Turno, UUID> {
 
     /** Ci sono turni di quella mansione (forse eliminata) negli impianti indicati? */
     boolean existsByMansioneIdAndImpiantoIdIn(UUID mansioneId, Collection<UUID> impianti);
+
+    /** Turni in programma senza persona, con la postazione ancora viva, nel periodo (per gli avvisi dei turni scoperti). */
+    @Query("""
+        select t from Turno t join fetch t.postazione p
+        where t.personaId is null and t.stato = 'PIANIFICATO' and t.data between :da and :a
+        order by t.data, t.inizio, p.ordine
+        """)
+    List<Turno> scopertiTra(LocalDate da, LocalDate a);
 }

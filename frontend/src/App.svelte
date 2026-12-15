@@ -11,7 +11,8 @@
     leggiScelta, PREFERENZA_BARRA, ruoloBarra, scriviScelta, stessaBarra, vociInBasso, type VoceNav,
   } from './lib/barraBasso';
   import { fuocoAlTitolo, nomiRuoli, portaInVista, segnaScorrimento } from './lib/navigazione';
-  import { quanti } from './lib/plurali';
+  import { avvisiStato } from './lib/avvisi.svelte';
+  import { numerinoSezione, type NumerinoSezione } from './lib/avvisi';
   import { CARICO } from './lib/testi';
   import { PERMESSI_MANSIONI } from './lib/postazioni';
   import {
@@ -35,6 +36,9 @@
   import Clienti from './routes/Clienti.svelte';
   import Regole from './routes/Regole.svelte';
   import Segnalazioni from './components/Segnalazioni.svelte';
+  import Campanella from './components/Campanella.svelte';
+  import Avvisi from './routes/Avvisi.svelte';
+  import ImpostazioniNotifiche from './routes/ImpostazioniNotifiche.svelte';
   import Toast from './components/Toast.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import Annunciatore from './components/Annunciatore.svelte';
@@ -88,7 +92,7 @@
   import Icona from './components/Icona.svelte';
   import Azione from './components/Azione.svelte';
 
-  type Scheda = 'oggi' | 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'dispositivi-registrati' | 'importazione' | 'attesa' | 'campagne' | 'campagne-impostazioni' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
+  type Scheda = 'oggi' | 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'dispositivi-registrati' | 'importazione' | 'attesa' | 'campagne' | 'campagne-impostazioni' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni' | 'avvisi' | 'notifiche-impostazioni';
   type AreaImpostazioni = 'La società' | 'Prezzi e pagamenti' | 'Clienti e accessi' | 'Staff' | 'Sistema';
   interface Sezione {
     id: Scheda;
@@ -168,12 +172,16 @@
       spiega: 'Chi accede e cosa può fare', dettaglio: 'Chi accede al gestionale e cosa può fare, con i ruoli e i permessi.' },
     { id: 'dispositivi-registrati', nome: 'Dispositivi registrati', titolo: 'Dispositivi registrati', titoloBreve: 'Dispositivi', gruppo: 'Impostazioni', area: 'Sistema', permessi: ['DISPOSITIVI'], larga: true, icona: 'qr',
       spiega: 'Tablet e PC della società', dettaglio: 'Dispositivi registrati per la scheda essenziale (Livello 2), revoca immediata e regole di accesso alle schede complete.' },
+    { id: 'notifiche-impostazioni', nome: 'Notifiche', titolo: 'Notifiche', gruppo: 'Impostazioni', area: 'Sistema', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'campana',
+      spiega: 'Quali avvisi arrivano e a chi', dettaglio: 'Gli avvisi della campanella dello staff: quali tipi accendere, chi riceve ciascuno, quanti giorni prima arriva un turno scoperto e per quanto tempo si conservano.' },
     { id: 'importazione', nome: 'Importazione dati', titolo: 'Importazione dati', gruppo: 'Impostazioni', area: 'Sistema', permessi: ['IMPOSTAZIONI'], larga: true, icona: 'scarica',
       spiega: 'Clienti e braccialetti da CSV', dettaglio: 'Porta clienti, braccialetti, certificati e tesseramenti da un file CSV esportato dal vecchio gestionale o da Excel, con anteprima prima di salvare.' },
     // di chi usa il dispositivo, non della società: la vedono tutti
     { id: 'aspetto', nome: 'Aspetto', titolo: 'Aspetto', gruppo: 'Impostazioni', area: 'Sistema', larga: true, icona: 'aspetto',
       spiega: 'Tema chiaro o scuro', dettaglio: 'Tema chiaro, scuro o come il sistema, su questo dispositivo.' },
     // di chi sta usando il programma: password, aspetto, uscita. Si apre dall'avatar e può stare nella barra in basso
+    // gli avvisi dello staff (telefono e tablet; sul computer sono la tendina della campanella): si apre dalla campanella
+    { id: 'avvisi', nome: 'Avvisi', titolo: 'Avvisi', gruppo: 'Account', barra: true, icona: 'campana' },
     { id: 'mio-account', nome: 'Il mio account', breve: 'Account', titolo: 'Il mio account', gruppo: 'Account', barra: true, icona: 'persona' },
   ];
   const ID = SEZIONI.map((s) => s.id);
@@ -205,18 +213,6 @@
   let indirizzoScorrimento = $state(leggiIndirizzoScorrimento(location.hash));
   // Il telefono come lettore NFC di un PC: pagina a sé, senza accesso (ADR 0017)
   let paginaLettore = $state(location.hash.startsWith('#/lettore'));
-  let daApprovare = $state(0);
-  /** Sulla voce Incassi: chiusure da controllare (per chi può controllare) e casse aperte da troppo. */
-  let avvisiCassa = $state(0);
-  async function contaAvvisiCassa() {
-    if (!sessione.puo('PAGAMENTI')) return;
-    try {
-      const a = await api.avvisiCassa();
-      avvisiCassa = (sessione.puo('PAGAMENTI_ANNULLA') ? a.daControllare : 0) + a.aperteDaTroppo.length;
-    } catch {
-      /* il menù resta senza numero */
-    }
-  }
   let programma = $state<InfoProgramma | null>(null);
   // Programma per Windows: versione nuova disponibile e stato del controllo («Cerca aggiornamenti»)
   let aggiornamento = $state<AggiornamentoProgramma | null>(null);
@@ -390,13 +386,9 @@
     ...(impostazioni.length ? [{ id: 'impostazioni', nome: 'Impostazioni', breve: 'Impostazioni', icona: 'impostazioni' as NomeIcona }] : []),
     ...vociNav.filter((v) => v.id === 'mio-account' && !idInBasso.includes(v.id)),
   ]);
-  type Numerino = { n: number; testo: string; avviso?: boolean };
-  /** Il numerino di una voce: richieste da gestire sulla voce «Da gestire», avvisi della cassa su «Incassi». */
-  const numerinoDi = (id: string): Numerino | null => {
-    if (id === 'approva' && daApprovare) return { n: daApprovare, testo: quanti(daApprovare, 'richiesta da gestire', 'richieste da gestire') };
-    if (id === 'incassi' && avvisiCassa) return { n: avvisiCassa, testo: quanti(avvisiCassa, 'avviso della cassa', 'avvisi della cassa'), avviso: true };
-    return null;
-  };
+  type Numerino = NumerinoSezione;
+  /** Il numerino di una voce (richieste da gestire su «Da gestire», avvisi della cassa su «Incassi»): lo stesso conto della riga «Da fare» della campanella. */
+  const numerinoDi = (id: string): Numerino | null => numerinoSezione(avvisiStato.riepilogo?.daFare ?? [], id);
   /** Un solo numerino su «Altro»: la somma di ciò che sta nel suo menu (richieste da gestire e avvisi della cassa). */
   const nelAltro = $derived.by((): Numerino | null => {
     const dentro = vociAltro.map((v) => numerinoDi(v.id)).filter((x): x is Numerino => !!x);
@@ -463,13 +455,14 @@
     return main ? fuocoAlTitolo(main) : undefined;
   });
 
-  // il numero sulla voce Incassi si aggiorna a ogni cambio di pagina (es. dopo aver controllato una chiusura)
+  // gli avvisi: il riepilogo parte con la sessione e si rinnova a ogni cambio di pagina (R18)
   $effect(() => {
-    void scheda;
-    contaAvvisiCassa();
+    if (sessione.utente && !sessione.utente.deveCambiarePassword) avvisiStato.avvia(sessione.utente.accountId);
+    else avvisiStato.ferma();
   });
   $effect(() => {
-    if (sessione.puo('APPROVAZIONI')) api.richiesteDaGestire().then((r) => (daApprovare = r.filter((x) => x.stato === 'IN_ATTESA_APPROVAZIONE' || (x.tipo === 'SOSTITUZIONE' && !x.collega)).length)).catch(() => {});
+    void scheda;
+    untrack(() => void avvisiStato.aggiorna());
   });
 
   // Sul PC: Ctrl+K / ⌘K apre la Command Palette, `[` comprime/espande la barra laterale, Alt + numero cambia sezione
@@ -512,7 +505,7 @@
     {:else if corrente.id === 'ore'}<Ore />
     {:else if corrente.id === 'livelli'}<Livelli titolo={nomeLivelli} />
     {:else if corrente.id === 'pianifica'}<Pianifica />
-    {:else if corrente.id === 'approva'}<Approva cambiate={(n) => (daApprovare = n)} />
+    {:else if corrente.id === 'approva'}<Approva cambiate={() => void avvisiStato.aggiorna()} />
     {:else if corrente.id === 'modelli'}<Modelli />
     {:else if corrente.id === 'postazioni'}<Postazioni />
     {:else if corrente.id === 'piano'}<PianoVasca />
@@ -541,6 +534,8 @@
     {:else if corrente.id === 'dispositivi-registrati'}<DispositiviRegistrati />
     {:else if corrente.id === 'importazione'}<ImportazioneDati />
     {:else if corrente.id === 'aspetto'}<Aspetto />
+    {:else if corrente.id === 'notifiche-impostazioni'}<ImpostazioniNotifiche />
+    {:else if corrente.id === 'avvisi'}<Avvisi />
     {:else if corrente.id === 'mio-account'}<MioAccount />{/if}
   {/key}
 {/snippet}
@@ -588,6 +583,7 @@
             onclick={() => barraLato.inverti()}
           ><Icona nome="pannello-lato" /></button>
         </div>
+        <div class="riga-cerca">
         <button
           type="button"
           class="cerca-pal"
@@ -598,6 +594,8 @@
           <Icona nome="cerca" />
           {#if !barraLato.ridotta}<span class="grow">Cerca…</span><kbd>Ctrl+K</kbd>{/if}
         </button>
+          <span class="camp-m"><Campanella /></span>
+        </div>
         <div class="scorrevole" class:sotto={altroSotto}>
           <div class="traccia" class:imp={inImpostazioni}>
             <nav aria-label="Sezioni" class="pannello" inert={inImpostazioni} use:segnaScorrimento={(v) => (sottoLavoro = v)}>
@@ -788,6 +786,10 @@
   }
   .marchio { display: flex; align-items: center; gap: var(--space-10); padding: 0 var(--space-4) 0 var(--space-8); }
   .toggle-lato { margin-left: auto; }
+  /* la campanella sta sulla riga della ricerca: il nome della società in cima resta intero */
+  .riga-cerca { display: flex; align-items: center; gap: var(--space-6); flex-shrink: 0; }
+  .riga-cerca .cerca-pal { flex: 1; min-width: 0; }
+  .camp-m { flex-shrink: 0; display: inline-flex; }
   .cerca-pal {
     display: flex; align-items: center; gap: var(--space-8); min-height: 38px; padding: 0 var(--space-10);
     border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--carta); color: var(--muted);
@@ -803,6 +805,7 @@
   .lato.ridotta { padding-inline: var(--space-8); align-items: stretch; }
   .lato.ridotta .marchio { flex-direction: column; gap: var(--space-6); padding: 0; }
   .lato.ridotta .toggle-lato { margin-left: 0; }
+  .lato.ridotta .riga-cerca { flex-direction: column; gap: var(--space-6); }
   .lato.ridotta .cerca-pal { justify-content: center; padding: 0; width: 44px; min-height: 40px; margin-inline: auto; }
   .lato.ridotta .gruppo-nav > .lbl { display: none; }
   .lato.ridotta .gruppo-nav + .gruppo-nav { border-top: 1px solid var(--line-soft); padding-top: var(--space-8); }

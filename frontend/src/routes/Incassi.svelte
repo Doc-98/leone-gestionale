@@ -28,6 +28,7 @@
   import { quanti as nQuanti } from '../lib/plurali';
   import { leggiPreferenza, salvaPreferenza } from '../lib/preferenze';
   import { sessione } from '../lib/sessione.svelte';
+  import { avvisiStato } from '../lib/avvisi.svelte';
 
   /**
    * Gli incassi, in cinque viste a scelta (dalla tendina; si ricorda per account): la cassa del giorno con la
@@ -78,6 +79,7 @@
       ]);
       if (vista === 'chiusure') avvisi = await api.avvisiCassa().catch(() => null);
       versioneCassa++;
+      void avvisiStato.aggiorna(); // i numerini della barra e la riga «Da fare» seguono la cassa
       if (msg?.dove === 'pagina' && msg.tipo === 'err') msg = null;
       return true;
     } catch (e) {

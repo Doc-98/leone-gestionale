@@ -1350,7 +1350,16 @@ export const api = {
     richiesta<{ id: string }>('POST', `/api/ruoli/${codice}/assegnazioni`, { accountId, impiantoId }),
   togliRuolo: (assegnazioneId: string) => richiesta<void>('DELETE', `/api/assegnazioni/${assegnazioneId}`),
   passa: (codice: string, verso: Verso = 'ENTRATA') => richiesta<EsitoTornello>('POST', '/api/accessi/passaggi', { codice, verso }),
-  segnalazioni: (dopo: string) => richiesta<Passaggio[]>('GET', `/api/accessi/segnalazioni?dopo=${encodeURIComponent(dopo)}`),
+  // ── Avvisi dello staff (la campanella, ADR 0039): contratti di docs/brief/notifiche-fase-1.md §3.5 ──
+  /** `dopo`: l'`ora` del riepilogo precedente; senza, `nuoviUrgenti` è vuoto (al primo giro non si ripescano i passaggi già avvenuti). */
+  avvisiRiepilogo: (dopo?: string) => richiesta<RiepilogoAvvisi>('GET', `/api/avvisi/riepilogo${dopo ? `?dopo=${encodeURIComponent(dopo)}` : ''}`),
+  avvisi: () => richiesta<ElencoAvvisi>('GET', '/api/avvisi'),
+  /** 204; già letto non cambia nulla; non visibile o inesistente 404. */
+  avvisoLetto: (id: string) => richiesta<void>('POST', `/api/avvisi/${id}/letto`, {}),
+  /** Segna letti gli avvisi creati fino a `fino` (senza: adesso). */
+  avvisiLetti: (fino?: string) => richiesta<{ segnati: number }>('POST', '/api/avvisi/letti', fino ? { fino } : {}),
+  impostazioniAvvisi: () => richiesta<ImpostazioniAvvisi>('GET', '/api/avvisi/impostazioni'),
+  cambiaImpostazioniAvvisi: (i: ModificaImpostazioniAvvisi) => richiesta<ImpostazioniAvvisi>('PUT', '/api/avvisi/impostazioni', i),
   autorizza: (personaId: string, a: { tipo: Autorizzazione['tipo']; firmataDa: string | null; firmataIl: string | null; dal: string | null; al: string | null; note: string | null }) =>
     richiesta<{ id: string }>('POST', `/api/accessi/persone/${personaId}/autorizzazioni`, a),
   revocaAutorizzazione: (id: string) => richiesta<void>('POST', `/api/accessi/autorizzazioni/${id}/revoca`, {}),
@@ -3432,4 +3441,53 @@ export interface AnteprimaChiusura {
   rimaste: { nuoveInGraduatoria: number; nuoveScadute: number; riconferme: number };
   /** l'ultimo giorno del periodo della campagna: la proposta di «Aspetta fino al» */
   finoAlDiBase: string | null;
+}
+
+// ── Avvisi dello staff (la campanella) ────────────────────────────────
+
+export type TipoAvvisoStaff = 'RICHIESTA_DA_GESTIRE' | 'RICHIESTA_PER_TE' | 'RICHIESTA_DECISA' | 'TURNO_SCOPERTO' | 'PERSONA_SOTTO_CONTROLLO' | 'CASSA_APERTA_DA_TROPPO';
+export type CategoriaAvviso = 'SERVIZIO' | 'PROMOZIONALE' | 'URGENTE';
+export interface CollegamentoAvviso { sezione: string; rif: string | null }
+export interface AvvisoStaff {
+  id: string;
+  tipo: TipoAvvisoStaff;
+  categoria: CategoriaAvviso;
+  titolo: string;
+  testo: string | null;
+  luogo: string | null;
+  /** istante ISO */
+  creatoIl: string;
+  letto: boolean;
+  lettoIl: string | null;
+  collegamento: CollegamentoAvviso | null;
+}
+/** Una voce della riga «Da fare»: un conto dal vivo del modulo che possiede la cosa (richieste dei turni, cassa). */
+export interface VoceDaFare { codice: string; etichetta: string; numero: number; sezione: string; azione: string }
+export interface RiepilogoAvvisi {
+  /** istante del server: il `dopo` del giro successivo */
+  ora: string;
+  daLeggere: number;
+  urgentiDaLeggere: number;
+  daFare: VoceDaFare[];
+  nuoviUrgenti: AvvisoStaff[];
+  aggiornaTraSecondi: number;
+}
+export interface ElencoAvvisi { daLeggere: AvvisoStaff[]; altriDaLeggere: number; giaLetti: AvvisoStaff[] }
+export interface TipoImpostazioneAvviso {
+  tipo: TipoAvvisoStaff;
+  nome: string;
+  descrizione: string;
+  categoria: CategoriaAvviso;
+  destinatario: 'PERMESSO' | 'PERSONA';
+  acceso: boolean;
+  /** codice del permesso che lo riceve; `null` per i tipi a persona */
+  permesso: string | null;
+  permessiAmmessi: { codice: string; nome: string }[];
+  /** solo il turno scoperto: da 1 a 14 */
+  giorni: number | null;
+}
+export interface ImpostazioniAvvisi { conservazioneGiorni: number; tipi: TipoImpostazioneAvviso[] }
+export interface ModificaImpostazioniAvvisi {
+  conservazioneGiorni: number;
+  tipi: { tipo: TipoAvvisoStaff; acceso: boolean; permesso: string | null; giorni: number | null }[];
 }
