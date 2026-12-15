@@ -32,7 +32,8 @@ class ClientiController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    SchedaClientiService.PersonaDto nuovo(@RequestBody SchedaClientiService.NuovoCliente in) {
+    SchedaClientiService.PersonaDto nuovo(@AuthenticationPrincipal Utente u, @RequestBody SchedaClientiService.NuovoCliente in) {
+        schede.richiediSchedaCompleta(u);
         return schede.nuovoCliente(in);
     }
 
@@ -42,49 +43,57 @@ class ClientiController {
     }
 
     @PutMapping("/{id}/anagrafica")
-    Persone.Anagrafica anagrafica(@PathVariable UUID id, @RequestBody Persone.ModificaAnagrafica in) {
+    Persone.Anagrafica anagrafica(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Persone.ModificaAnagrafica in) {
+        schede.richiediSchedaCompleta(u);
         return schede.anagrafica(id, in);
     }
 
     /** {"tutoreId"} oppure {"nome", "cognome", "codiceFiscale", "email", "telefono"}, con "relazione", "comunicazioni", "delegatoRitiro". */
     @PostMapping("/{id}/tutori")
     @ResponseStatus(HttpStatus.CREATED)
-    Map<String, UUID> tutore(@PathVariable UUID id, @RequestBody Persone.NuovoTutore in) {
+    Map<String, UUID> tutore(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Persone.NuovoTutore in) {
+        schede.richiediSchedaCompleta(u);
         return Map.of("id", schede.tutore(id, in));
     }
 
     @PutMapping("/legami/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void modificaLegame(@PathVariable UUID id, @RequestBody SchedaClientiService.ModificaLegame in) {
+    void modificaLegame(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.ModificaLegame in) {
+        schede.richiediSchedaCompleta(u);
         schede.modificaLegame(id, in);
     }
 
     @PostMapping("/legami/{id}/chiudi")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void chiudiLegame(@PathVariable UUID id) {
+    void chiudiLegame(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        schede.richiediSchedaCompleta(u);
         schede.chiudiLegame(id);
     }
 
     @PostMapping("/{id}/consensi")
     @ResponseStatus(HttpStatus.CREATED)
     Map<String, UUID> consenso(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.NuovoConsenso in) {
+        schede.richiediSchedaCompleta(u);
         return Map.of("id", schede.consenso(u, id, in));
     }
 
     @PostMapping("/consensi/{id}/revoca")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void revocaConsenso(@PathVariable UUID id) {
+    void revocaConsenso(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        schede.richiediSchedaCompleta(u);
         schede.revocaConsenso(id);
     }
 
     @PutMapping("/{id}/contatti")
-    Persone.Contatti contatti(@PathVariable UUID id, @RequestBody SchedaClientiService.NuoviContatti in) {
+    Persone.Contatti contatti(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.NuoviContatti in) {
+        schede.richiediSchedaCompleta(u);
         return schede.contatti(id, in);
     }
 
     @PostMapping("/{id}/certificati")
     @ResponseStatus(HttpStatus.CREATED)
     Map<String, UUID> certificato(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.NuovoCertificato in) {
+        schede.richiediSchedaCompleta(u);
         return Map.of("id", schede.nuovoCertificato(u, id, in));
     }
 
@@ -92,6 +101,7 @@ class ClientiController {
     @PostMapping("/{id}/tesseramenti")
     @ResponseStatus(HttpStatus.CREATED)
     Map<String, UUID> tesseramento(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.NuovoTesseramento in) {
+        schede.richiediSchedaCompleta(u);
         return Map.of("id", schede.nuovoTesseramento(u, id, in));
     }
 
@@ -99,6 +109,7 @@ class ClientiController {
     @PostMapping("/{id}/abbonamenti")
     @ResponseStatus(HttpStatus.CREATED)
     Map<String, UUID> abbonamento(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.NuovoAbbonamento in) {
+        schede.richiediSchedaCompleta(u);
         return Map.of("id", schede.nuovoAbbonamento(u, id, in));
     }
 
@@ -123,6 +134,7 @@ class ClientiController {
      */
     @PostMapping("/abbonamenti/{id}/termina")
     SchedaClientiService.EsitoTermine termina(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.Termine in) {
+        schede.richiediSchedaCompleta(u);
         return schede.terminaAbbonamento(u, id, in);
     }
 
@@ -141,12 +153,14 @@ class ClientiController {
     @PostMapping("/abbonamenti/{id}/sospensioni")
     @ResponseStatus(HttpStatus.CREATED)
     Map<String, UUID> sospendi(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.NuovaSospensione in) {
+        schede.richiediSchedaCompleta(u);
         return Map.of("id", schede.sospendi(u, id, in));
     }
 
     @PostMapping("/sospensioni/{id}/annulla")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void annullaSospensione(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        schede.richiediSchedaCompleta(u);
         schede.annullaSospensione(u, id);
     }
 
@@ -158,6 +172,7 @@ class ClientiController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void annulla(@AuthenticationPrincipal Utente u, @PathVariable String cosa, @PathVariable UUID id,
                  @RequestBody(required = false) SchedaClientiService.MotivoAnnullo motivo) {
+        schede.richiediSchedaCompleta(u);
         schede.annulla(u, cosa, id, motivo);
     }
 
@@ -165,6 +180,7 @@ class ClientiController {
     @PostMapping("/certificati/{id}/non-valido")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void segnaNonValido(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody SchedaClientiService.NonValido in) {
+        schede.richiediSchedaCompleta(u);
         schede.segnaNonValido(u, id, in);
     }
 
@@ -172,6 +188,7 @@ class ClientiController {
     @DeleteMapping("/certificati/{id}/non-valido")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void togliNonValido(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        schede.richiediSchedaCompleta(u);
         schede.togliNonValido(u, id);
     }
 }

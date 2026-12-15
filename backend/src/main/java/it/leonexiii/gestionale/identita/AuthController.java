@@ -30,9 +30,10 @@ class AuthController {
 
     record LoginRequest(@NotBlank String email, @NotBlank String password) {}
 
-    /** Chi è collegato, con i ruoli e l'unione dei permessi (l'ambito per impianto lo controlla il server). */
+    /** Chi è collegato, con i ruoli, l'unione dei permessi e l'eventuale dispositivo registrato (ADR 0036). */
     record Me(UUID accountId, UUID personaId, String email, String nome, String cognome, List<RuoloDiMe> ruoli,
-              java.util.Set<Permesso> permessi, boolean admin, boolean deveCambiarePassword) {}
+              java.util.Set<Permesso> permessi, boolean admin, boolean deveCambiarePassword,
+              Dispositivi.DispositivoAttivo dispositivo, boolean richiediDispositivoSchedaCompleta) {}
 
     /** Un ruolo dell'utente collegato, con il nome com'è scritto (per la barra laterale). */
     record RuoloDiMe(String ruolo, UUID impiantoId, String nome) {}
@@ -42,21 +43,25 @@ class AuthController {
             .map(r -> new RuoloDiMe(r.ruolo(), r.impiantoId(), ruoliDefiniti.findById(r.ruolo()).map(RuoloDefinito::getNome).orElse(r.ruolo())))
             .toList();
         return new Me(u.accountId(), u.personaId(), u.email(), u.nome(), u.cognome(), ruoli, autorizzazioni.permessi(u),
-            autorizzazioni.admin(u), autorizzazioni.stato(u).deveCambiarePassword());
+            autorizzazioni.admin(u), autorizzazioni.stato(u).deveCambiarePassword(),
+            dispositivi.corrente().orElse(null), dispositivi.richiediDispositivoSchedaCompleta());
     }
 
     private final Autorizzazioni autorizzazioni;
     private final RuoloDefinitoRepository ruoliDefiniti;
     private final AccountService accessi;
+    private final Dispositivi dispositivi;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
     private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
 
     AuthController(Autorizzazioni autorizzazioni, RuoloDefinitoRepository ruoliDefiniti, AccountService accessi,
-                   AuthenticationManager authenticationManager, SecurityContextRepository securityContextRepository) {
+                   Dispositivi dispositivi, AuthenticationManager authenticationManager,
+                   SecurityContextRepository securityContextRepository) {
         this.autorizzazioni = autorizzazioni;
         this.ruoliDefiniti = ruoliDefiniti;
         this.accessi = accessi;
+        this.dispositivi = dispositivi;
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
     }

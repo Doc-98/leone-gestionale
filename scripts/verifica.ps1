@@ -52,7 +52,7 @@ function Invoke-Backend {
     if (Test-Path $surefire) {
       Get-ChildItem $surefire -Filter '*.txt' | ForEach-Object {
         $content = Get-Content $_.FullName -Raw
-        if ($content -match 'FAILURE|ERROR') {
+        if ($content -cmatch 'FAILURE|ERROR') {
           Write-Output "  --- $($_.Name) ---"
           Write-Output ($content.Substring(0, [Math]::Min(2000, $content.Length)))
         }

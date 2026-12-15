@@ -29,9 +29,11 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository repo,
-                                            it.leonexiii.gestionale.identita.Autorizzazioni autorizzazioni) throws Exception {
+                                            it.leonexiii.gestionale.identita.Autorizzazioni autorizzazioni,
+                                            it.leonexiii.gestionale.identita.Dispositivi dispositivi) throws Exception {
         http
             .addFilterAfter(new AccountAttivoFilter(autorizzazioni), org.springframework.security.web.context.SecurityContextHolderFilter.class)
+            .addFilterAfter(new DispositivoFilter(dispositivi), AccountAttivoFilter.class)
             .securityContext(c -> c.securityContextRepository(repo))
             .csrf(c -> c
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())

@@ -74,7 +74,8 @@
   $effect(() => salvaPreferenza('tornello.linea', lineaAperta ? 'aperta' : 'chiusa'));
 
   const nfc = nfcDisponibile();
-  const vedeSchede = $derived(sessione.puo('CLIENTI', 'BRACCIALETTI'));
+  const soloEssenziale = $derived(!sessione.puo('CLIENTI', 'BRACCIALETTI') && sessione.puo('CLIENTI_ESSENZIALE') && !!sessione.utente?.dispositivo);
+  const vedeSchede = $derived(sessione.puo('CLIENTI', 'BRACCIALETTI') || soloEssenziale);
 
   async function caricaGiornata() {
     try {
@@ -164,7 +165,7 @@
   });
   onDestroy(fermaLettura);
 
-  const href = (personaId: string | undefined) => (vedeSchede && personaId ? `#/clienti/${personaId}` : null);
+  const href = (personaId: string | undefined) => (vedeSchede && personaId ? (soloEssenziale ? `#/clienti/${personaId}/essenziale` : `#/clienti/${personaId}`) : null);
   const conti = $derived(giornata?.conteggi);
 </script>
 

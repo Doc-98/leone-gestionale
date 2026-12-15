@@ -4,6 +4,7 @@ import it.leonexiii.gestionale.annullamenti.MotiviAnnullamento;
 import it.leonexiii.gestionale.condiviso.Importi;
 import it.leonexiii.gestionale.condiviso.NonTrovato;
 import it.leonexiii.gestionale.identita.Autorizzazioni;
+import it.leonexiii.gestionale.identita.Dispositivi;
 import it.leonexiii.gestionale.identita.Permesso;
 import it.leonexiii.gestionale.identita.Persone;
 import it.leonexiii.gestionale.identita.Utente;
@@ -76,6 +77,19 @@ class SchedaClientiService {
                   List<StagioneDto> stagioniTesseramento, List<Clienti.GruppoDi> gruppi,
                   List<it.leonexiii.gestionale.notifiche.Posta.EmailBreve> email) {}
 
+    /** Scheda cliente essenziale di Livello 2 (sola lettura su dispositivo registrato, ADR 0003, ADR 0036). */
+    record PersonaEssenziale(UUID id, String nome, String cognome, LocalDate dataNascita, Integer eta, boolean minorenne) {}
+    record CertificatoEssenziale(String stato, String tipo, LocalDate scadenza) {}
+    record TesseramentoEssenziale(boolean valido, String stagione) {}
+    record AbbonamentoEssenziale(UUID id, String tipo, String corso, LocalDate dal, LocalDate al, Integer residui, boolean sospesoOggi) {}
+    record TurnoEssenziale(String corso, int giornoSettimana, java.time.LocalTime inizio, java.time.LocalTime fine) {}
+    record TutoreEssenziale(String nome, String cognome, String relazione, String telefono, boolean delegatoRitiro) {}
+    record SchedaEssenziale(PersonaEssenziale persona, CertificatoEssenziale certificato, TesseramentoEssenziale tesseramento,
+                            List<AbbonamentoEssenziale> abbonamenti, List<TurnoEssenziale> turni, List<TutoreEssenziale> tutori) {}
+
+    record ConsultazioneDto(UUID id, UUID personaId, String personaNome, UUID consultataDaId, String consultataDaNome,
+                            Instant istante, String livello, UUID dispositivoId, String dispositivoNome) {}
+
     record NuoviContatti(String email, String telefono) {}
 
     record NuovoCliente(String nome, String cognome, LocalDate dataNascita) {}
@@ -123,6 +137,7 @@ class SchedaClientiService {
     private final it.leonexiii.gestionale.societa.Societa societa;
     private final Listino listino;
     private final Autorizzazioni autorizzazioni;
+    private final Dispositivi dispositivi;
     private final Pagamenti pagamenti;
     private final MotiviAnnullamento motivi;
     private final it.leonexiii.gestionale.pagamenti.Borsellino borsellino;
@@ -130,13 +145,14 @@ class SchedaClientiService {
     SchedaClientiService(Persone persone, Clienti clienti, Frequenze frequenze, CertificatoRepository certificati, TesseramentoRepository tesseramenti,
                          AbbonamentoRepository abbonamenti, ConsultazioneRepository consultazioni, SospensioneRepository sospensioni,
                          ConsensoRepository consensi, it.leonexiii.gestionale.notifiche.Posta posta, Clock orologio,
-                         it.leonexiii.gestionale.societa.Societa societa, Listino listino, Autorizzazioni autorizzazioni, Pagamenti pagamenti,
-                         it.leonexiii.gestionale.pagamenti.Borsellino borsellino, MotiviAnnullamento motivi) {
+                         it.leonexiii.gestionale.societa.Societa societa, Listino listino, Autorizzazioni autorizzazioni, Dispositivi dispositivi,
+                         Pagamenti pagamenti, it.leonexiii.gestionale.pagamenti.Borsellino borsellino, MotiviAnnullamento motivi) {
         this.motivi = motivi;
         this.borsellino = borsellino;
         this.pagamenti = pagamenti;
         this.listino = listino;
         this.autorizzazioni = autorizzazioni;
+        this.dispositivi = dispositivi;
         this.societa = societa;
         this.consensi = consensi;
         this.posta = posta;
@@ -151,12 +167,19 @@ class SchedaClientiService {
         this.orologio = orologio;
     }
 
-    /** Apre la scheda e registra chi l'ha aperta. */
+    void richiediSchedaCompleta(Utente u) {
+        dispositivi.richiediPerSchedaCompleta(u);
+    }
+
+    /** Apre la scheda completa e registra chi l'ha aperta (e da quale dispositivo, se registrato). */
     @Transactional
     Scheda scheda(Utente u, UUID personaId) {
+        dispositivi.richiediPerSchedaCompleta(u);
         Persone.PersonaScheda p = persona(personaId);
         LocalDate oggi = LocalDate.now(orologio);
-        consultazioni.save(new ConsultazioneScheda(personaId, u.personaId(), orologio.instant()));
+        var disp = dispositivi.corrente().orElse(null);
+        consultazioni.save(new ConsultazioneScheda(personaId, u.personaId(), orologio.instant(), ConsultazioneScheda.COMPLETA,
+            disp == null ? null : disp.id(), disp == null ? null : disp.nome()));
         var tuttiCert = certificati.findByPersonaIdOrderByScadenzaDesc(personaId);
         var tuttiTess = tesseramenti.findByPersonaIdOrderByDalDesc(personaId);
         var tuttiAbb = abbonamenti.findByPersonaIdOrderByDalDesc(personaId);
@@ -203,6 +226,87 @@ class SchedaClientiService {
         return new Scheda(new PersonaDto(p.id(), p.nome(), p.cognome(), p.dataNascita(), eta), persone.anagrafica(personaId),
             persone.contatti(List.of(personaId)).get(personaId), famiglia, cons,
             certDto, tess, abb, annullati, frequenze.turniDi(personaId, oggi), frequenze.attesaDi(personaId), proposta, daProporre, clienti.gruppiDi(personaId), posta.diPersona(personaId, 10));
+    }
+
+    /**
+     * Scheda cliente essenziale di Livello 2 (sola lettura su dispositivo registrato, ADR 0003, ADR 0036).
+     * Espone solo i dati necessari al banco/atrio: nessun importo, pagamento, codice fiscale o nota sensibile.
+     */
+    @Transactional
+    SchedaEssenziale schedaEssenziale(Utente u, UUID personaId) {
+        Dispositivi.DispositivoAttivo disp = dispositivi.richiediPerSchedaEssenziale(u);
+        Persone.PersonaScheda p = persona(personaId);
+        LocalDate oggi = LocalDate.now(orologio);
+        consultazioni.save(new ConsultazioneScheda(personaId, u.personaId(), orologio.instant(), ConsultazioneScheda.ESSENZIALE,
+            disp == null ? null : disp.id(), disp == null ? null : disp.nome()));
+
+        Integer eta = p.dataNascita() == null ? null : Period.between(p.dataNascita(), oggi).getYears();
+        boolean minorenne = eta != null && eta < 18;
+        PersonaEssenziale personaDto = new PersonaEssenziale(p.id(), p.nome(), p.cognome(), p.dataNascita(), eta, minorenne);
+
+        var certAttivi = certificati.findByPersonaIdOrderByScadenzaDesc(personaId).stream()
+            .filter(c -> c.getAnnullatoIl() == null).toList();
+        CertificatoEssenziale certDto;
+        if (certAttivi.isEmpty()) {
+            certDto = new CertificatoEssenziale("MANCANTE", null, null);
+        } else {
+            var valido = certAttivi.stream().filter(c -> c.validoIl(oggi)).findFirst();
+            if (valido.isPresent()) {
+                var c = valido.get();
+                certDto = new CertificatoEssenziale("VALIDO", c.getTipo(), c.getScadenza());
+            } else {
+                var ultimo = certAttivi.getFirst();
+                String stato = ultimo.getNonValidoDal() != null && !oggi.isBefore(ultimo.getNonValidoDal()) ? "NON_VALIDO" : "SCADUTO";
+                certDto = new CertificatoEssenziale(stato, ultimo.getTipo(), ultimo.getScadenza());
+            }
+        }
+
+        var tessAttivi = tesseramenti.findByPersonaIdOrderByDalDesc(personaId).stream()
+            .filter(t -> t.getAnnullatoIl() == null).toList();
+        var tessValido = tessAttivi.stream().filter(t -> t.validoIl(oggi)).findFirst();
+        TesseramentoEssenziale tessDto = tessValido
+            .map(t -> new TesseramentoEssenziale(true, t.getStagione()))
+            .orElseGet(() -> new TesseramentoEssenziale(false, tessAttivi.isEmpty() ? null : tessAttivi.getFirst().getStagione()));
+
+        List<AbbonamentoEssenziale> abbDto = clienti.abbonamentiDi(personaId).stream()
+            .filter(a -> a.validoIl(oggi) && (!a.carnet() || a.residui() > 0))
+            .map(a -> new AbbonamentoEssenziale(a.id(), a.tipo(), a.corso(), a.dal(), a.alEffettivo(),
+                a.carnet() ? a.residui() : null, a.sospesoIl(oggi).isPresent()))
+            .toList();
+
+        List<TurnoEssenziale> turniDto = frequenze.turniDi(personaId, oggi).stream()
+            .map(t -> new TurnoEssenziale(t.corso(), t.giornoSettimana(), t.inizio(), t.fine()))
+            .toList();
+
+        List<TutoreEssenziale> tutoriDto = persone.tutoriDi(personaId).stream()
+            .map(f -> new TutoreEssenziale(f.nome(), f.cognome(), f.relazione(), f.telefono(), f.delegatoRitiro()))
+            .toList();
+
+        return new SchedaEssenziale(personaDto, certDto, tessDto, abbDto, turniDto, tutoriDto);
+    }
+
+    /** Registro cronologico delle consultazioni delle schede cliente (filtrabile per dispositivo e/o persona). */
+    @Transactional(readOnly = true)
+    List<ConsultazioneDto> consultazioni(UUID dispositivoId, UUID personaId, int limite) {
+        int lim = Math.max(1, Math.min(200, limite));
+        var pagina = org.springframework.data.domain.PageRequest.of(0, lim);
+        List<ConsultazioneScheda> righe;
+        if (dispositivoId != null && personaId != null) {
+            righe = consultazioni.findByDispositivoIdAndPersonaIdOrderByIstanteDesc(dispositivoId, personaId, pagina);
+        } else if (dispositivoId != null) {
+            righe = consultazioni.findByDispositivoIdOrderByIstanteDesc(dispositivoId, pagina);
+        } else if (personaId != null) {
+            righe = consultazioni.findByPersonaIdOrderByIstanteDesc(personaId, pagina);
+        } else {
+            righe = consultazioni.findAllByOrderByIstanteDesc(pagina);
+        }
+        var ids = new java.util.HashSet<UUID>();
+        righe.forEach(r -> { ids.add(r.getPersonaId()); ids.add(r.getConsultataDa()); });
+        var nomi = new java.util.HashMap<>(persone.nomiCompleti(ids));
+        return righe.stream().map(r -> new ConsultazioneDto(
+            r.getId(), r.getPersonaId(), nomi.getOrDefault(r.getPersonaId(), "—"),
+            r.getConsultataDa(), nomi.getOrDefault(r.getConsultataDa(), "—"),
+            r.getIstante(), r.getLivello(), r.getDispositivoId(), r.getDispositivoNome())).toList();
     }
 
     @Transactional

@@ -240,6 +240,6 @@ class PromemoriaTest extends ProvaApi {
     }
 
     private static String testoJson(String t) {
-        return "\"" + t.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
+        return "\"" + t.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n") + "\"";
     }
 }
