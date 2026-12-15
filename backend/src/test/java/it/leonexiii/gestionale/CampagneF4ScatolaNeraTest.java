@@ -71,39 +71,7 @@ class CampagneF4ScatolaNeraTest extends ProvaApi {
 
     // ── Aiuti generici ────────────────────────────────────────────────────────────────────────────────────────
 
-    private interface Prova { void esegui() throws Exception; }
-
-    private static String sfx() { return UUID.randomUUID().toString().substring(0, 6); }
-
-    private static LocalDate oggi() { return LocalDate.now(ROMA); }
-
-    private static String js(Object o) {
-        try {
-            return OM.writeValueAsString(o);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static Map<String, Object> m(Object... kv) {
-        Map<String, Object> r = new LinkedHashMap<>();
-        for (int i = 0; i < kv.length; i += 2) r.put((String) kv[i], kv[i + 1]);
-        return r;
-    }
-
-    private static List<Map<String, Object>> mappe(HttpResponse<String> r) { return lista(r).stream().map(ProvaApi::mappa).toList(); }
-
-    private static Map<String, Object> ok(HttpResponse<String> r) {
-        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
-        return json(r);
-    }
-
-    private static Map<String, Object> creato(HttpResponse<String> r) {
-        assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
-        return json(r);
-    }
-
-    private static void assertErrore(HttpResponse<String> r, int stato, String codice) {
+    protected static void assertErrore(HttpResponse<String> r, int stato, String codice) {
         assertThat(r.statusCode()).as(r.body()).isEqualTo(stato);
         if (codice != null) assertThat(json(r)).as(r.body()).containsEntry("codice", codice);
         String[] righe = String.valueOf(json(r).get("detail")).split("\n");
@@ -113,10 +81,6 @@ class CampagneF4ScatolaNeraTest extends ProvaApi {
             assertThat(righe[0].indexOf(':')).as("l'attacco non e vuoto: " + r.body()).isGreaterThan(0);
         }
         assertThat(righe[1]).as(r.body()).isNotBlank();
-    }
-
-    private static void assert403(HttpResponse<?> r) {
-        assertThat(r.statusCode()).as(String.valueOf(r.body())).isEqualTo(403);
     }
 
     private static int num(Object o) { return ((Number) o).intValue(); }
