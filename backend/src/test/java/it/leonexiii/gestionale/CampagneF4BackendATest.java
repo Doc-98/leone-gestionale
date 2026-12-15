@@ -60,25 +60,7 @@ class CampagneF4BackendATest extends ProvaApi {
     @Autowired
     AmbienteDiProva.RateCatturate rate;
 
-    private static String sfx() { return UUID.randomUUID().toString().substring(0, 5); }
-
-    private static LocalDate oggi() { return LocalDate.now(ROMA); }
-
     private Utente utente(String email) { return (Utente) utenti.loadUserByUsername(email); }
-
-    private static String js(Object o) {
-        try {
-            return OM.writeValueAsString(o);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static Map<String, Object> m(Object... kv) {
-        Map<String, Object> r = new LinkedHashMap<>();
-        for (int i = 0; i < kv.length; i += 2) r.put((String) kv[i], kv[i + 1]);
-        return r;
-    }
 
     /** Stagione in un anno lontano e casuale, mai con il 1° settembre di mercoledì: {id, dal, al}. */
     private String[] stagione(ClientApi admin) throws Exception {

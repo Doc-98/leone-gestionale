@@ -92,6 +92,10 @@ Claude e Antigravity condividono questo file, `docs/regole-dominio.md`, il desig
 - **Test incrociati sullo stesso branch:** ogni lavoro grande ha un brief in `docs/brief/<funzione>.md`. Chi implementa
   scrive **«pronto per i test»** nell'issue #68 e **non fa altri push** finché i test non ci sono. Chi scrive i test fa
   `git pull --ff-only`, legge solo brief e ADR, e committa solo file di test.
+- **Riconciliazione dei test:** i file temporanei di specifica (`*.specifica*.test.ts`, `*Specifica*Test.java`) servono
+  a validare la PR in scatola nera; prima del merge (o subito dopo) si portano i casi limite unici nel file di test
+  canonico del modulo/componente e si elimina il file temporaneo. Niente file di test intestati a lotti o date
+  (es. `*Lotto3*`, `*accessi4*`, `DecisioniDelCinqueDicembreTest`): ogni nuovo caso va nel file del dominio o componente.
 - **Revisione incrociata:** per PR grandi o delicate (soldi, cassa, privacy, campagne), la revisione la fa l'agente
   opposto a chi ha scritto il codice.
 - **PR e merge su `main`:** aprire una pull request quando l'utente lo chiede. Con la protezione di `main` attiva su

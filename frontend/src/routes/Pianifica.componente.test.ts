@@ -16,7 +16,7 @@ const turno = (id: string, persona: Turno['persona']): Turno => ({
   postazione: 'Spogliatoio M · Postazione 1', stato: 'PIANIFICATO', note: null, persona,
 });
 
-const larga0 = schermo.larga;
+const schermo0 = { larga: schermo.larga, media: schermo.media, telefono: schermo.telefono };
 beforeEach(() => {
   sessione.utente = utente;
   sessione.pronto = true;
@@ -30,7 +30,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   localStorage.clear();
-  schermo.larga = larga0;
+  Object.assign(schermo, schermo0);
 });
 
 const tile = (nome: string) => [...document.querySelectorAll('.riep .tile')].find((t) => t.querySelector('.lbl')?.textContent === nome) as HTMLElement;
@@ -379,5 +379,69 @@ describe('Pianificazione – titoli delle card e testi corti (blocco 7, lotto 3)
     expect(within(intesta).getByRole('button', { name: 'Spiega le ore della settimana' })).toBeInTheDocument();
     // il titolo sta su una riga, accanto alla «i»: niente a capo
     expect(ore).toHaveClass('nowrap');
+  });
+});
+
+describe('Pianificazione – tablet', () => {
+  beforeEach(() => {
+    Object.assign(schermo, { larga: false, media: true, telefono: false });
+  });
+
+  it('mostra la griglia per postazione, non la lista del giorno', async () => {
+    render(Pianifica);
+    expect(await screen.findByRole('grid', { name: 'Turni della settimana per postazione' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Giorno' })).toBeNull();
+  });
+
+  it('ha le tre viste nella barra e «Genera un mese» nel «⋯»', async () => {
+    render(Pianifica);
+    const vista = await screen.findByRole('group', { name: 'Come vedere la settimana' });
+    expect(within(vista).getAllByRole('button').map((b) => b.textContent)).toEqual(['Per postazione', 'Per persona', 'Pianta']);
+    await fireEvent.click(screen.getByRole('button', { name: 'Altre azioni' }));
+    expect(await screen.findByRole('menuitem', { name: /Genera un mese/ })).toBeInTheDocument();
+  });
+
+  it('il turno si apre in un foglio (dialogo), non nel pannello a lato', async () => {
+    render(Pianifica);
+    await fireEvent.click(await screen.findByRole('button', { name: /Spogliatoio M · Postazione 1, .*scoperto/ }));
+    const foglio = await screen.findByRole('dialog');
+    expect(foglio).toHaveAccessibleName(/^Assegna il turno di /);
+    expect(document.querySelector('aside.lato-p')).toBeNull();
+    await fireEvent.click(within(foglio).getByRole('button', { name: 'Chiudi' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('«Da sistemare» sta sotto la griglia', async () => {
+    render(Pianifica);
+    await screen.findByRole('grid');
+    expect(await screen.findByRole('heading', { name: 'Da sistemare' })).toBeInTheDocument();
+  });
+
+  it('sotto i 768 px resta la lista del giorno', async () => {
+    Object.assign(schermo, { media: false, telefono: true });
+    render(Pianifica);
+    expect(await screen.findByRole('group', { name: 'Giorno' })).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).toBeNull();
+  });
+
+  it('dopo l\'assegnazione il foglio si chiude e il messaggio sta sopra la griglia', async () => {
+    vi.spyOn(api, 'modificaTurno').mockResolvedValue(turno('t1', { id: 'l', nome: 'Luca Bianchi' }));
+    render(Pianifica);
+    await fireEvent.click(await screen.findByRole('button', { name: /Spogliatoio M · Postazione 1, .*scoperto/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Assegna a Luca Bianchi' }));
+    const stato = await screen.findByText('Assegnato a Luca Bianchi.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const colonna = stato.closest('.princ')!;
+    expect(colonna.querySelector('[role="grid"]')).not.toBeNull();
+    expect(colonna.firstElementChild!.contains(stato)).toBe(true);
+  });
+
+  it('Esc chiude il foglio e il fuoco torna al blocco del turno nella griglia', async () => {
+    render(Pianifica);
+    await fireEvent.click(await screen.findByRole('button', { name: /Spogliatoio M · Postazione 1, .*scoperto/ }));
+    await screen.findByRole('dialog');
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-blocco', 't1'));
   });
 });

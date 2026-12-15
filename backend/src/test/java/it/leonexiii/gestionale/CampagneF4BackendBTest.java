@@ -40,29 +40,6 @@ class CampagneF4BackendBTest extends ProvaApi {
     @Autowired
     ScadenzeCampagne scadenze;
 
-    private static String sfx() { return UUID.randomUUID().toString().substring(0, 5); }
-
-    private static LocalDate oggi() { return LocalDate.now(ROMA); }
-
-    private static String js(Object o) {
-        try {
-            return OM.writeValueAsString(o);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static Map<String, Object> m(Object... kv) {
-        Map<String, Object> r = new LinkedHashMap<>();
-        for (int i = 0; i < kv.length; i += 2) r.put((String) kv[i], kv[i + 1]);
-        return r;
-    }
-
-    private static Map<String, Object> ok(HttpResponse<String> r) {
-        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
-        return json(r);
-    }
-
     private static void errore(HttpResponse<String> r, int stato, String codice) {
         assertThat(r.statusCode()).as(r.body()).isEqualTo(stato);
         if (codice != null) assertThat(json(r)).as(r.body()).containsEntry("codice", codice);

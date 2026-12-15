@@ -2,197 +2,39 @@ package it.leonexiii.gestionale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import it.leonexiii.gestionale.campagne.ScadenzeCampagne;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.http.HttpResponse;
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Campagne di iscrizione, fase 1 (ADR 0026), scritte dalla specifica (brief e contratto dell'API) e non
- * dall'implementazione: macchina degli stati, preparazione dagli esiti, iscrizioni di provenienza, posti, durata,
- * invio, scadenza automatica, ripristino, iscrizione e prezzo in proporzione, permessi per impianto, periodi,
- * posti tenuti, riconferma tardiva, gruppi.
- *
- * Ogni test crea la sua stagione (anno lontano e casuale), i suoi corsi e le sue persone inventate. Le regole che
- * cambia (permessi dei ruoli, impostazioni della societa) le rimette com'erano. I test sulla scadenza lavorano con
- * l'orologio nel passato, cosi la scadenza automatica (che vale per tutte le campagne) non tocca i dati degli altri.
+ * Campagne di iscrizione, fase 1 (ADR 0026): macchina degli stati, preparazione dagli esiti, iscrizioni di provenienza,
+ * posti, durata, invio, scadenza automatica, ripristino, iscrizione e prezzo in proporzione, permessi per impianto,
+ * periodi, posti tenuti, riconferma tardiva, gruppi e casi di revisione.
  */
 @SuppressWarnings("unchecked")
-class CampagneF1SpecificaTest extends ProvaApi {
+class CampagneRiconfermeTest extends ProvaCampagne {
 
-    static final String IMPIANTO = "00000000-0000-0000-0000-0000000000b1";
-    static final String CORSIA_4 = "00000000-0000-0000-0000-000000000104";
-    static final String VASCA_PICCOLA = "00000000-0000-0000-0000-0000000000c2";
-    static final String CORSIA_5 = "00000000-0000-0000-0000-000000000105";
-    static final String SEDE = "00000000-0000-0000-0000-0000000000a1";
-    static final String DISCIPLINA = "00000000-0000-0000-0000-0000000000d1";
-    static final String ALUNNI = "00000000-0000-0000-0000-000000000901";
-    static final ZoneId ROMA = ZoneId.of("Europe/Rome");
-    static final Random CASO = new Random();
-    static final AtomicInteger ORARIO = new AtomicInteger(CASO.nextInt(64));
-    static final Map<String, String> NOMI_CORSI = new HashMap<>();
-
-    @Autowired
-    JdbcTemplate db;
-    @Autowired
-    AmbienteDiProva.CasellaFinta casella;
-    @Autowired
-    ScadenzeCampagne scadenze;
-
-    ClientApi coord, segr, admin;
-
-    @BeforeEach
-    void entro() throws Exception {
-        coord = come("coordinatore@demo.leone");
-        segr = come("segreteria@demo.leone");
-        admin = come("admin@demo.leone");
-    }
-
-    // ── Aiuti generici ────────────────────────────────────────────────────────────────────────────────────────
-
-    private interface Prova { void esegui() throws Exception; }
-
-    private static String sfx() { return UUID.randomUUID().toString().substring(0, 6); }
-
-    private static LocalDate oggi() { return LocalDate.now(ROMA); }
+    // ── Aiuti specifici della fase 1 ──────────────────────────────────────────────────────────────────────────
 
     private static String s(String v) { return v == null ? "null" : "\"" + v + "\""; }
 
-    private static String ids(String... v) { return Arrays.stream(v).map(CampagneF1SpecificaTest::s).collect(Collectors.joining(",")); }
+    private static String ids(String... v) { return Arrays.stream(v).map(CampagneRiconfermeTest::s).collect(Collectors.joining(",")); }
 
-    private static List<Map<String, Object>> mappe(HttpResponse<String> r) { return lista(r).stream().map(ProvaApi::mappa).toList(); }
+    private String corso(String nome, String successivo) throws Exception { return corsoCon(nome, successivo); }
 
-    private static Map<String, Object> ok(HttpResponse<String> r) {
-        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
-        return json(r);
-    }
+    private String turnoA(String corso, int giorno, String inizio, Integer posti) throws Exception { return turnoGiorno(corso, giorno, inizio, posti); }
 
-    private static Map<String, Object> creato(HttpResponse<String> r) {
-        assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
-        return json(r);
-    }
-
-    /** Errore con il suo stato, il codice (se il contratto lo da) e il messaggio su due righe con l'attacco prima dei due punti. */
-    private static void assertErrore(HttpResponse<String> r, int stato, String codice) {
-        assertThat(r.statusCode()).as(r.body()).isEqualTo(stato);
-        if (codice != null) assertThat(json(r)).as(r.body()).containsEntry("codice", codice);
-        String[] righe = String.valueOf(json(r).get("detail")).split("\n");
-        assertThat(righe).as(r.body()).hasSize(2);
-        assertThat(righe[0].indexOf(':')).as("l'attacco non e vuoto: " + r.body()).isGreaterThan(0);
-        assertThat(righe[1]).as(r.body()).isNotBlank();
-    }
-
-    private static void assert403(HttpResponse<String> r) {
-        assertThat(r.statusCode()).as(r.body()).isEqualTo(403);
-    }
-
-    private static void assertDate(Object valore, LocalDate atteso) {
-        assertThat(String.valueOf(valore)).isEqualTo(atteso.toString());
-    }
-
-    /**
-     * Toglie un permesso a un ruolo, esegue, e alla fine lo rimette. CAMBIATO (backend): passa dall'API dei ruoli (non da un
-     * delete sul database), cosi la cache dei permessi si svuota.
-     */
-    private void senzaPermesso(String ruolo, String permesso, Prova p) throws Exception {
-        var r = elenco(json(admin.get("/api/ruoli")).get("ruoli")).stream().filter(x -> ruolo.equals(x.get("codice"))).findFirst().orElseThrow();
-        List<String> prima = new ArrayList<>((List<String>) r.get("permessi"));
-        assertThat(prima).as("«" + ruolo + "» deve avere «" + permesso + "» di partenza").contains(permesso);
-        List<String> senza = prima.stream().filter(x -> !x.equals(permesso)).toList();
-        modificaPermessi(ruolo, r, senza);
-        try {
-            p.esegui();
-        } finally {
-            modificaPermessi(ruolo, r, prima);
-        }
-    }
-
-    private void modificaPermessi(String ruolo, Map<String, Object> r, List<String> permessi) throws Exception {
-        Map<String, Object> corpo = new java.util.LinkedHashMap<>();
-        corpo.put("nome", r.get("nome"));
-        corpo.put("descrizione", r.get("descrizione"));
-        corpo.put("permessi", permessi);
-        var risposta = admin.put("/api/ruoli/" + ruolo, new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(corpo));
-        assertThat(risposta.statusCode()).as(risposta.body()).isEqualTo(204);
-    }
-
-    // ── Stagioni, periodi, corsi, turni, persone, iscrizioni ──────────────────────────────────────────────────
-
-    private record Stag(String id, LocalDate dal, LocalDate al) {}
-
-    /** CAMBIATO (backend): l'ultima stagione creata; i turni di prova valgono solo dentro di lei, così non toccano gli altri test. */
-    private static Stag ULTIMA;
-
-    /** Una stagione nuova in un anno lontano: 364 giorni, cioe 52 settimane esatte. */
-    private Stag stagione() throws Exception {
-        for (int i = 0; i < 60; i++) {
-            // CAMBIATO (backend): intervallo di anni ampio (con 60 anni le stagioni di prova si esaurivano) e mai un 1° settembre
-            // di mercoledì: in quel giorno le fasce della demo sono a 5 corsie e le corsie 4 e 5 (a 6) non si possono scegliere.
-            int anno = 2031 + CASO.nextInt(6000);
-            LocalDate dal = LocalDate.of(anno, 9, 1), al = dal.plusDays(363);
-            if (dal.getDayOfWeek() == java.time.DayOfWeek.WEDNESDAY) continue;
-            var r = admin.post("/api/stagioni", "{\"nome\":\"Prova " + anno + "-" + sfx() + "\",\"dal\":\"" + dal + "\",\"al\":\"" + al + "\",\"quota\":35}");
-            if (r.statusCode() == 201) return ULTIMA = new Stag((String) json(r).get("id"), dal, al);
-            assertThat(r.statusCode()).as(r.body()).isEqualTo(409);
-        }
-        throw new AssertionError("Nessun anno libero per una stagione di prova");
-    }
-
-    private String periodo(Stag st, String nome, LocalDate dal, LocalDate al) throws Exception {
-        return creaId(admin, "/api/stagioni/" + st.id() + "/periodi", "{\"nome\":\"" + nome + "\",\"dal\":\"" + dal + "\",\"al\":\"" + al + "\"}");
-    }
-
-    private String corso(String nome, String successivo) throws Exception {
-        String n = nome + " " + sfx();
-        String id = creaId(coord, "/api/corsi", "{\"impiantoId\":\"" + IMPIANTO + "\",\"nome\":\"" + n + "\",\"tipo\":\"SCUOLA_NUOTO\""
-            + (successivo == null ? "" : ",\"livelloSuccessivoId\":\"" + successivo + "\"") + "}");
-        NOMI_CORSI.put(id, n);
-        return id;
-    }
-
-    private String turnoA(String corso, int giorno, String inizio, Integer posti) throws Exception {
-        String fine = LocalTime.parse(inizio).plusMinutes(10).toString();
-        int n = ORARIO.getAndIncrement();
-        var r = crea(coord, "/api/corsi/" + corso + "/lezioni", "{\"giornoSettimana\":" + giorno + ",\"inizio\":\"" + inizio + "\",\"fine\":\"" + fine
-            + "\",\"validaDal\":\"" + (ULTIMA == null ? "2026-01-04" : ULTIMA.dal().toString()) + "\"" + (ULTIMA == null ? "" : ",\"validaAl\":\"" + ULTIMA.al() + "\"") + ",\"spazi\":[\"" + VASCA_PICCOLA /* CAMBIATO (backend): una vasca che gli altri test non toccano (le fasce della vasca grande restano loro) */ + "\"]" + (posti == null ? "" : ",\"posti\":" + posti) + "}");
-        return (String) mappa(r.get("valore")).get("id");
-    }
-
-    /** Un turno in un orario sempre diverso (minuti di 15 in 15). */
-    private String turno(String corso, int giorno, Integer posti) throws Exception {
-        int n = ORARIO.getAndIncrement();
-        String ora = String.format("%02d:%02d", 6 + (n / 4) % 16, (n % 4) * 15);
-        return turnoA(corso, giorno, ora, posti);
-    }
-
-    private String persona(String nome) throws Exception { return persona(nome, "Provacampagna"); }
-
-    private String persona(String nome, String cognome) throws Exception {
-        return creaId(segr, "/api/clienti", "{\"nome\":\"" + nome + "\",\"cognome\":\"" + cognome + "\",\"dataNascita\":\"2016-05-01\"}");
-    }
-
-    private String iscrivi(String turno, String persona, LocalDate dal) throws Exception {
-        return (String) crea(segr, "/api/lezioni/" + turno + "/iscritti", "{\"personaId\":\"" + persona + "\",\"dal\":\"" + dal + "\"}").get("iscrizioneId");
-    }
-
-    private String iscriviOggiMenoTrenta(String turno, String persona) throws Exception { return iscrivi(turno, persona, oggi().minusDays(30)); }
+    private String turno(String corso, int giorno, Integer posti) throws Exception { return turnoGiorno(corso, giorno, posti); }
 
     private Map<String, Object> iscrittoIl(String turno, String persona, LocalDate data) throws Exception {
         return elenco(elencoIscritti(turno, data).get("iscritti")).stream().filter(i -> persona.equals(i.get("personaId"))).findFirst().orElse(null);
@@ -201,25 +43,11 @@ class CampagneF1SpecificaTest extends ProvaApi {
     private Map<String, Object> elencoIscritti(String turno, LocalDate data) throws Exception {
         return ok(segr.get("/api/lezioni/" + turno + "/iscritti?data=" + data));
     }
-
-    private void esito(String turno, String persona, String esito) throws Exception {
-        ok(coord.put("/api/livelli/turni/" + turno + "/esiti", "{\"esiti\":[{\"personaId\":\"" + persona + "\",\"esito\":\"" + esito + "\"}]}"));
-    }
-
-    private void conEmail(String persona, String email) throws Exception {
-        assertThat(segr.put("/api/clienti/" + persona + "/contatti", "{\"email\":\"" + email + "\"}").statusCode()).isEqualTo(200);
-    }
-
-    private void tutore(String figlio, String nome, String email, boolean comunicazioni) throws Exception {
-        creaId(segr, "/api/clienti/" + figlio + "/tutori", "{\"nome\":\"" + nome + "\",\"cognome\":\"Tutoreprova\",\"email\":\"" + email
-            + "\",\"relazione\":\"MADRE\",\"comunicazioni\":" + comunicazioni + "}");
-    }
-
     // ── Campagne ──────────────────────────────────────────────────────────────────────────────────────────────
 
     private static final String BASE = ",\"durataRiconferma\":7,\"scadenzaAutomatica\":true";
 
-    private Map<String, Object> campagna(Stag st, String periodoId, String extra, String... corsi) throws Exception {
+    private Map<String, Object> campagna(Stg st, String periodoId, String extra, String... corsi) throws Exception {
         return creato(coord.post("/api/campagne", "{\"nome\":\"Campagna " + sfx() + "\",\"impiantoId\":\"" + IMPIANTO + "\",\"stagioneId\":\"" + st.id()
             + "\",\"periodoId\":" + s(periodoId) + ",\"corsi\":[" + ids(corsi) + "]" + extra + "}"));
     }
@@ -324,7 +152,7 @@ class CampagneF1SpecificaTest extends ProvaApi {
     // ── Una scena di prova: un corso con un turno, persone iscritte che continuano, campagna con periodo ──────
 
     private static final class Scena {
-        Stag st;
+        Stg st;
         LocalDate dal, al;
         String periodo, corso, turno, camp;
         final List<String> persone = new ArrayList<>();
@@ -573,7 +401,7 @@ class CampagneF1SpecificaTest extends ProvaApi {
 
     /** Il mondo dell'anteprima: Giallo (due turni) -> Verde; Arancio -> Rosso (fuori campagna). */
     private static final class Livelli {
-        Stag st; String periodo, giallo, verde, arancio, rosso, tG, tG2, tV, tA, camp;
+        Stg st; String periodo, giallo, verde, arancio, rosso, tG, tG2, tV, tA, camp;
         String p1, p2, p3, p4, p5, p6, p7, p8, i1, i2, i3, i4, i5, i6, i7, i8;
     }
 
@@ -1167,7 +995,7 @@ class CampagneF1SpecificaTest extends ProvaApi {
     // ═══ Prezzo in proporzione e vendita dell'abbonamento ═══════════════════════════════════════════════════════
 
     private static final class Prezzi {
-        Stag st; String periodo, corso, turno, camp, offerta, p, q, ip, iq;
+        Stg st; String periodo, corso, turno, camp, offerta, p, q, ip, iq;
     }
 
     /** Un corso con offerta da 500 € (450 € per gli alunni), riduzione tardiva del 30% dal decimo giorno e due rate. */
@@ -2128,5 +1956,79 @@ class CampagneF1SpecificaTest extends ProvaApi {
         assertThat(elenco).extracting(x -> x.get("campagnaId")).containsExactly(k2, k1);
         assertThat(elenco.getFirst()).containsEntry("campagnaStato", "BOZZA").containsEntry("personaId", p);
         assertThat(segr.get("/api/persone/" + nessuna + "/richieste-campagne").body()).isEqualTo("[]");
+    }
+    // ═══ Revisione: posti dopo l'iscrizione, iscrizioni future e blocco eliminazione turno ═══════════════════
+
+    private int postiTenutiTurno(String turno, LocalDate giorno) throws Exception {
+        return num(ok(segr.get("/api/lezioni/" + turno + "/iscritti?data=" + giorno)).get("postiTenuti"));
+    }
+
+    @Test
+    void chiESiIscrittaDallaCampagnaENonTienePiuIlPostoSeSiRitira() throws Exception {
+        Stg st = stagione();
+        String p1 = periodo(st, "1° periodo", st.dal(), st.dal().plusDays(99));
+        String c = corso("Rev corso", null);
+        String t = turno(c, st, 1);
+        String pers = persona("Rev" + sfx(), "Provarevisione");
+        String isc = iscriviOggiMenoTrenta(t, pers);
+        String camp = (String) campagna(st, p1, BASE, c).get("id");
+        apri(camp);
+        prepara(camp, voce(isc, c));
+        String req = (String) riga(camp, pers).get("id");
+        LocalDate dopo = st.dal().plusDays(7);
+        assertThat(postiTenutiTurno(t, dopo)).isEqualTo(1);
+        var d = ok(segr.post("/api/campagne/richieste/" + req + "/risposta", "{\"esito\":\"CONFERMA\",\"canale\":\"SPORTELLO\",\"iscrivi\":{\"turni\":[\"" + t + "\"],\"soprannumero\":false,\"abbonamento\":null}}"));
+        assertThat(d).containsEntry("stato", "ISCRITTA");
+        assertThat(postiTenutiTurno(t, dopo)).isZero();
+        var termina = segr.post("/api/iscrizioni/" + d.get("iscrizioneId") + "/termina", "{\"al\":\"" + st.dal() + "\"}");
+        assertThat(termina.statusCode()).as(termina.body()).isIn(200, 204);
+        assertThat(postiTenutiTurno(t, dopo)).isZero();
+        var posti = elenco(lista(segr.get("/api/campagne/" + camp + "/posti?corsoId=" + c)));
+        var rigaTurno = posti.stream().filter(x -> t.equals(x.get("lezioneId"))).findFirst().orElseThrow();
+        assertThat(rigaTurno).containsEntry("posti", 1);
+    }
+
+    @Test
+    void iscrivereDallaCampagnaConUnaIscrizioneFuturaSulloStessoTurnoNonVaInConflitto() throws Exception {
+        Stg st = stagione();
+        String p1 = periodo(st, "1° periodo", st.dal(), st.dal().plusDays(99));
+        periodo(st, "2° periodo", st.dal().plusDays(110), st.dal().plusDays(200));
+        String c = corso("Rev corso", null);
+        String t = turno(c, st, 5);
+        String pers = persona("Rev" + sfx(), "Provarevisione");
+        String isc = iscriviOggiMenoTrenta(t, pers);
+        String camp = (String) campagna(st, p1, BASE, c).get("id");
+        apri(camp);
+        prepara(camp, voce(isc, c));
+        String req = (String) riga(camp, pers).get("id");
+        String futura = iscrivi(t, pers, st.dal().plusDays(110));
+        assertThat(futura).isNotNull();
+        var d = ok(segr.post("/api/campagne/richieste/" + req + "/risposta", "{\"esito\":\"CONFERMA\",\"canale\":\"SPORTELLO\",\"iscrivi\":{\"turni\":[\"" + t + "\"],\"soprannumero\":false,\"abbonamento\":null}}"));
+        assertThat(d).containsEntry("stato", "ISCRITTA");
+        assertThat(elenco(elencoIscritti(t, st.dal().plusDays(5)).get("iscritti"))).extracting(x -> x.get("personaId")).contains(pers);
+        assertThat(elenco(elencoIscritti(t, st.dal().plusDays(105)).get("iscritti"))).extracting(x -> x.get("personaId")).doesNotContain(pers);
+    }
+
+    @Test
+    void unTurnoUsatoDalleRichiesteDiUnaCampagnaNonSiEliminaConUnMessaggioChiaro() throws Exception {
+        Stg st = stagione();
+        String p1 = periodo(st, "1° periodo", st.dal(), st.dal().plusDays(99));
+        String c = corso("Rev corso", null);
+        String t = turno(c, st, 5);
+        String pers = persona("Rev" + sfx(), "Provarevisione");
+        String isc = iscriviOggiMenoTrenta(t, pers);
+        String camp = (String) campagna(st, p1, BASE, c).get("id");
+        apri(camp);
+        prepara(camp, voce(isc, c));
+        String futuro = turno(c, st, 5);
+        String req = (String) riga(camp, pers).get("id");
+        ok(segr.post("/api/campagne/richieste/" + req + "/risposta", "{\"esito\":\"CONFERMA\",\"canale\":\"SPORTELLO\",\"turni\":[\"" + futuro + "\"]}"));
+        var elimina = coord.delete("/api/lezioni/" + futuro);
+        assertThat(elimina.statusCode()).as(elimina.body()).isEqualTo(409);
+        String[] righe = String.valueOf(json(elimina).get("detail")).split("\n");
+        assertThat(righe).hasSize(2);
+        assertThat(righe[0]).startsWith("Non si può eliminare:").contains("campagna");
+        String libero = turno(c, st, 5);
+        assertThat(coord.delete("/api/lezioni/" + libero).statusCode()).isIn(200, 204);
     }
 }

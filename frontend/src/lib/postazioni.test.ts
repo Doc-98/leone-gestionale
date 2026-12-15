@@ -3,20 +3,26 @@ import { sessione } from './sessione.svelte';
 import { PERMESSI_MANSIONI, conseguenzeConSenzaGruppi, coordinatoriCheRestanoSenzaGruppi, nomeNellArea, ordineConArea, rigaSenzaGruppi, sottoPostazione, testoEliminata, testoMansioneEliminata } from './postazioni';
 
 describe('postazioni', () => {
-  it('nomeNellArea taglia al primo « · »', () => {
+  it('nomeNellArea taglia al primo « · » e toglie gli spazi ai lati', () => {
     expect(nomeNellArea('Spogliatoio M · Postazione 1')).toBe('Postazione 1');
-    expect(nomeNellArea('Atrio')).toBe('Atrio');
+    expect(nomeNellArea('Spogliatoio M ·   Postazione 1  ')).toBe('Postazione 1');
+    expect(nomeNellArea('  Atrio ')).toBe('Atrio');
     expect(nomeNellArea('A · B · C')).toBe('B · C');
   });
   it('sottoPostazione', () => {
     expect(sottoPostazione({ oreSettimanali: 20 }, 'Spogliatoio maschile')).toBe('20 h da coprire · Spogliatoio maschile');
-    expect(sottoPostazione({ oreSettimanali: 7.5 }, '')).toBe('7,5 h da coprire');
+    expect(sottoPostazione({ oreSettimanali: 7.5 }, 'Spogliatoio femminile')).toBe('7,5 h da coprire · Spogliatoio femminile');
+    expect(sottoPostazione({ oreSettimanali: 12.25 }, '')).toBe('12,25 h da coprire');
     expect(sottoPostazione({ oreSettimanali: null }, 'Atrio')).toBe('Atrio');
     expect(sottoPostazione({ oreSettimanali: null }, '')).toBe('');
   });
-  it('ordineConArea lascia ferme le altre', () => {
-    const tutte = [{ id: 'c', ordine: 3 }, { id: 'a', ordine: 1 }, { id: 'b', ordine: 2 }, { id: 'd', ordine: 4 }];
+  it('ordineConArea segue `ordine`, lascia ferme le altre, non muta gli argomenti', () => {
+    const tutte = [{ id: 'c', ordine: 30 }, { id: 'a', ordine: 10 }, { id: 'b', ordine: 20 }, { id: 'd', ordine: 40 }];
+    const copia = JSON.parse(JSON.stringify(tutte));
     expect(ordineConArea(tutte, ['d', 'a'])).toEqual(['d', 'b', 'c', 'a']);
+    expect(ordineConArea(tutte, ['c', 'b'])).toEqual(['a', 'c', 'b', 'd']);
+    expect(ordineConArea(tutte, ['b'])).toEqual(['a', 'b', 'c', 'd']);
+    expect(tutte).toEqual(copia);
     expect(() => ordineConArea(tutte, ['x', 'a'])).toThrow();
     expect(() => ordineConArea(tutte, ['a', 'a'])).toThrow();
   });
@@ -25,6 +31,8 @@ describe('postazioni', () => {
     expect(testoEliminata('X', 1)).toBe('«X» eliminata: il suo turno resta nello storico.');
     expect(testoEliminata('X', 1200)).toBe('«X» eliminata: i suoi 1.200 turni restano nello storico.');
     expect(testoEliminata('X', 0, false)).toBe('«X» eliminato.');
+    expect(testoEliminata('X', 1, false)).toBe('«X» eliminato: il suo turno resta nello storico.');
+    expect(testoEliminata('X', 840, false)).toBe('«X» eliminato: i suoi 840 turni restano nello storico.');
   });
   it('testoMansioneEliminata', () => {
     expect(testoMansioneEliminata('Istruttori', 4, 840)).toBe('«Istruttori» eliminata con le sue 4 postazioni: i suoi 840 turni restano nello storico.');
