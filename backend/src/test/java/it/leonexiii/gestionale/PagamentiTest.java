@@ -151,4 +151,26 @@ class PagamentiTest extends ProvaApi {
         var spento = admin.put("/api/pagamenti/metodi/" + nuovo.get("id"), "{\"nome\":\"Buono welfare\",\"attivo\":false}");
         assertThat(json(spento)).containsEntry("attivo", false).containsEntry("daIncassare", true);
     }
+
+    /** Il conto dice il legame di ogni familiare (ADR 0035): assistito per i figli, tutore e fratello per il figlio. */
+    @Test
+    void ilContoDiceIlLegameDiOgniFamiliare() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        String mamma = creaId(segr, "/api/clienti", "{\"nome\":\"Mamma\",\"cognome\":\"Legami\"}");
+        String figlio = creaId(segr, "/api/clienti", "{\"nome\":\"Figlio\",\"cognome\":\"Legami\",\"dataNascita\":\"2018-03-03\"}");
+        String sorella = creaId(segr, "/api/clienti", "{\"nome\":\"Sorella\",\"cognome\":\"Legami\",\"dataNascita\":\"2016-04-04\"}");
+        creaId(segr, "/api/clienti/" + figlio + "/tutori", "{\"tutoreId\":\"" + mamma + "\",\"relazione\":\"MADRE\"}");
+        creaId(segr, "/api/clienti/" + sorella + "/tutori", "{\"tutoreId\":\"" + mamma + "\",\"relazione\":\"MADRE\"}");
+
+        // la mamma è tutrice: i figli sono «assistiti»
+        var contoMamma = elenco(conto(segr, mamma).get("famiglia"));
+        assertThat(contoMamma).hasSize(2).allSatisfy(f -> assertThat(f).containsEntry("legame", "ASSISTITO").containsKey("relazione"));
+        assertThat(contoMamma).extracting(f -> f.get("personaId")).containsExactlyInAnyOrder(figlio, sorella);
+
+        // il figlio ha la mamma come tutrice e la sorella come sorella
+        var contoFiglio = elenco(conto(segr, figlio).get("famiglia"));
+        assertThat(contoFiglio).hasSize(2);
+        assertThat(contoFiglio.stream().filter(f -> mamma.equals(f.get("personaId"))).findFirst().orElseThrow()).containsEntry("legame", "TUTORE");
+        assertThat(contoFiglio.stream().filter(f -> sorella.equals(f.get("personaId"))).findFirst().orElseThrow()).containsEntry("legame", "FRATELLO");
+    }
 }

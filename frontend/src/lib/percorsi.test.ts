@@ -45,23 +45,33 @@ describe('costruisciPercorsi', () => {
     expect(adulti.titolo).toBe('Adulti · base → Adulti · alto');
     expect(adulti.titoloBreve).toBe('Adulti');
     expect(pesci.titoloBreve).toBe(pesci.titolo);
+    const diverse = costruisciPercorsi([c('a', 'Adulti · base', 'b'), c('b', 'Master · avanzato')], 'i1').percorsi[0];
+    expect(diverse.titoloBreve).toBe(diverse.titolo);
   });
 
-  it('un altro impianto non entra, e un successivo fuori dall\'impianto vale come nessuno', () => {
-    const corsi = [...CORSI, c('x', 'Esterno', 'altro')];
+  it('un corso spento dentro un percorso ci resta; un successivo fuori impianto o inesistente vale come nessuno', () => {
+    const corsi = [...CORSI, c('x', 'Esterno', 'altro'), c('m', 'Mancante', 'non-esiste')];
     const r = costruisci(corsi);
-    expect(r.senzaPercorso).toContain('x');
+    expect(r.senzaPercorso).toEqual(expect.arrayContaining(['x', 'm']));
     expect(r.percorsi.flatMap(corsiDelPercorso)).not.toContain('altro');
+    const conSpento = costruisciPercorsi([c('a', 'A', 'b'), c('b', 'B', 'c', { attivo: false }), c('c', 'C')], 'i1');
+    expect(conSpento.percorsi[0].binario).toEqual(['a', 'b', 'c']);
+    expect(conSpento.senzaPercorso).toEqual([]);
   });
 
-  it('il binario sceglie il predecessore con più corsi a monte; a parità, il nome', () => {
+  it('il binario sceglie il predecessore con più corsi a monte (confluenze incluse); a parità, nome poi id', () => {
     const corsi = [c('a', 'A', 'z'), c('b', 'B', 'z'), c('b0', 'B0', 'b'), c('z', 'Z')];
     const p = costruisciPercorsi(corsi, 'i1').percorsi[0];
     expect(p.binario).toEqual(['b0', 'b', 'z']);
     expect(p.rami).toEqual([{ arrivaIn: 'z', corsi: ['a'] }]);
-    const pari = costruisciPercorsi([c('a', 'A', 'z'), c('b', 'B', 'z'), c('z', 'Z')], 'i1').percorsi[0];
-    expect(pari.binario).toEqual(['a', 'z']);
-    expect(pari.rami).toEqual([{ arrivaIn: 'z', corsi: ['b'] }]);
+    // a ha 3 corsi a monte (confluenza), b ne ha 2 (linea): vince a anche con nome peggiore
+    const confl = [c('a1', 'A1', 'a'), c('a2', 'A2', 'a'), c('a', 'Zeta', 'z'), c('b0', 'B0', 'b'), c('b', 'Beta', 'z'), c('z', 'Fine')];
+    expect(costruisciPercorsi(confl, 'i1').percorsi[0].binario.slice(-2)).toEqual(['a', 'z']);
+    // parità di corsi: decide il nome, poi l'id
+    const pari = costruisciPercorsi([c('z-id', 'Alfa', 'z'), c('a-id', 'Beta', 'z'), c('z', 'Z')], 'i1').percorsi[0];
+    expect(pari.binario).toEqual(['z-id', 'z']);
+    const pariNome = costruisciPercorsi([c('id-2', 'Pari', 'z'), c('id-1', 'Pari', 'z'), c('z', 'Z')], 'i1').percorsi[0];
+    expect(pariNome.binario).toEqual(['id-1', 'z']);
   });
 
   it('un ramo lungo porta la sua linea, e i rami dei rami seguono subito il ramo da cui partono', () => {
@@ -86,12 +96,12 @@ describe('costruisciPercorsi', () => {
     expect(p.rami).toEqual([{ arrivaIn: 'z', corsi: ['b'] }, { arrivaIn: 'z', corsi: ['k'] }]);
   });
 
-  it('i corsi in giro (dati vecchi) stanno a parte, con chi ci arriva', () => {
-    const corsi = [c('g1', 'G1', 'g2'), c('g2', 'G2', 'g1'), c('g0', 'G0', 'g1'), c('v', 'Libero')];
+  it('i corsi in giro (dati vecchi) stanno a parte per nome, con chi ci arriva; senzaPercorso ordina all\'italiana poi id', () => {
+    const corsi = [c('g1', 'Beta', 'g2'), c('g2', 'Alfa', 'g1'), c('g0', 'Gamma', 'g1'), c('v1', 'Zeta'), c('v2', 'Àlfa'), c('v4', 'Pari'), c('v3', 'Pari')];
     const r = costruisciPercorsi(corsi, 'i1');
-    expect(r.inGiro).toEqual(['g0', 'g1', 'g2']);
+    expect(r.inGiro).toEqual(['g2', 'g1', 'g0']);
     expect(r.percorsi).toEqual([]);
-    expect(r.senzaPercorso).toEqual(['v']);
+    expect(r.senzaPercorso).toEqual(['v2', 'v3', 'v4', 'v1']);
   });
 
   it('un corso che punta a se stesso è in giro', () => {
@@ -104,11 +114,13 @@ describe('costruisciPercorsi', () => {
 });
 
 describe('creaGiro e successiviPossibili', () => {
-  it('creaGiro: vero se dal successivo si torna al corso, o se sono lo stesso', () => {
+  it('creaGiro: vero se dal successivo si torna al corso, o se sono lo stesso; confluenze senza giro sono false', () => {
     expect(creaGiro(CORSI, 'p1', 'p5')).toBe(false);
     expect(creaGiro(CORSI, 'p5', 'p1')).toBe(true);
     expect(creaGiro(CORSI, 'p3', 'p3')).toBe(true);
     expect(creaGiro(CORSI, 'ac', 'p5')).toBe(false);
+    expect(creaGiro(CORSI, 'ac', 'p2')).toBe(false);
+    expect(creaGiro(CORSI, 'p4', 'ac')).toBe(true);
   });
 
   it('creaGiro non si pianta su un giro che c\'era già', () => {
@@ -150,11 +162,17 @@ describe('le mosse', () => {
     expect(nuovo.rami).toEqual([{ arrivaIn: 'p3', corsi: ['ac'] }]);
   });
 
-  it('riordina: lo stesso ordine o un ordine che non è una permutazione non cambiano niente', () => {
+  it('riordina: lo stesso ordine o un ordine che non è una permutazione non cambiano niente; scambiare due vicini cambia al più 3 coppie', () => {
     expect(riordina(CORSI, pesci, pesci.binario)).toEqual([]);
+    expect(riordina(CORSI, pesci, [])).toEqual([]);
     expect(riordina(CORSI, pesci, ['p1', 'p2'])).toEqual([]);
     expect(riordina(CORSI, pesci, ['p1', 'p1', 'p3', 'p4', 'p5'])).toEqual([]);
     expect(riordina(CORSI, pesci, ['p1', 'p2', 'p3', 'p4', 's1'])).toEqual([]);
+    for (let i = 0; i < pesci.binario.length - 1; i++) {
+      const nuovo = [...pesci.binario];
+      [nuovo[i], nuovo[i + 1]] = [nuovo[i + 1], nuovo[i]];
+      expect(riordina(CORSI, pesci, nuovo).length).toBeLessThanOrEqual(3);
+    }
   });
 
   it('riordina: spostare in testa l\'ultimo cambia il collegamento di chi lo precedeva', () => {
@@ -182,32 +200,39 @@ describe('le mosse', () => {
     expect(costruisciPercorsi(applica(tre, rimuovi(tre, 'a')), 'i1').inGiro).toEqual(['b', 'c']);
   });
 
-  it('rimuovi il corso su cui confluisce un ramo: il ramo passa alla fermata dopo', () => {
+  it('rimuovi il corso su cui confluisce un ramo: il ramo passa alla fermata dopo (o a null se era l\'ultimo)', () => {
     const dopo = applica(CORSI, rimuovi(CORSI, 'p3'));
     expect(costruisci(dopo).percorsi.find((p) => p.id === 'p5')!.rami).toEqual([{ arrivaIn: 'p4', corsi: ['ac'] }]);
+    const fineConRamo = [c('a', 'A', 'b'), c('b', 'B'), c('x', 'X', 'b')];
+    expect(succ(applica(fineConRamo, rimuovi(fineConRamo, 'b')))).toEqual({ a: null, b: null, x: null });
   });
 
-  it('inserisci: all\'inizio, in mezzo e in fondo', () => {
+  it('inserisci: all\'inizio, in mezzo e in fondo (i rami restano dov\'erano)', () => {
     expect(inserisci(CORSI, pesci, 's1', 0)).toEqual([{ corsoId: 's1', successivoId: 'p1' }]);
     expect(inserisci(CORSI, pesci, 's1', 5)).toEqual([{ corsoId: 'p5', successivoId: 's1' }]);
     const mezzo = inserisci(CORSI, pesci, 's1', 2);
     expect(mezzo).toHaveLength(2);
+    expect(mezzo.map((m) => m.corsoId)).not.toContain('ac');
     expect(succ(applica(CORSI, mezzo))).toMatchObject({ p2: 's1', s1: 'p3' });
   });
 
   it('inserisci: solo un corso senza percorso, con un posto che esiste, nello stesso impianto', () => {
     expect(inserisci(CORSI, pesci, 'p2', 1)).toEqual([]);
+    expect(inserisci(CORSI, pesci, 'a1', 1)).toEqual([]);
     expect(inserisci(CORSI, pesci, 's1', 6)).toEqual([]);
     expect(inserisci(CORSI, pesci, 's1', -1)).toEqual([]);
     expect(inserisci(CORSI, pesci, 's1', 1.5)).toEqual([]);
     expect(inserisci(CORSI, pesci, 'altro', 1)).toEqual([]);
+    expect(inserisci(CORSI, pesci, 'inesistente', 1)).toEqual([]);
   });
 
-  it('aggiungiRamo: un corso senza percorso arriva in una fermata', () => {
+  it('aggiungiRamo: un corso senza percorso arriva in una fermata (anche su un altro ramo)', () => {
     expect(aggiungiRamo(CORSI, 's1', 'p4')).toEqual([{ corsoId: 's1', successivoId: 'p4' }]);
+    expect(aggiungiRamo(CORSI, 's1', 'ac')).toEqual([{ corsoId: 's1', successivoId: 'ac' }]);
     expect(aggiungiRamo(CORSI, 's1', 's2')).toEqual([]); // s2 non è dentro un percorso
     expect(aggiungiRamo(CORSI, 'p1', 'p4')).toEqual([]); // p1 ha già un percorso
     expect(aggiungiRamo(CORSI, 's1', 's1')).toEqual([]);
+    expect(aggiungiRamo(CORSI, 's1', 'inesistente')).toEqual([]);
   });
 
   it('attaccaInCoda: l\'ultimo di un percorso punta al primo dell\'altro; lo stesso percorso no', () => {
@@ -233,13 +258,14 @@ describe('le mosse', () => {
     expect(dopo.senzaPercorso).toEqual(expect.arrayContaining(['p1', 'p5', 'ac']));
   });
 
-  it('applica non tocca l\'array ricevuto', () => {
-    const copia = JSON.stringify(CORSI);
-    const dopo = applica(CORSI, [{ corsoId: 's1', successivoId: 's2' }]);
-    expect(JSON.stringify(CORSI)).toBe(copia);
-    expect(dopo).not.toBe(CORSI);
+  it('applica non tocca l\'array ricevuto (nemmeno se congelato) e conserva i campi extra', () => {
+    const estesi = Object.freeze(CORSI.map((x) => Object.freeze({ ...x, extra: 42 }))) as (CorsoPercorso & { extra: number })[];
+    const dopo = applica(estesi, [{ corsoId: 's1', successivoId: 's2' }]);
+    expect(dopo).not.toBe(estesi);
     expect(dopo.find((x) => x.id === 's1')!.livelloSuccessivoId).toBe('s2');
-    expect(dopo.find((x) => x.id === 'p1')).toBe(CORSI.find((x) => x.id === 'p1'));
+    expect(dopo.find((x) => x.id === 'p1')).toBe(estesi.find((x) => x.id === 'p1'));
+    expect(dopo.every((x) => x.extra === 42)).toBe(true);
+    expect(applica(estesi, [])).toEqual(estesi);
   });
 });
 
@@ -247,7 +273,7 @@ describe('nessuna mossa crea un giro', () => {
   /** Un generatore ripetibile (non c'è Math.random: il test deve dare sempre lo stesso risultato). */
   const generatore = (seme: number) => () => ((seme = (seme * 1664525 + 1013904223) % 4294967296) / 4294967296);
 
-  it('dopo centinaia di mosse a caso `inGiro` resta vuoto', () => {
+  it('dopo centinaia di mosse a caso `inGiro` resta vuoto e ogni mossa emette solo cambi reali e unici', () => {
     const caso = generatore(7);
     const scegli = <T,>(v: T[]): T => v[Math.floor(caso() * v.length)];
     let corsi = CORSI;
@@ -264,6 +290,8 @@ describe('nessuna mossa crea un giro', () => {
       else if (mossa === 4 && r.percorsi.length > 1) cambi = attaccaInCoda(corsi, scegli(r.percorsi), scegli(r.percorsi));
       else if (mossa === 5 && r.senzaPercorso.length > 1) cambi = nuovoPercorso(corsi, scegli(r.senzaPercorso), scegli(r.senzaPercorso));
       else if (mossa === 6 && r.percorsi.length) cambi = sciogli(corsi, scegli(r.percorsi));
+      expect(new Set(cambi.map((m) => m.corsoId)).size).toBe(cambi.length);
+      for (const m of cambi) expect(corsi.find((x) => x.id === m.corsoId)?.livelloSuccessivoId).not.toBe(m.successivoId);
       corsi = applica(corsi, cambi);
       expect(costruisci(corsi).inGiro).toEqual([]);
       // ogni corso compare in un posto solo: binario, ramo o senza percorso
