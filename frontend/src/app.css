@@ -101,6 +101,28 @@
   /* Testo sopra i colori di Google Calendar: fissi, non cambiano col tema */
   --swatch-on-dark: #ffffff;
   --swatch-on-light: #10212b;
+  /* Supporti fisici e anteprime statiche (fissi in entrambi i temi: QR, ricevuta su carta, display LCD, anteprima temi) */
+  --qr-bg: #ffffff;
+  --anteprima-chiaro-bg: #f6f4ef;
+  --anteprima-chiaro-ink: #10212b;
+  --anteprima-chiaro-line: #c9d3d8;
+  --anteprima-chiaro-accent: #0e7c86;
+  --anteprima-scuro-bg: #0e1a21;
+  --anteprima-scuro-ink: #e6edf0;
+  --anteprima-scuro-line: #2b3c46;
+  --anteprima-scuro-accent: #5ec4cc;
+  --ricevuta-bg: #ffffff;
+  --ricevuta-ink: #1d2a30;
+  --ricevuta-warn: #8a4b00;
+  --ricevuta-line: #e3ddd1;
+  --ricevuta-dash: #cfc8bb;
+  --ricevuta-bollo: #b9b1a3;
+  --ricevuta-muted: #5d655f;
+  --ricevuta-dic: #4a524c;
+  --lcd-bg: #1f2a1a;
+  --lcd-fg: #b8f28a;
+  --lcd-border: #2f3d27;
+  --lcd-err: #ffb4a8;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: light;
 }
