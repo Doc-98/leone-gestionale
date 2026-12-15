@@ -6,19 +6,24 @@ import {
 } from './graduatoria';
 
 describe('toccaTurno', () => {
-  it('toccando in ordine nasce la 1ª, 2ª, 3ª scelta; ritoccare toglie e gli altri tengono l\'ordine', () => {
+  it('toccando in ordine nasce la 1ª, 2ª, 3ª scelta; ritoccare toglie e rimettere porta in fondo', () => {
     const a = toccaTurno([], 'x');
     const b = toccaTurno(a, 'y');
     const c = toccaTurno(b, 'z');
     expect(c).toEqual(['x', 'y', 'z']);
     expect(toccaTurno(c, 'y')).toEqual(['x', 'z']);
+    expect(toccaTurno(c, 'x')).toEqual(['y', 'z']);
+    expect(toccaTurno(c, 'z')).toEqual(['x', 'y']);
+    expect(toccaTurno(toccaTurno(c, 'x'), 'x')).toEqual(['y', 'z', 'x']);
     expect(toccaTurno(['x'], 'x')).toEqual([]);
   });
-  it('non cambia l\'ingresso', () => {
+  it('non cambia l\'ingresso e restituisce un array nuovo', () => {
     const scelti = ['x', 'y'];
-    toccaTurno(scelti, 'y');
-    toccaTurno(scelti, 'z');
+    const tolto = toccaTurno(scelti, 'y');
+    const aggiunto = toccaTurno(scelti, 'z');
     expect(scelti).toEqual(['x', 'y']);
+    expect(tolto).not.toBe(scelti);
+    expect(aggiunto).not.toBe(scelti);
   });
 });
 
@@ -32,14 +37,18 @@ describe('ordinale', () => {
 });
 
 describe('normalizzaCodice', () => {
-  it('maiuscole, niente spazi né trattini, trattino prima degli ultimi 6', () => {
+  it('maiuscole, niente spazi né trattini, trattino prima degli ultimi 6; idempotente', () => {
     expect(normalizzaCodice(' isc27 k7qh4m ')).toBe('ISC27-K7QH4M');
     expect(normalizzaCodice('isc27-k7qh4m')).toBe('ISC27-K7QH4M');
     expect(normalizzaCodice('ISC27K7QH4M')).toBe('ISC27-K7QH4M');
     expect(normalizzaCodice('i-s-c-2-7 - k7qh4m')).toBe('ISC27-K7QH4M');
+    for (const s of [' isc27 k7qh4m ', 'k7qh4m', 'ak7qh4m', '']) {
+      expect(normalizzaCodice(normalizzaCodice(s))).toBe(normalizzaCodice(s));
+    }
   });
   it('con 6 caratteri o meno non c\'è prefisso', () => {
     expect(normalizzaCodice('k7qh4m')).toBe('K7QH4M');
+    expect(normalizzaCodice(' k7q-h4m ')).toBe('K7QH4M');
     expect(normalizzaCodice('k7q')).toBe('K7Q');
     expect(normalizzaCodice('')).toBe('');
     expect(normalizzaCodice('  - ')).toBe('');
@@ -60,31 +69,41 @@ describe('codiceDaTesto', () => {
 
 describe('fasce', () => {
   const r = (indice: number, nome = `c${indice}`) => ({ categoria: { indice, nome }, id: `${indice}-${Math.random()}` });
-  it('raggruppa le righe consecutive con la stessa categoria, nell\'ordine dato', () => {
+  it('raggruppa le righe consecutive con la stessa categoria, nell\'ordine dato (senza mutare l\'ingresso)', () => {
     const righe = [r(1), r(1), r(2), r(4), r(4), r(4)];
+    const copia = JSON.parse(JSON.stringify(righe));
     const f = fasce(righe);
     expect(f.map((x) => [x.indice, x.righe.length])).toEqual([[1, 2], [2, 1], [4, 3]]);
     expect(f[2].nome).toBe('c4');
+    expect(f[0].righe[0].id).toBe(righe[0].id);
+    expect(righe).toEqual(copia);
   });
-  it('nessuna riga, nessuna fascia; un indice che ricompare è una fascia nuova', () => {
+  it('nessuna riga, nessuna fascia; non riordina per indice e un indice che ricompare è una fascia nuova', () => {
     expect(fasce([])).toEqual([]);
+    expect(fasce([r(3), r(1)]).map((x) => x.indice)).toEqual([3, 1]);
     expect(fasce([r(1), r(2), r(1)]).map((x) => x.indice)).toEqual([1, 2, 1]);
   });
 });
 
 describe('ultimaEntroIPosti', () => {
   it('l\'indice dell\'ultima riga dentro, −1 se nessuna', () => {
+    expect(ultimaEntroIPosti([{ entroIPosti: true }])).toBe(0);
     expect(ultimaEntroIPosti([{ entroIPosti: true }, { entroIPosti: true }, { entroIPosti: false }])).toBe(1);
     expect(ultimaEntroIPosti([{ entroIPosti: false }])).toBe(-1);
     expect(ultimaEntroIPosti([])).toBe(-1);
-    expect(ultimaEntroIPosti([{ entroIPosti: true }, { entroIPosti: false }, { entroIPosti: true }])).toBe(2);
+    expect(ultimaEntroIPosti([{ entroIPosti: false }, { entroIPosti: true }, { entroIPosti: false }, { entroIPosti: true }, { entroIPosti: false }])).toBe(3);
   });
 });
 
 describe('testoPosizione', () => {
-  it('definitiva: «4ª di 23»; indicativa con la chiusura o senza', () => {
+  it('definitiva: «4ª di 23»; indicativa con chiusura (anche fine/inizio anno e bisestile) o senza', () => {
     expect(testoPosizione(4, 23, true, '2027-06-30')).toBe('4ª di 23');
+    expect(testoPosizione(4, 23, true, null)).toBe('4ª di 23');
     expect(testoPosizione(4, 23, false, '2027-06-30')).toBe('4ª di 23, indicativa fino al 30/06/2027');
+    expect(testoPosizione(10, 12, false, '2027-03-05')).toBe('10ª di 12, indicativa fino al 05/03/2027');
+    expect(testoPosizione(1, 1, false, '2027-12-31')).toBe('1ª di 1, indicativa fino al 31/12/2027');
+    expect(testoPosizione(1, 1, false, '2028-01-01')).toBe('1ª di 1, indicativa fino al 01/01/2028');
+    expect(testoPosizione(2, 5, false, '2028-02-29')).toBe('2ª di 5, indicativa fino al 29/02/2028');
     expect(testoPosizione(4, 23, false, null)).toBe('4ª di 23, indicativa');
   });
   it('senza posizione niente', () => {
@@ -94,8 +113,9 @@ describe('testoPosizione', () => {
 });
 
 describe('testoPreferenze', () => {
-  it('numera i turni; «qualsiasi turno» vince; vuoto resta vuoto', () => {
-    expect(testoPreferenze([{ giornoSettimana: 1, inizio: '17:45:00' }, { giornoSettimana: 4, inizio: '17:45' }], false)).toBe('1 lun 17:45 · 2 gio 17:45');
+  it('numera i turni nell\'ordine dato; «qualsiasi turno» vince; vuoto resta vuoto', () => {
+    expect(testoPreferenze([{ giornoSettimana: 1, inizio: '17:45' }], false)).toBe('1 lun 17:45');
+    expect(testoPreferenze([{ giornoSettimana: 6, inizio: '09:00:00' }, { giornoSettimana: 2, inizio: '18:30' }, { giornoSettimana: 7, inizio: '10:15' }], false)).toBe('1 sab 09:00 · 2 mar 18:30 · 3 dom 10:15');
     expect(testoPreferenze([{ giornoSettimana: 1, inizio: '17:45' }], true)).toBe('qualsiasi turno');
     expect(testoPreferenze([], false)).toBe('');
     expect(testoPreferenze([], true)).toBe('qualsiasi turno');
@@ -110,14 +130,16 @@ describe('mancaPerRegistrare', () => {
     expect(mancaPerRegistrare({ ...ok, corsoId: null, preferenze: [] })).toBe('Scegli il corso.');
     expect(mancaPerRegistrare({ ...ok, preferenze: [], canale: null })).toBe('Tocca almeno 1 turno, o scegli «Qualsiasi turno».');
     expect(mancaPerRegistrare({ ...ok, canale: null })).toBe('Scegli il canale.');
-    expect(mancaPerRegistrare({ ...ok, arrivataNelPassato: true, nota: '   ' })).toBe('Scrivi una nota: la data di arrivo è nel passato.');
+    expect(mancaPerRegistrare({ ...ok, arrivataNelPassato: true, nota: ' \t\n ' })).toBe('Scrivi una nota: la data di arrivo è nel passato.');
     expect(mancaPerRegistrare({ ...ok, nota: 'x'.repeat(301) })).toBe('La nota è troppo lunga (massimo 300 caratteri).');
+    expect(mancaPerRegistrare({ ...ok, arrivataNelPassato: true, nota: 'x'.repeat(301) })).toBe('La nota è troppo lunga (massimo 300 caratteri).');
   });
-  it('con più volte servono tanti turni quante le volte, a meno di «Qualsiasi turno»', () => {
-    expect(mancaPerRegistrare({ ...ok, volte: 2 })).toBe('Tocca almeno 2 turni, o scegli «Qualsiasi turno».');
+  it('con più volte servono almeno tanti turni quante le volte, a meno di «Qualsiasi turno»', () => {
+    expect(mancaPerRegistrare({ ...ok, volte: 2, preferenze: [] })).toBe('Tocca almeno 2 turni, o scegli «Qualsiasi turno».');
     expect(mancaPerRegistrare({ ...ok, volte: 3, preferenze: ['a', 'b'] })).toBe('Tocca almeno 3 turni, o scegli «Qualsiasi turno».');
     expect(mancaPerRegistrare({ ...ok, volte: 2, preferenze: ['a', 'b'] })).toBeNull();
-    expect(mancaPerRegistrare({ ...ok, volte: 2, preferenze: [], qualsiasiTurno: true })).toBeNull();
+    expect(mancaPerRegistrare({ ...ok, volte: 1, preferenze: ['a', 'b'] })).toBeNull();
+    expect(mancaPerRegistrare({ ...ok, volte: 3, preferenze: [], qualsiasiTurno: true })).toBeNull();
   });
   it('300 caratteri di nota vanno bene; nel passato la nota con solo spazi no, con testo sì', () => {
     expect(mancaPerRegistrare({ ...ok, nota: 'x'.repeat(300) })).toBeNull();
@@ -126,20 +148,26 @@ describe('mancaPerRegistrare', () => {
 });
 
 describe('indirizzi', () => {
-  it('legge la graduatoria con corso e richiesta', () => {
+  it('legge la graduatoria con corso e richiesta in qualsiasi ordine', () => {
     expect(leggiIndirizzoGraduatoria('#/campagne/c1/graduatoria?corso=k1&richiesta=r9')).toEqual({ id: 'c1', pagina: 'graduatoria', corso: 'k1', richiesta: 'r9' });
+    expect(leggiIndirizzoGraduatoria('#/campagne/c1/graduatoria?richiesta=r9&corso=k1')).toEqual({ id: 'c1', pagina: 'graduatoria', corso: 'k1', richiesta: 'r9' });
+    expect(leggiIndirizzoGraduatoria('#/campagne/c1/graduatoria?corso=k1')).toEqual({ id: 'c1', pagina: 'graduatoria', corso: 'k1', richiesta: null });
+    expect(leggiIndirizzoGraduatoria('#/campagne/c1/graduatoria?richiesta=r9')).toEqual({ id: 'c1', pagina: 'graduatoria', corso: null, richiesta: 'r9' });
     expect(leggiIndirizzoGraduatoria('#/campagne/c1/graduatoria')).toEqual({ id: 'c1', pagina: 'graduatoria', corso: null, richiesta: null });
     expect(leggiIndirizzoGraduatoria('#/campagne/c1/criteri')).toEqual({ id: 'c1', pagina: 'criteri', corso: null, richiesta: null });
   });
   it('ogni altro indirizzo è null: le pagine della fase 1 restano a leggiIndirizzoCampagne', () => {
-    for (const h of ['#/campagne', '#/campagne/c1', '#/campagne/c1/riconferme?coda=scadute', '#/clienti', '', '#/campagne//graduatoria', '#/campagne/c1/graduatoria/x'])
+    for (const h of ['#/campagne', '#/campagne/c1', '#/campagne/c1/riconferme?coda=scadute', '#/clienti', '#/', '', '#/campagne//graduatoria', '#/campagne/c1/graduatoria/x'])
       expect(leggiIndirizzoGraduatoria(h)).toBeNull();
   });
-  it('compone gli indirizzi: corso poi richiesta, solo i valori dati', () => {
+  it('compone gli indirizzi: corso poi richiesta, solo i valori dati, e si rilegge uguale', () => {
     expect(indirizzoGraduatoria('c1')).toBe('#/campagne/c1/graduatoria');
+    expect(indirizzoGraduatoria('c1', {})).toBe('#/campagne/c1/graduatoria');
     expect(indirizzoGraduatoria('c1', { richiesta: 'r1', corso: 'k1' })).toBe('#/campagne/c1/graduatoria?corso=k1&richiesta=r1');
-    expect(indirizzoGraduatoria('c1', { richiesta: 'r1' })).toBe('#/campagne/c1/graduatoria?richiesta=r1');
-    expect(leggiIndirizzoGraduatoria(indirizzoGraduatoria('c1', { corso: 'k1', richiesta: 'r1' }))?.richiesta).toBe('r1');
+    expect(indirizzoGraduatoria('c1', { corso: undefined, richiesta: 'r1' })).toBe('#/campagne/c1/graduatoria?richiesta=r1');
+    for (const o of [{}, { corso: 'k1' }, { richiesta: 'r1' }, { corso: 'k1', richiesta: 'r1' }]) {
+      expect(leggiIndirizzoGraduatoria(indirizzoGraduatoria('c1', o))).toEqual({ id: 'c1', pagina: 'graduatoria', corso: o.corso ?? null, richiesta: o.richiesta ?? null });
+    }
     expect(indirizzoCriteri('c1')).toBe('#/campagne/c1/criteri');
   });
 });

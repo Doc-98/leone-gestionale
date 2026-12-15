@@ -2,9 +2,17 @@ package it.leonexiii.gestionale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.http.HttpResponse;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.json.JsonParserFactory;
@@ -18,6 +26,20 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 abstract class ProvaApi {
 
     static final String PASSWORD_DEMO = "demo1234";
+    static final ZoneId ROMA = ZoneId.of("Europe/Rome");
+    static final ObjectMapper OM = new ObjectMapper();
+
+    @FunctionalInterface
+    protected interface Prova {
+        void esegui() throws Exception;
+    }
+
+    /**
+     * Sessioni riutilizzate per gli account demo (chiave {@code porta|email}): i permessi si rileggono dal database a
+     * ogni richiesta e {@link ClientApi#dallaCassa} è immutabile, quindi riusare la sessione evita oltre 1.000 login
+     * BCrypt ripetuti nella suite senza alterare l'isolamento tra i test.
+     */
+    private static final ConcurrentHashMap<String, ClientApi> SESSIONI_DEMO = new ConcurrentHashMap<>();
 
     @LocalServerPort
     protected int porta;
@@ -30,12 +52,23 @@ abstract class ProvaApi {
         orologio.vero();
     }
 
-    /** Un client nuovo, già entrato con l'account demo indicato. */
+    /** Un client già entrato con l'account demo indicato (sessione riusata per tutta la suite). */
     protected ClientApi come(String email) throws Exception {
-        return come(email, PASSWORD_DEMO);
+        String chiave = porta + "|" + email.toLowerCase(Locale.ROOT);
+        ClientApi esistente = SESSIONI_DEMO.get(chiave);
+        if (esistente != null) return esistente;
+        ClientApi creato = comeNuovo(email, PASSWORD_DEMO);
+        ClientApi precedente = SESSIONI_DEMO.putIfAbsent(chiave, creato);
+        return precedente != null ? precedente : creato;
     }
 
     protected ClientApi come(String email, String password) throws Exception {
+        if (PASSWORD_DEMO.equals(password)) return come(email);
+        return comeNuovo(email, password);
+    }
+
+    /** Un client nuovo che esegue sempre un login vero (per test su password, disattivazione o logout). */
+    protected ClientApi comeNuovo(String email, String password) throws Exception {
         var c = new ClientApi(porta);
         var r = c.login(email, password);
         assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
@@ -120,5 +153,82 @@ abstract class ProvaApi {
     @SuppressWarnings("unchecked")
     protected static List<Map<String, Object>> elenco(Object o) {
         return (List<Map<String, Object>>) o;
+    }
+
+    protected static String sfx() {
+        return UUID.randomUUID().toString().substring(0, 6);
+    }
+
+    protected static LocalDate oggi() {
+        return LocalDate.now(ROMA);
+    }
+
+    protected static String js(Object o) {
+        try {
+            return OM.writeValueAsString(o);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Una mappa ordinata da coppie chiave, valore (i valori possono essere null). */
+    protected static Map<String, Object> m(Object... kv) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) r.put((String) kv[i], kv[i + 1]);
+        return r;
+    }
+
+    protected static List<Map<String, Object>> mappe(HttpResponse<String> r) {
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return lista(r).stream().map(ProvaApi::mappa).toList();
+    }
+
+    protected static Map<String, Object> ok(HttpResponse<String> r) {
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return json(r);
+    }
+
+    protected static Map<String, Object> creato(HttpResponse<String> r) {
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
+        return json(r);
+    }
+
+    /** Errore con stato, codice opzionale e messaggio su due righe con attacco prima dei due punti. */
+    protected static void assertErrore(HttpResponse<String> r, int stato, String codice) {
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(stato);
+        if (codice != null) assertThat(json(r)).as(r.body()).containsEntry("codice", codice);
+        String[] righe = String.valueOf(json(r).get("detail")).split("\n");
+        assertThat(righe).as(r.body()).hasSize(2);
+        assertThat(righe[0].indexOf(':')).as("l'attacco non è vuoto: " + r.body()).isGreaterThan(0);
+        assertThat(righe[1]).as(r.body()).isNotBlank();
+    }
+
+    protected static void assert403(HttpResponse<?> r) {
+        assertThat(r.statusCode()).as(String.valueOf(r.body())).isEqualTo(403);
+    }
+
+    protected static void assertDate(Object valore, LocalDate atteso) {
+        assertThat(String.valueOf(valore)).startsWith(atteso.toString());
+    }
+
+    /** Toglie un permesso a un ruolo passando dall'API dei ruoli, esegue e alla fine lo rimette. */
+    @SuppressWarnings("unchecked")
+    protected static void senzaPermesso(ClientApi admin, String ruolo, String permesso, Prova p) throws Exception {
+        var r = elenco(json(admin.get("/api/ruoli")).get("ruoli")).stream()
+            .filter(x -> ruolo.equals(x.get("codice")))
+            .findFirst().orElseThrow();
+        List<String> prima = new ArrayList<>((List<String>) r.get("permessi"));
+        assertThat(prima).as("«" + ruolo + "» deve avere «" + permesso + "» di partenza").contains(permesso);
+        impostaPermessi(admin, ruolo, r, prima.stream().filter(x -> !x.equals(permesso)).toList());
+        try {
+            p.esegui();
+        } finally {
+            impostaPermessi(admin, ruolo, r, prima);
+        }
+    }
+
+    protected static void impostaPermessi(ClientApi admin, String ruolo, Map<String, Object> r, List<String> permessi) throws Exception {
+        var risposta = admin.put("/api/ruoli/" + ruolo, js(m("nome", r.get("nome"), "descrizione", r.get("descrizione"), "permessi", permessi)));
+        assertThat(risposta.statusCode()).as(risposta.body()).isEqualTo(204);
     }
 }

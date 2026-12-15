@@ -8,6 +8,7 @@ function inCard() {
   const card = document.createElement('div');
   const prima = document.createElement('i');
   const nodo = document.createElement('span');
+  nodo.textContent = 'Spiegazione';
   const dopo = document.createElement('b');
   card.append(prima, nodo, dopo);
   document.body.appendChild(card);
@@ -15,19 +16,35 @@ function inCard() {
 }
 
 describe('portale', () => {
-  it('in destroy il nodo torna prima del suo fratello di un tempo', () => {
+  it('sposta il nodo in <body> (o nella destinazione) portando il contenuto e in destroy lo rimette prima del suo fratello', () => {
     const { card, nodo, dopo } = inCard();
-    portale(nodo).destroy();
+    const az = portale(nodo);
+    expect(nodo.parentElement).toBe(document.body);
+    expect(document.body.textContent).toContain('Spiegazione');
+    az.destroy();
     expect(nodo.nextSibling).toBe(dopo);
+    expect(nodo.parentElement).toBe(card);
+
+    const dove = document.createElement('section');
+    document.body.appendChild(dove);
+    const az2 = portale(nodo, dove);
+    expect(nodo.parentElement).toBe(dove);
+    az2.destroy();
     expect(nodo.parentElement).toBe(card);
   });
 
-  it('se Svelte ha già tolto il nodo dalla pagina, destroy non lo rimette', () => {
+  it('se Svelte ha già tolto il nodo o il contenitore originario, destroy non lo lascia in <body>', () => {
     const { nodo } = inCard();
     const az = portale(nodo);
     nodo.remove();
     az.destroy();
     expect(nodo.isConnected).toBe(false);
+
+    const { card: card2, nodo: nodo2 } = inCard();
+    const az2 = portale(nodo2);
+    card2.remove();
+    expect(() => az2.destroy()).not.toThrow();
+    expect(nodo2.parentElement).not.toBe(document.body);
   });
 });
 

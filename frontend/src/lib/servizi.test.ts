@@ -18,10 +18,12 @@ describe('riassuntoServizio', () => {
 });
 
 describe('usiConRicarica', () => {
-  it('solo i servizi accesi e a pagamento, al massimo due, per difetto', () => {
-    const s = [serv('a', 'Phon', 1), serv('b', 'Docce', 2), serv('c', 'Spento', 1, { attivo: false }), serv('d', 'Gratis', 0), serv('e', 'Terzo', 1)];
-    expect(usiConRicarica(25, s)).toEqual([{ nome: 'Phon', usi: 25 }, { nome: 'Docce', usi: 12 }]);
-    expect(usiConRicarica(25, [s[2], s[3], s[4]])).toEqual([{ nome: 'Terzo', usi: 25 }]);
+  it('solo i servizi accesi e a pagamento, al massimo due nell\'ordine dato, per difetto', () => {
+    const s = [serv('a', 'Zeta', 5), serv('b', 'Alfa', 2), serv('c', 'Spento', 1, { attivo: false }), serv('d', 'Gratis', 0), serv('e', 'Terzo', 1)];
+    expect(usiConRicarica(29, s)).toEqual([{ nome: 'Zeta', usi: 5 }, { nome: 'Alfa', usi: 14 }]);
+    expect(usiConRicarica(12, [s[2], s[3], serv('x', 'B', 2), serv('y', 'C', 3), serv('z', 'D', 4)])).toEqual([{ nome: 'B', usi: 6 }, { nome: 'C', usi: 4 }]);
+    expect(usiConRicarica(25, [])).toEqual([]);
+    expect(usiConRicarica(25, [s[2], s[3]])).toEqual([]);
   });
 });
 

@@ -5,9 +5,11 @@ import { sessione } from '../lib/sessione.svelte';
 import ContoCliente from './ContoCliente.svelte';
 
 /**
- * Gli annullamenti nel conto (ADR 0031): «Annulla il pagamento…» e «Annulla l'addebito…» aprono il foglio comune (`FoglioAnnulla`) con il
- * motivo obbligatorio, al posto del modulo col motivo libero; il blocco del limite prende il posto dei motivi; le righe annullate sono
- * sbiadite, con la pillola «Annullato» e la riga dello storico. Persone e importi inventati.
+ * Conto del cliente:
+ * - annullamenti (ADR 0031): «Annulla il pagamento…» e «Annulla l'addebito…» aprono il foglio comune (`FoglioAnnulla`) con il motivo
+ *   obbligatorio, il blocco del limite prende il posto dei motivi, le righe annullate sono sbiadite con la pillola e lo storico;
+ * - «Registra un pagamento…» dal genitore (ADR 0035): propone gli addebiti aperti propri e dei figli (ASSISTITO), non di tutori e fratelli.
+ * Persone e importi inventati.
  */
 const utente = (permessi: Me['permessi']): Me => ({ accountId: 'a1', personaId: 'p0', email: 'segreteria@esempio.test', nome: 'Sara', cognome: 'Prova', ruoli: [], permessi, admin: false, deveCambiarePassword: false });
 
@@ -183,5 +185,53 @@ describe('Conto – righe annullate', () => {
     const riga = screen.getByText('annullato il 12/11 da Giulia Rossi · Registrato due volte').closest('li') as HTMLElement;
     expect(riga).toHaveClass('spento');
     expect(within(riga).getByText('Annullato', { selector: '.pill' })).toBeInTheDocument();
+  });
+});
+
+describe('Conto – «Registra un pagamento…» dal genitore', () => {
+  const familiare = (legame: string, personaId: string, nome: string, aperti: unknown[]) => ({
+    personaId, nome, relazione: null, legame, totali: { daPagare: 0, scaduto: 0, credito: 0, daIncassare: 0 }, aperti,
+  });
+  const addebitoDi = (id: string, personaId: string, persona: string, descrizione: string, residuo: number, stato = 'DA_PAGARE') =>
+    addebito({ id, personaId, persona, descrizione, importo: residuo, residuo, stato });
+  const contoFamiglia = () => ({
+    ...conto([addebitoDi('d1', 'p1', 'Elia Prova', 'Quota propria', 20)]),
+    totali: { daPagare: 20, scaduto: 0, credito: 0, daIncassare: 0 },
+    famiglia: [
+      familiare('ASSISTITO', 'f1', 'Gaia Prova', [addebitoDi('d2', 'f1', 'Gaia Prova', 'Corso della figlia', 260), addebitoDi('d3', 'f1', 'Gaia Prova', 'Gita della figlia', 15, 'SCADUTO')]),
+      familiare('TUTORE', 't1', 'Nonna Prova', [addebitoDi('d4', 't1', 'Nonna Prova', 'Spesa della nonna', 900)]),
+      familiare('FRATELLO', 'r1', 'Luca Prova', [addebitoDi('d5', 'r1', 'Luca Prova', 'Corso del fratello', 40)]),
+    ],
+  }) as unknown as Conto;
+
+  beforeEach(() => {
+    sessione.utente = utente(['PAGAMENTI']);
+    vi.spyOn(api, 'conto').mockResolvedValue(contoFamiglia());
+  });
+
+  async function apriDalRiassunto() {
+    const { component } = render(ContoCliente, { props: { personaId: 'p1' } });
+    await screen.findByText('Quota propria');
+    (component as unknown as { avviaPagamento: () => void }).avviaPagamento();
+    return screen.findByRole('dialog', { name: 'Registra un pagamento' });
+  }
+
+  it('propone gli addebiti propri e quelli dei figli; tutori e fratelli restano fuori', async () => {
+    const foglio = await apriDalRiassunto();
+    expect(await within(foglio).findByText('Quota propria')).toBeInTheDocument();
+    expect(within(foglio).getByText('Gaia Prova · Corso della figlia')).toBeInTheDocument();
+    expect(within(foglio).getByText('Gaia Prova · Gita della figlia')).toBeInTheDocument();
+    expect(within(foglio).queryByText(/Spesa della nonna/)).toBeNull();
+    expect(within(foglio).queryByText(/Corso del fratello/)).toBeNull();
+    // 20 + 260 + 15: il pulsante porta il totale
+    expect(within(foglio).getByRole('button', { name: /Registra il pagamento · 295/ })).toBeInTheDocument();
+  });
+
+  it('i familiari che non sono figli restano nell\'elenco «In famiglia», da spuntare a mano', async () => {
+    render(ContoCliente, { props: { personaId: 'p1' } });
+    await screen.findByText('Quota propria');
+    expect(screen.getByText('In famiglia')).toBeInTheDocument();
+    expect(screen.getByText(/Spesa della nonna/)).toBeInTheDocument();
+    expect(screen.getByText(/Corso del fratello/)).toBeInTheDocument();
   });
 });

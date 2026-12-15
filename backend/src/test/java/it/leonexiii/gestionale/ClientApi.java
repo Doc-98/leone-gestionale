@@ -13,20 +13,28 @@ import java.net.http.HttpResponse;
 final class ClientApi {
 
     private final String base;
-    private final CookieManager cookie = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+    private final CookieManager cookie;
     private final HttpClient http;
     /** La cassa di questo «computer» (intestazione X-Cassa, come la manda il frontend), o null. */
-    private String cassa;
+    private final String cassa;
 
     ClientApi(int porta) {
         this.base = "http://localhost:" + porta;
-        this.http = HttpClient.newBuilder().cookieHandler(cookie).build();
+        this.cookie = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        this.http = HttpClient.newBuilder().cookieHandler(this.cookie).build();
+        this.cassa = null;
     }
 
-    /** Da qui in poi le richieste dicono di venire da quella cassa (null = nessuna). */
+    private ClientApi(String base, CookieManager cookie, HttpClient http, String cassa) {
+        this.base = base;
+        this.cookie = cookie;
+        this.http = http;
+        this.cassa = cassa;
+    }
+
+    /** Restituisce una vista sulla stessa sessione che dichiara quella cassa (null = nessuna), senza modificare questo client. */
     ClientApi dallaCassa(String cassaId) {
-        this.cassa = cassaId;
-        return this;
+        return new ClientApi(base, cookie, http, cassaId);
     }
 
     HttpResponse<String> get(String path) throws IOException, InterruptedException {

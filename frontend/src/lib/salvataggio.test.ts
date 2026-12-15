@@ -2,19 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { contaModifiche, interoFra, testoModifiche } from './salvataggio';
 
 describe('contaModifiche', () => {
-  it('uguali: zero', () => {
-    expect(contaModifiche({ a: 1, b: 'x', c: [1, 2] }, { a: 1, b: 'x', c: [1, 2] })).toBe(0);
+  it('uguali (anche copia profonda e oggetti vuoti): zero', () => {
+    const o = { a: 1, b: 'x', c: [1, 2], d: { via: 'Via Prova 1' } };
+    expect(contaModifiche(o, structuredClone(o))).toBe(0);
+    expect(contaModifiche({}, {})).toBe(0);
     expect(contaModifiche(null, undefined)).toBe(0);
     expect(contaModifiche('ciao', 'ciao')).toBe(0);
   });
-  it('ogni campo diverso vale uno', () => {
+  it('ogni campo diverso vale uno (testo, numero, booleano, testo svuotato, zero)', () => {
     expect(contaModifiche({ a: 1, b: 'x' }, { a: 2, b: 'x' })).toBe(1);
-    expect(contaModifiche({ a: 1, b: 'x' }, { a: 2, b: 'y' })).toBe(2);
+    expect(contaModifiche({ a: 'x', b: 1, c: false }, { a: 'y', b: 2, c: true })).toBe(3);
+    expect(contaModifiche({ importo: 5, nota: 'ciao' }, { importo: 0, nota: '' })).toBe(2);
+    expect(contaModifiche({ importo: 0 }, { importo: 0 })).toBe(0);
   });
-  it('entra negli oggetti e negli elenchi annidati', () => {
+  it('entra negli oggetti e negli elenchi annidati senza mutare i dati', () => {
     const prima = { r: { attiva: true, scaglioni: [{ data: '2026-10-01', p: '20' }, { data: '2026-11-01', p: '10' }] } };
     const dopo = { r: { attiva: false, scaglioni: [{ data: '2026-10-01', p: '25' }, { data: '2026-11-01', p: '10' }] } };
+    const snapPrima = structuredClone(prima);
+    const snapDopo = structuredClone(dopo);
     expect(contaModifiche(prima, dopo)).toBe(2);
+    expect(prima).toEqual(snapPrima);
+    expect(dopo).toEqual(snapDopo);
   });
   it('un elemento aggiunto o tolto vale uno, qualunque cosa contenga', () => {
     expect(contaModifiche({ l: [{ a: 1, b: 2, c: 3 }] }, { l: [{ a: 1, b: 2, c: 3 }, { a: 4, b: 5, c: 6 }] })).toBe(1);
