@@ -5,8 +5,8 @@ Fonte delle regole: **ADR 0039** (D1–D6 accettati), con **ADR 0010** (permessi
 Questo brief è il contratto per `backend`, `frontend` e per i **test incrociati in scatola nera** (chi scrive i test legge
 solo questo file e gli ADR). Una volta unita la PR su `main` il file si elimina.
 
-Numeri prenotati nell'issue #68: migrazione **`V55__avvisi_staff.sql`**, demo **`V1037__dati_demo_avvisi.sql`**.
-`V54` è del branch `pin-cambio-operatore` (Antigravity): questa PR si unisce **dopo** quella, altrimenti Flyway trova un
+Numeri prenotati nell'issue #68: migrazione **`V56__avvisi_staff.sql`**, demo **`V1037__dati_demo_avvisi.sql`**.
+`V54` è già su `main` (indici di ricerca, PR #77) e `V55` è del branch `pin-cambio-operatore` (Antigravity): questa PR si unisce **dopo** quella, altrimenti Flyway trova un
 buco. Se l'ordine si inverte, chi arriva secondo rinumera al rebase.
 
 ## 1. Obiettivo e scelte dell'utente
@@ -201,7 +201,7 @@ del turno; postazione eliminata → la copia del nome). `luogo` = nome dell'impi
 - `TestGestionale` aggiunge `gestionale.avvisi.turni-scoperti.cron=-`, `gestionale.avvisi.cassa.cron=-`,
   `gestionale.avvisi.pulizia.cron=-` (con `-` non girano neanche all'avvio); i test chiamano `controlla()` a mano.
 
-### 3.4 Migrazione `V55__avvisi_staff.sql` (di massima)
+### 3.4 Migrazione `V56__avvisi_staff.sql` (di massima)
 
 Nomi con `_staff` per non confondersi con `condiviso.Avviso` (l'eccezione 409) e con le future comunicazioni.
 
@@ -470,7 +470,7 @@ usa (non serve testarlo); `quandoAvviso` a cavallo della mezzanotte di Roma e de
 
 ## 8. Lotti e file condivisi
 
-- **Lotto backend** (`backend`): V55, V1037, `notifiche` (Avvisi, TipoAvviso, FonteDaFare, controller, pulizia),
+- **Lotto backend** (`backend`): V56, V1037, `notifiche` (Avvisi, TipoAvviso, FonteDaFare, controller, pulizia),
   sorgenti in `staff`, `accessi`, `cassa`, `TestGestionale`, test d'integrazione → `scripts/verifica backend`.
 - **Lotto frontend** (`frontend`, in parallelo sui contratti della §3.5): `lib/avvisi.ts` + test, `lib/avvisi.svelte.ts`,
   `components/Campanella.svelte`, `components/TendinaAvvisi.svelte` (contenuto comune a tendina e vista `#/avvisi`),
