@@ -163,7 +163,7 @@ class AccountService {
         if (in == null || in.passwordAttuale() == null || !encoder.matches(in.passwordAttuale(), a.getPasswordHash())) {
             throw new IllegalArgumentException("La password attuale non è corretta.");
         }
-        String pin = in.pin() == null ? "" : in.pin().strip();
+        String pin = in.pin() == null ? "" : in.pin();
         if (!pin.matches("\\d{4,6}")) {
             throw new IllegalArgumentException("Il PIN deve essere composto da 4 a 6 cifre numeriche.");
         }

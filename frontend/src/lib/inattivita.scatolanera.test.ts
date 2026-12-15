@@ -15,8 +15,7 @@ describe('pinValido (brief: ^\\d{4,6}$)', () => {
 });
 
 describe('pinValido: spazi ai margini', () => {
-  // Difformità dal brief §3: «vero solo per ^\d{4,6}$», ma l'implementazione fa trim() e accetta spazi/newline ai margini.
-  it.skip.each([' 1234', '1234 ', '1234\n'])('rifiuta «%j»', (pin) => {
+  it.each([' 1234', '1234 ', '1234\n'])('rifiuta «%j»', (pin) => {
     expect(pinValido(pin)).toBe(false);
   });
 });

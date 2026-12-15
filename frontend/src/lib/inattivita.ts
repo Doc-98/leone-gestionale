@@ -11,9 +11,9 @@ export function filtraCifrePin(valore: string, max = PIN_MAX_CIFRE): string {
   return valore.replace(/\D+/g, '').slice(0, max);
 }
 
-/** Vero se il PIN è composto solo da 4 a 6 cifre. */
+/** Vero se il PIN è composto esclusivamente da 4 a 6 cifre numeriche (`^\d{4,6}$`). */
 export function pinValido(pin: string): boolean {
-  return /^\d{4,6}$/.test(pin.trim());
+  return /^\d{4,6}$/.test(pin);
 }
 
 export interface OpzioniInattivita {
