@@ -52,14 +52,16 @@ abstract class ProvaApi {
         orologio.vero();
     }
 
-    /** Un client già entrato con l'account demo indicato (sessione riusata per tutta la suite). */
+    /** Un client già entrato con l'account demo indicato (sessione riusata con cookie jar isolato per ogni chiamata). */
     protected ClientApi come(String email) throws Exception {
         String chiave = porta + "|" + email.toLowerCase(Locale.ROOT);
-        ClientApi esistente = SESSIONI_DEMO.get(chiave);
-        if (esistente != null) return esistente;
-        ClientApi creato = comeNuovo(email, PASSWORD_DEMO);
-        ClientApi precedente = SESSIONI_DEMO.putIfAbsent(chiave, creato);
-        return precedente != null ? precedente : creato;
+        ClientApi modello = SESSIONI_DEMO.get(chiave);
+        if (modello == null) {
+            ClientApi creato = comeNuovo(email, PASSWORD_DEMO);
+            ClientApi precedente = SESSIONI_DEMO.putIfAbsent(chiave, creato);
+            modello = precedente != null ? precedente : creato;
+        }
+        return modello.copia();
     }
 
     protected ClientApi come(String email, String password) throws Exception {

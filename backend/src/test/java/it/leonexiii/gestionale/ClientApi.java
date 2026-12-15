@@ -37,6 +37,20 @@ final class ClientApi {
         return new ClientApi(base, cookie, http, cassaId);
     }
 
+    /**
+     * Restituisce una copia indipendente con gli stessi cookie iniziali ma un proprio {@link CookieManager}: così i test
+     * che ricevono nuovi cookie (es. abbinamento di un dispositivo registrato) non contaminano la sessione in cache né
+     * altri client dello stesso account.
+     */
+    ClientApi copia() {
+        CookieManager nuovo = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        URI uri = URI.create(base);
+        for (HttpCookie c : cookie.getCookieStore().getCookies()) {
+            nuovo.getCookieStore().add(uri, (HttpCookie) c.clone());
+        }
+        return new ClientApi(base, nuovo, HttpClient.newBuilder().cookieHandler(nuovo).build(), cassa);
+    }
+
     HttpResponse<String> get(String path) throws IOException, InterruptedException {
         return http.send(HttpRequest.newBuilder(URI.create(base + path)).GET().build(), HttpResponse.BodyHandlers.ofString());
     }

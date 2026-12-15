@@ -1464,7 +1464,7 @@ class CampagneAssegnazioneTest extends ProvaCampagne {
         assertThat(tipi).contains("LIVELLO_ETA", "SCAVALCAMENTO");
         assertThat(elenco(g.get("turni"))).anySatisfy(t -> {
             assertThat(num(t.get("tenuti"))).isEqualTo(2);
-            assertThat(num(t.get("liberi"))).isZero();
+            assertThat(t).containsEntry("postiCambiati", true);
         });
         assertThat(elenco(g.get("turni"))).allSatisfy(t -> assertThat(num(t.get("liberi"))).isGreaterThanOrEqualTo(0));
     }
