@@ -68,9 +68,18 @@ class ScadenzeService {
 
     @Transactional(readOnly = true)
     Scadenze scadenze(int entro) {
+        return scadenze(entro, null);
+    }
+
+    @Transactional(readOnly = true)
+    Scadenze scadenze(int entro, Integer limite) {
         LocalDate oggi = LocalDate.now(orologio);
         int e = Math.clamp(entro, 1, 365);
         List<Voce> tutte = voci(oggi, e);
+        if (limite != null) {
+            int max = Math.clamp(limite, 1, 500);
+            if (tutte.size() > max) tutte = tutte.subList(0, max);
+        }
         return new Scadenze(oggi, e,
             tutte.stream().filter(v -> v.tipo().startsWith("CERTIFICATO")).toList(),
             tutte.stream().filter(v -> v.tipo().equals("ABBONAMENTO") || v.tipo().equals("CARNET")).toList(),
@@ -136,8 +145,8 @@ class ScadenzeService {
                 List<Tesseramento> suoiT = tess.getOrDefault(p, List.of());
                 Tesseramento valido = suoiT.stream().filter(t -> t.validoIl(oggi)).findFirst().orElse(null);
                 var s = stagione;
-                if (valido == null && s != null) {
-                    grezze.add(new Grezza("TESSERAMENTO_MANCANTE", p, "Manca il tesseramento " + s.nome(), null, s.nome(), null, s.nome()));
+                if (valido == null) {
+                    if (s != null) grezze.add(new Grezza("TESSERAMENTO_MANCANTE", p, "Manca il tesseramento " + s.nome(), null, s.nome(), null, s.nome()));
                 } else if (!valido.getAl().isAfter(limite) && suoiT.stream().noneMatch(t -> t.getDal().isAfter(valido.getAl()))) {
                     grezze.add(new Grezza("TESSERAMENTO", p, "Tesseramento " + valido.getStagione(), null, valido.getStagione(), valido.getAl(), valido.getId().toString()));
                 }

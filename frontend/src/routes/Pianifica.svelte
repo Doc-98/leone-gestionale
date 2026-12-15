@@ -125,7 +125,22 @@
   /** Le postazioni che dicono quante ore a settimana vanno coperte e nella settimana ne hanno meno (ADR 0024). */
   const sottoOre = $derived(!caricamento ? postazioni.filter((p) => p.oreSettimanali).map((p) => ({ p, ore: attivi.filter((t) => t.postazioneId === p.id).reduce((s, t) => s + Number(t.ore), 0) }))
     .filter((x) => x.ore < x.p.oreSettimanali!) : []);
+  const PASSO_ORE = 25;
+  let cercaOre = $state('');
+  let limiteOre = $state(PASSO_ORE);
   const perPersona = $derived(orePerPersona(attivi.map((t) => ({ id: t.id, giorno: t.data, inizio: t.inizio, fine: t.fine, postazioneId: t.postazioneId, persona: t.persona }))));
+  const elencoOre = $derived([...perPersona.entries()].sort((a, b) => b[1].ore - a[1].ore || a[1].nome.localeCompare(b[1].nome)));
+  const maxOre = $derived(Math.max(20, ...elencoOre.map(([, r]) => r.ore)));
+  const oreFiltrate = $derived.by(() => {
+    const q = cercaOre.trim().toLowerCase();
+    return q ? elencoOre.filter(([, r]) => r.nome.toLowerCase().includes(q)) : elencoOre;
+  });
+  const oreVisibili = $derived(oreFiltrate.slice(0, limiteOre));
+  $effect(() => {
+    void cercaOre;
+    void settimana;
+    limiteOre = PASSO_ORE;
+  });
   const richiestaDi = (id: string) => richieste.find((r) => r.turno.id === id || r.turnoCollega?.id === id);
   const daDecidere = $derived(richieste.filter((r) => r.stato === 'IN_ATTESA_APPROVAZIONE').length);
   const daCoprire = $derived(richieste.filter((r) => r.stato === 'IN_ATTESA_COLLEGA' && r.tipo === 'SOSTITUZIONE').length);
@@ -347,12 +362,20 @@
   {#if perPersona.size}
     <section class="card pann">
       <span class="intesta"><h2 class="titolo-card nowrap">Ore della settimana</h2><Fumetto tema="le ore della settimana">Tocca una persona per evidenziare i suoi turni nella griglia.</Fumetto></span>
+      {#if perPersona.size > 15}
+        <input class="inp cerca-ore" type="search" bind:value={cercaOre} placeholder="Cerca una persona" aria-label="Cerca nelle ore della settimana" />
+      {/if}
       <div class="persone-o">
-        {#each [...perPersona.entries()].sort((a, b) => b[1].ore - a[1].ore) as [id, r] (id)}
+        {#each oreVisibili as [id, r] (id)}
           <button type="button" aria-pressed={evidenzia === id} onclick={() => (evidenzia = evidenzia === id ? '' : id)}>
-            <span class="n">{r.nome}</span><span class="barra-o"><i style="width: {Math.min(100, (r.ore / 20) * 100)}%"></i></span><span class="m">{formatH(r.ore)}</span></button>
+            <span class="n">{r.nome}</span><span class="barra-o"><i style="width: {Math.min(100, (r.ore / maxOre) * 100)}%"></i></span><span class="m">{formatH(r.ore)}</span></button>
+        {:else}
+          <StatoVuoto testo="Nessuna persona trovata." />
         {/each}
       </div>
+      {#if oreFiltrate.length > oreVisibili.length}
+        <button type="button" class="btn btn-quieto btn-sm altri-ore" onclick={() => (limiteOre += PASSO_ORE)}>Mostra altri</button>
+      {/if}
     </section>
   {/if}
 {/snippet}
@@ -380,6 +403,8 @@
   .quadro { width: 10px; height: 10px; border-radius: 3px; background: var(--a); flex-shrink: 0; }
   .pallino-w { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); flex-shrink: 0; }
   .persone-o { display: flex; flex-direction: column; gap: 2px; }
+  .cerca-ore { margin-top: var(--space-6); }
+  .altri-ore { align-self: center; margin-top: var(--space-4); }
   .persone-o button { display: grid; grid-template-columns: minmax(0, 1fr) 80px 52px; gap: var(--space-10); align-items: center; padding: var(--space-6) var(--space-8); border: none;
     border-radius: var(--radius-xs); background: none; font: inherit; font-size: var(--text-sm); color: var(--ink); text-align: left; cursor: pointer; }
   .persone-o button[aria-pressed='true'] { background: var(--cloro-soft); color: var(--cloro-ink); }

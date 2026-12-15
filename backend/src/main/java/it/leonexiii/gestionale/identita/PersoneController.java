@@ -26,11 +26,25 @@ class PersoneController {
 
     @GetMapping
     List<Persone.PersonaScheda> cerca(@AuthenticationPrincipal Utente u, @RequestParam String q) {
-        if (!autorizzazioni.puo(u, Permesso.CLIENTI)
-                && !autorizzazioni.puo(u, Permesso.ISCRIZIONI)
-                && !autorizzazioni.puo(u, Permesso.RUOLI)) {
-            dispositivi.richiediPerSchedaEssenziale(u);
-        }
+        boolean completa = haAccessoCompleto(u);
+        if (!completa) dispositivi.richiediPerSchedaEssenziale(u);
         return persone.cerca(q, 20);
+    }
+
+    /** Ricerca paginata con conteggio totale e contatti (omessi per chi ha solo «Scheda essenziale»). */
+    @GetMapping("/ricerca")
+    Persone.RisultatoRicerca cercaPaginata(@AuthenticationPrincipal Utente u,
+                                           @RequestParam String q,
+                                           @RequestParam(defaultValue = "20") int limite,
+                                           @RequestParam(defaultValue = "0") int offset) {
+        boolean completa = haAccessoCompleto(u);
+        if (!completa) dispositivi.richiediPerSchedaEssenziale(u);
+        return persone.cercaPaginata(q, limite, offset, completa);
+    }
+
+    private boolean haAccessoCompleto(Utente u) {
+        return autorizzazioni.puo(u, Permesso.CLIENTI)
+            || autorizzazioni.puo(u, Permesso.ISCRIZIONI)
+            || autorizzazioni.puo(u, Permesso.RUOLI);
     }
 }

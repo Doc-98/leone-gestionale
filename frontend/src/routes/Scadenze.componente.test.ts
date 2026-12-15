@@ -173,13 +173,12 @@ describe('Scadenze – altri messaggi', () => {
 
   it('invio multiplo con un errore: attacco vero e seconda riga, nel posto sopra i gruppi', async () => {
     vi.spyOn(api, 'scadenze').mockResolvedValue({ ...vuote, postaConfigurata: false, abbonamenti: [voce('Anna', -3), voce('Bruno', 3)] });
-    const invia = vi.spyOn(api, 'inviaPromemoria');
-    invia.mockResolvedValueOnce({ emailId: 'e1', stato: 'NON_INVIATA', errore: null });
-    invia.mockRejectedValueOnce(new Error('no'));
+    const batch = vi.spyOn(api, 'inviaPromemoriaBatch').mockResolvedValue({ inviati: 0, registrati: 1, senzaEmail: 0, falliti: 1 });
     render(Scadenze);
     await attendiRighe();
     for (const n of ['Anna', 'Bruno']) await fireEvent.click(screen.getByRole('checkbox', { name: `Scegli ${n} Prova` }));
     await fireEvent.click(screen.getByRole('button', { name: /Manda 2 promemoria/ }));
+    expect(batch).toHaveBeenCalledTimes(1);
     // con la posta spenta in cima c'è anche l'avviso fisso: l'esito dell'invio si cerca per il suo testo
     const avviso = (await screen.findByText('Promemoria non riuscito:')).closest('.msg') as HTMLElement;
     const righe = avviso.querySelectorAll('.riga-b');
@@ -277,7 +276,7 @@ describe('Scadenze – selezione', () => {
 
   it('dopo l\'invio la selezione si toglie e il fuoco va alla prima casella', async () => {
     vi.spyOn(api, 'scadenze').mockResolvedValue(conRigheSelezione);
-    vi.spyOn(api, 'inviaPromemoria').mockResolvedValue({ emailId: 'e1', stato: 'INVIATA', errore: null });
+    vi.spyOn(api, 'inviaPromemoriaBatch').mockResolvedValue({ inviati: 1, registrati: 0, senzaEmail: 0, falliti: 0 });
     render(Scadenze);
     await fireEvent.click(await screen.findByRole('checkbox', { name: 'Scegli Anna Prova' }));
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Scegli Bruno Prova' }));
@@ -385,28 +384,35 @@ describe('Scadenze – nota della selezione e righe nascoste', () => {
 
   it('cambiando filtro l\'invio parte solo per le righe visibili', async () => {
     vi.spyOn(api, 'scadenze').mockResolvedValue({ ...vuote, abbonamenti: [voce('Anna', -3)], tesseramento: [voce('Carla', -2, 'carla@esempio.test', 'TESSERAMENTO')] });
-    const invia = vi.spyOn(api, 'inviaPromemoria').mockResolvedValue({ emailId: 'e1', stato: 'INVIATA', errore: null });
+    const batch = vi.spyOn(api, 'inviaPromemoriaBatch').mockResolvedValue({ inviati: 1, registrati: 0, senzaEmail: 0, falliti: 0 });
     render(Scadenze);
     await fireEvent.click(await screen.findByRole('checkbox', { name: 'Scegli Anna Prova' }));
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Scegli Carla Prova' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Tesseramento/ }));
     const manda = await screen.findByRole('button', { name: 'Manda 1 promemoria' });
     await fireEvent.click(manda);
-    await waitFor(() => expect(invia).toHaveBeenCalledTimes(1));
-    expect(invia.mock.calls[0][0]).toMatchObject({ personaId: 'p-Carla' });
+    await waitFor(() => expect(batch).toHaveBeenCalledTimes(1));
+    expect(batch.mock.calls[0][0]).toEqual([{ personaId: 'p-Carla', tipo: 'TESSERAMENTO', riferimento: 'r-Carla' }]);
   });
 });
 
 describe('Scadenze – posta spenta', () => {
   it('tutti NON_INVIATA: un solo messaggio ambra (l\'avviso fisso) e il «fatto» verde', async () => {
     vi.spyOn(api, 'scadenze').mockResolvedValue({ ...vuote, postaConfigurata: false, abbonamenti: [voce('Anna', -3), voce('Bruno', -2)] });
-    vi.spyOn(api, 'inviaPromemoria').mockResolvedValue({ emailId: 'e1', stato: 'NON_INVIATA', errore: null });
+    const batch = vi.spyOn(api, 'inviaPromemoriaBatch').mockResolvedValue({ inviati: 0, registrati: 2, senzaEmail: 0, falliti: 0 });
+    const singolo = vi.spyOn(api, 'inviaPromemoria');
     render(Scadenze);
     await fireEvent.click(await screen.findByRole('checkbox', { name: 'Scegli Anna Prova' }));
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Scegli Bruno Prova' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Manda 2 promemoria' }));
     const fatto = await screen.findByText('2 promemoria registrati.');
     expect(fatto).toHaveClass('msg', 'ok');
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch).toHaveBeenCalledWith([
+      { personaId: 'p-Anna', tipo: 'ABBONAMENTO', riferimento: 'r-Anna' },
+      { personaId: 'p-Bruno', tipo: 'ABBONAMENTO', riferimento: 'r-Bruno' },
+    ]);
+    expect(singolo).not.toHaveBeenCalled();
     expect(document.querySelectorAll('.msg.err').length).toBe(1);
     expect(document.querySelector('.msg.err')).toHaveTextContent('Posta non configurata:');
   });

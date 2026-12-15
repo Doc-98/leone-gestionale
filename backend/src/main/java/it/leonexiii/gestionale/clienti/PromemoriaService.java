@@ -45,6 +45,8 @@ class PromemoriaService {
 
     record InvioManuale(UUID personaId, String tipo, String riferimento) {}
 
+    record ResocontoBatch(int inviati, int registrati, int senzaEmail, int falliti) {}
+
     private final PromemoriaRepository regole;
     private final InvioPromemoriaRepository invii;
     private final ScadenzeService scadenze;
@@ -212,6 +214,59 @@ class PromemoriaService {
         Posta.Esito esito = manda(v, regola, u.personaId());
         invii.saveAndFlush(new InvioPromemoria(regola.getId(), tipo.name(), v.personaId(), v.riferimento(), v.scadenza(), esito.emailId(), true, orologio.instant()));
         return esito;
+    }
+
+    /**
+     * Invio multiplo in una sola richiesta: calcola le scadenze e le regole una volta sola, invia ogni voce richiesta e
+     * restituisce il riepilogo (inviati, registrati con posta spenta, senza email, falliti/non più presenti).
+     */
+    @Transactional
+    ResocontoBatch inviaBatch(Utente u, List<InvioManuale> richieste) {
+        if (richieste == null || richieste.isEmpty()) throw new IllegalArgumentException("Scegli almeno una scadenza a cui mandare il promemoria.");
+        if (richieste.size() > 200) throw new IllegalArgumentException("Puoi mandare al massimo 200 promemoria alla volta.");
+        LocalDate oggi = LocalDate.now(orologio);
+        Map<String, ScadenzeService.Voce> perChiave = new java.util.HashMap<>();
+        for (ScadenzeService.Voce v : scadenze.voci(oggi, 366)) {
+            perChiave.putIfAbsent(v.personaId() + "|" + v.tipo() + "|" + v.riferimento(), v);
+        }
+        Map<Promemoria.Tipo, Promemoria> regolaPerTipo = new java.util.EnumMap<>(Promemoria.Tipo.class);
+        for (Promemoria p : regole.findAll()) {
+            regolaPerTipo.merge(p.tipo(), p, (a, b) -> {
+                if (a.isAttivo() != b.isAttivo()) return a.isAttivo() ? a : b;
+                return a.getGiorni() <= b.getGiorni() ? a : b;
+            });
+        }
+        int inviati = 0, registrati = 0, senzaEmail = 0, falliti = 0;
+        java.util.Set<String> visti = new java.util.HashSet<>();
+        for (InvioManuale in : richieste) {
+            if (in == null || in.personaId() == null || in.tipo() == null || in.riferimento() == null) {
+                falliti++;
+                continue;
+            }
+            String k = in.personaId() + "|" + in.tipo() + "|" + in.riferimento();
+            if (!visti.add(k)) continue;
+            ScadenzeService.Voce v = perChiave.get(k);
+            if (v == null) {
+                falliti++;
+                continue;
+            }
+            Promemoria.Tipo tipo = tipoPromemoria(v.tipo());
+            Promemoria regola = regolaPerTipo.get(tipo);
+            if (regola == null) {
+                falliti++;
+                continue;
+            }
+            Posta.Esito esito = manda(v, regola, u.personaId());
+            invii.save(new InvioPromemoria(regola.getId(), tipo.name(), v.personaId(), v.riferimento(), v.scadenza(), esito.emailId(), true, orologio.instant()));
+            switch (esito.stato()) {
+                case INVIATA -> inviati++;
+                case NON_INVIATA -> registrati++;
+                case SENZA_EMAIL -> senzaEmail++;
+                case ERRORE -> falliti++;
+            }
+        }
+        invii.flush();
+        return new ResocontoBatch(inviati, registrati, senzaEmail, falliti);
     }
 
     private Posta.Esito manda(ScadenzeService.Voce v, Promemoria p, UUID da) {

@@ -325,6 +325,20 @@ describe('Account – azioni di riga nel menu «⋯»', () => {
     await user.type(screen.getByRole('searchbox'), 'zzzz');
     expect(await screen.findByText(/Nessun account/)).toBeTruthy();
   });
+
+  it('il filtro rapido per ruolo mostra solo gli account con quel ruolo e torna a tutti', async () => {
+    const user = userEvent.setup();
+    render(Account, { nuovo: 0 });
+    await attendi();
+    const filtri = screen.getByRole('group', { name: 'Filtra per ruolo' });
+    await user.click(within(filtri).getByRole('button', { name: 'Coordinatore' }));
+    await waitFor(() => expect(screen.queryByText(/Bianchi/)).toBeNull());
+    expect(screen.getByText(/Rossi/)).toBeTruthy();
+    expect(screen.queryByText(/Verdi/)).toBeNull();
+    await user.click(within(filtri).getByRole('button', { name: 'Tutti' }));
+    expect(await screen.findByText(/Bianchi/)).toBeTruthy();
+    expect(screen.getByText(/Verdi/)).toBeTruthy();
+  });
 });
 
 describe('Account – computer: elenco con tutte le colonne', () => {

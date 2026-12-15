@@ -14,7 +14,7 @@ falsando il registro delle consultazioni e mescolando permessi diversi.
 
 ### 1. Schema e dati demo (`V54` + `V1036`)
 
-- **`V54__pin_operatore.sql`:**
+- **`V55__pin_operatore.sql`:**
   - `account`: aggiunge `pin_hash varchar(100)` (hash delegato `{bcrypt}...`, mai in chiaro) e `pin_impostato_il timestamptz`.
   - `impostazioni_sicurezza`: aggiunge `blocco_inattivita_minuti integer not null default 10 check (blocco_inattivita_minuti between 0 and 60)` (`0` = blocco automatico spento).
 - **`V1036__dati_demo_pin.sql`:** imposta il PIN demo `1234` su `admin@demo.leone`, `coordinatore@demo.leone`,

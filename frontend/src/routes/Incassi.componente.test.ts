@@ -629,3 +629,31 @@ describe('Incassi – gli annullamenti si ordinano', () => {
     expect(screen.getByRole('link', { name: 'Scarica gli annullamenti (.csv)' }).closest('header')).not.toBeNull();
   });
 });
+
+describe('Incassi – pagante cliccabile e ricerca pagamenti del periodo', () => {
+  it('il nome del pagante è un link alla scheda cliente e la ricerca filtra per nome o riferimento/ricevuta', async () => {
+    const datiConRic = {
+      ...tre,
+      pagamenti: [
+        { ...pagamento('p3', 'Chiara Neri', 30, '12:00'), note: 'Ricevuta 2026/27-0042' },
+        pagamento('p2', 'Bruno Verdi', 50, '11:00', 'POS'),
+        pagamento('p1', 'Anna Bianchi', 10, '10:00'),
+      ],
+    } as unknown as DatiIncassi;
+    prepara({ vista: 'periodo', dati: datiConRic, mockCassaErrore: true });
+    render(Incassi);
+    const link = await screen.findByRole('link', { name: 'Chiara Neri' });
+    expect(link).toHaveAttribute('href', '#/clienti/cp3');
+    expect(link).toHaveClass('link-cliente');
+
+    const campo = screen.getByRole('searchbox', { name: 'Cerca pagante o ricevuta' });
+    await fireEvent.input(campo, { target: { value: 'Verdi' } });
+    expect(nomiTabella()).toEqual(['Bruno Verdi']);
+
+    await fireEvent.input(campo, { target: { value: '0042' } });
+    expect(nomiTabella()).toEqual(['Chiara Neri']);
+
+    await fireEvent.input(campo, { target: { value: 'nessuno-xyz' } });
+    expect(await screen.findByText('Nessun pagamento trovato.')).toBeInTheDocument();
+  });
+});

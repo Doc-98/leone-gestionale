@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ErroreApi, type Abbonamento, type Braccialetto, type Conto, type Me, type Ricevuta, type SchedaAccessi, type SchedaCliente as DatiScheda } from '../lib/api';
+import { invalidaCataloghi } from '../lib/cacheCataloghi';
 import { sessione } from '../lib/sessione.svelte';
 import SchedaCliente from './SchedaCliente.svelte';
 
@@ -53,6 +54,7 @@ async function apri(tab: string, scheda?: DatiScheda) {
 }
 
 beforeEach(() => {
+  invalidaCataloghi();
   sessione.utente = utente;
   sessione.pronto = true;
   vi.spyOn(api, 'schedaCliente').mockResolvedValue(datiScheda());
@@ -70,6 +72,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  invalidaCataloghi();
   vi.restoreAllMocks();
   sessionStorage.clear();
 });
@@ -537,5 +540,23 @@ describe('Scheda – righe annullate', () => {
     expect(await screen.findByText('annullato il 12/11 da Giulia Rossi')).toBeInTheDocument();
     expect(screen.getByText('Carnet · dal 01/10/2026')).toBeInTheDocument();
     expect(screen.queryByText('Nessun abbonamento.')).toBeNull();
+  });
+});
+
+describe('Scheda – cache dei cataloghi statici', () => {
+  it('cambiando scheda cliente i cataloghi statici non vengono ri-scaricati entro il TTL', async () => {
+    const corsi = vi.spyOn(api, 'corsi').mockResolvedValue([]);
+    const gruppi = vi.spyOn(api, 'gruppi').mockResolvedValue([]);
+    const metodi = vi.spyOn(api, 'metodiPagamento').mockResolvedValue([]);
+    await apri('corsi');
+    await waitFor(() => expect(corsi).toHaveBeenCalledTimes(1));
+    expect(gruppi).toHaveBeenCalledTimes(1);
+    expect(metodi).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    await apri('corsi');
+    expect(corsi).toHaveBeenCalledTimes(1);
+    expect(gruppi).toHaveBeenCalledTimes(1);
+    expect(metodi).toHaveBeenCalledTimes(1);
   });
 });

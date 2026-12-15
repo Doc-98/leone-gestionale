@@ -5,7 +5,7 @@ Questo brief definisce contratti e casi limite per implementazione e **test incr
 
 ## 1. Migrazioni e dati demo (prenotati su #68)
 
-- **Schema:** `V54__pin_operatore.sql` (fine riga LF)
+- **Schema:** `V55__pin_operatore.sql` (fine riga LF)
   - `account.pin_hash varchar(100)`, `account.pin_impostato_il timestamptz`
   - `impostazioni_sicurezza.blocco_inattivita_minuti integer not null default 10 check (blocco_inattivita_minuti between 0 and 60)`
 - **Demo:** `V1036__dati_demo_pin.sql` (fine riga LF)

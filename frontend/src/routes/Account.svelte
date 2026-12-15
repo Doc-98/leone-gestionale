@@ -39,6 +39,7 @@
   let copiata = $state(false);
   let inCorso = $state(false);
   let cerca = $state('');
+  let filtroRuolo = $state('');
   let mostraDisattivati = $state(false);
   let scelto = $state<string | null>(null);
   const adesso = new Date();
@@ -67,17 +68,36 @@
   });
 
   const nomeCompleto = (a: Account) => `${a.nome} ${a.cognome}`;
+  const nomiRuoli = $derived.by(() => new Map((ruoli?.ruoli ?? []).map((r) => [r.codice, r.nome])));
+  const nomiImpianti = $derived.by(() => new Map((ruoli?.impianti ?? []).map((i) => [i.id, i.nome])));
+  const ruoliPerAccount = $derived.by(() => {
+    const m = new Map<string, RigaRuolo[]>();
+    for (const r of ruoli?.ruoli ?? []) {
+      for (const p of r.persone) {
+        const voce: RigaRuolo = { id: p.assegnazioneId, codice: r.codice, nome: r.nome, impiantoId: p.impiantoId };
+        const lista = m.get(p.accountId);
+        if (lista) lista.push(voce);
+        else m.set(p.accountId, [voce]);
+      }
+    }
+    return m;
+  });
+  const nomeRuolo = (c: string) => nomiRuoli.get(c) ?? c.charAt(0) + c.slice(1).toLowerCase().replaceAll('_', ' ');
+  const nomeImpianto = (id: string | null) => (id ? nomiImpianti.get(id) ?? 'un impianto' : null);
+  const ruoliPresenti = $derived.by(() => {
+    const codici = new Set<string>();
+    for (const a of elenco) for (const r of a.ruoli) codici.add(r.ruolo);
+    return [...codici].map((codice) => ({ codice, nome: nomeRuolo(codice) })).sort((a, b) => a.nome.localeCompare(b.nome));
+  });
   const visibili = $derived(elenco.filter((a) => (mostraDisattivati || a.attivo)
+    && (!filtroRuolo || a.ruoli.some((r) => r.ruolo === filtroRuolo))
     && (!cerca.trim() || `${a.nome} ${a.cognome} ${a.email}`.toLowerCase().includes(cerca.trim().toLowerCase()))));
-  const nomeRuolo = (c: string) => ruoli?.ruoli.find((r) => r.codice === c)?.nome ?? c.charAt(0) + c.slice(1).toLowerCase().replaceAll('_', ' ');
-  const nomeImpianto = (id: string | null) => (id ? ruoli?.impianti.find((i) => i.id === id)?.nome ?? 'un impianto' : null);
   const dettaglio = $derived(!schermo.larga && scelto ? elenco.find((a) => a.id === scelto) ?? null : null);
   const iniziali = (a: Account) => (a.nome[0] ?? '') + (a.cognome[0] ?? '');
   const etichettaRuolo = (r: { ruolo: string; impiantoId: string | null }) => nomeRuolo(r.ruolo) + (nomeImpianto(r.impiantoId) ? ` · ${nomeImpianto(r.impiantoId)}` : '');
 
   /** I ruoli di un account come righe da togliere (servono gli id delle assegnazioni, che dà la pagina dei ruoli). */
-  const righeRuoli = (a: Account): RigaRuolo[] => (ruoli?.ruoli ?? []).flatMap((r) =>
-    r.persone.filter((p) => p.accountId === a.id).map((p) => ({ id: p.assegnazioneId, codice: r.codice, nome: r.nome, impiantoId: p.impiantoId })));
+  const righeRuoli = (a: Account): RigaRuolo[] => ruoliPerAccount.get(a.id) ?? [];
 
   async function esegui(azione: () => Promise<unknown>, fatto: string) {
     errore = '';
@@ -290,6 +310,14 @@
     <input class="inp cerca" type="search" bind:value={cerca} placeholder="Cerca per nome o email" aria-label="Cerca" />
     <label class="riga-sw"><span class="small">Mostra i disattivati</span><button type="button" class="switch tap44" role="switch" aria-checked={mostraDisattivati} aria-label="Mostra i disattivati" onclick={() => (mostraDisattivati = !mostraDisattivati)}><span></span></button></label>
   </div>
+  {#if ruoliPresenti.length}
+    <div class="chips filtri-ruolo" role="group" aria-label="Filtra per ruolo">
+      <button type="button" class="chip" aria-pressed={!filtroRuolo} onclick={() => (filtroRuolo = '')}>Tutti</button>
+      {#each ruoliPresenti as r (r.codice)}
+        <button type="button" class="chip" aria-pressed={filtroRuolo === r.codice} onclick={() => (filtroRuolo = filtroRuolo === r.codice ? '' : r.codice)}>{r.nome}</button>
+      {/each}
+    </div>
+  {/if}
 
   {#if schermo.larga}
     <ul class="card elenco">
@@ -440,6 +468,7 @@
   .temporanea { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-14) var(--space-16); border-radius: var(--radius-lg); border: 2px solid var(--cloro); background: var(--cloro-soft); color: var(--cloro-ink); }
   .pw { font-size: 24px; letter-spacing: 0.06em; user-select: all; overflow-wrap: anywhere; }
   .barra { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
+  .filtri-ruolo { margin-top: var(--space-8); }
   .cerca { flex: 1 1 200px; max-width: 320px; min-width: 0; }
   .riga-sw { display: flex; align-items: center; gap: var(--space-8); white-space: nowrap; min-height: 44px; }
   /* la riga corta non va a capo; a 320 px il testo si accorcia con i puntini (nella password temporanea solo l'email), la «i» resta */

@@ -40,14 +40,22 @@ class ScadenzeController {
     }
 
     @GetMapping("/scadenze")
-    ScadenzeService.Scadenze scadenze(@RequestParam(defaultValue = "30") int entro) {
-        return scadenze.scadenze(entro);
+    ScadenzeService.Scadenze scadenze(@RequestParam(defaultValue = "30") int entro,
+                                      @RequestParam(required = false) Integer limite) {
+        return scadenze.scadenze(entro, limite);
     }
 
     /** {"personaId", "tipo", "riferimento"} (da una voce delle scadenze). */
     @PostMapping("/scadenze/promemoria")
     Posta.Esito invia(@AuthenticationPrincipal Utente u, @RequestBody PromemoriaService.InvioManuale in) {
         return promemoria.inviaOra(u, in);
+    }
+
+    /** Invio multiplo di promemoria selezionati in una sola richiesta (max 200 voci). */
+    @PostMapping("/scadenze/promemoria/batch")
+    PromemoriaService.ResocontoBatch inviaBatch(@AuthenticationPrincipal Utente u,
+                                                @RequestBody List<PromemoriaService.InvioManuale> richieste) {
+        return promemoria.inviaBatch(u, richieste);
     }
 
     @GetMapping("/promemoria")

@@ -11,6 +11,7 @@
   } from './lib/barraBasso';
   import { fuocoAlTitolo, nomiRuoli, portaInVista, segnaScorrimento } from './lib/navigazione';
   import { quanti } from './lib/plurali';
+  import { CARICO } from './lib/testi';
   import { PERMESSI_MANSIONI } from './lib/postazioni';
   import {
     cambiaServer, cercaAggiornamento, infoProgramma, installaAggiornamento, type AggiornamentoProgramma, type InfoProgramma,
@@ -522,10 +523,10 @@
 {#if paginaLettore}
   <LettoreTelefono />
 {:else if !sessione.pronto}
-  <p class="muted centro">Caricamento…</p>
+  <p class="muted centro">{CARICO}</p>
 {:else if !sessione.utente}
   {#if !controlloPinFatto}
-    <p class="muted centro">Caricamento…</p>
+    <p class="muted centro">{CARICO}</p>
   {:else if operatoriPin && !usaLoginClassico}
     <CambioOperatorePin inizialiOperatori={operatoriPin} societa={nomeSocieta} suLoginClassico={() => (usaLoginClassico = true)} />
   {:else}
@@ -554,8 +555,9 @@
                 <div class="gruppo-nav">
                   <div class="lbl">{g.nome}</div>
                   {#each g.voci as s (s.id)}
+                    {@const i = lavoro.indexOf(s)}
                     <a href={`#/${s.id}`} class="voce-nav" class:on={scheda === s.id} aria-current={scheda === s.id ? 'page' : undefined}
-                       title="{s.nome} (Alt+{lavoro.indexOf(s) + 1})" aria-label={numerinoDi(s.id) ? `${s.nome}, ${numerinoDi(s.id)?.testo}` : undefined}>
+                       title={i >= 0 && i < 9 ? `${s.nome} (Alt+${i + 1})` : s.nome} aria-label={numerinoDi(s.id) ? `${s.nome}, ${numerinoDi(s.id)?.testo}` : undefined}>
                       {@render icona(s.icona)}<span class="grow">{s.nome}</span>{@render badge(s)}
                     </a>
                   {/each}
