@@ -77,9 +77,11 @@ export const VOCI_RICERCA: VoceRicerca[] = [
   { titolo: 'Ruoli e permessi', dove: 'Sistema › Account e ruoli', sezione: 'account', ancora: 'ruoli', parole: 'ruolo permesso admin coordinatore segreteria staff' },
   { titolo: 'Dispositivi registrati', dove: 'Sistema › Dispositivi registrati', sezione: 'dispositivi-registrati', ancora: 'dispositivi', parole: 'dispositivo tablet computer registrato codice qr revoca consultazioni banco atrio livello 2' },
   { titolo: 'Scheda completa solo su dispositivi registrati', dove: 'Sistema › Dispositivi registrati', sezione: 'dispositivi-registrati', ancora: 'regole-dispositivi', parole: 'sicurezza scheda completa vincolo dispositivo registrato tempo abbinare ore' },
+  { titolo: 'Blocco automatico per inattività', dove: 'Sistema › Dispositivi registrati', sezione: 'dispositivi-registrati', ancora: 'regole-dispositivi', parole: 'blocco inattivita timeout minuti cambio operatore pin tablet condiviso' },
   { titolo: 'Registra questo dispositivo', dove: 'Il mio account › Questo dispositivo', sezione: 'mio-account', ancora: 'dispositivo', parole: 'abbina registra dispositivo codice tablet scollega' },
   { titolo: 'Avvisi dello staff', dove: 'Sistema › Notifiche', sezione: 'notifiche-impostazioni', ancora: 'avvisi', parole: 'notifiche avvisi campanella staff destinatario chi riceve richieste turni scoperto sotto controllo cassa aperta spegni accendi giorni prima' },
   { titolo: 'Conservazione degli avvisi', dove: 'Sistema › Notifiche', sezione: 'notifiche-impostazioni', ancora: 'conservazione', parole: 'notifiche avvisi campanella conservazione giorni cancella vecchi' },
+  { titolo: 'PIN per dispositivi condivisi', dove: 'Il mio account › PIN', sezione: 'mio-account', ancora: 'pin', parole: 'pin cambio operatore dispositivi condivisi tablet codice cifre' },
   { titolo: 'Importazione dati da CSV', dove: 'Sistema › Importazione dati', sezione: 'importazione', parole: 'importa importazione csv excel migrazione clienti anagrafica braccialetti certificati tesseramenti teamsystem' },
 ];
 

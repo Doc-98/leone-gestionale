@@ -39,6 +39,10 @@ export interface Me {
   dispositivo?: DispositivoAttivo | null;
   /** se la società richiede un dispositivo registrato anche per la scheda completa */
   richiediDispositivoSchedaCompleta?: boolean;
+  /** se l'operatore ha impostato un PIN personale per il cambio rapido (ADR 0040) */
+  haPin?: boolean;
+  /** minuti di inattività prima del blocco automatico sui dispositivi registrati (0 = spento) */
+  bloccoInattivitaMinuti?: number;
 }
 
 export interface Account {
@@ -52,6 +56,7 @@ export interface Account {
   ultimoAccesso: string | null;
   creatoIl: string;
   ruoli: { ruolo: string; impiantoId: string | null }[];
+  haPin?: boolean;
 }
 
 /** La password temporanea si vede una volta sola. */
@@ -1287,7 +1292,10 @@ export const api = {
   disattivaAccount: (id: string) => richiesta<void>('POST', `/api/account/${id}/disattiva`, {}),
   riattivaAccount: (id: string) => richiesta<void>('POST', `/api/account/${id}/riattiva`, {}),
   emailAccount: (id: string, email: string) => richiesta<void>('PUT', `/api/account/${id}/email`, { email }),
+  azzeraPinAccount: (id: string) => richiesta<void>('POST', `/api/account/${id}/azzera-pin`, {}),
   cambiaPassword: (attuale: string, nuova: string) => richiesta<void>('PUT', '/api/me/password', { attuale, nuova }),
+  impostaProprioPin: (passwordAttuale: string, pin: string) => richiesta<void>('PUT', '/api/me/pin', { passwordAttuale, pin }),
+  rimuoviProprioPin: (passwordAttuale: string) => richiesta<void>('POST', '/api/me/pin/rimuovi', { passwordAttuale }),
   scadenze: (entro: number, limite?: number) =>
     richiesta<Scadenze>('GET', `/api/scadenze?entro=${entro}${limite != null ? `&limite=${limite}` : ''}`),
   inviaPromemoria: (v: { personaId: string; tipo: TipoScadenza; riferimento: string }) =>
@@ -1532,6 +1540,10 @@ export const api = {
     richiesta<ImpostazioniSicurezza>('GET', '/api/dispositivi-registrati/impostazioni'),
   salvaImpostazioniSicurezza: (imp: ImpostazioniSicurezza) =>
     richiesta<ImpostazioniSicurezza>('PUT', '/api/dispositivi-registrati/impostazioni', imp),
+  operatoriDispositivo: () =>
+    richiesta<ElencoOperatoriPin>('GET', '/api/dispositivi-registrati/operatori'),
+  cambiaOperatorePin: (accountId: string, pin: string) =>
+    richiesta<Me>('POST', '/api/dispositivi-registrati/cambia-operatore', { accountId, pin }),
   schedaEssenziale: (id: string) =>
     richiesta<SchedaEssenziale>('GET', `/api/clienti/${id}/essenziale`),
   consultazioniSchede: (filtri?: { dispositivoId?: string; personaId?: string; limite?: number }) => {
@@ -3235,6 +3247,21 @@ export interface DispositivoConCodice {
 export interface ImpostazioniSicurezza {
   richiediDispositivoSchedaCompleta: boolean;
   durataCodiceOre: number;
+  bloccoInattivitaMinuti?: number;
+}
+
+export interface OperatorePin {
+  accountId: string;
+  nome: string;
+  cognome: string;
+  iniziali: string;
+  ruolo: string;
+}
+
+export interface ElencoOperatoriPin {
+  dispositivo: DispositivoAttivo;
+  bloccoInattivitaMinuti: number;
+  operatori: OperatorePin[];
 }
 
 export type StatoCertificatoEssenziale = 'VALIDO' | 'SCADUTO' | 'MANCANTE' | 'NON_VALIDO';

@@ -30,21 +30,34 @@ class AuthController {
 
     record LoginRequest(@NotBlank String email, @NotBlank String password) {}
 
-    /** Chi è collegato, con i ruoli, l'unione dei permessi e l'eventuale dispositivo registrato (ADR 0036). */
+    /** Chi è collegato, con i ruoli, l'unione dei permessi e l'eventuale dispositivo registrato (ADR 0036, ADR 0040). */
     record Me(UUID accountId, UUID personaId, String email, String nome, String cognome, List<RuoloDiMe> ruoli,
               java.util.Set<Permesso> permessi, boolean admin, boolean deveCambiarePassword,
-              Dispositivi.DispositivoAttivo dispositivo, boolean richiediDispositivoSchedaCompleta) {}
+              Dispositivi.DispositivoAttivo dispositivo, boolean richiediDispositivoSchedaCompleta,
+              boolean haPin, int bloccoInattivitaMinuti) {}
 
     /** Un ruolo dell'utente collegato, con il nome com'è scritto (per la barra laterale). */
     record RuoloDiMe(String ruolo, UUID impiantoId, String nome) {}
 
-    private Me descrivi(Utente u) {
+    Me descrivi(Utente u) {
         List<RuoloDiMe> ruoli = autorizzazioni.ruoli(u).stream()
             .map(r -> new RuoloDiMe(r.ruolo(), r.impiantoId(), ruoliDefiniti.findById(r.ruolo()).map(RuoloDefinito::getNome).orElse(r.ruolo())))
             .toList();
         return new Me(u.accountId(), u.personaId(), u.email(), u.nome(), u.cognome(), ruoli, autorizzazioni.permessi(u),
             autorizzazioni.admin(u), autorizzazioni.stato(u).deveCambiarePassword(),
-            dispositivi.corrente().orElse(null), dispositivi.richiediDispositivoSchedaCompleta());
+            dispositivi.corrente().orElse(null), dispositivi.richiediDispositivoSchedaCompleta(),
+            accessi.haPin(u.accountId()), dispositivi.bloccoInattivitaMinuti());
+    }
+
+    /** Attiva una sessione autenticata per {@code utente} ruotando l'id sessione contro session fixation. */
+    Me attivaSessione(Utente utente, HttpServletRequest request, HttpServletResponse response) {
+        Authentication auth = UsernamePasswordAuthenticationToken.authenticated(utente, null, utente.getAuthorities());
+        if (request.getSession(false) != null) request.changeSessionId();
+        SecurityContext ctx = holder.createEmptyContext();
+        ctx.setAuthentication(auth);
+        holder.setContext(ctx);
+        securityContextRepository.saveContext(ctx, request, response);
+        return descrivi(utente);
     }
 
     private final Autorizzazioni autorizzazioni;

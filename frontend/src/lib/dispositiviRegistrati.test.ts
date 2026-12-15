@@ -68,9 +68,10 @@ describe('dispositiviRegistrati', () => {
   });
 
   it('conta le modifiche alle impostazioni di sicurezza per BarraSalva', () => {
-    const s = { richiediDispositivoSchedaCompleta: false, durataCodiceOre: 1 };
+    const s = { richiediDispositivoSchedaCompleta: false, durataCodiceOre: 1, bloccoInattivitaMinuti: 10 };
     expect(contaModificheSicurezza(s, { ...s })).toBe(0);
-    expect(contaModificheSicurezza(s, { richiediDispositivoSchedaCompleta: true, durataCodiceOre: 1 })).toBe(1);
-    expect(contaModificheSicurezza(s, { richiediDispositivoSchedaCompleta: true, durataCodiceOre: 4 })).toBe(2);
+    expect(contaModificheSicurezza(s, { richiediDispositivoSchedaCompleta: true, durataCodiceOre: 1, bloccoInattivitaMinuti: 10 })).toBe(1);
+    expect(contaModificheSicurezza(s, { richiediDispositivoSchedaCompleta: true, durataCodiceOre: 4, bloccoInattivitaMinuti: 10 })).toBe(2);
+    expect(contaModificheSicurezza(s, { richiediDispositivoSchedaCompleta: true, durataCodiceOre: 4, bloccoInattivitaMinuti: 0 })).toBe(3);
   });
 });

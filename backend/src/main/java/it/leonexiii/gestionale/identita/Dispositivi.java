@@ -29,7 +29,7 @@ public class Dispositivi {
 
     public record DispositivoAttivo(UUID id, String nome, String postazione, UUID impiantoId) {}
 
-    public record Impostazioni(boolean richiediDispositivoSchedaCompleta, int durataCodiceOre) {}
+    public record Impostazioni(boolean richiediDispositivoSchedaCompleta, int durataCodiceOre, int bloccoInattivitaMinuti) {}
 
     private final DispositivoRegistratoRepository repo;
     private final ImpostazioniSicurezzaRepository impostazioniRepo;
@@ -77,14 +77,18 @@ public class Dispositivi {
         Impostazioni c = cacheImpostazioni;
         if (c != null) return c;
         Impostazioni caricate = impostazioniRepo.findById(ImpostazioniSicurezza.ID_UNICO)
-            .map(i -> new Impostazioni(i.isRichiediDispositivoSchedaCompleta(), i.getDurataCodiceOre()))
-            .orElse(new Impostazioni(false, 1));
+            .map(i -> new Impostazioni(i.isRichiediDispositivoSchedaCompleta(), i.getDurataCodiceOre(), i.getBloccoInattivitaMinuti()))
+            .orElse(new Impostazioni(false, 1, 10));
         cacheImpostazioni = caricate;
         return caricate;
     }
 
     public boolean richiediDispositivoSchedaCompleta() {
         return impostazioni().richiediDispositivoSchedaCompleta();
+    }
+
+    public int bloccoInattivitaMinuti() {
+        return impostazioni().bloccoInattivitaMinuti();
     }
 
     void invalidaCacheImpostazioni() {

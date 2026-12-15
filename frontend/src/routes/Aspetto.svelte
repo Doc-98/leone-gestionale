@@ -39,9 +39,9 @@
   .scelta:hover:not(.scelto) { border-color: var(--line-strong); }
   .anteprima { display: flex; height: 96px; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line); }
   .meta { flex: 1; display: flex; flex-direction: column; gap: 7px; padding: 10px; }
-  /* colori fissi: l'anteprima mostra il tema, non quello attuale */
-  .meta.chiaro { background: #f6f4ef; --b: #10212b; --r: #c9d3d8; --p: #0e7c86; }
-  .meta.scuro { background: #0e1a21; --b: #e6edf0; --r: #2b3c46; --p: #5ec4cc; }
+  /* colori fissi da token: l'anteprima mostra il tema, non quello attuale */
+  .meta.chiaro { background: var(--anteprima-chiaro-bg); --b: var(--anteprima-chiaro-ink); --r: var(--anteprima-chiaro-line); --p: var(--anteprima-chiaro-accent); }
+  .meta.scuro { background: var(--anteprima-scuro-bg); --b: var(--anteprima-scuro-ink); --r: var(--anteprima-scuro-line); --p: var(--anteprima-scuro-accent); }
   .anteprima.chiaro .scuro, .anteprima.scuro .chiaro { display: none; }
   .barra { display: block; width: 55%; height: 8px; border-radius: 4px; background: var(--b); }
   .riga { display: block; height: 6px; border-radius: 3px; background: var(--r); }

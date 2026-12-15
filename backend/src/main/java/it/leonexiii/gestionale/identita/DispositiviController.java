@@ -1,5 +1,6 @@
 package it.leonexiii.gestionale.identita;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.List;
@@ -28,11 +29,17 @@ import org.springframework.web.bind.annotation.RestController;
 class DispositiviController {
 
     private final DispositiviService service;
+    private final OperatoriPinService operatoriPin;
+    private final AuthController authController;
     private final boolean cookieSecure;
 
     DispositiviController(DispositiviService service,
+                          OperatoriPinService operatoriPin,
+                          AuthController authController,
                           @Value("${server.servlet.session.cookie.secure:false}") boolean cookieSecure) {
         this.service = service;
+        this.operatoriPin = operatoriPin;
+        this.authController = authController;
         this.cookieSecure = cookieSecure;
     }
 
@@ -103,6 +110,18 @@ class DispositiviController {
         res.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
+    @GetMapping("/operatori")
+    OperatoriPinService.ElencoOperatori operatori() {
+        return operatoriPin.elencoOperatori();
+    }
+
+    @PostMapping("/cambia-operatore")
+    AuthController.Me cambiaOperatore(@RequestBody OperatoriPinService.RichiestaCambioOperatore in,
+                                      HttpServletRequest req, HttpServletResponse res) {
+        Utente nuovo = operatoriPin.verificaCambioOperatore(in);
+        return authController.attivaSessione(nuovo, req, res);
+    }
+
     @GetMapping("/impostazioni")
     @PreAuthorize("@autorizzazioni.ha(authentication, 'DISPOSITIVI')")
     Dispositivi.Impostazioni impostazioni() {
@@ -111,12 +130,22 @@ class DispositiviController {
 
     @PutMapping("/impostazioni")
     @PreAuthorize("@autorizzazioni.ha(authentication, 'DISPOSITIVI')")
-    Dispositivi.Impostazioni salvaImpostazioni(@RequestBody Dispositivi.Impostazioni in) {
+    Dispositivi.Impostazioni salvaImpostazioni(@RequestBody DispositiviService.RichiestaImpostazioni in) {
         return service.salvaImpostazioni(in);
     }
 
     @ExceptionHandler(DispositiviService.TroppiTentativi.class)
     ProblemDetail troppi(DispositiviService.TroppiTentativi e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
+    }
+
+    @ExceptionHandler(OperatoriPinService.TroppiTentativiPin.class)
+    ProblemDetail troppiPin(OperatoriPinService.TroppiTentativiPin e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
+    }
+
+    @ExceptionHandler(OperatoriPinService.PinNonValido.class)
+    ProblemDetail pinNonValido(OperatoriPinService.PinNonValido e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
     }
 }

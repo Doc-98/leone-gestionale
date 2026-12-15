@@ -12,12 +12,13 @@
    * spostano; alla chiusura il fuoco torna al pulsante «Altro» (lo fa `App`, che sa quale è).
    * - `badge`: il numerino su una voce (richieste da gestire, avvisi della cassa).
    */
-  let { voci, corrente, badge, chiudi, personalizza, esci }: {
+  let { voci, corrente, badge, chiudi, personalizza, cambiaOperatore, esci }: {
     voci: VoceNav[];
     corrente: string;
     badge?: (id: string) => { n: number; testo: string; avviso?: boolean } | null;
     chiudi: () => void;
     personalizza: () => void;
+    cambiaOperatore?: () => void;
     esci: () => void;
   } = $props();
 
@@ -39,6 +40,9 @@
     {/each}
     <div class="sep" role="separator"></div>
     <button type="button" role="menuitem" onclick={personalizza}><Icona nome="matita" /><span class="grow nome">Personalizza la barra</span></button>
+    {#if cambiaOperatore}
+      <button type="button" role="menuitem" onclick={cambiaOperatore}><Icona nome="scambio" /><span class="grow nome">Cambia operatore</span></button>
+    {/if}
     <button type="button" role="menuitem" onclick={esci}><Icona nome="esci" /><span class="grow nome">Esci</span></button>
   </div>
 </Foglio>

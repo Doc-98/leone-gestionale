@@ -10,6 +10,8 @@
    * L'accesso: a sinistra la società, a destra email e password. Gli errori dicono cosa fare; la password dimenticata
    * la rimette chi gestisce gli account (non c'è il recupero per email). Gli account di prova si vedono solo nella demo.
    */
+  let { tornaAlPin }: { tornaAlPin?: () => void } = $props();
+
   let email = $state('');
   let password = $state('');
   let mostra = $state(false);
@@ -81,6 +83,11 @@
       Ho dimenticato la password<Icona nome={dimenticata ? 'su' : 'giu'} /></button>
     {#if dimenticata}
       <p class="spiega-a">La password non arriva per email: te la rimette chi gestisce gli account (in segreteria o un admin). Ti darà una password temporanea, da cambiare la prima volta che entri.</p>
+    {/if}
+    {#if tornaAlPin}
+      <button type="button" class="btn-quieto-a" onclick={tornaAlPin}>
+        <Icona nome="scambio" />Torna al cambio operatore con PIN
+      </button>
     {/if}
   </form>
 
