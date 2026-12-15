@@ -34,7 +34,12 @@
 
   const oggi = iso(new Date());
   let vista = $state<Vista>(leggiPreferenza('pianifica.vista', 'postazione', VISTE.map((v) => v.id)));
-  let settimana = $state(lunedi(oggi));
+  /** `#/pianifica/2026-12-17` (dagli avvisi): si apre la settimana di quel giorno. */
+  const giornoDaIndirizzo = (): string | null => {
+    const g = location.hash.replace('#/', '').split('?')[0].split('/')[1];
+    return g && /^\d{4}-\d{2}-\d{2}$/.test(g) ? g : null;
+  };
+  let settimana = $state(lunedi(giornoDaIndirizzo() ?? oggi));
   let turni = $state<Turno[]>([]);
   let postazioni = $state<Postazione[]>([]);
   let personale = $state<PersonaStaff[]>([]);
@@ -75,7 +80,7 @@
     }, 0));
   }
   // telefono: il giorno e il filtro
-  let giornoTel = $state(oggi);
+  let giornoTel = $state(giornoDaIndirizzo() ?? oggi);
   let soloScoperti = $state(false);
 
   Promise.all([api.postazioni(), api.personale()])
@@ -112,6 +117,19 @@
     aperto = null;
     msg = null;
   }
+  // un avviso che porta a un giorno mentre la pagina è già aperta
+  $effect(() => {
+    const f = () => {
+      const g = giornoDaIndirizzo();
+      if (!g || salvando) return;
+      settimana = lunedi(g);
+      giornoTel = g;
+      aperto = null;
+      msg = null;
+    };
+    window.addEventListener('hashchange', f);
+    return () => window.removeEventListener('hashchange', f);
+  });
   function cambiaGiorno(g: string) {
     giornoTel = g;
     msg = null;

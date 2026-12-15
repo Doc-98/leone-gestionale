@@ -593,6 +593,19 @@ public class CassaService {
         return new Avvisi(sessioni.countByDaControllareTrueAndControllataIlIsNullAndChiusaIlIsNotNull(), lista, inCassaforte);
     }
 
+    /** Una cassa aperta da più ore di quelle scelte: per l'avviso della campanella. */
+    record AperturaDaTroppo(UUID sessioneId, String cassa, Instant apertaIl) {}
+
+    /** Le casse aperte da troppo (con le ore dell'impostazione; con 0 ore nessuna). */
+    @Transactional(readOnly = true)
+    Map.Entry<Integer, List<AperturaDaTroppo>> apertureDaTroppo() {
+        ImpostazioniCassa imp = imp();
+        Map<UUID, Cassa> tutte = casse.findAll().stream().collect(Collectors.toMap(Cassa::getId, x -> x));
+        var aperte = sessioni.findByChiusaIlIsNull().stream().filter(s -> daTroppo(s, imp)).sorted(Comparator.comparing(Sessione::getApertaIl)).toList();
+        return Map.entry(imp.getOreAvviso(), aperte.stream().map(s -> new AperturaDaTroppo(s.getId(),
+            tutte.containsKey(s.getCassaId()) ? tutte.get(s.getCassaId()).getNome() : nomeCassaEliminata(s), s.getApertaIl())).toList());
+    }
+
     /** Le chiusure con contanti messi in cassaforte e non ancora portati in banca (da quando si tiene il conto). */
     List<Sessione> inCassaforte(ImpostazioniCassa imp) {
         Instant dal = imp.getBancaDal() != null ? imp.getBancaDal() : Instant.EPOCH;

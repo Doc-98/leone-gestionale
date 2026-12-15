@@ -108,6 +108,8 @@ export const ICONE = {
   // un «€»: gli importi sono in euro
   tariffe: p('M17.5 6.5a7 7 0 1 0 0 11M4 10h10M4 14h10'),
   calendario: p('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'),
+  // i due segni di spunta: «tutti letti»
+  letti: p('m3 12 4.5 4.5L16 7M11 16.5l.5.5L21 7'),
   // un cerchio mezzo chiaro e mezzo scuro: il tema
   aspetto: p('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18ZM12 3v18M12 8h4.5M12 12h6M12 16h4.5'),
 } as const;

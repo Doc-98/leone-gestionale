@@ -89,10 +89,12 @@ class AnagraficheService {
     private final ModelloRepository modelli;
     private final Clock orologio;
     private final CoordinatoreSenzaGruppiRepository senzaGruppi;
+    private final AvvisiRichieste avvisiRichieste;
 
     AnagraficheService(MansioneRepository mansioni, PostazioneRepository postazioni, TariffaRepository tariffe, TurnoRepository turni,
                        Impianti impianti, Persone persone, Permessi permessi, ModelloFoglioOre foglioOre, RichiestaRepository richieste,
-                       ModelloRepository modelli, Clock orologio, CoordinatoreSenzaGruppiRepository senzaGruppi) {
+                       ModelloRepository modelli, Clock orologio, CoordinatoreSenzaGruppiRepository senzaGruppi, AvvisiRichieste avvisiRichieste) {
+        this.avvisiRichieste = avvisiRichieste;
         this.senzaGruppi = senzaGruppi;
         this.richieste = richieste;
         this.modelli = modelli;
@@ -407,8 +409,10 @@ class AnagraficheService {
         String nome = p.getNome();
         LocalDateTime ora = adesso();
         for (Turno t : turni.futuriPianificati(id, ora.toLocalDate(), ora.toLocalTime())) t.annulla();
-        for (RichiestaTurno r : richieste.apertePerPostazioni(List.of(id), StatoRichiesta.APERTE))
+        for (RichiestaTurno r : richieste.apertePerPostazioni(List.of(id), StatoRichiesta.APERTE)) {
             r.chiudiDaSistema("La postazione «" + nome + "» è stata eliminata.");
+            avvisiRichieste.ritiraTutti(r);
+        }
         modelli.eliminaRighe(List.of(id));
         turni.copiaNomePostazione(id, nome);
         postazioni.deleteById(id);

@@ -50,7 +50,7 @@ const TESTO: [string, string][] = [
   // testo e spunte sui colori pieni: Annulla il turno, Elimina il ruolo, contatori, pillole scelte, esito tornello
   ['on-danger', 'danger'], ['on-warn', 'warn'], ['on-ok', 'ok'], ['on-passa', 'passa'],
   // esito del tornello
-  ['passa-fg', 'passa-bg'], ['ferma-fg', 'ferma-bg'], ['oro-fg', 'oro-bg'],
+  ['passa-fg', 'passa-bg'], ['ferma-fg', 'ferma-bg'], ['oro-fg', 'oro-bg'], ['on-oro', 'oro'],
   // pillola «futura» della scelta della stagione
   ['futura-fg', 'futura-bg'],
   // `.tag.t-neutro` (il tipo di una richiesta) e il giorno chiuso grigio tratteggiato (muted su surface-sunken, già sopra)
