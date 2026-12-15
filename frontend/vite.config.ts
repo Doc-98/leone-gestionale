@@ -27,7 +27,7 @@ export default defineConfig(({ command }) => ({
     pool: 'threads',
     coverage: { include: ['src/lib/**'], reporter: ['text-summary', 'html'] },
     projects: [
-      { extends: true, test: { name: 'lib', include: ['src/**/*.test.ts'], exclude: ['src/components/**', 'src/famiglie/**', 'src/**/*.componente.test.ts'], environment: 'node', isolate: false } },
+      { extends: true, test: { name: 'lib', include: ['src/**/*.test.ts'], exclude: ['src/components/**', 'src/famiglie/**', 'src/**/*.componente.test.ts'], environment: 'node' } },
       { extends: true, test: { name: 'componenti', include: ['src/components/**/*.test.ts', 'src/famiglie/**/*.test.ts', 'src/**/*.componente.test.ts'], environment: 'jsdom', setupFiles: ['./src/prova/jsdom.ts'] } },
     ],
   },
