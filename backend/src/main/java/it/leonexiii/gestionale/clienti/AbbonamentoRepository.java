@@ -23,4 +23,12 @@ interface AbbonamentoRepository extends JpaRepository<Abbonamento, UUID> {
 
     /** Annullati dal «da» (compreso) all'«a» (escluso): per l'elenco «Annullamenti». */
     List<Abbonamento> findByAnnullatoIlGreaterThanEqualAndAnnullatoIlLessThan(java.time.Instant da, java.time.Instant a);
+
+    /** Persone con almeno un abbonamento non annullato valido oggi. */
+    @Query("select distinct a.personaId from Abbonamento a where a.annullatoIl is null and a.dal <= :oggi and (a.al is null or a.al >= :oggi)")
+    List<UUID> personeAttive(java.time.LocalDate oggi);
+
+    /** Tra le persone indicate, quelle con almeno un abbonamento non annullato valido oggi. */
+    @Query("select distinct a.personaId from Abbonamento a where a.personaId in :ids and a.annullatoIl is null and a.dal <= :oggi and (a.al is null or a.al >= :oggi)")
+    List<UUID> personeAttiveTra(Collection<UUID> ids, java.time.LocalDate oggi);
 }

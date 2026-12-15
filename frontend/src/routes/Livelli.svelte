@@ -1,18 +1,23 @@
 <script lang="ts">
-  import { api, messaggioErrore, type DettaglioLivelli, type EsitoLivello, type PaginaLivelli, type BambinoLivelli } from '../lib/api';
-  import { eta } from '../lib/attesa';
+  import { api, ErroreApi, messaggioErrore, type DettaglioLivelli, type EsitoLivello, type PaginaLivelli, type BambinoLivelli } from '../lib/api';
   import { quanti } from '../lib/plurali';
-  import { conteggi, corsiDi, prossimoDaCompletare, quandoBreve, statoTurno, tuttiPassano } from '../lib/livelli';
+  import {
+    accodaEsitoLivello, chiaveRivedere, conteggi, corsiDi, leggiCodaLivelli, leggiDaRivedere,
+    prossimoDaCompletare, quandoBreve, salvaCodaLivelli, salvaDaRivedere, sottotitoloBambino, statoTurno, tuttiPassano,
+    type VoceCodaLivelli,
+  } from '../lib/livelli';
   import { turnoSettimanale } from '../lib/date';
   import { schedaDopoTasto } from '../lib/schede';
   import { leggiPreferenza } from '../lib/preferenze';
   import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
-  import { tick } from 'svelte';
+  import { toast } from '../lib/toast.svelte';
+  import { onMount, tick } from 'svelte';
   import Icona from '../components/Icona.svelte';
   import Avatar from '../components/Avatar.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
+  import Scheletro from '../components/Scheletro.svelte';
   import Conferma from '../components/Conferma.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
 
@@ -40,6 +45,64 @@
   }
   /** «miei» o l'id di un corso (solo per chi vede tutti) */
   let filtro = $state('miei');
+  let codaOffline = $state<VoceCodaLivelli[]>(leggiCodaLivelli());
+  let daRivedere = $state<Record<string, true>>(leggiDaRivedere());
+  let sincronizzando = $state(false);
+
+  const eDaRivedere = (personaId: string) => (aperto ? !!daRivedere[chiaveRivedere(aperto, personaId)] : false);
+  function impostaRivedere(personaId: string, attivoVal: boolean) {
+    if (!aperto) return;
+    const k = chiaveRivedere(aperto, personaId);
+    const copia = { ...daRivedere };
+    if (attivoVal) copia[k] = true;
+    else delete copia[k];
+    daRivedere = copia;
+    salvaDaRivedere(copia);
+  }
+
+  /** Applica ottimisticamente un esito nella lista locale (utile a bordo vasca anche offline). */
+  function applicaLocale(lezioneId: string, personaId: string, esitoNuovo: EsitoLivello | null) {
+    if (dettaglio && dettaglio.turno.lezioneId === lezioneId) {
+      const bambini = dettaglio.bambini.map((b) => (b.personaId === personaId ? { ...b, esito: esitoNuovo } : b));
+      const c = conteggi(bambini);
+      const turnoAgg = { ...dettaglio.turno, passano: c.passano, continuano: c.continuano };
+      aggiorna({ ...dettaglio, turno: turnoAgg, bambini });
+    }
+  }
+
+  async function sincronizzaCoda() {
+    if (sincronizzando || !codaOffline.length) return;
+    sincronizzando = true;
+    const residua: VoceCodaLivelli[] = [];
+    const perLezione = new Map<string, { personaId: string; esito: EsitoLivello | null }[]>();
+    for (const v of codaOffline) {
+      const arr = perLezione.get(v.lezioneId) ?? [];
+      arr.push({ personaId: v.personaId, esito: v.esito });
+      perLezione.set(v.lezioneId, arr);
+    }
+    let salvate = 0;
+    for (const [lezioneId, voci] of perLezione) {
+      try {
+        const d = await api.esitiLivello(lezioneId, voci);
+        if (lezioneId === aperto) aggiorna(d);
+        salvate += voci.length;
+      } catch {
+        for (const v of voci) residua.push({ lezioneId, ...v });
+      }
+    }
+    codaOffline = residua;
+    salvaCodaLivelli(residua);
+    sincronizzando = false;
+    if (salvate > 0) {
+      toast.mostra(quanti(salvate, 'valutazione sincronizzata.', 'valutazioni sincronizzate.'), { tono: 'ok' });
+    }
+  }
+
+  onMount(() => {
+    const alRitorno = () => { void sincronizzaCoda(); };
+    window.addEventListener('online', alRitorno);
+    return () => window.removeEventListener('online', alRitorno);
+  });
 
   const miei = $derived(pagina?.turni.filter((t) => t.mio) ?? []);
   const corsi = $derived(pagina ? corsiDi(pagina.turni) : []);
@@ -115,8 +178,40 @@
     }
   }
 
+  const erroreDiRete = (e: unknown) => !(e instanceof ErroreApi) || e.status === 0 || e.status >= 502;
+
+  async function registraEsito(b: BambinoLivelli, nuovoEsito: EsitoLivello | null, rivedere = false) {
+    if (!aperto) return;
+    impostaRivedere(b.personaId, rivedere);
+    const lezioneId = aperto;
+    msg = null;
+    lavoro = true;
+    try {
+      aggiorna(await api.esitiLivello(lezioneId, [{ personaId: b.personaId, esito: nuovoEsito }]));
+    } catch (e) {
+      if (erroreDiRete(e)) {
+        applicaLocale(lezioneId, b.personaId, nuovoEsito);
+        codaOffline = accodaEsitoLivello(codaOffline, { lezioneId, personaId: b.personaId, esito: nuovoEsito });
+        salvaCodaLivelli(codaOffline);
+        toast.mostra(`Salvato offline per ${b.nome}: verrà inviato appena torna la rete.`, { tono: 'avviso' });
+      } else {
+        msg = { dove: 'pagina', tipo: 'err', testo: messaggioErrore(e) };
+      }
+    } finally {
+      lavoro = false;
+    }
+  }
+
   const esito = (b: BambinoLivelli, e: EsitoLivello) =>
-    esegui(() => api.esitiLivello(aperto!, [{ personaId: b.personaId, esito: b.esito === e ? null : e }]));
+    registraEsito(b, b.esito === e ? null : e, false);
+  const segnaDaRivedere = (b: BambinoLivelli) => {
+    const attivoOra = !b.esito && eDaRivedere(b.personaId);
+    if (b.esito) {
+      void registraEsito(b, null, true);
+    } else {
+      impostaRivedere(b.personaId, !attivoOra);
+    }
+  };
   const tutti = () => esegui(() => api.esitiLivello(aperto!, tuttiPassano(dettaglio!.bambini)));
   const passa = (b: BambinoLivelli) =>
     esegui(() => api.passaDiLivello(b.iscrizioneId), `${b.nome} è in lista d'attesa in ${turno?.successivo}, davanti a chi aspetta: intanto resta nel suo turno.`);
@@ -163,6 +258,15 @@
     </div>
 
     {#if messaggioIn(msg, 'pagina')}<MessaggioBlocco testo={msg!.testo} tipo={msg!.tipo} chiave={msg} />{/if}
+    {#if codaOffline.length}
+      <div class="coda-offline" role="status">
+        <Icona nome="avviso" />
+        <span class="grow">{quanti(codaOffline.length, 'valutazione salvata offline in attesa di rete', 'valutazioni salvate offline in attesa di rete')}.</span>
+        <button type="button" class="btn btn-secondary btn-sm" disabled={sincronizzando} onclick={sincronizzaCoda}>
+          <Icona nome="aggiorna" />{sincronizzando ? 'Sincronizzo…' : 'Sincronizza ora'}
+        </button>
+      </div>
+    {/if}
 
     <div id="liv-pannello" role="tabpanel" aria-labelledby={attivo ? `liv-tab-${attivo}` : undefined}>
     {#if turno && dettaglio}
@@ -183,13 +287,20 @@
           {:else}
             <ul class="card bimbi">
               {#each dettaglio.bambini as b (b.iscrizioneId)}
-                <li class:manca={vista === 'fine' && !b.esito}>
+                {@const rev = !b.esito && eDaRivedere(b.personaId)}
+                <li class:manca={vista === 'fine' && !b.esito && !rev} class:rivedere={vista === 'fine' && rev}>
                   <Avatar iniziali={iniziali(b)} misura={36} />
-                  <span class="chi"><b class="nome-2r">{b.nome} {b.cognome}</b><small>{eta(b.eta)}{vista === 'fine' && !b.esito ? ' · senza esito' : ''}</small></span>
+                  <span class="chi">
+                    <b class="nome-2r">{b.nome} {b.cognome}</b>
+                    <small class:sotto-passa={vista === 'fine' && b.esito === 'PASSA'} class:sotto-rev={vista === 'fine' && rev}>
+                      {sottotitoloBambino(b, turno, rev, vista)}
+                    </small>
+                  </span>
                   {#if vista === 'fine'}
                     <span class="seg esito" role="group" aria-label="Esito di {b.nome} {b.cognome}">
                       <button type="button" class="passa" aria-pressed={b.esito === 'PASSA'} disabled={lavoro} onclick={() => esito(b, 'PASSA')}><span class="lungo">Passa a {turno.successivo}</span><span class="breve">Passa</span></button>
                       <button type="button" aria-pressed={b.esito === 'CONTINUA'} disabled={lavoro} onclick={() => esito(b, 'CONTINUA')}><span class="lungo">Continua in {turno.corso}</span><span class="breve">Continua</span></button>
+                      <button type="button" class="rev" aria-pressed={rev} disabled={lavoro} onclick={() => segnaDaRivedere(b)}>Da rivedere</button>
                     </span>
                   {:else if b.passaggio}
                     <span class="pill">In attesa di un posto in {turno.successivo}{b.passaggio.posizione ? ` · ${b.passaggio.posizione}°` : ''}</span>
@@ -243,7 +354,7 @@
 {:else if erroreCarico}
   <MessaggioBlocco testo={erroreCarico} />
 {:else}
-  <div class="card"><StatoVuoto caricamento /></div>
+  <Scheletro variante="righe" righe={5} />
 {/if}
 </section>
 
@@ -273,15 +384,20 @@
   .livello i { width: 14px; height: 14px; border-radius: var(--radius-xs); flex-shrink: 0; }
   .livello > :global(.ic) { color: var(--muted); }
 
+  .coda-offline { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-line); font-size: var(--text-sm); font-weight: 600; }
   .bimbi { list-style: none; margin: 0; padding: 0; }
   .bimbi li { display: flex; align-items: center; gap: var(--space-14); flex-wrap: wrap; padding: var(--space-12) var(--space-16); border-top: 1px solid var(--line); }
   .bimbi li:first-child { border-top: none; }
   .bimbi li.manca { background: var(--warn-bg); }
+  .bimbi li.rivedere { background: color-mix(in srgb, var(--warn-bg) 55%, var(--surface)); }
   .chi { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
   .chi small { font-size: var(--text-xs); color: var(--muted); }
-  .esito { grid-template-columns: repeat(2, auto); }
-  .esito button { padding: 0 var(--space-12); white-space: nowrap; }
+  .chi small.sotto-passa { color: var(--cloro-ink); font-weight: 600; }
+  .chi small.sotto-rev { color: var(--warn); font-weight: 600; }
+  .esito { grid-template-columns: repeat(3, auto); }
+  .esito button { min-height: 46px; padding: 0 var(--space-12); white-space: nowrap; }
   .esito button.passa[aria-pressed='true'] { background: var(--cloro-soft); color: var(--cloro-ink); }
+  .esito button.rev[aria-pressed='true'] { background: var(--warn-bg); color: var(--warn); }
 
   .barra-e { height: 12px; border-radius: var(--radius-pill); background: var(--surface-sunken); overflow: hidden; }
   .barra-e i { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--cloro); transition: width 0.2s; }

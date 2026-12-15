@@ -291,6 +291,33 @@ public class Persone {
         return new RisultatoRicerca(righe, totale, lim, off);
     }
 
+    /**
+     * Elenco paginato delle persone per la directory clienti (senza obbligo di testo cercato), con filtro facoltativo
+     * per minori e/o sottoinsieme di id calcolato da un altro modulo (Spring Modulith).
+     */
+    @Transactional(readOnly = true)
+    public RisultatoRicerca elencoPaginato(String testo, boolean soloMinori, Collection<UUID> soloIds, int limite, int offset) {
+        int lim = Math.clamp(limite, 1, 200);
+        int off = Math.max(0, offset);
+        if (soloIds != null && soloIds.isEmpty()) return new RisultatoRicerca(List.of(), 0, lim, off);
+        String t = pulisciRicerca(testo);
+        boolean filtraTesto = t.length() >= 2;
+        String like = filtraTesto ? "%" + t + "%" : "%";
+        String cfLike = filtraTesto ? "%" + t.replaceAll("\\s", "").toUpperCase(java.util.Locale.ROOT) + "%" : "%";
+        LocalDate sogliaMinori = LocalDate.now(UtenteService.FUSO).minusYears(18);
+        long totale = soloIds == null
+            ? repo.contaElenco(filtraTesto, like, cfLike, soloMinori, sogliaMinori)
+            : repo.contaElencoTraIds(soloIds, filtraTesto, like, cfLike, soloMinori, sogliaMinori);
+        if (totale == 0 || off >= totale) return new RisultatoRicerca(List.of(), totale, lim, off);
+        List<Persona> pagina = soloIds == null
+            ? repo.elenco(filtraTesto, like, cfLike, soloMinori, sogliaMinori, lim, off)
+            : repo.elencoTraIds(soloIds, filtraTesto, like, cfLike, soloMinori, sogliaMinori, lim, off);
+        List<PersonaRicerca> righe = pagina.stream()
+            .map(p -> new PersonaRicerca(p.getId(), p.getNome(), p.getCognome(), p.getDataNascita(), p.getEmail(), p.getTelefono()))
+            .toList();
+        return new RisultatoRicerca(righe, totale, lim, off);
+    }
+
     private static String pulisciRicerca(String testo) {
         return testo == null ? "" : testo.strip().toLowerCase(java.util.Locale.ROOT).replace("%", "").replace("_", "");
     }

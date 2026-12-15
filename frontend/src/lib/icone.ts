@@ -110,6 +110,8 @@ export const ICONE = {
   calendario: p('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'),
   // un cerchio mezzo chiaro e mezzo scuro: il tema
   aspetto: p('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18ZM12 3v18M12 8h4.5M12 12h6M12 16h4.5'),
+  // barra laterale (comprimi / espandi)
+  'pannello-lato': '<rect x="3" y="4" width="18" height="16" rx="2"/>' + p('M9 4v16'),
 } as const;
 
 export type NomeIcona = keyof typeof ICONE;

@@ -8,8 +8,12 @@
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import ModuloFoglio from '../components/ModuloFoglio.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
+  import Scheletro from '../components/Scheletro.svelte';
+  import Tabella, { type ColonnaTabella } from '../components/Tabella.svelte';
   import { onDestroy, onMount, tick } from 'svelte';
-  import { api, messaggioErrore, type GiornataBanco, type PersonaRicerca, type VoceScadenza } from '../lib/api';
+  import { api, messaggioErrore, type ElencoClienti, type FiltroElencoClienti, type GiornataBanco, type PersonaRicerca, type VoceElencoClienti, type VoceScadenza } from '../lib/api';
+  import { scaricaCsvClienti } from '../lib/csvClienti';
+  import { toast } from '../lib/toast.svelte';
   import { motivoBreve } from '../lib/banco';
   import { aggiungiGiorni, dataAgenda, dataBreve, iso, oraDi } from '../lib/date';
   import { eta } from '../lib/attesa';
@@ -31,21 +35,70 @@
    */
   const leggiId = () => location.hash.replace('#/', '').split('?')[0].split('/')[1] ?? '';
   const leggiEssenziale = () => location.hash.replace('#/', '').split('?')[0].split('/')[2] === 'essenziale';
+  const leggiNuovoDaHash = () => location.hash.includes('nuovo=1');
   let scelto = $state(leggiId());
   let hashEssenziale = $state(leggiEssenziale());
   const soloEssenziale = $derived(!sessione.puo('CLIENTI') && sessione.puo('CLIENTI_ESSENZIALE'));
   const mostraEssenziale = $derived(soloEssenziale || hashEssenziale);
   const LIMITE_RICERCA = 20;
+  const LIMITE_ELENCO = 25;
   let cerca = $state('');
   let trovate = $state<PersonaRicerca[]>([]);
   let totale = $state(0);
   let cercato = $state(false);
   let caricamentoAltri = $state(false);
   let attivo = $state(0);
-  let nuovo = $state<{ nome: string; cognome: string; dataNascita: string } | null>(null);
+  let nuovo = $state<{ nome: string; cognome: string; dataNascita: string } | null>(leggiNuovoDaHash() ? { nome: '', cognome: '', dataNascita: '' } : null);
   let errore = $state('');
   let campo = $state<HTMLInputElement | null>(null);
   const oggi = iso(new Date());
+
+  // ── Directory filtrabile (Ondata 2, scalabile su 8.000+ anagrafiche) ──
+  const FILTRI_DIR: { id: FiltroElencoClienti; nome: string }[] = [
+    { id: 'tutti', nome: 'Tutti' },
+    { id: 'attivi', nome: 'Attivi' },
+    { id: 'debito', nome: 'Con debito' },
+    { id: 'certificato', nome: 'Certificato scaduto' },
+    { id: 'minori', nome: 'Minori' },
+  ];
+  let filtroDir = $state<FiltroElencoClienti>('tutti');
+  let paginaDir = $state<ElencoClienti | null>(null);
+  let caricaDir = $state(false);
+  let esportaDir = $state(false);
+  let seqDir = 0;
+
+  async function caricaDirectory(offset = 0) {
+    if (!sessione.puo('CLIENTI') || typeof api.elencoClienti !== 'function') return;
+    const mio = ++seqDir;
+    caricaDir = true;
+    try {
+      const r = await api.elencoClienti(cerca.trim(), filtroDir, LIMITE_ELENCO, offset);
+      if (mio === seqDir) paginaDir = r;
+    } catch {
+      /* la directory è opzionale: non blocca la ricerca */
+    } finally {
+      if (mio === seqDir) caricaDir = false;
+    }
+  }
+
+  function scegliFiltroDir(f: FiltroElencoClienti) {
+    filtroDir = f;
+    void caricaDirectory(0);
+  }
+
+  async function esportaDirectoryCsv() {
+    if (esportaDir || !sessione.puo('CLIENTI') || typeof api.elencoClienti !== 'function') return;
+    esportaDir = true;
+    try {
+      const r = await api.elencoClienti(cerca.trim(), filtroDir, 200, 0);
+      scaricaCsvClienti(r.risultati, `clienti-${filtroDir}-${oggi}.csv`);
+      toast.mostra(`Esportati ${r.risultati.length} clienti in CSV.`, { tono: 'ok' });
+    } catch (e) {
+      toast.mostra(messaggioErrore(e, 'Non riesco a esportare il CSV.'), { tono: 'avviso' });
+    } finally {
+      esportaDir = false;
+    }
+  }
 
   onMount(() => {
     const f = () => {
@@ -54,6 +107,7 @@
       hashEssenziale = leggiEssenziale();
       // aprendo un'altra scheda (anche dal clic su un risultato) il modulo «Nuovo cliente» si chiude
       if (scelto && scelto !== prima) nuovo = null;
+      if (!scelto && leggiNuovoDaHash()) nuovo = { nome: '', cognome: '', dataNascita: '' };
       if (!scelto) caricaHome();
     };
     window.addEventListener('hashchange', f);
@@ -215,6 +269,7 @@
       }).catch(() => {});
     if (sessione.puo('PAGAMENTI'))
       api.incassi(oggi, oggi).then((i) => (incassato = { totale: i.totale, pagamenti: i.pagamenti.length })).catch(() => {});
+    if (sessione.puo('CLIENTI')) void caricaDirectory(0);
   }
   onMount(async () => {
     if (!scelto) caricaHome();
@@ -397,9 +452,77 @@
         {#if scadenze}<a class="tile" href="#/scadenze"><span class="lbl">In scadenza</span><span class="v">{scadenze.length}</span><span class="n">nei prossimi 7 giorni</span></a>{/if}
       </div>
     {/if}
+
+    {#if sessione.puo('CLIENTI') && (paginaDir || caricaDir)}
+      {@const colonneDir: ColonnaTabella<VoceElencoClienti>[] = [
+        { id: 'nome', titolo: 'Cliente', principale: true, cella: cellaNomeDir },
+        { id: 'contatti', titolo: 'Contatti', cella: cellaContattiDir },
+        { id: 'stato', titolo: 'Stato', cella: cellaStatoDir },
+        { id: 'debito', titolo: 'Da pagare', allinea: 'dx', cella: cellaDebitoDir },
+      ]}
+      <section class="blocco dir-sez" aria-label="Elenco clienti">
+        <div class="dir-testa">
+          <div class="dir-tit">
+            <h2 class="lbl">Elenco clienti{paginaDir ? ` · ${paginaDir.totale.toLocaleString('it-IT')}` : ''}</h2>
+            <div class="chips" role="group" aria-label="Filtra clienti">
+              {#each FILTRI_DIR as f (f.id)}
+                <button type="button" class="chip" aria-pressed={filtroDir === f.id} onclick={() => scegliFiltroDir(f.id)}>{f.nome}</button>
+              {/each}
+            </div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" disabled={esportaDir || !paginaDir?.totale} onclick={esportaDirectoryCsv}>
+            <Icona nome="scarica" />{esportaDir ? 'Esporto…' : 'Esporta CSV'}
+          </button>
+        </div>
+
+        {#if caricaDir && !paginaDir}
+          <Scheletro variante="righe" righe={5} />
+        {:else if paginaDir}
+          <Tabella righe={paginaDir.risultati} chiave={(r) => r.id} colonne={colonneDir} etichetta="Elenco clienti" testoVuoto="Nessun cliente con questo filtro." />
+          {#if paginaDir.totale > paginaDir.limite}
+            <div class="dir-pag">
+              <span class="muted small">
+                {paginaDir.offset + 1}–{Math.min(paginaDir.offset + paginaDir.risultati.length, paginaDir.totale)} di {paginaDir.totale.toLocaleString('it-IT')}
+              </span>
+              <div class="row">
+                <button type="button" class="btn btn-secondary btn-sm" disabled={caricaDir || paginaDir.offset === 0} onclick={() => caricaDirectory(Math.max(0, paginaDir!.offset - LIMITE_ELENCO))}>
+                  <Icona nome="sx" />Precedenti
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" disabled={caricaDir || paginaDir.offset + paginaDir.risultati.length >= paginaDir.totale} onclick={() => caricaDirectory(paginaDir!.offset + LIMITE_ELENCO)}>
+                  Successivi<Icona nome="dx" />
+                </button>
+              </div>
+            </div>
+          {/if}
+        {/if}
+      </section>
+    {/if}
   </div>
 {/if}
 </section>
+
+{#snippet cellaNomeDir(r: VoceElencoClienti)}
+  <a href={`#/clienti/${r.id}`} class="dir-nome">
+    <Avatar iniziali={iniziali(r.nome, r.cognome)} misura={30} />
+    <span class="dir-chi">
+      <b class="nome-2r">{r.cognome} {r.nome}</b>
+      {#if r.eta != null}<span class="muted small">{eta(r.eta)}</span>{/if}
+    </span>
+  </a>
+{/snippet}
+{#snippet cellaContattiDir(r: VoceElencoClienti)}
+  <span class="muted small">{[r.email, r.telefono].filter(Boolean).join(' · ') || '—'}</span>
+{/snippet}
+{#snippet cellaStatoDir(r: VoceElencoClienti)}
+  <span class="dir-pillole">
+    {#if r.attivo}<span class="pill cloro">Attivo</span>{/if}
+    {#if r.certificatoStato === 'SCADUTO'}<span class="pill warn">Cert. scaduto</span>{:else if r.certificatoStato === 'ASSENTE' && r.attivo}<span class="pill warn">Senza cert.</span>{/if}
+    {#if r.tesserato}<span class="pill">Tesserato</span>{/if}
+  </span>
+{/snippet}
+{#snippet cellaDebitoDir(r: VoceElencoClienti)}
+  <span class="m" class:dir-deb={r.debito > 0}>{r.debito > 0 ? euro(r.debito) : '—'}</span>
+{/snippet}
 
 <style>
   .clienti { display: flex; flex-direction: column; gap: var(--space-16); }
@@ -454,4 +577,14 @@
   .scad.oggi { color: var(--warn); }
 
   .riep-oggi { width: 100%; max-width: 960px; align-self: center; }
+  .dir-sez { gap: var(--space-12); }
+  .dir-testa { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-12); flex-wrap: wrap; }
+  .dir-tit { display: flex; flex-direction: column; gap: var(--space-8); }
+  .dir-tit h2 { margin: 0; }
+  .dir-nome { display: inline-flex; align-items: center; gap: var(--space-10); color: var(--ink); text-decoration: none; }
+  .dir-nome:hover b { text-decoration: underline; }
+  .dir-chi { display: flex; flex-direction: column; line-height: 1.25; }
+  .dir-pillole { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+  .dir-deb { color: var(--ferma); font-weight: 700; }
+  .dir-pag { display: flex; align-items: center; justify-content: space-between; gap: var(--space-10); flex-wrap: wrap; }
 </style>

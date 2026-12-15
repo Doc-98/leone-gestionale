@@ -123,6 +123,12 @@ class SchedaClientiService {
     /** Quanto non è più dovuto (rate annullate) e il rimborso accreditato, se c'è. */
     record EsitoTermine(BigDecimal annullato, Listino.Rimborso rimborso) {}
 
+    /** Riga della directory clienti filtrabile (paginata per migliaia di anagrafiche). */
+    record VoceElenco(UUID id, String nome, String cognome, LocalDate dataNascita, Integer eta, String email, String telefono,
+                      boolean attivo, String certificatoStato, boolean tesserato, BigDecimal debito) {}
+
+    record ElencoClienti(List<VoceElenco> risultati, long totale, int limite, int offset) {}
+
     private final Persone persone;
     private final Clienti clienti;
     private final Frequenze frequenze;
@@ -735,6 +741,61 @@ class SchedaClientiService {
     @Transactional
     void togliNonValido(Utente u, UUID id) {
         certificati.findById(id).orElseThrow(() -> new NonTrovato("Certificato non trovato.")).togliNonValido(u.personaId(), orologio.instant());
+    }
+
+    /**
+     * Directory clienti filtrabile e paginata (tutti, attivi, debito, certificato scaduto/assente su attivi, minori).
+     * Rispetta i confini di Spring Modulith: ogni modulo legge solo le proprie tabelle.
+     */
+    @Transactional(readOnly = true)
+    ElencoClienti elenco(String q, String filtro, int limite, int offset) {
+        LocalDate oggi = LocalDate.now(orologio);
+        String f = filtro == null ? "tutti" : filtro.strip().toLowerCase(java.util.Locale.ROOT);
+        boolean soloMinori = "minori".equals(f);
+        java.util.Map<UUID, Pagamenti.Arretrato> arretrati = null;
+        java.util.Collection<UUID> soloIds = null;
+
+        switch (f) {
+            case "attivi" -> soloIds = abbonamenti.personeAttive(oggi);
+            case "debito" -> {
+                arretrati = pagamenti.arretrati(oggi);
+                soloIds = arretrati.keySet();
+            }
+            case "certificato" -> {
+                Set<UUID> validi = Set.copyOf(certificati.personeConCertificatoValido(oggi));
+                soloIds = abbonamenti.personeAttive(oggi).stream().filter(id -> !validi.contains(id)).toList();
+            }
+            default -> { /* tutti o minori */ }
+        }
+
+        Persone.RisultatoRicerca pagina = persone.elencoPaginato(q, soloMinori, soloIds, limite, offset);
+        if (pagina.risultati().isEmpty()) {
+            return new ElencoClienti(List.of(), pagina.totale(), pagina.limite(), pagina.offset());
+        }
+
+        List<UUID> ids = pagina.risultati().stream().map(Persone.PersonaRicerca::id).toList();
+        Set<UUID> attivi = Set.copyOf(abbonamenti.personeAttiveTra(ids, oggi));
+        Set<UUID> tesserati = Set.copyOf(tesseramenti.personeTesserateTra(ids, oggi));
+        java.util.Map<UUID, List<CertificatoMedico>> certPerPersona = certificati.findByPersonaIdInAndAnnullatoIlIsNull(ids).stream()
+            .collect(Collectors.groupingBy(CertificatoMedico::getPersonaId));
+        if (arretrati == null) arretrati = pagamenti.arretrati(oggi);
+        java.util.Map<UUID, Pagamenti.Arretrato> debiti = arretrati;
+
+        List<VoceElenco> voci = pagina.risultati().stream().map(p -> {
+            Integer etaVal = p.dataNascita() == null ? null : Period.between(p.dataNascita(), oggi).getYears();
+            List<CertificatoMedico> certs = certPerPersona.getOrDefault(p.id(), List.of());
+            String certStato;
+            if (certs.isEmpty()) certStato = "ASSENTE";
+            else if (certs.stream().anyMatch(c -> !c.getScadenza().isBefore(oggi) && (c.getNonValidoDal() == null || c.getNonValidoDal().isAfter(oggi))))
+                certStato = "VALIDO";
+            else certStato = "SCADUTO";
+            Pagamenti.Arretrato arr = debiti.get(p.id());
+            BigDecimal deb = arr == null ? BigDecimal.ZERO : arr.importo();
+            return new VoceElenco(p.id(), p.nome(), p.cognome(), p.dataNascita(), etaVal, p.email(), p.telefono(),
+                attivi.contains(p.id()), certStato, tesserati.contains(p.id()), deb);
+        }).toList();
+
+        return new ElencoClienti(voci, pagina.totale(), pagina.limite(), pagina.offset());
     }
 
     private static String data(LocalDate d) {

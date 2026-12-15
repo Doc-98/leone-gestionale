@@ -5,6 +5,7 @@
   import { sessione } from './lib/sessione.svelte';
   import { schermo } from './lib/schermo.svelte';
   import { ambiente } from './lib/ambiente.svelte';
+  import { barraLato } from './lib/barraLato.svelte';
   import { leggiPreferenza, rimuoviPreferenza, salvaPreferenza } from './lib/preferenze';
   import {
     leggiScelta, PREFERENZA_BARRA, ruoloBarra, scriviScelta, stessaBarra, vociInBasso, type VoceNav,
@@ -19,6 +20,7 @@
   import LettoreTelefono from './routes/LettoreTelefono.svelte';
   import Listino from './routes/Listino.svelte';
   import Login from './routes/Login.svelte';
+  import Oggi from './routes/Oggi.svelte';
   import Turni from './routes/Turni.svelte';
   import Richieste from './routes/Richieste.svelte';
   import Ore from './routes/Ore.svelte';
@@ -34,6 +36,7 @@
   import Regole from './routes/Regole.svelte';
   import Segnalazioni from './components/Segnalazioni.svelte';
   import Toast from './components/Toast.svelte';
+  import CommandPalette from './components/CommandPalette.svelte';
   import Annunciatore from './components/Annunciatore.svelte';
   import BarraBasso from './components/BarraBasso.svelte';
   import AltroBasso from './components/AltroBasso.svelte';
@@ -85,7 +88,7 @@
   import Icona from './components/Icona.svelte';
   import Azione from './components/Azione.svelte';
 
-  type Scheda = 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'dispositivi-registrati' | 'importazione' | 'attesa' | 'campagne' | 'campagne-impostazioni' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
+  type Scheda = 'oggi' | 'turni' | 'richieste' | 'ore' | 'livelli' | 'piano' | 'corsi' | 'percorsi' | 'tornello' | 'clienti' | 'pianifica' | 'approva' | 'modelli' | 'postazioni' | 'tariffe' | 'regole' | 'ruoli' | 'scadenze' | 'promemoria' | 'account' | 'dispositivi-registrati' | 'importazione' | 'attesa' | 'campagne' | 'campagne-impostazioni' | 'societa' | 'calendario' | 'listino' | 'metodi' | 'ricevute' | 'annullamenti' | 'cassa' | 'incassi' | 'macchine' | 'servizi' | 'prezzi' | 'aspetto' | 'mio-account' | 'impostazioni';
   type AreaImpostazioni = 'La società' | 'Prezzi e pagamenti' | 'Clienti e accessi' | 'Staff' | 'Sistema';
   interface Sezione {
     id: Scheda;
@@ -113,6 +116,8 @@
 
   // Icone a tratto, 24×24
   const SEZIONI: Sezione[] = [
+    { id: 'oggi', nome: 'Oggi in piscina', breve: 'Oggi', titolo: 'Oggi in piscina', gruppo: 'Il mio lavoro',
+      permessi: ['CLIENTI', 'BRACCIALETTI', 'APPROVAZIONI', 'PIANIFICAZIONE', 'PAGAMENTI'], larga: true, barra: true, icona: 'oggi' },
     { id: 'turni', nome: 'I miei turni', breve: 'Turni', titolo: 'I miei turni', gruppo: 'Il mio lavoro', larga: true, barra: true, icona: 'turni' },
     { id: 'richieste', nome: 'Le mie richieste', breve: 'Richieste', titolo: 'Le mie richieste', gruppo: 'Il mio lavoro', barra: true, icona: 'richieste' },
     { id: 'ore', nome: 'Ore e compensi', breve: 'Ore', titolo: 'Ore e compensi', gruppo: 'Il mio lavoro', larga: true, barra: true, icona: 'ore' },
@@ -177,12 +182,20 @@
   /** Gli indirizzi di prima della riorganizzazione portano alla pagina che ora contiene quella impostazione. */
   const VECCHI: Record<string, Scheda> = { borsellino: 'servizi', tariffe: 'postazioni', ruoli: 'account', 'registra-dispositivo': 'mio-account' };
 
+  const hashVuoto = () => !location.hash || location.hash === '#' || location.hash === '#/';
   const leggiScheda = (): Scheda => {
     const parte = location.hash.replace('#/', '').split('?')[0].split('/')[0];
     const h = (VECCHI[parte] ?? parte) as Scheda;
-    return ID.includes(h) || h === 'impostazioni' ? h : 'turni';
+    if (ID.includes(h) || h === 'impostazioni') return h;
+    return 'turni';
   };
   let scheda = $state<Scheda>(leggiScheda());
+  let paletteAperta = $state(false);
+  /** Atterraggio contestuale: su `#/` chi ha il Cockpit «Oggi in piscina» apre quello, lo staff resta su «I miei turni». */
+  $effect(() => {
+    if (!sessione.utente) return;
+    if (hashVuoto() && visibili.some((s) => s.id === 'oggi')) scheda = 'oggi';
+  });
   /** `#/campagne/<id>/riconferme?…`: dentro «Campagne» la pagina figlia cambia senza cambiare voce di menu. */
   let indirizzoCampagne = $state(leggiIndirizzoCampagne(location.hash));
   /** `#/campagne/<id>/graduatoria?…` e `#/campagne/<id>/criteri` (fase 2): altre pagine figlie di «Campagne». */
@@ -459,8 +472,23 @@
     if (sessione.puo('APPROVAZIONI')) api.richiesteDaGestire().then((r) => (daApprovare = r.filter((x) => x.stato === 'IN_ATTESA_APPROVAZIONE' || (x.tipo === 'SOSTITUZIONE' && !x.collega)).length)).catch(() => {});
   });
 
-  // Sul PC: Alt + numero per passare da una sezione all'altra
+  // Sul PC: Ctrl+K / ⌘K apre la Command Palette, `[` comprime/espande la barra laterale, Alt + numero cambia sezione
   function tasto(e: KeyboardEvent) {
+    if (!sessione.utente || sessione.utente.deveCambiarePassword) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+      if (!paletteAperta && document.querySelector('[role=dialog][aria-modal=true]')) return;
+      e.preventDefault();
+      paletteAperta = !paletteAperta;
+      return;
+    }
+    if (e.key === '[' && !e.ctrlKey && !e.metaKey && !e.altKey && schermo.larga) {
+      if (paletteAperta || document.querySelector('[role=dialog][aria-modal=true]')) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      e.preventDefault();
+      barraLato.inverti();
+      return;
+    }
     if (!e.altKey || e.ctrlKey || e.metaKey) return;
     const n = Number(e.key);
     if (n >= 1 && n <= lavoro.length) {
@@ -478,7 +506,8 @@
 
 {#snippet pagina()}
   {#key corrente.id}
-    {#if corrente.id === 'turni'}<Turni />
+    {#if corrente.id === 'oggi'}<Oggi />
+    {:else if corrente.id === 'turni'}<Turni />
     {:else if corrente.id === 'richieste'}<Richieste />
     {:else if corrente.id === 'ore'}<Ore />
     {:else if corrente.id === 'livelli'}<Livelli titolo={nomeLivelli} />
@@ -541,14 +570,34 @@
     <CambioPassword obbligatorio />
   </Accesso>
 {:else}
-  <div class="guscio" class:desktop={schermo.larga}>
+  <div class="guscio" class:desktop={schermo.larga} class:ridotta={schermo.larga && barraLato.ridotta}>
     <SaltaAlContenuto />
     {#if schermo.larga}
-      <aside class="lato">
+      <aside class="lato" class:ridotta={barraLato.ridotta}>
         <div class="marchio">
           <Marchio misura={34} />
-          <span class="nome-m"><span class="logo">Leone</span><span class="lbl">{nomeSocieta || 'Gestionale'}</span></span>
+          {#if !barraLato.ridotta}
+            <span class="nome-m"><span class="logo">Leone</span><span class="lbl">{nomeSocieta || 'Gestionale'}</span></span>
+          {/if}
+          <button
+            type="button"
+            class="azione toggle-lato"
+            aria-label={barraLato.ridotta ? 'Espandi la barra laterale' : 'Comprimi la barra laterale'}
+            aria-expanded={!barraLato.ridotta}
+            title={barraLato.ridotta ? 'Espandi la barra ([)' : 'Comprimi la barra ([)'}
+            onclick={() => barraLato.inverti()}
+          ><Icona nome="pannello-lato" /></button>
         </div>
+        <button
+          type="button"
+          class="cerca-pal"
+          aria-label="Cerca ovunque (Ctrl+K)"
+          title="Cerca ovunque (Ctrl+K)"
+          onclick={() => (paletteAperta = true)}
+        >
+          <Icona nome="cerca" />
+          {#if !barraLato.ridotta}<span class="grow">Cerca…</span><kbd>Ctrl+K</kbd>{/if}
+        </button>
         <div class="scorrevole" class:sotto={altroSotto}>
           <div class="traccia" class:imp={inImpostazioni}>
             <nav aria-label="Sezioni" class="pannello" inert={inImpostazioni} use:segnaScorrimento={(v) => (sottoLavoro = v)}>
@@ -695,6 +744,13 @@
         <CambioOperatorePin modale suAccesso={() => (cambioOperatore = false)} />
       </Foglio>
     {/if}
+    {#if paletteAperta}
+      <CommandPalette
+        sezioni={lavoro.map((s) => ({ id: s.id, nome: s.nome, gruppo: s.gruppo, icona: s.icona }))}
+        {sezioniImpostazioni}
+        chiudi={() => (paletteAperta = false)}
+      />
+    {/if}
   </div>
 {/if}
 
@@ -722,14 +778,42 @@
   .testa { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-12); }
 
   /* ── Desktop ─────────────────────────────────────────────── */
-  .guscio.desktop { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+  .guscio.desktop { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns var(--dur-mid) var(--ease-corsia); }
+  .guscio.desktop.ridotta { grid-template-columns: 68px minmax(0, 1fr); }
   .desktop main { max-width: 760px; padding: 28px 40px 48px; margin: 0; }
   .desktop main.larga { max-width: 1440px; }
   .lato {
-    position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: var(--space-20);
-    padding: var(--space-20) var(--space-12); background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto;
+    position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: var(--space-14);
+    padding: var(--space-16) var(--space-12); background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; overflow-x: hidden;
   }
-  .marchio { display: flex; align-items: center; gap: var(--space-10); padding: 0 var(--space-10); }
+  .marchio { display: flex; align-items: center; gap: var(--space-10); padding: 0 var(--space-4) 0 var(--space-8); }
+  .toggle-lato { margin-left: auto; }
+  .cerca-pal {
+    display: flex; align-items: center; gap: var(--space-8); min-height: 38px; padding: 0 var(--space-10);
+    border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--carta); color: var(--muted);
+    font: inherit; font-size: var(--text-sm); cursor: pointer; text-align: left; flex-shrink: 0;
+  }
+  .cerca-pal:hover { border-color: var(--line-strong); color: var(--ink); }
+  .cerca-pal :global(.ic) { width: 16px; height: 16px; }
+  .cerca-pal kbd {
+    padding: 1px 5px; border-radius: var(--radius-xs); border: 1px solid var(--line); background: var(--surface);
+    font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--muted);
+  }
+  /* Modalità Icon Rail (ridotta) */
+  .lato.ridotta { padding-inline: var(--space-8); align-items: stretch; }
+  .lato.ridotta .marchio { flex-direction: column; gap: var(--space-6); padding: 0; }
+  .lato.ridotta .toggle-lato { margin-left: 0; }
+  .lato.ridotta .cerca-pal { justify-content: center; padding: 0; width: 44px; min-height: 40px; margin-inline: auto; }
+  .lato.ridotta .gruppo-nav > .lbl { display: none; }
+  .lato.ridotta .gruppo-nav + .gruppo-nav { border-top: 1px solid var(--line-soft); padding-top: var(--space-8); }
+  .lato.ridotta .voce-nav { position: relative; justify-content: center; padding: 0; width: 44px; min-height: 40px; margin-inline: auto; }
+  .lato.ridotta .voce-nav .grow, .lato.ridotta .voce-nav :global(.freccia-nav), .lato.ridotta .indietro-nav .grow { display: none; }
+  .lato.ridotta .voce-nav :global(.num) { position: absolute; top: 3px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+  .lato.ridotta .indietro-nav { justify-content: center; padding: 0; width: 44px; margin-inline: auto; }
+  .lato.ridotta .io { padding-inline: 0; align-items: center; }
+  .lato.ridotta .io-riga { justify-content: center; margin: 0; padding: 0; width: 44px; }
+  .lato.ridotta .io-chi, .lato.ridotta .io-azioni, .lato.ridotta .programma { display: none; }
+  @media (prefers-reduced-motion: reduce) { .guscio.desktop { transition: none; } }
   .nome-m { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   .nome-m .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .logo { font-family: var(--font-display); font-size: 24px; font-weight: 800; color: var(--ink); line-height: 1; letter-spacing: -0.01em; }
