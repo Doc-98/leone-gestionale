@@ -547,6 +547,25 @@ export interface PersonaScheda {
   dataNascita: string | null;
 }
 
+export interface PersonaRicerca extends PersonaScheda {
+  email: string | null;
+  telefono: string | null;
+}
+
+export interface RisultatoRicercaPersone {
+  risultati: PersonaRicerca[];
+  totale: number;
+  limite: number;
+  offset: number;
+}
+
+export interface ResocontoPromemoriaBatch {
+  inviati: number;
+  registrati: number;
+  senzaEmail: number;
+  falliti: number;
+}
+
 export interface Piano {
   da: string;
   a: string;
@@ -1259,6 +1278,8 @@ export const api = {
   segnaPresenze: (lezioneId: string, data: string, presenze: { personaId: string; presente: boolean }[]) =>
     richiesta<ElencoIscritti>('PUT', `/api/lezioni/${lezioneId}/presenze`, { data, presenze }),
   cercaPersone: (q: string) => richiesta<PersonaScheda[]>('GET', `/api/persone?q=${encodeURIComponent(q)}`),
+  cercaPersonePaginata: (q: string, limite = 20, offset = 0) =>
+    richiesta<RisultatoRicercaPersone>('GET', `/api/persone/ricerca?q=${encodeURIComponent(q)}&limite=${limite}&offset=${offset}`),
   account: () => richiesta<Account[]>('GET', '/api/account'),
   creaAccount: (a: { personaId?: string; nome?: string; cognome?: string; email: string; ruolo: string | null; impiantoId: string | null }) =>
     richiesta<PasswordTemporanea>('POST', '/api/account', a),
@@ -1267,9 +1288,12 @@ export const api = {
   riattivaAccount: (id: string) => richiesta<void>('POST', `/api/account/${id}/riattiva`, {}),
   emailAccount: (id: string, email: string) => richiesta<void>('PUT', `/api/account/${id}/email`, { email }),
   cambiaPassword: (attuale: string, nuova: string) => richiesta<void>('PUT', '/api/me/password', { attuale, nuova }),
-  scadenze: (entro: number) => richiesta<Scadenze>('GET', `/api/scadenze?entro=${entro}`),
+  scadenze: (entro: number, limite?: number) =>
+    richiesta<Scadenze>('GET', `/api/scadenze?entro=${entro}${limite != null ? `&limite=${limite}` : ''}`),
   inviaPromemoria: (v: { personaId: string; tipo: TipoScadenza; riferimento: string }) =>
     richiesta<{ emailId: string; stato: StatoEmail; errore: string | null }>('POST', '/api/scadenze/promemoria', v),
+  inviaPromemoriaBatch: (voci: { personaId: string; tipo: TipoScadenza; riferimento: string }[]) =>
+    richiesta<ResocontoPromemoriaBatch>('POST', '/api/scadenze/promemoria/batch', voci),
   promemoria: () => richiesta<PaginaPromemoria>('GET', '/api/promemoria'),
   creaPromemoria: (tipo: TipoPromemoria) => richiesta<RegolaPromemoria>('POST', '/api/promemoria', { tipo }),
   modificaPromemoria: (id: string, r: { giorni: number; maxInvii: number | null; attivo: boolean; oggetto: string; testo: string }) =>

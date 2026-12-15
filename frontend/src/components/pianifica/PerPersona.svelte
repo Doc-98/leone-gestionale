@@ -1,9 +1,11 @@
 <script lang="ts">
+  import Avatar from '../Avatar.svelte';
   import AvvisoConferma from '../AvvisoConferma.svelte';
   import Fumetto from '../Fumetto.svelte';
   import GuidaScelta from './GuidaScelta.svelte';
   import Icona from '../Icona.svelte';
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
+  import StatoVuoto from '../StatoVuoto.svelte';
   import type { PersonaStaff, Postazione, Turno } from '../../lib/api';
   import { ora } from '../../lib/date';
   import { ammessa, formatH, gruppoDi, orePerPersona, nomiBrevi, senzaPostazione, siAccavallano, testoRiservata } from '../../lib/gestione';
@@ -28,23 +30,59 @@
     messaggio?: MessaggioPagina | null;
   } = $props();
 
+  const PASSO_RIGHE = 40;
   let sceltoId = $state('');
   /** L'accavallamento da confermare, nella card dove si è agito */
   let avviso = $state<{ testo: string; conferma: () => void } | null>(null);
   let lavoro = $state(false);
+  let cerca = $state('');
+  let soloConTurni = $state(false);
+  let limiteRighe = $state(PASSO_RIGHE);
 
+  const postazioniPerId = $derived.by(() => new Map(postazioni.map((p) => [p.id, p])));
+  const turniPerCella = $derived.by(() => {
+    const m = new Map<string, Turno[]>();
+    for (const t of turni) {
+      if (!t.persona) continue;
+      const k = `${t.persona.id}|${t.data}`;
+      const lista = m.get(k);
+      if (lista) lista.push(t);
+      else m.set(k, [t]);
+    }
+    return m;
+  });
   const scoperti = $derived(turni.filter((t) => !t.persona));
+  const scopertiPerGiorno = $derived.by(() => {
+    const m = new Map<string, Turno[]>();
+    for (const t of scoperti) {
+      const lista = m.get(t.data);
+      if (lista) lista.push(t);
+      else m.set(t.data, [t]);
+    }
+    return m;
+  });
   const scelto = $derived(scoperti.find((t) => t.id === sceltoId));
-  const postDi = (t: Turno) => postazioni.find((p) => p.id === t.postazioneId);
+  const postDi = (t: Turno) => (t.postazioneId ? postazioniPerId.get(t.postazioneId) : undefined);
   const breve = (t: Turno) => ({ giorno: t.data, inizio: ora(t.inizio), fine: ora(t.fine) });
   const ore = $derived(orePerPersona(turni.map((t) => ({ id: t.id, giorno: t.data, inizio: t.inizio, fine: t.fine, postazioneId: t.postazioneId, persona: t.persona }))));
   const righe = $derived([...personale].sort((a, b) => (ore.get(b.id)?.ore ?? 0) - (ore.get(a.id)?.ore ?? 0) || a.nome.localeCompare(b.nome)));
+  const righeFiltrate = $derived.by(() => {
+    const q = cerca.trim().toLowerCase();
+    return righe.filter((p) => (!soloConTurni || (ore.get(p.id)?.ore ?? 0) > 0) && (!q || p.nome.toLowerCase().includes(q)));
+  });
+  const righeVisibili = $derived(righeFiltrate.slice(0, limiteRighe));
+  const restanti = $derived(righeFiltrate.length - righeVisibili.length);
+  $effect(() => {
+    void cerca;
+    void soloConTurni;
+    limiteRighe = PASSO_RIGHE;
+  });
   const dove = (t: Turno) => {
     const p = postDi(t);
     return p ? `${gruppoDi(p).nome} · ${gruppoDi(p).etichetta}` : t.postazione;
   };
   const breve_ = $derived(nomiBrevi(postazioni.map((p) => p.nome)));
-  const iniziali = (n: string) => n.split(' ').map((x) => x[0]).slice(0, 2).join('');
+  const iniziali = (n: string) => n.split(' ').map((x) => x[0]).slice(0, 2).join('').toUpperCase();
 
   /** Cosa fare ora, in una riga: il turno scelto e chi può farlo (design system: una riga corta, il resto nel fumetto) */
   const guida = $derived(scelto
@@ -54,7 +92,8 @@
   function stato(p: PersonaStaff): { spenta: boolean; perche: string } {
     if (!scelto) return { spenta: false, perche: '' };
     if (!ammessa(postDi(scelto), p)) return { spenta: true, perche: `${testoRiservata(postDi(scelto)).trim()}` };
-    const s = turni.find((t) => t.persona?.id === p.id && siAccavallano(breve(t), breve(scelto)));
+    const delGiorno = turniPerCella.get(`${p.id}|${scelto.data}`) ?? [];
+    const s = delGiorno.find((t) => siAccavallano(breve(t), breve(scelto)));
     if (s) return { spenta: true, perche: `Ha già un turno alla stessa ora (${ora(s.inizio)}–${ora(s.fine)}): usa il + accanto per assegnare comunque` };
     return { spenta: false, perche: '' };
   }
@@ -82,6 +121,13 @@
 {#if avviso}<AvvisoConferma testo={avviso.testo} conferma="Assegna comunque" {lavoro} onconferma={avviso.conferma} onlascia={() => (avviso = null)} />{/if}
 {#if messaggioIn(messaggio, 'persona')}<MessaggioBlocco testo={messaggio!.testo} tipo={messaggio!.tipo} chiave={messaggio} />{/if}
 
+<div class="barra-persone">
+  <input class="inp cerca-p" type="search" bind:value={cerca} placeholder="Cerca per nome" aria-label="Cerca una persona" />
+  <button type="button" class="chip" aria-pressed={soloConTurni} onclick={() => (soloConTurni = !soloConTurni)}>Solo con turni</button>
+  <span class="grow"></span>
+  <span class="muted small conto-p">Mostrate {righeVisibili.length} di {righeFiltrate.length} persone</span>
+</div>
+
 <div class="card scorre">
   <div class="gp" role="grid" aria-label="Turni della settimana per persona">
     <div class="riga" role="row">
@@ -95,7 +141,7 @@
         <span class="chi" role="rowheader"><b>Scoperti</b></span>
         {#each giorni as g (g)}
           <div class="c" role="gridcell">
-            {#each scoperti.filter((t) => t.data === g) as t (t.id)}
+            {#each scopertiPerGiorno.get(g) ?? [] as t (t.id)}
               {#if senzaPostazione(t)}
                 <span class="blk vuoto ar-{areaDi(t.postazione)}" title="Scoperto: {ora(t.inizio)}–{ora(t.fine)} · {dove(t)} (postazione eliminata)"><span class="o">{ora(t.inizio)}–{ora(t.fine)}</span><span class="p" aria-hidden="true">{breve_(t.postazione)}</span><span class="sr">Scoperto, {dove(t)}, postazione eliminata</span></span>
               {:else}
@@ -110,13 +156,13 @@
       </div>
     {/if}
 
-    {#each righe as p (p.id)}
+    {#each righeVisibili as p (p.id)}
       {@const st = stato(p)}
       {@const o = ore.get(p.id)?.ore ?? 0}
       <div class="riga" role="row">
-        <span class="chi" class:spenta={st.spenta} title={st.perche || undefined} role="rowheader"><span class="av">{iniziali(p.nome)}</span><span class="nome">{p.nome}</span></span>
+        <span class="chi" class:spenta={st.spenta} title={st.perche || undefined} role="rowheader"><Avatar iniziali={iniziali(p.nome)} misura={30} /><span class="nome">{p.nome}</span></span>
         {#each giorni as g (g)}
-          {@const suoi = turni.filter((t) => t.persona?.id === p.id && t.data === g)}
+          {@const suoi = turniPerCella.get(`${p.id}|${g}`) ?? []}
           {@const quelGiorno = !!scelto && scelto.data === g && ammessa(postDi(scelto), p)}
           {@const sovr = quelGiorno ? suoi.find((t) => siAccavallano(breve(t), breve(scelto!))) : undefined}
           <div class="c" class:spenta={st.spenta && !sovr} role="gridcell">
@@ -132,12 +178,28 @@
         {/each}
         <span class="tot" class:spenta={st.spenta}><b class="m">{formatH(o)}</b><span class="ore-b"><i style="width: {Math.min(100, (o / 22) * 100)}%" class:troppe={o > 18}></i></span></span>
       </div>
+    {:else}
+      <div class="vuoto-griglia"><StatoVuoto testo={cerca.trim() || soloConTurni ? 'Nessuna persona con questi filtri.' : 'Nessuna persona nello staff.'} /></div>
     {/each}
   </div>
 </div>
 
+{#if restanti > 0}
+  <div class="piede-lista">
+    {#if restanti > PASSO_RIGHE}
+      <button type="button" class="btn btn-secondary btn-sm" onclick={() => (limiteRighe += PASSO_RIGHE)}>Mostra altri {PASSO_RIGHE}</button>
+    {/if}
+    <button type="button" class="btn btn-quieto btn-sm" onclick={() => (limiteRighe = righeFiltrate.length)}>Mostra tutti</button>
+  </div>
+{/if}
+
 <style>
   .riga-corta { display: flex; align-items: center; gap: var(--space-4); }
+  .barra-persone { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
+  .cerca-p { flex: 1 1 200px; max-width: 280px; min-width: 0; }
+  .conto-p { white-space: nowrap; }
+  .vuoto-griglia { border-top: 1px solid var(--line-soft); }
+  .piede-lista { display: flex; justify-content: center; gap: var(--space-8); flex-wrap: wrap; }
   .scorre { padding: 0; overflow-x: auto; }
   .gp { min-width: 940px; }
   .riga { display: grid; grid-template-columns: 190px repeat(7, minmax(0, 1fr)) 92px; }
@@ -149,7 +211,6 @@
   .th.ultimo { align-items: flex-end; justify-content: flex-end; padding-right: var(--space-12); }
   .chi { padding: var(--space-8) var(--space-12); display: flex; align-items: center; gap: var(--space-10); border-top: 1px solid var(--line-soft); min-width: 0; font-size: var(--text-md); }
   .chi .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .av { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: var(--text-2xs); font-weight: 700; background: var(--surface-sunken); color: var(--ink); }
   .c { padding: 4px; border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: 50px; min-width: 0; }
   .tot { padding: var(--space-8) var(--space-12); border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; justify-content: center;
     align-items: flex-end; gap: 4px; font-size: var(--text-sm); }

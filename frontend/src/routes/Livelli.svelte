@@ -9,6 +9,7 @@
   import { messaggioIn, type MessaggioPagina } from '../lib/messaggio';
   import { tick } from 'svelte';
   import Icona from '../components/Icona.svelte';
+  import Avatar from '../components/Avatar.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
@@ -183,7 +184,7 @@
             <ul class="card bimbi">
               {#each dettaglio.bambini as b (b.iscrizioneId)}
                 <li class:manca={vista === 'fine' && !b.esito}>
-                  <span class="av" aria-hidden="true">{iniziali(b)}</span>
+                  <Avatar iniziali={iniziali(b)} misura={36} />
                   <span class="chi"><b class="nome-2r">{b.nome} {b.cognome}</b><small>{eta(b.eta)}{vista === 'fine' && !b.esito ? ' · senza esito' : ''}</small></span>
                   {#if vista === 'fine'}
                     <span class="seg esito" role="group" aria-label="Esito di {b.nome} {b.cognome}">
@@ -276,8 +277,6 @@
   .bimbi li { display: flex; align-items: center; gap: var(--space-14); flex-wrap: wrap; padding: var(--space-12) var(--space-16); border-top: 1px solid var(--line); }
   .bimbi li:first-child { border-top: none; }
   .bimbi li.manca { background: var(--warn-bg); }
-  .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--cloro-soft); color: var(--cloro-ink);
-    font-size: var(--text-xs); font-weight: 700; flex-shrink: 0; }
   .chi { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
   .chi small { font-size: var(--text-xs); color: var(--muted); }
   .esito { grid-template-columns: repeat(2, auto); }

@@ -146,7 +146,7 @@ describe('OreStaff, elenco delle persone', () => {
   });
   it('l\'avatar è neutro e nascosto allo screen reader', () => {
     const { container } = monta2(conRighe([riga(1)]));
-    expect(container.querySelector('.av')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('.avatar')).toHaveAttribute('aria-hidden', 'true');
   });
   it('un messaggio della pagina per il gruppo sta nella card delle persone', () => {
     const { container } = monta2(conRighe([riga(1)]), { messaggio: { dove: 'gruppo', tipo: 'err', testo: 'Non riesco a caricare il gruppo.' } });

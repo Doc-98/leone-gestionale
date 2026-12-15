@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Avatar from '../components/Avatar.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
   import Icona from '../components/Icona.svelte';
   import Azione from '../components/Azione.svelte';
@@ -7,8 +8,8 @@
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import ModuloFoglio from '../components/ModuloFoglio.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
-  import { onMount, tick } from 'svelte';
-  import { api, messaggioErrore, type GiornataBanco, type PersonaScheda, type VoceScadenza } from '../lib/api';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { api, messaggioErrore, type GiornataBanco, type PersonaRicerca, type VoceScadenza } from '../lib/api';
   import { motivoBreve } from '../lib/banco';
   import { aggiungiGiorni, dataAgenda, dataBreve, iso, oraDi } from '../lib/date';
   import { eta } from '../lib/attesa';
@@ -34,9 +35,12 @@
   let hashEssenziale = $state(leggiEssenziale());
   const soloEssenziale = $derived(!sessione.puo('CLIENTI') && sessione.puo('CLIENTI_ESSENZIALE'));
   const mostraEssenziale = $derived(soloEssenziale || hashEssenziale);
+  const LIMITE_RICERCA = 20;
   let cerca = $state('');
-  let trovate = $state<PersonaScheda[]>([]);
+  let trovate = $state<PersonaRicerca[]>([]);
+  let totale = $state(0);
   let cercato = $state(false);
+  let caricamentoAltri = $state(false);
   let attivo = $state(0);
   let nuovo = $state<{ nome: string; cognome: string; dataNascita: string } | null>(null);
   let errore = $state('');
@@ -76,33 +80,79 @@
   });
 
   let ultima = 0;
-  async function cercaPersone() {
-    const q = cerca.trim();
-    const n = ++ultima;
-    attivo = 0;
-    if (q.length < 2) {
-      trovate = [];
-      cercato = false;
-      return;
+  let timerRicerca: ReturnType<typeof setTimeout> | null = null;
+
+  function annullaTimerRicerca() {
+    if (timerRicerca) {
+      clearTimeout(timerRicerca);
+      timerRicerca = null;
     }
+  }
+  onDestroy(annullaTimerRicerca);
+
+  async function eseguiRicerca(q: string, offset: number) {
+    const n = offset === 0 ? ++ultima : ultima;
+    if (offset > 0) caricamentoAltri = true;
     try {
-      const r = await api.cercaPersone(q);
-      if (n === ultima) {
-        trovate = r;
-        cercato = true;
+      if (typeof api.cercaPersonePaginata === 'function') {
+        const r = await api.cercaPersonePaginata(q, LIMITE_RICERCA, offset);
+        if (n === ultima) {
+          trovate = offset === 0 ? r.risultati : [...trovate, ...r.risultati];
+          totale = r.totale;
+          cercato = true;
+          errore = '';
+        }
+      } else {
+        const r = await api.cercaPersone(q);
+        if (n === ultima) {
+          trovate = r.map((p) => ({ ...p, email: null, telefono: null }));
+          totale = r.length;
+          cercato = true;
+          errore = '';
+        }
       }
     } catch (e) {
-      errore = messaggioErrore(e);
+      if (n === ultima) errore = messaggioErrore(e);
+    } finally {
+      if (offset > 0) caricamentoAltri = false;
     }
+  }
+
+  function cercaPersone() {
+    annullaTimerRicerca();
+    const q = cerca.trim();
+    attivo = 0;
+    if (q.length < 2) {
+      ultima++;
+      trovate = [];
+      totale = 0;
+      cercato = false;
+      caricamentoAltri = false;
+      return;
+    }
+    timerRicerca = setTimeout(() => {
+      timerRicerca = null;
+      void eseguiRicerca(q, 0);
+    }, 200);
+  }
+
+  function mostraAltri() {
+    const q = cerca.trim();
+    if (q.length < 2 || caricamentoAltri) return;
+    void eseguiRicerca(q, trovate.length);
   }
 
   const apriNuovo = () => (nuovo = { nome: '', cognome: '', dataNascita: '' });
 
   function apri(id: string) {
+    annullaTimerRicerca();
+    ultima++;
     nuovo = null;
     cerca = '';
     trovate = [];
+    totale = 0;
     cercato = false;
+    caricamentoAltri = false;
     errore = '';
     location.hash = `#/clienti/${id}`;
   }
@@ -123,7 +173,7 @@
   async function tasti(e: KeyboardEvent) {
     if (e.key === 'ArrowDown' && trovate.length) { e.preventDefault(); attivo = (attivo + 1) % trovate.length; }
     else if (e.key === 'ArrowUp' && trovate.length) { e.preventDefault(); attivo = (attivo - 1 + trovate.length) % trovate.length; }
-    else if (e.key === 'Escape') { cerca = ''; trovate = []; cercato = false; }
+    else if (e.key === 'Escape') { annullaTimerRicerca(); ultima++; cerca = ''; trovate = []; totale = 0; cercato = false; caricamentoAltri = false; }
     else if (e.key === 'Enter') {
       e.preventDefault();
       const c = normalizzaCodice(cerca);
@@ -158,7 +208,7 @@
     aperti = recenti();
     api.giornataBanco(12).then((g) => (giornata = g)).catch(() => {});
     if (sessione.puo('CLIENTI'))
-      api.scadenze(7).then((s) => {
+      api.scadenze(7, 6).then((s) => {
         scadenze = [...s.certificati, ...s.abbonamenti, ...s.tesseramento]
           .filter((v) => v.giorni != null && v.giorni >= 0 && v.giorni <= 7)
           .sort((a, b) => (a.giorni ?? 0) - (b.giorni ?? 0));
@@ -179,6 +229,25 @@
     return giornata.passaggi.filter((p) => p.persona && !visti.has(p.persona.id) && visti.add(p.persona.id)).slice(0, 6);
   });
   const iniziali = (nome: string, cognome: string) => `${nome[0] ?? ''}${cognome[0] ?? ''}`.toUpperCase();
+  function etaDaNascita(dataNascita: string | null): number | null {
+    if (!dataNascita) return null;
+    const [a, m, g] = dataNascita.split('-').map(Number);
+    if (!a || !m || !g) return null;
+    const [oa, om, og] = oggi.split('-').map(Number);
+    let anni = oa - a;
+    if (om < m || (om === m && og < g)) anni--;
+    return anni >= 0 ? anni : null;
+  }
+  function dettaglioRisultato(p: PersonaRicerca): string {
+    const parti: string[] = [];
+    if (p.dataNascita) {
+      const anni = etaDaNascita(p.dataNascita);
+      parti.push(anni != null ? `${dataBreve(p.dataNascita)} (${eta(anni)})` : dataBreve(p.dataNascita));
+    }
+    if (p.email) parti.push(p.email);
+    if (p.telefono) parti.push(p.telefono);
+    return parti.join(' · ');
+  }
   function quando(v: VoceScadenza): string {
     if (v.giorni === 0) return 'oggi';
     if (!v.scadenza) return '';
@@ -195,14 +264,25 @@
 
 {#snippet risultati()}
   {#if trovate.length}
-    <ul class="card risultati" role="listbox" aria-label="Risultati">
-      {#each trovate as p, i (p.id)}
-        <li role="option" aria-selected={i === attivo}><a href={`#/clienti/${p.id}`} class:on={p.id === scelto || i === attivo} onmouseenter={() => (attivo = i)}>
-          <span class="nome nome-2r">{p.cognome} {p.nome}</span>
-          <span class="muted small">{p.dataNascita ? dataBreve(p.dataNascita) : ''}</span>
-        </a></li>
-      {/each}
-    </ul>
+    <div class="card risultati-box">
+      <ul class="risultati" role="listbox" aria-label="Risultati">
+        {#each trovate as p, i (p.id)}
+          {@const dett = dettaglioRisultato(p)}
+          <li role="option" aria-selected={i === attivo}><a href={`#/clienti/${p.id}`} class:on={p.id === scelto || i === attivo} onmouseenter={() => (attivo = i)}>
+            <span class="risultato-chi">
+              <span class="nome nome-2r">{p.cognome} {p.nome}</span>
+              {#if dett}<span class="muted small contatto-r">{dett}</span>{/if}
+            </span>
+          </a></li>
+        {/each}
+      </ul>
+      {#if totale > trovate.length}
+        <div class="risultati-piede">
+          <span class="muted small">Mostrati {trovate.length} di {totale} risultati</span>
+          <button type="button" class="btn btn-secondary btn-sm" disabled={caricamentoAltri} onclick={mostraAltri}>{caricamentoAltri ? 'Carico…' : 'Mostra altri'}</button>
+        </div>
+      {/if}
+    </div>
   {:else if cercato}
     <StatoVuoto testo="Nessuno con questo nome." />
   {/if}
@@ -271,7 +351,7 @@
         <div class="blocco-testa"><h2 class="lbl">Aperti di recente</h2></div>
         <ul class="card righe">
           {#each aperti as r (r.id)}
-            <li><a href={`#/clienti/${r.id}`} class="persona"><span class="av" aria-hidden="true">{iniziali(r.nome, r.cognome)}</span>
+            <li><a href={`#/clienti/${r.id}`} class="persona"><Avatar iniziali={iniziali(r.nome, r.cognome)} misura={32} />
               <span class="chi"><span class="n nome-2r">{r.nome} {r.cognome}</span><span class="perche">{[eta(r.eta), apertoIl(r)].filter(Boolean).join(' · ')}</span></span></a></li>
           {:else}
             <StatoVuoto come="li" testo="Nessuna scheda aperta." />
@@ -283,7 +363,7 @@
         <div class="blocco-testa"><h2 class="lbl">Al banco oggi</h2><a href="#/tornello" class="link-p">Tutti i passaggi →</a></div>
         <ul class="card righe">
           {#each alBanco as p (p.id)}
-            <li><a href={`#/clienti/${p.persona!.id}`} class="persona"><span class="av" class:r={!p.verde} aria-hidden="true">{iniziali(p.persona!.nome, p.persona!.cognome)}</span>
+            <li><a href={`#/clienti/${p.persona!.id}`} class="persona" class:ferma={!p.verde}><Avatar iniziali={iniziali(p.persona!.nome, p.persona!.cognome)} misura={32} />
               <span class="chi"><span class="n nome-2r">{p.persona!.nome} {p.persona!.cognome}</span>
                 <span class="perche" class:rosso={!p.verde}>{!p.verde ? `Fermato alle ${oraDi(p.istante)} · ${motivoBreve(p.motivi)}` : `${p.verso === 'USCITA' ? 'Uscito' : 'Entrato'} alle ${oraDi(p.istante)}${p.goldenPass ? ' · golden pass' : p.carnetScalato ? ' · carnet' : ''}`}</span></span></a></li>
           {:else}
@@ -297,7 +377,7 @@
           <div class="blocco-testa"><h2 class="lbl">Scadono entro 7 giorni</h2><a href="#/scadenze" class="link-p">Scadenze →</a></div>
           <ul class="card righe">
             {#each scadenze.slice(0, 6) as v (v.riferimento + v.personaId)}
-              <li><a href={`#/clienti/${v.personaId}`} class="persona"><span class="av w" aria-hidden="true">{iniziali(v.nome, v.cognome)}</span>
+              <li><a href={`#/clienti/${v.personaId}`} class="persona scadenza"><Avatar iniziali={iniziali(v.nome, v.cognome)} misura={32} />
                 <span class="chi"><span class="n nome-2r">{v.nome} {v.cognome}</span><span class="perche">{v.descrizione}</span></span>
                 <span class="scad" class:oggi={v.giorni === 0}>{quando(v)}</span></a></li>
             {:else}
@@ -329,11 +409,15 @@
   .ricerca kbd { margin-left: var(--space-6); }
   kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 var(--space-6); border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
     border-bottom-width: 2px; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); background: var(--surface); }
-  .risultati { list-style: none; margin: 0; padding: 0; overflow: hidden; }
-  .risultati a { display: flex; justify-content: space-between; gap: var(--space-8); padding: var(--space-10) var(--space-12); color: var(--ink);
-    text-decoration: none; border-top: 1px solid var(--line-soft); }
+  .risultati-box { overflow: hidden; }
+  .risultati { list-style: none; margin: 0; padding: 0; }
+  .risultati a { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); padding: var(--space-10) var(--space-12); color: var(--ink);
+    text-decoration: none; border-top: 1px solid var(--line-soft); min-height: 44px; }
   .risultati li:first-child a { border-top: none; }
   .risultati a.on { background: var(--cloro-soft); color: var(--cloro-ink); }
+  .risultato-chi { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
+  .contatto-r { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .risultati-piede { display: flex; align-items: center; justify-content: space-between; gap: var(--space-10); padding: var(--space-8) var(--space-12); border-top: 1px solid var(--line-soft); background: var(--carta); flex-wrap: wrap; }
   .nome { font-weight: 600; min-width: 0; }
   .scheda { display: flex; flex-direction: column; gap: var(--space-10); min-width: 0; }
 
@@ -358,9 +442,8 @@
   .righe li:first-child { border-top: none; }
   .persona { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-10) 0; color: var(--ink); text-decoration: none; min-width: 0; }
   .persona:hover .n { text-decoration: underline; }
-  .av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--cloro-soft); color: var(--cloro-ink); font-size: var(--text-2xs); font-weight: 700; }
-  .av.r { background: var(--ferma-bg); color: var(--ferma); }
-  .av.w { background: var(--warn-bg); color: var(--warn); }
+  .persona.ferma :global(.avatar) { background: var(--ferma-bg); color: var(--ferma); }
+  .persona.scadenza :global(.avatar) { background: var(--warn-bg); color: var(--warn); }
   .chi { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
   .n { font-weight: 600; font-size: var(--text-sm); }
   /* da 480 px in su il nome sta su una riga con i puntini; sotto va su due righe (`.nome-2r`) */

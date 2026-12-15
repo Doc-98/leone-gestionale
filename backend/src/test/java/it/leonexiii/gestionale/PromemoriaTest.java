@@ -232,6 +232,44 @@ class PromemoriaTest extends ProvaApi {
         assertThat(come("staff@demo.leone").get("/api/promemoria").statusCode()).isEqualTo(403);
     }
 
+    @Test
+    void scadenzeConLimiteEInvioBatchInUnaSolaRichiesta() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        String tag = sfx();
+        String pConEmail = creaId(segr, "/api/clienti", js(m("nome", "BatchOk" + tag, "cognome", "Prova", "dataNascita", "2015-01-01")));
+        String pSenzaEmail = creaId(segr, "/api/clienti", js(m("nome", "BatchNo" + tag, "cognome", "Prova", "dataNascita", "2015-01-02")));
+        String email = "batch." + tag + "@example.org";
+        assertThat(segr.put("/api/clienti/" + pConEmail + "/contatti", js(m("email", email))).statusCode()).isEqualTo(200);
+        for (String p : List.of(pConEmail, pSenzaEmail)) {
+            creaId(segr, "/api/clienti/" + p + "/abbonamenti", js(m("tipo", "CARNET", "ingressi", 10, "dal", "2029-01-01", "al", "2029-12-31", "importo", 0)));
+            creaId(segr, "/api/clienti/" + p + "/certificati", js(m("tipo", "NON_AGONISTICO", "rilasciatoIl", "2028-04-01", "scadenza", "2029-04-10")));
+        }
+
+        orologio.alle("2029-04-01T09:00");
+        var limitate = ok(segr.get("/api/scadenze?entro=30&limite=2"));
+        int totLim = elenco(limitate.get("certificati")).size() + elenco(limitate.get("abbonamenti")).size()
+            + elenco(limitate.get("tesseramento")).size() + elenco(limitate.get("pagamenti")).size();
+        assertThat(totLim).isLessThanOrEqualTo(2);
+
+        var cert = elenco(ok(segr.get("/api/scadenze?entro=30")).get("certificati"));
+        var vOk = cert.stream().filter(v -> pConEmail.equals(v.get("personaId"))).findFirst().orElseThrow();
+        var vNo = cert.stream().filter(v -> pSenzaEmail.equals(v.get("personaId"))).findFirst().orElseThrow();
+
+        // lista vuota -> 400; senza permesso -> 403
+        assertThat(segr.post("/api/scadenze/promemoria/batch", "[]").statusCode()).isEqualTo(400);
+        assert403(come("staff@demo.leone").post("/api/scadenze/promemoria/batch", "[]"));
+
+        // invio batch: 1 con email, 1 duplicata (ignorata), 1 senza email, 1 inesistente (fallita)
+        var corpo = List.of(
+            m("personaId", pConEmail, "tipo", vOk.get("tipo"), "riferimento", vOk.get("riferimento")),
+            m("personaId", pConEmail, "tipo", vOk.get("tipo"), "riferimento", vOk.get("riferimento")),
+            m("personaId", pSenzaEmail, "tipo", vNo.get("tipo"), "riferimento", vNo.get("riferimento")),
+            m("personaId", UUID_QUALSIASI, "tipo", "CERTIFICATO", "riferimento", "inesistente"));
+        var res = ok(segr.post("/api/scadenze/promemoria/batch", js(corpo)));
+        assertThat(res).containsEntry("inviati", 1).containsEntry("registrati", 0).containsEntry("senzaEmail", 1).containsEntry("falliti", 1);
+        assertThat(casella.per(email)).hasSize(1);
+    }
+
     private static final String UUID_QUALSIASI = "00000000-0000-0000-0000-00000000dead";
 
     private static String corpoRegola(Map<String, Object> x) {

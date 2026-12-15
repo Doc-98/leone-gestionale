@@ -67,4 +67,37 @@ class SchedaCompletaTest extends ProvaApi {
             admin.put("/api/accessi/regole/USCITA", "{\"attiva\":false}");
         }
     }
+
+    @Test
+    void ricercaPaginataConConteggioContattiEParziali() throws Exception {
+        var segr = come("segreteria@demo.leone");
+        String tag = "Trgm" + sfx();
+        String p1 = creaId(segr, "/api/clienti", js(m("nome", "Alfa", "cognome", tag, "dataNascita", "2015-03-10")));
+        String p2 = creaId(segr, "/api/clienti", js(m("nome", "Beta", "cognome", tag, "dataNascita", "2016-04-11")));
+        String p3 = creaId(segr, "/api/clienti", js(m("nome", "Gamma", "cognome", tag, "dataNascita", "2017-05-12")));
+        String emailUnica = "alfa." + tag.toLowerCase() + "@example.org";
+        String telUnico = "347998" + sfx().replaceAll("[^0-9]", "1") + "99";
+        assertThat(segr.put("/api/clienti/" + p1 + "/contatti", js(m("email", emailUnica, "telefono", telUnico))).statusCode()).isEqualTo(200);
+
+        var pag1 = ok(segr.get("/api/persone/ricerca?q=" + tag + "&limite=2&offset=0"));
+        assertThat(((Number) pag1.get("totale")).longValue()).isEqualTo(3L);
+        assertThat(elenco(pag1.get("risultati"))).hasSize(2);
+        var prima = elenco(pag1.get("risultati")).getFirst();
+        assertThat(prima).containsEntry("id", p1).containsEntry("email", emailUnica).containsEntry("telefono", telUnico);
+
+        var pag2 = ok(segr.get("/api/persone/ricerca?q=" + tag + "&limite=2&offset=2"));
+        assertThat(((Number) pag2.get("totale")).longValue()).isEqualTo(3L);
+        assertThat(elenco(pag2.get("risultati"))).singleElement().satisfies(x -> assertThat(x).containsEntry("id", p3));
+
+        // ricerca per email e telefono parziali
+        var perEmail = ok(segr.get("/api/persone/ricerca?q=" + tag.toLowerCase() + "@example"));
+        assertThat(elenco(perEmail.get("risultati"))).extracting(x -> x.get("id")).containsExactly(p1);
+        var perTel = ok(segr.get("/api/persone/ricerca?q=" + telUnico));
+        assertThat(elenco(perTel.get("risultati"))).extracting(x -> x.get("id")).containsExactly(p1);
+
+        // meno di 2 caratteri: vuoto; staff senza permesso: 403
+        assertThat(elenco(ok(segr.get("/api/persone/ricerca?q=a")).get("risultati"))).isEmpty();
+        assert403(come("staff@demo.leone").get("/api/persone/ricerca?q=" + tag));
+        assertThat(p2).isNotNull();
+    }
 }

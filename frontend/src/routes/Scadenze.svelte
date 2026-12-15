@@ -138,12 +138,23 @@
     inviando = 'tutte';
     msg = null;
     let ok = 0, ko = 0;
-    for (const v of lista) {
+    const voci = lista.map((v) => ({ personaId: v.personaId, tipo: v.tipo, riferimento: v.riferimento }));
+    if (typeof api.inviaPromemoriaBatch === 'function') {
       try {
-        const r = await api.inviaPromemoria({ personaId: v.personaId, tipo: v.tipo, riferimento: v.riferimento });
-        if (r.stato === 'INVIATA' || r.stato === 'NON_INVIATA') ok++; else ko++;
+        const r = await api.inviaPromemoriaBatch(voci);
+        ok = r.inviati + r.registrati;
+        ko = r.senzaEmail + r.falliti;
       } catch {
-        ko++;
+        ko = voci.length;
+      }
+    } else {
+      for (const v of voci) {
+        try {
+          const r = await api.inviaPromemoria(v);
+          if (r.stato === 'INVIATA' || r.stato === 'NON_INVIATA') ok++; else ko++;
+        } catch {
+          ko++;
+        }
       }
     }
     const registrati = ok === 1 ? '1 promemoria registrato' : `${ok} promemoria registrati`;

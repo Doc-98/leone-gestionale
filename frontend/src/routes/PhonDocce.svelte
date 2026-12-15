@@ -17,6 +17,7 @@
   import { bozzaDiServizio, bozzaServizioVuota, datiServizio, erroriServizio, restaNelloStorico, riassuntoServizio, servizioValido, usiConRicarica, type BozzaServizio } from '../lib/servizi';
   import { impila } from '../lib/impila';
   import { sessione } from '../lib/sessione.svelte';
+  import { CARICO } from '../lib/testi';
 
   /**
    * Macchine e crediti (ADR 0024, 0029, 0030): tutto quello che riguarda il braccialetto come borsellino, in una pagina.
@@ -431,7 +432,7 @@
 
   <BarraSalva modifiche={sporco && originale ? contaModifiche(JSON.parse(originale), JSON.parse(istantanea())) : 0} valida={!nonValido} onannulla={carica} onsalva={salva} />
 {:else if !errore}
-  <p class="muted">Caricamento…</p>
+  <p class="muted">{CARICO}</p>
 {/if}
 
 {#snippet contenutoServizio(s: Servizio)}
