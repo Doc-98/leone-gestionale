@@ -43,6 +43,12 @@ class Account {
     @Column(name = "disattivato_il")
     private Instant disattivatoIl;
 
+    @Column(name = "pin_hash")
+    private String pinHash;
+
+    @Column(name = "pin_impostato_il")
+    private Instant pinImpostatoIl;
+
     protected Account() {}
 
     /** Nuovo account con una password temporanea, da cambiare al primo accesso. */
@@ -77,6 +83,20 @@ class Account {
     void registraAccesso(Instant ora) {
         this.ultimoAccesso = ora;
     }
+
+    void impostaPin(String hash, Instant ora) {
+        this.pinHash = hash;
+        this.pinImpostatoIl = ora;
+    }
+
+    void rimuoviPin() {
+        this.pinHash = null;
+        this.pinImpostatoIl = null;
+    }
+
+    boolean haPin() { return pinHash != null && !pinHash.isBlank(); }
+    String getPinHash() { return pinHash; }
+    Instant getPinImpostatoIl() { return pinImpostatoIl; }
 
     boolean isDeveCambiarePassword() { return deveCambiarePassword; }
     Instant getUltimoAccesso() { return ultimoAccesso; }

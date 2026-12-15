@@ -15,6 +15,16 @@ File `V1035`. Tre dispositivi inventati in **Impostazioni › Sistema › Dispos
 
 Cosa si prova a mano: «Nuovo dispositivo…» mostra una sola volta codice monouso e QR; incollando il codice in «Il mio account › Questo dispositivo» (anche da `staff@demo.leone`) il browser diventa un dispositivo registrato attivo e abilita la scheda essenziale in sola lettura dal Tornello o da Clienti.
 
+## Cambio operatore con PIN e blocco inattività (Livello 2, fase 2)
+
+File `V1036` (ADR 0040). Sui dispositivi registrati gli operatori possono passare il turno senza scrivere email e password:
+
+- Gli account `admin@demo.leone`, `coordinatore@demo.leone`, `segreteria@demo.leone` e `staff@demo.leone` hanno il PIN demo `1234`.
+- `giulia@demo.leone` non ha il PIN impostato (serve per provare l'impostazione del primo PIN in «Il mio account › PIN per dispositivi condivisi» e verificare che non compaia nell'elenco prima di impostarlo).
+- Il blocco automatico per inattività parte a **10 minuti** in **Impostazioni › Sistema › Dispositivi registrati** (`0` = spento).
+
+Cosa si prova a mano: dopo aver abbinato il browser a un dispositivo registrato, usa l'icona «Cambia operatore» (barra laterale o menu «Altro») oppure esci: compare subito la schermata con i nomi e il tastierino PIN. In **Account e ruoli** si vede il tag «PIN attivo» e dal menu «⋯» si può azzerare il PIN di un collega.
+
 ## Annullamenti con motivo
 
 Persone dedicate: non compaiono negli altri scenari, così le loro registrazioni non cambiano i conti di nessun altro. Gli

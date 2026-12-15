@@ -72,4 +72,25 @@ class AccountController {
     void cambiaPropria(@AuthenticationPrincipal Utente u, @RequestBody AccountService.CambioPassword in) {
         service.cambiaPropria(u, in);
     }
+
+    /** {"passwordAttuale", "pin"} — imposta o cambia il PIN da 4–6 cifre (ADR 0040). */
+    @PutMapping("/me/pin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void impostaPin(@AuthenticationPrincipal Utente u, @RequestBody AccountService.ImpostaPin in) {
+        service.impostaProprioPin(u, in);
+    }
+
+    /** {"passwordAttuale"} — rimuove il proprio PIN (ADR 0040). */
+    @PostMapping("/me/pin/rimuovi")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void rimuoviPin(@AuthenticationPrincipal Utente u, @RequestBody AccountService.RimuoviPin in) {
+        service.rimuoviProprioPin(u, in);
+    }
+
+    @PostMapping("/account/{id}/azzera-pin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'ACCOUNT')")
+    void azzeraPin(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        service.azzeraPin(u, id);
+    }
 }

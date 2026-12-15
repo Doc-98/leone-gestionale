@@ -39,6 +39,8 @@ class DispositiviService {
 
     record RichiestaAbbina(String codice) {}
 
+    record RichiestaImpostazioni(boolean richiediDispositivoSchedaCompleta, int durataCodiceOre, Integer bloccoInattivitaMinuti) {}
+
     record RisultatoAbbina(Dispositivi.DispositivoAttivo dispositivo, String tokenCookie) {}
 
     private static final String ALFABETO = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -159,16 +161,20 @@ class DispositiviService {
     }
 
     @Transactional
-    Dispositivi.Impostazioni salvaImpostazioni(Dispositivi.Impostazioni in) {
+    Dispositivi.Impostazioni salvaImpostazioni(RichiestaImpostazioni in) {
         if (in == null || in.durataCodiceOre() < 1 || in.durataCodiceOre() > 24) {
             throw new IllegalArgumentException("Il tempo per abbinare il dispositivo deve essere tra 1 e 24 ore.");
         }
         ImpostazioniSicurezza ent = impostazioniRepo.findById(ImpostazioniSicurezza.ID_UNICO)
-            .orElseGet(() -> new ImpostazioniSicurezza(false, 1));
-        ent.aggiorna(in.richiediDispositivoSchedaCompleta(), in.durataCodiceOre());
+            .orElseGet(() -> new ImpostazioniSicurezza(false, 1, 10));
+        int minuti = in.bloccoInattivitaMinuti() == null ? ent.getBloccoInattivitaMinuti() : in.bloccoInattivitaMinuti();
+        if (minuti < 0 || minuti > 60) {
+            throw new IllegalArgumentException("Il blocco per inattività deve essere tra 0 e 60 minuti (0 per spegnerlo).");
+        }
+        ent.aggiorna(in.richiediDispositivoSchedaCompleta(), in.durataCodiceOre(), minuti);
         impostazioniRepo.save(ent);
         dispositivi.invalidaCacheImpostazioni();
-        return new Dispositivi.Impostazioni(ent.isRichiediDispositivoSchedaCompleta(), ent.getDurataCodiceOre());
+        return new Dispositivi.Impostazioni(ent.isRichiediDispositivoSchedaCompleta(), ent.getDurataCodiceOre(), ent.getBloccoInattivitaMinuti());
     }
 
     private void controllaRateLimit(String chiave, Instant adesso) {

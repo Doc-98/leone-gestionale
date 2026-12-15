@@ -52,7 +52,11 @@ describe('DispositiviRegistrati (Variante B)', () => {
     vi.restoreAllMocks();
     schermo.larga = true;
     vi.spyOn(api, 'dispositiviRegistrati').mockResolvedValue(dispDemo);
-    vi.spyOn(api, 'impostazioniSicurezza').mockResolvedValue({ richiediDispositivoSchedaCompleta: false, durataCodiceOre: 1 });
+    vi.spyOn(api, 'impostazioniSicurezza').mockResolvedValue({
+      richiediDispositivoSchedaCompleta: false,
+      durataCodiceOre: 1,
+      bloccoInattivitaMinuti: 10,
+    });
     vi.spyOn(api, 'impianti').mockResolvedValue([{ id: 'imp-1', nome: 'Piscina' }]);
     vi.spyOn(api, 'consultazioniSchede').mockResolvedValue([
       {
@@ -81,6 +85,7 @@ describe('DispositiviRegistrati (Variante B)', () => {
     const salvaSpy = vi.spyOn(api, 'salvaImpostazioniSicurezza').mockResolvedValue({
       richiediDispositivoSchedaCompleta: true,
       durataCodiceOre: 4,
+      bloccoInattivitaMinuti: 15,
     });
     render(DispositiviRegistrati);
     await screen.findByText('Sofia Conti');
@@ -88,11 +93,14 @@ describe('DispositiviRegistrati (Variante B)', () => {
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Scheda completa solo su dispositivi registrati' }));
     const inp = screen.getByRole('spinbutton', { name: 'Tempo per abbinare il dispositivo in ore' });
     await fireEvent.input(inp, { target: { value: '4' } });
+    const inpBlocco = screen.getByRole('spinbutton', { name: 'Blocco automatico per inattività in minuti' });
+    await fireEvent.input(inpBlocco, { target: { value: '15' } });
 
     await fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
     await waitFor(() => expect(salvaSpy).toHaveBeenCalledWith({
       richiediDispositivoSchedaCompleta: true,
       durataCodiceOre: 4,
+      bloccoInattivitaMinuti: 15,
     }));
   });
 
