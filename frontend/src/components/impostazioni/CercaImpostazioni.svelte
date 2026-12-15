@@ -84,7 +84,7 @@
   kbd { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface);
     font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; pointer-events: none; }
   .pop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30; padding: var(--space-6); display: flex; flex-direction: column;
-    box-shadow: 0 12px 32px rgba(16, 33, 43, 0.18); }
+    background: var(--surface-elevated); box-shadow: var(--shadow-float); }
   .pop a { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); color: var(--ink); text-decoration: none; }
   .pop a.on, .pop a:hover { background: var(--cloro-soft); }
   .pop .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }

@@ -185,7 +185,7 @@
   .ord.attiva { color: var(--ink); }
   .ord :global(.ic) { width: 14px; height: 14px; flex-shrink: 0; }
   th.dx .ord { flex-direction: row-reverse; }
-  td { padding: var(--space-10) var(--space-12); border-top: 1px solid var(--line-soft); vertical-align: middle; }
+  td { padding: var(--tab-pad-y) var(--space-12); border-top: 1px solid var(--line-soft); vertical-align: middle; }
   tbody.riga:first-of-type td { border-top: none; }
   th:first-child, td:first-child { padding-left: var(--space-16); }
   th:last-child, td:last-child { padding-right: var(--space-16); }

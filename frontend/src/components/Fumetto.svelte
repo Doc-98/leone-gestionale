@@ -182,7 +182,8 @@
     text-transform: none; letter-spacing: normal; /* dentro un `.lbl` (maiuscolo, spaziato) la bolla resta testo normale */
     position: fixed; z-index: 50; box-sizing: border-box;
     width: max-content; max-width: 280px; /* il limite vero lo mette lo stile in linea (finestra senza barra di scorrimento) */
-    background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: var(--surface-elevated); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-md);
+    box-shadow: var(--shadow-float);
     padding: var(--space-10) var(--space-12); font-size: var(--text-sm); line-height: 1.4;
     visibility: hidden; /* finché non è misurata e messa al suo posto: niente salto */
   }

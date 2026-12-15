@@ -11,6 +11,7 @@
   import Tabella, { type ColonnaTabella } from '../components/Tabella.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
+  import Scheletro from '../components/Scheletro.svelte';
   import CassaOggi from '../components/cassa/CassaOggi.svelte';
   import ChiusuraRiga from '../components/cassa/ChiusuraRiga.svelte';
   import CassaforteBox from '../components/cassa/Cassaforte.svelte';
@@ -273,7 +274,7 @@
   {#if vista === 'annullamenti'}
     <ElencoAnnullamenti {da} {a} {oggi} ordine={ordineAnnullamenti} bind:operatore={filtroOperatore} bind:tipo={filtroTipo} bind:quante={quanteAnnullamenti} />
   {:else if !dati}
-    {#if msg?.dove !== 'pagina'}<div class="card"><StatoVuoto caricamento /></div>{/if}
+    {#if msg?.dove !== 'pagina'}<Scheletro variante="righe" righe={4} />{/if}
   {:else if vista === 'cassa'}
     <div class="colonne">
       <div class="col-sx">

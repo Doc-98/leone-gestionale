@@ -38,7 +38,7 @@
   .salva-bar {
     position: sticky; bottom: var(--space-16); align-self: center; justify-self: center; width: fit-content; max-width: 100%; margin-inline: auto; box-sizing: border-box;
     z-index: 6; display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap;
-    padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); border-radius: var(--radius-lg); background: var(--hero, var(--fill)); color: var(--on-ink);
+    padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); border-radius: var(--radius-lg); background: var(--glass-hero, var(--hero)); backdrop-filter: blur(10px); color: var(--on-ink);
     border: 1px solid var(--barra-bordo); box-shadow: var(--shadow-barra); font-size: var(--text-md);
   }
   .testo { white-space: nowrap; }
