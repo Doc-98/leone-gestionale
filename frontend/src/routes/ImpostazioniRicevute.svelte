@@ -464,14 +464,14 @@
   .dicitura { width: 100%; box-sizing: border-box; min-height: 90px; font: inherit; font-size: var(--text-md); line-height: 1.45; padding: var(--space-10) var(--space-12); resize: vertical; }
   .pann { gap: var(--space-10); } /* un po' più stretto del .pann globale (12px) */
   /* la ricevuta in piccolo: carta bianca anche nel tema scuro, come sarà stampata */
-  .mini-r { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-16); border-radius: var(--radius-md); background: #fff; color: #1d2a30; border: 1px solid var(--line);
+  .mini-r { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-16); border-radius: var(--radius-md); background: var(--ricevuta-bg); color: var(--ricevuta-ink); border: 1px solid var(--line);
     box-shadow: 0 2px 10px rgba(16, 33, 43, 0.08); font-size: var(--text-xs); }
   .mini-r .rs { font-family: var(--font-display); font-size: var(--text-md); font-weight: 800; }
-  .mini-r .manca { color: #8a4b00; }
-  .mini-r .n { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid #e3ddd1; padding-top: var(--space-8); margin-top: var(--space-4); }
+  .mini-r .manca { color: var(--ricevuta-warn); }
+  .mini-r .n { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--ricevuta-line); padding-top: var(--space-8); margin-top: var(--space-4); }
   .mini-r .riga, .mini-r .tot { display: flex; justify-content: space-between; gap: var(--space-10); }
-  .mini-r .tot { border-top: 1px dashed #cfc8bb; padding-top: var(--space-6); font-weight: 700; }
-  .mini-r .bollo { align-self: flex-end; width: 64px; height: 64px; border: 1.5px dashed #b9b1a3; border-radius: 6px; display: grid; place-items: center; text-align: center; color: #5d655f; line-height: 1.2; }
-  .mini-r .dic { color: #4a524c; line-height: 1.35; white-space: pre-line; }
-  .mini-r .firma { align-self: flex-start; min-width: 140px; border-top: 1px solid #1d2a30; padding-top: 2px; margin-top: var(--space-12); color: #5d655f; }
+  .mini-r .tot { border-top: 1px dashed var(--ricevuta-dash); padding-top: var(--space-6); font-weight: 700; }
+  .mini-r .bollo { align-self: flex-end; width: 64px; height: 64px; border: 1.5px dashed var(--ricevuta-bollo); border-radius: 6px; display: grid; place-items: center; text-align: center; color: var(--ricevuta-muted); line-height: 1.2; }
+  .mini-r .dic { color: var(--ricevuta-dic); line-height: 1.35; white-space: pre-line; }
+  .mini-r .firma { align-self: flex-start; min-width: 140px; border-top: 1px solid var(--ricevuta-ink); padding-top: 2px; margin-top: var(--space-12); color: var(--ricevuta-muted); }
 </style>

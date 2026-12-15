@@ -57,6 +57,45 @@ const files = walk(srcRoot).filter(
   (f) => (f.endsWith('.svelte') || f.endsWith('.ts')) && !f.endsWith('.test.ts')
 );
 
+/**
+ * Conta il massimo numero di occorrenze di `btn-primary` contemporaneamente visibili nel template,
+ * distinguendo i rami mutuamente esclusivi `{#if ...}{:else if ...}{:else}...{/if}` (max tra rami, somma in sequenza).
+ */
+function maxBtnPrimaryVisibili(template) {
+  const tokenRe = /\{#if\b[^}]*\}|\{:else(?:\s+if\b[^}]*)?\}|\{\/if\}|\bbtn-primary\b/g;
+  // Ogni frame sulla pila rappresenta un blocco: { rami: [ { count, lines } ] }
+  const stack = [{ rami: [{ count: 0, lines: [] }] }];
+  let t;
+  while ((t = tokenRe.exec(template)) !== null) {
+    const tok = t[0];
+    if (tok === 'btn-primary') {
+      const cur = stack[stack.length - 1].rami.at(-1);
+      cur.count++;
+      cur.lines.push(lineOf(template, t.index));
+    } else if (tok.startsWith('{#if')) {
+      stack.push({ rami: [{ count: 0, lines: [] }] });
+    } else if (tok.startsWith('{:else')) {
+      if (stack.length > 1) stack[stack.length - 1].rami.push({ count: 0, lines: [] });
+    } else if (tok === '{/if}') {
+      if (stack.length > 1) {
+        const blocco = stack.pop();
+        const peggiore = blocco.rami.reduce((best, r) => (r.count > best.count ? r : best), { count: 0, lines: [] });
+        const parent = stack[stack.length - 1].rami.at(-1);
+        parent.count += peggiore.count;
+        parent.lines.push(...peggiore.lines);
+      }
+    }
+  }
+  while (stack.length > 1) {
+    const blocco = stack.pop();
+    const peggiore = blocco.rami.reduce((best, r) => (r.count > best.count ? r : best), { count: 0, lines: [] });
+    const parent = stack[stack.length - 1].rami.at(-1);
+    parent.count += peggiore.count;
+    parent.lines.push(...peggiore.lines);
+  }
+  return stack[0].rami[0];
+}
+
 for (const file of files) {
   const raw = fs.readFileSync(file, 'utf8');
   const clean = stripComments(raw);
@@ -105,12 +144,11 @@ for (const file of files) {
     }
   }
 
-  // 4. AVVISO: più di un btn-primary nella stessa schermata (routes / famiglie)
+  // 4. AVVISO: più di un btn-primary contemporaneamente visibile nella stessa schermata (routes / famiglie)
   if (isRoute) {
-    const primaryMatches = [...template.matchAll(/\bbtn-primary\b/g)];
-    if (primaryMatches.length > 1) {
-      const lines = primaryMatches.map((x) => lineOf(template, x.index)).join(', ');
-      avvisi.push(`${relPath} — ${primaryMatches.length} occorrenze di btn-primary (righe ${lines}; verificare che sia uno solo per vista visibile)`);
+    const { count, lines } = maxBtnPrimaryVisibili(template);
+    if (count > 1) {
+      avvisi.push(`${relPath} — ${count} occorrenze di btn-primary contemporaneamente visibili (righe ${lines.join(', ')})`);
     }
   }
 

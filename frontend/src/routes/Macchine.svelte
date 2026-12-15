@@ -389,10 +389,10 @@
   @media (max-width: 479px) { .riga > .appoggia { flex: 1 1 100%; } }
   select.inp { appearance: auto; }
   /* come il display verde della centralina */
-  .display { display: flex; flex-direction: column; gap: 2px; padding: var(--space-12) var(--space-14); border-radius: var(--radius-md); background: #1f2a1a;
-    color: #b8f28a; font-family: var(--font-mono, monospace); min-height: 70px; justify-content: center; border: 3px solid #2f3d27; }
+  .display { display: flex; flex-direction: column; gap: 2px; padding: var(--space-12) var(--space-14); border-radius: var(--radius-md); background: var(--lcd-bg);
+    color: var(--lcd-fg); font-family: var(--font-mono, monospace); min-height: 70px; justify-content: center; border: 3px solid var(--lcd-border); }
   .display.via { border-color: var(--passa); }
-  .display.no { border-color: var(--ferma); color: #ffb4a8; }
+  .display.no { border-color: var(--ferma); color: var(--lcd-err); }
   .d1 { font-size: var(--text-sm); opacity: 0.85; }
   .d2 { font-size: var(--text-lg); font-weight: 700; }
   .d3 { font-size: var(--text-sm); }

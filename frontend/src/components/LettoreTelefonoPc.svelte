@@ -257,7 +257,7 @@
   .t > span { font-size: var(--text-sm); color: var(--muted); }
   .azioni-l { display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; }
   .abbina { display: flex; gap: var(--space-20); align-items: center; flex-wrap: wrap; padding: var(--space-16) var(--space-20); border-top: 1px solid var(--line-soft); background: var(--carta); }
-  .qr { width: 176px; height: 176px; background: #fff; padding: 8px; border-radius: var(--radius-md); border: 1px solid var(--line); flex-shrink: 0; box-sizing: border-box; }
+  .qr { width: 176px; height: 176px; background: var(--qr-bg); padding: 8px; border-radius: var(--radius-md); border: 1px solid var(--line); flex-shrink: 0; box-sizing: border-box; }
   .qr :global(svg) { width: 100%; height: 100%; display: block; }
   .passi-c { flex: 1 1 260px; display: flex; flex-direction: column; gap: var(--space-12); }
   .passi { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--space-6); }
