@@ -29,6 +29,61 @@ interface PersonaRepository extends JpaRepository<Persona, UUID> {
         """, nativeQuery = true)
     long contaCerca(String testo, String codiceFiscaleLike, boolean conContatti);
 
+    /** Elenco paginato per la directory clienti, con ricerca testuale facoltativa e filtro minori. */
+    @Query(value = """
+        select * from persona p
+        where (:filtraTesto = false
+               or lower(p.nome || ' ' || p.cognome) like :testo
+               or lower(p.cognome || ' ' || p.nome) like :testo
+               or upper(coalesce(p.codice_fiscale, '')) like :codiceFiscaleLike
+               or lower(coalesce(p.email, '')) like :testo
+               or lower(coalesce(p.telefono, '')) like :testo)
+          and (:soloMinori = false or (p.data_nascita is not null and p.data_nascita > :sogliaMinori))
+        order by p.cognome, p.nome, p.id
+        limit :limite offset :offset
+        """, nativeQuery = true)
+    List<Persona> elenco(boolean filtraTesto, String testo, String codiceFiscaleLike, boolean soloMinori, LocalDate sogliaMinori, int limite, int offset);
+
+    @Query(value = """
+        select count(*) from persona p
+        where (:filtraTesto = false
+               or lower(p.nome || ' ' || p.cognome) like :testo
+               or lower(p.cognome || ' ' || p.nome) like :testo
+               or upper(coalesce(p.codice_fiscale, '')) like :codiceFiscaleLike
+               or lower(coalesce(p.email, '')) like :testo
+               or lower(coalesce(p.telefono, '')) like :testo)
+          and (:soloMinori = false or (p.data_nascita is not null and p.data_nascita > :sogliaMinori))
+        """, nativeQuery = true)
+    long contaElenco(boolean filtraTesto, String testo, String codiceFiscaleLike, boolean soloMinori, LocalDate sogliaMinori);
+
+    @Query(value = """
+        select * from persona p
+        where p.id in (:ids)
+          and (:filtraTesto = false
+               or lower(p.nome || ' ' || p.cognome) like :testo
+               or lower(p.cognome || ' ' || p.nome) like :testo
+               or upper(coalesce(p.codice_fiscale, '')) like :codiceFiscaleLike
+               or lower(coalesce(p.email, '')) like :testo
+               or lower(coalesce(p.telefono, '')) like :testo)
+          and (:soloMinori = false or (p.data_nascita is not null and p.data_nascita > :sogliaMinori))
+        order by p.cognome, p.nome, p.id
+        limit :limite offset :offset
+        """, nativeQuery = true)
+    List<Persona> elencoTraIds(java.util.Collection<UUID> ids, boolean filtraTesto, String testo, String codiceFiscaleLike, boolean soloMinori, LocalDate sogliaMinori, int limite, int offset);
+
+    @Query(value = """
+        select count(*) from persona p
+        where p.id in (:ids)
+          and (:filtraTesto = false
+               or lower(p.nome || ' ' || p.cognome) like :testo
+               or lower(p.cognome || ' ' || p.nome) like :testo
+               or upper(coalesce(p.codice_fiscale, '')) like :codiceFiscaleLike
+               or lower(coalesce(p.email, '')) like :testo
+               or lower(coalesce(p.telefono, '')) like :testo)
+          and (:soloMinori = false or (p.data_nascita is not null and p.data_nascita > :sogliaMinori))
+        """, nativeQuery = true)
+    long contaElencoTraIds(java.util.Collection<UUID> ids, boolean filtraTesto, String testo, String codiceFiscaleLike, boolean soloMinori, LocalDate sogliaMinori);
+
     java.util.Optional<Persona> findByCodiceFiscale(String codiceFiscale);
 
     @Query("""

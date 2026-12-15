@@ -165,3 +165,41 @@ describe('Livelli – la barra di pagina (blocco 7, lotto 2)', () => {
     expect(errore.querySelectorAll('.riga-b')).toHaveLength(2);
   });
 });
+
+describe('Livelli – bordo vasca 1-tap, sottotitolo dinamico e coda offline', () => {
+  it('aggiorna il sottotitolo dinamicamente tra Passa, Continua e Da rivedere', async () => {
+    const t = turno(1, 1);
+    vi.spyOn(api, 'livelli').mockResolvedValue(pagina([t]));
+    vi.spyOn(api, 'turnoLivelli').mockResolvedValue(dettaglio(t, ['PASSA', 'CONTINUA']));
+    render(Livelli);
+
+    expect(await screen.findByText('7 anni · Delfini → Tartarughe')).toBeInTheDocument();
+    expect(screen.getByText('7 anni · Resta in Delfini')).toBeInTheDocument();
+
+    // Tocco «Da rivedere» sul primo bambino (era PASSA → azzera esito e mostra «Da rivedere»)
+    vi.spyOn(api, 'esitiLivello').mockResolvedValue(dettaglio(t, [null, 'CONTINUA']));
+    const rivedere = screen.getAllByRole('button', { name: 'Da rivedere' })[0];
+    await fireEvent.click(rivedere);
+    expect(await screen.findByText('7 anni · Da rivedere')).toBeInTheDocument();
+  });
+
+  it('accoda offline un esito quando la rete cade e permette di sincronizzarlo', async () => {
+    const t = turno(1, 1);
+    vi.spyOn(api, 'livelli').mockResolvedValue(pagina([t]));
+    vi.spyOn(api, 'turnoLivelli').mockResolvedValue(dettaglio(t, [null, null]));
+    const spyEsiti = vi.spyOn(api, 'esitiLivello')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(dettaglio(t, ['PASSA', null]));
+
+    render(Livelli);
+    const passaBtn = (await screen.findAllByRole('button', { name: /^Passa/ }))[0];
+    await fireEvent.click(passaBtn);
+
+    expect(await screen.findByText(/1 valutazione salvata offline/i)).toBeInTheDocument();
+    expect(screen.getByText('7 anni · Delfini → Tartarughe')).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /Sincronizza ora/i }));
+    await waitFor(() => expect(screen.queryByText(/valutazione salvata offline/i)).toBeNull());
+    expect(spyEsiti).toHaveBeenCalledTimes(2);
+  });
+});

@@ -212,6 +212,37 @@
   // le stagioni proposte per cui manca ancora il tesseramento
   const daTesserare = $derived(cliente?.stagioniTesseramento.filter((s) => !cliente!.tesseramenti.some((t) => t.stagione === s.stagione)) ?? []);
 
+  /** Nucleo famiglia deduplicato per il pill-switcher in testata (tutori, assistiti, fratelli). */
+  const nucleoFamiglia = $derived.by(() => {
+    if (!cliente) return [];
+    const f = cliente.famiglia;
+    const visti = new Set<string>([cliente.persona.id]);
+    const rel = (r: string | null | undefined, predef: string) => {
+      if (r === 'MADRE') return 'Madre';
+      if (r === 'PADRE') return 'Padre';
+      if (r === 'NONNO') return 'Nonno/a';
+      if (r === 'TUTORE') return 'Tutore';
+      return predef;
+    };
+    const out: { id: string; nome: string; ruolo: string }[] = [];
+    for (const t of f.tutori) {
+      if (visti.has(t.personaId)) continue;
+      visti.add(t.personaId);
+      out.push({ id: t.personaId, nome: `${t.nome} ${t.cognome}`, ruolo: rel(t.relazione, 'Tutore') });
+    }
+    for (const a of f.assistiti) {
+      if (visti.has(a.personaId)) continue;
+      visti.add(a.personaId);
+      out.push({ id: a.personaId, nome: `${a.nome} ${a.cognome}`, ruolo: 'Assistito' });
+    }
+    for (const fr of f.fratelli) {
+      if (visti.has(fr.personaId)) continue;
+      visti.add(fr.personaId);
+      out.push({ id: fr.personaId, nome: `${fr.nome} ${fr.cognome}`, ruolo: 'Fratello/sorella' });
+    }
+    return out;
+  });
+
   // ── Riassunto ─────────────────────────────────────────────────────────
   let conto = $state<Conto | null>(null);
   let borsellino = $state<SchedaBorsellino | null>(null);
@@ -374,6 +405,15 @@
         <EsitoTornello esito={accessi.adesso} simulato />
       </div>
     </div>
+    {#if nucleoFamiglia.length}
+      <nav class="fam-switcher" aria-label="Nucleo famiglia">
+        <span class="lbl fam-lbl">Famiglia</span>
+        <span class="fam-pill attiva" aria-current="page">{p.nome} {p.cognome}</span>
+        {#each nucleoFamiglia as m (m.id)}
+          <a class="fam-pill" href={`#/clienti/${m.id}`}><span>{m.nome}</span><small>{m.ruolo}</small></a>
+        {/each}
+      </nav>
+    {/if}
     <div class="riep riep-s">
       <div class="tile" class:t-ferma={tonoPagare === 'ferma'} class:t-warn={tonoPagare === 'warn'}>
         <span class="lbl" use:adattaCifra>Da pagare</span>
@@ -758,6 +798,21 @@
   .r-testa { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-16); }
   .r-chi { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; flex: 1 1 260px; }
   .r-tag { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-top: var(--space-4); }
+  .fam-switcher {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6);
+    padding: var(--space-8) var(--space-10); border-radius: var(--radius-md);
+    background: var(--carta); border: 1px solid var(--line-soft);
+  }
+  .fam-lbl { margin-right: var(--space-4); }
+  .fam-pill {
+    display: inline-flex; align-items: center; gap: var(--space-6); min-height: 32px;
+    padding: 0 var(--space-10); border-radius: var(--radius-pill);
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    font-size: var(--text-sm); font-weight: 600; text-decoration: none;
+  }
+  .fam-pill small { font-size: var(--text-2xs); font-weight: 500; color: var(--muted); }
+  .fam-pill:hover:not(.attiva) { border-color: var(--cloro); color: var(--cloro-ink); }
+  .fam-pill.attiva { background: var(--cloro-soft); border-color: var(--cloro); color: var(--cloro-ink); }
   .r-esito { flex: 0 1 340px; min-width: 260px; }
   /* i riquadri sono quelli comuni (`.riep`, `.tile`): due per riga, quattro quando la card è larga abbastanza */
   .riassunto { container-type: inline-size; }
