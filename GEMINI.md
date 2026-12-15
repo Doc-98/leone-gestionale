@@ -15,8 +15,10 @@ Questo file integra senza duplicare le regole canoniche del progetto in [`CLAUDE
   nuove migrazioni Flyway `V<n>` (numero prenotato su #68); fuso `Europe/Rome`; zero dati reali di minori.
 - **Verifica compatta:** usa `scripts\verifica.cmd` (o `./scripts/verifica.sh`) invece di log Maven/Vitest grezzi;
   per il frontend esegui anche `npm run --silent coerenza:static`.
-- **Test incrociati:** chi implementa scrive «pronto per i test» su #68 e non pusha altro finché non arrivano i test;
-  chi scrive i test fa `git pull --ff-only`, legge solo `docs/brief/<funzione>.md` e l'ADR, e tocca solo file di test.
+- **Test incrociati e riconciliazione:** chi implementa scrive «pronto per i test» su #68 e non pusha altro finché non
+  arrivano i test; chi scrive i test fa `git pull --ff-only`, legge solo `docs/brief/<funzione>.md` e l'ADR, e tocca
+  solo file di test. Prima o subito dopo il merge, i casi unici dei file `*.specifica*`/`*Specifica*Test` vanno
+  integrati nel file canonico del modulo/componente e il file temporaneo va eliminato (niente file intestati a lotti o date).
 - **Stile e controllo:** resoconti sintetici; domande nella forma «com'è oggi / cosa cambia / perché» con raccomandazione
   per prima; mai scegliere mockup o indovinare regole ambigue al posto dell'utente; PR/merge secondo le regole di `CLAUDE.md`.
 - **Ruoli specializzati:** per lavorare nei 10 ruoli del progetto (`architetto`, `designer`, `backend`, `frontend`,

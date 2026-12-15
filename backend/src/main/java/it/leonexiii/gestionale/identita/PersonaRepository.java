@@ -8,16 +8,34 @@ import org.springframework.data.jpa.repository.Query;
 
 interface PersonaRepository extends JpaRepository<Persona, UUID> {
 
-    /** Ricerca per nome e cognome (anche «cognome nome»), senza distinguere maiuscole e accenti di base. */
-    @Query("""
-        select p from Persona p
-        where lower(concat(p.nome, ' ', p.cognome)) like :testo or lower(concat(p.cognome, ' ', p.nome)) like :testo
-           or p.codiceFiscale = :codiceFiscale
-        order by p.cognome, p.nome
-        """)
-    List<Persona> cerca(String testo, String codiceFiscale, org.springframework.data.domain.Pageable pagina);
+    /** Ricerca per nome/cognome, codice fiscale (anche parziale) e, se consentito, email o telefono. */
+    @Query(value = """
+        select * from persona p
+        where lower(p.nome || ' ' || p.cognome) like :testo
+           or lower(p.cognome || ' ' || p.nome) like :testo
+           or upper(coalesce(p.codice_fiscale, '')) like :codiceFiscaleLike
+           or (:conContatti and (lower(coalesce(p.email, '')) like :testo or lower(coalesce(p.telefono, '')) like :testo))
+        order by p.cognome, p.nome, p.id
+        limit :limite offset :offset
+        """, nativeQuery = true)
+    List<Persona> cerca(String testo, String codiceFiscaleLike, boolean conContatti, int limite, int offset);
+
+    @Query(value = """
+        select count(*) from persona p
+        where lower(p.nome || ' ' || p.cognome) like :testo
+           or lower(p.cognome || ' ' || p.nome) like :testo
+           or upper(coalesce(p.codice_fiscale, '')) like :codiceFiscaleLike
+           or (:conContatti and (lower(coalesce(p.email, '')) like :testo or lower(coalesce(p.telefono, '')) like :testo))
+        """, nativeQuery = true)
+    long contaCerca(String testo, String codiceFiscaleLike, boolean conContatti);
 
     java.util.Optional<Persona> findByCodiceFiscale(String codiceFiscale);
+
+    @Query("""
+        select p from Persona p
+        where lower(p.nome) = lower(:nome) and lower(p.cognome) = lower(:cognome) and p.dataNascita = :dataNascita
+        """)
+    List<Persona> perNomeCognomeData(String nome, String cognome, LocalDate dataNascita);
 
     /**
      * Persone con un account attivo e un ruolo valido oggi che ha il permesso (esplicito, non quello implicito di

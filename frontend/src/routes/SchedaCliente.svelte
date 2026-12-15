@@ -8,11 +8,11 @@
   import Schede from '../components/Schede.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import { tick, untrack } from 'svelte';
-  import {
-    api, messaggioErrore,
+  import { api, messaggioErrore,
     type Abbonamento, type Annullato, type Braccialetto, type Certificato, type Conto, type Corso, type GruppoClienti, type MetodoPagamento, type RegoleBorsellino,
     type SchedaAccessi, type SchedaBorsellino, type SchedaCliente, type StatoCreditiBraccialetto,
   } from '../lib/api';
+  import { ottieniCatalogo } from '../lib/cacheCataloghi';
   import { conseguenzaAnnullo, pillolaNonValido, rigaNonValido, storicoDi, titoloAnnullo, type Ambito } from '../lib/annullo';
   import { dataBreve, dataDi, dataOra, iso } from '../lib/date';
   import { euro } from '../lib/numeri';
@@ -109,12 +109,12 @@
     }
   }
   carica().catch(() => {});
-  api.corsi().then((c) => (corsi = c.filter((x) => x.attivo))).catch(() => {});
+  ottieniCatalogo('corsi', () => api.corsi()).then((c) => (corsi = c.filter((x) => x.attivo))).catch(() => {});
 
   // ── Gruppi di clienti ─────────────────────────────────────────────────
   let gruppi = $state<GruppoClienti[]>([]);
   let nuovoGruppo = $state('');
-  api.gruppi().then((g) => (gruppi = g)).catch(() => {});
+  ottieniCatalogo('gruppi', () => api.gruppi()).then((g) => (gruppi = g)).catch(() => {});
   const gruppiLiberi = $derived(gruppi.filter((g) => g.attivo && !cliente?.gruppi.some((x) => x.gruppoId === g.id)));
   async function aggiungiGruppo() {
     const g = gruppi.find((x) => x.id === nuovoGruppo);
@@ -185,11 +185,11 @@
   // regole del borsellino (cauzione, crediti alla riconsegna e allo smarrimento) e metodi per restituire i soldi
   let regole = $state<RegoleBorsellino | null>(null);
   let metodi = $state<MetodoPagamento[]>([]);
-  api.regoleBorsellino().then((r) => (regole = r)).catch(() => {});
-  api.metodiPagamento().then((m) => (metodi = m.filter((x) => x.attivo && !x.borsellino && !x.daIncassare))).catch(() => {});
+  ottieniCatalogo('regoleBorsellino', () => api.regoleBorsellino()).then((r) => (regole = r)).catch(() => {});
+  ottieniCatalogo('metodiPagamento', () => api.metodiPagamento()).then((m) => (metodi = m.filter((x) => x.attivo && !x.borsellino && !x.daIncassare))).catch(() => {});
   /** Crediti sul braccialetto (ADR 0025): prima di rimborsarli alla riconsegna si leggono. */
   let chip = $state<StatoCreditiBraccialetto | null>(null);
-  api.statoCreditiBraccialetto().then((c) => (chip = c)).catch(() => {});
+  ottieniCatalogo('statoCreditiBraccialetto', () => api.statoCreditiBraccialetto()).then((c) => (chip = c)).catch(() => {});
 
   async function smarrito(b: Braccialetto) {
     let persi = 0;

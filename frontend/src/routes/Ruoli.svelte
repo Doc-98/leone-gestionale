@@ -12,6 +12,7 @@
   import { righeBlocco } from '../lib/blocco';
   import { contaModifiche } from '../lib/salvataggio';
   import { sessione } from '../lib/sessione.svelte';
+  import { CARICO } from '../lib/testi';
 
   /**
    * I ruoli in lista (ADR 0010, 0024): a sinistra i ruoli (predefiniti e creati dalla società), a destra i permessi del
@@ -331,7 +332,7 @@
 
   <BarraSalva {modifiche} valida={!!bozza.nome.trim()} onannulla={() => apri(ruolo)} onsalva={salva} />
 {:else if !errore}
-  <p class="muted">Caricamento…</p>
+  <p class="muted">{CARICO}</p>
 {/if}
 
 {#snippet rigaPersona(p: R['persone'][number] & { id: string })}

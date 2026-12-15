@@ -15,6 +15,7 @@ beforeEach(() => {
   vi.spyOn(api, 'scadenze').mockRejectedValue(new Error('no'));
   vi.spyOn(api, 'incassi').mockRejectedValue(new Error('no'));
   vi.spyOn(api, 'cercaPersone').mockResolvedValue([]);
+  vi.spyOn(api, 'cercaPersonePaginata').mockResolvedValue({ risultati: [], totale: 0, limite: 20, offset: 0 });
 });
 afterEach(() => {
   cleanup();
@@ -94,5 +95,58 @@ describe('Clienti – riquadri della giornata', () => {
     const { container } = render(Clienti, { props: {} });
     await screen.findByText('Da sistemare');
     expect(container.querySelectorAll('.tile.t-warn, .tile.t-ferma')).toHaveLength(0);
+  });
+});
+
+describe('Clienti – ricerca paginata con debounce e disambiguazione', () => {
+  it('applica debounce 200ms, usa cercaPersonePaginata, mostra email/telefono e «Mostra altri»', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const cercaPag = vi.spyOn(api, 'cercaPersonePaginata')
+      .mockResolvedValueOnce({
+        risultati: [
+          { id: 'p1', nome: 'Mario', cognome: 'Rossi', dataNascita: '1990-05-04', email: 'mario1@esempio.test', telefono: '3331111111' },
+          { id: 'p2', nome: 'Mario', cognome: 'Rossi', dataNascita: '1985-01-10', email: 'mario2@esempio.test', telefono: null },
+        ],
+        totale: 25,
+        limite: 20,
+        offset: 0,
+      })
+      .mockResolvedValueOnce({
+        risultati: [
+          { id: 'p3', nome: 'Marco', cognome: 'Rossi', dataNascita: null, email: null, telefono: '3332222222' },
+        ],
+        totale: 25,
+        limite: 20,
+        offset: 2,
+      });
+
+    render(Clienti, { props: {} });
+    const campo = screen.getByRole('searchbox', { name: 'Cerca un cliente' });
+    await fireEvent.input(campo, { target: { value: 'Ro' } });
+    await fireEvent.input(campo, { target: { value: 'Ros' } });
+    await fireEvent.input(campo, { target: { value: 'Rossi' } });
+
+    expect(cercaPag).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    await waitFor(() => expect(cercaPag).toHaveBeenCalledTimes(1));
+    expect(cercaPag).toHaveBeenCalledWith('Rossi', 20, 0);
+
+    expect(await screen.findByText(/mario1@esempio\.test/)).toBeInTheDocument();
+    expect(screen.getByText(/3331111111/)).toBeInTheDocument();
+    expect(screen.getByText('Mostrati 2 di 25 risultati')).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Mostra altri' }));
+    await waitFor(() => expect(cercaPag).toHaveBeenCalledWith('Rossi', 20, 2));
+    expect(await screen.findByText(/3332222222/)).toBeInTheDocument();
+    expect(screen.getByText('Mostrati 3 di 25 risultati')).toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
+
+  it('nella home chiama api.scadenze con limite 6', async () => {
+    sessione.utente = { ...utente, permessi: ['CLIENTI'] };
+    const scad = vi.spyOn(api, 'scadenze').mockResolvedValue({ oggi: '2026-11-18', entro: 7, certificati: [], abbonamenti: [], tesseramento: [], pagamenti: [], postaConfigurata: true });
+    render(Clienti, { props: {} });
+    await waitFor(() => expect(scad).toHaveBeenCalledWith(7, 6));
   });
 });

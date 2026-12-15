@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   azioneDellaFase, campagnaInEvidenza, contaCode, giornoConData, giornoScadenza, dateFasi, ETICHETTE_STATO, faseInCorso, fraseAdesso, frasiAnteprima, gruppiPerScadenza, haPosto, indirizzoRiconferme, inCoda,
   leggiIndirizzoCampagne, nomeCriterio, prefissoProposto, scadenza, sottoRiga, testoEvento, testoPeriodo, testoPosti, testoRate, turnoBreve,
-  type RigaCoda, type StatoRichiesta,
+  type Coda, type RigaCoda, type StatoCampagna, type StatoRichiesta,
 } from './campagne';
 
 const OGGI = '2027-06-10';
 const r = (stato: StatoRichiesta, scadeIl: string | null = null, extra: Partial<RigaCoda> = {}): RigaCoda => ({ stato, scadeIl, conEmail: true, cognome: 'Rossi', nome: 'Anna', ...extra });
 
 describe('ETICHETTE_STATO', () => {
-  it('ogni stato ha la sua etichetta', () => {
-    expect(ETICHETTE_STATO.DA_PROPORRE).toBe('Da proporre');
-    expect(ETICHETTE_STATO.IN_GRADUATORIA).toBe('In graduatoria');
-    expect(ETICHETTE_STATO.RINUNCIATA).toBe('Rinunciata');
-    expect(Object.keys(ETICHETTE_STATO)).toHaveLength(10);
+  it('ogni stato ha la sua etichetta italiana e nessun altro', () => {
+    expect(ETICHETTE_STATO).toEqual({
+      DA_PROPORRE: 'Da proporre', IN_GRADUATORIA: 'In graduatoria', PROPOSTA: 'Proposta', ACCETTATA: 'Accettata',
+      ISCRITTA: 'Iscritta', SCADUTA: 'Scaduta', RINUNCIATA: 'Rinunciata', IN_ATTESA: 'In attesa', CHIUSA: 'Chiusa', ANNULLATA: 'Annullata',
+    });
   });
 });
 
@@ -23,41 +23,48 @@ describe('scadenza', () => {
     ['2027-06-10', 0, 'scade oggi'], ['2027-06-11', 1, 'scade domani'], ['2027-06-14', 4, 'scade tra 4 giorni'],
     ['2027-06-09', -1, 'scaduta ieri'], ['2027-06-05', -5, 'scaduta da 5 giorni'],
   ])('%s', (d, giorni, testo) => expect(scadenza(d, OGGI)).toEqual({ giorni, testo }));
-  it('attraversa la fine del mese e dell\'anno', () => {
+  it('attraversa fine mese, fine anno e anni bisestili', () => {
     expect(scadenza('2028-01-02', '2027-12-30')?.giorni).toBe(3);
+    expect(scadenza('2027-12-31', '2028-01-01')?.giorni).toBe(-1);
     expect(scadenza('2027-03-01', '2027-02-28')?.giorni).toBe(1);
+    expect(scadenza('2028-03-01', '2028-02-28')?.giorni).toBe(2);
+    expect(scadenza('2028-02-28', '2028-03-01')?.giorni).toBe(-2);
   });
   it('il cambio dell\'ora legale non sposta i giorni', () => {
     expect(scadenza('2027-03-29', '2027-03-27')?.giorni).toBe(2);
     expect(scadenza('2027-10-25', '2027-10-23')?.giorni).toBe(2);
+    expect(scadenza('2027-11-01', '2027-10-30')?.giorni).toBe(2);
   });
 });
 
 describe('inCoda', () => {
-  it('daInviare è DA_PROPORRE; daChiamare solo se senza email', () => {
+  const CODE: Coda[] = ['tutte', 'daInviare', 'daChiamare', 'aspettano', 'scadute', 'confermate'];
+  it('daInviare è DA_PROPORRE; daChiamare solo se senza email (ed è in entrambe)', () => {
     expect(inCoda(r('DA_PROPORRE'), 'daInviare', OGGI)).toBe(true);
     expect(inCoda(r('DA_PROPORRE'), 'daChiamare', OGGI)).toBe(false);
-    expect(inCoda(r('DA_PROPORRE', null, { conEmail: false }), 'daChiamare', OGGI)).toBe(true);
+    const senzaEmail = r('DA_PROPORRE', null, { conEmail: false });
+    expect(inCoda(senzaEmail, 'daInviare', OGGI)).toBe(true);
+    expect(inCoda(senzaEmail, 'daChiamare', OGGI)).toBe(true);
     expect(inCoda(r('PROPOSTA', '2027-06-12', { conEmail: false }), 'daChiamare', OGGI)).toBe(false);
   });
-  it('aspettano: PROPOSTA senza scadenza o non ancora scaduta', () => {
+  it('aspettano e scadute partizionano PROPOSTA; SCADUTA è sempre scaduta', () => {
+    for (const scadeIl of [null, '2027-06-09', OGGI, '2027-06-11']) {
+      const p = r('PROPOSTA', scadeIl);
+      expect(inCoda(p, 'aspettano', OGGI) !== inCoda(p, 'scadute', OGGI)).toBe(true);
+    }
     expect(inCoda(r('PROPOSTA'), 'aspettano', OGGI)).toBe(true);
     expect(inCoda(r('PROPOSTA', OGGI), 'aspettano', OGGI)).toBe(true);
-    expect(inCoda(r('PROPOSTA', '2027-06-09'), 'aspettano', OGGI)).toBe(false);
-  });
-  it('scadute: SCADUTA, o PROPOSTA oltre la scadenza', () => {
-    expect(inCoda(r('SCADUTA', '2027-06-01'), 'scadute', OGGI)).toBe(true);
     expect(inCoda(r('PROPOSTA', '2027-06-09'), 'scadute', OGGI)).toBe(true);
-    expect(inCoda(r('PROPOSTA', OGGI), 'scadute', OGGI)).toBe(false);
+    expect(inCoda(r('SCADUTA', null), 'scadute', OGGI)).toBe(true);
+    expect(inCoda(r('SCADUTA', '2027-06-30'), 'scadute', OGGI)).toBe(true);
+    expect(inCoda(r('PROPOSTA', '2027-12-31'), 'scadute', '2028-01-01')).toBe(true);
   });
-  it('confermate: ACCETTATA e ISCRITTA', () => {
+  it('confermate: ACCETTATA e ISCRITTA; ANNULLATA esclusa da ogni coda', () => {
     expect(inCoda(r('ACCETTATA'), 'confermate', OGGI)).toBe(true);
     expect(inCoda(r('ISCRITTA'), 'confermate', OGGI)).toBe(true);
     expect(inCoda(r('RINUNCIATA'), 'confermate', OGGI)).toBe(false);
-  });
-  it('tutte: ogni stato tranne ANNULLATA', () => {
     expect(inCoda(r('RINUNCIATA'), 'tutte', OGGI)).toBe(true);
-    expect(inCoda(r('ANNULLATA'), 'tutte', OGGI)).toBe(false);
+    for (const coda of CODE) expect(inCoda(r('ANNULLATA', '2027-06-01', { conEmail: false }), coda, OGGI)).toBe(false);
   });
 });
 
@@ -66,44 +73,61 @@ describe('contaCode', () => {
     r('DA_PROPORRE'), r('DA_PROPORRE', null, { conEmail: false }), r('PROPOSTA', '2027-06-14'), r('PROPOSTA', '2027-06-14'), r('PROPOSTA', '2027-06-21'),
     r('PROPOSTA', '2027-06-08'), r('SCADUTA', '2027-06-01'), r('ACCETTATA'), r('ISCRITTA'), r('ISCRITTA'), r('RINUNCIATA'), r('ANNULLATA'),
   ];
-  it('conta ogni coda', () => {
-    const c = contaCode(righe, OGGI);
+  it('conta ogni coda in accordo con inCoda senza mutare l\'input', () => {
+    const congelate = Object.freeze(righe.map((x) => Object.freeze({ ...x }))) as RigaCoda[];
+    const c = contaCode(congelate, OGGI);
     expect(c).toMatchObject({ tutte: 11, daInviare: 2, daChiamare: 1, aspettano: 3, scadute: 2, confermate: 3, iscritte: 2, senzaTurno: 1 });
+    for (const coda of ['tutte', 'daInviare', 'daChiamare', 'aspettano', 'scadute', 'confermate'] as Coda[]) {
+      expect(c[coda]).toBe(righe.filter((x) => inCoda(x, coda, OGGI)).length);
+    }
   });
-  it('la prossima scadenza è la prima non passata, tra le proposte', () => {
+  it('prossimaScadenza: prima non passata tra le PROPOSTA (incluso oggi), ignora altri stati e null', () => {
     expect(contaCode(righe, OGGI)).toMatchObject({ prossimaScadenza: '2027-06-14', allaProssima: 2 });
-  });
-  it('senza proposte aperte la prossima scadenza è null e allaProssima 0', () => {
-    expect(contaCode([r('ISCRITTA'), r('SCADUTA', '2027-06-20')], OGGI)).toMatchObject({ prossimaScadenza: null, allaProssima: 0 });
+    expect(contaCode([r('PROPOSTA', OGGI), r('PROPOSTA', '2027-06-11')], OGGI)).toMatchObject({ prossimaScadenza: OGGI, allaProssima: 1 });
+    expect(contaCode([r('PROPOSTA', null), r('PROPOSTA', '2027-06-15')], OGGI)).toMatchObject({ aspettano: 2, prossimaScadenza: '2027-06-15', allaProssima: 1 });
+    expect(contaCode([r('PROPOSTA', '2028-01-03'), r('PROPOSTA', '2027-12-31')], '2027-12-30')).toMatchObject({ prossimaScadenza: '2027-12-31', allaProssima: 1 });
+    expect(contaCode([r('ISCRITTA'), r('SCADUTA', '2027-06-20'), r('ACCETTATA', '2027-06-11'), r('PROPOSTA', null)], OGGI)).toMatchObject({ prossimaScadenza: null, allaProssima: 0 });
+    expect(contaCode([r('PROPOSTA', '2027-06-09')], OGGI)).toMatchObject({ scadute: 1, prossimaScadenza: null, allaProssima: 0 });
   });
   it('un elenco vuoto è tutto a zero', () => {
-    expect(contaCode([], OGGI)).toMatchObject({ tutte: 0, daInviare: 0, aspettano: 0, scadute: 0, confermate: 0, iscritte: 0, senzaTurno: 0, prossimaScadenza: null, allaProssima: 0 });
+    expect(contaCode([], OGGI)).toEqual({ tutte: 0, daInviare: 0, daChiamare: 0, aspettano: 0, scadute: 0, confermate: 0, iscritte: 0, senzaTurno: 0, prossimaScadenza: null, allaProssima: 0 });
   });
 });
 
 describe('gruppiPerScadenza', () => {
   const c = (cognome: string, nome: string, scadeIl: string | null) => r('PROPOSTA', scadeIl, { cognome, nome });
-  it('i gruppi nell\'ordine, senza i vuoti, con i titoli', () => {
-    const g = gruppiPerScadenza([c('A', 'a', null), c('B', 'b', '2027-06-21'), c('C', 'c', '2027-06-14'), c('D', 'd', '2027-06-05')], OGGI);
-    expect(g.map((x) => [x.chiave, x.titolo, x.righe.length])).toEqual([
-      ['oltre', 'Oltre la scadenza', 1], ['prossima', 'Scadono lunedì 14 giugno', 1], ['avanti', 'Scadono più avanti', 1], ['senza', 'Senza scadenza', 1],
+  it('i gruppi nell\'ordine, senza i vuoti, con i titoli e conservando i campi extra', () => {
+    const conId = [
+      { ...c('A', 'a', null), id: '4' }, { ...c('B', 'b', '2027-06-21'), id: '3' },
+      { ...c('C', 'c', '2027-06-14'), id: '2' }, { ...c('D', 'd', '2027-06-05'), id: '1' },
+    ];
+    const g = gruppiPerScadenza(conId, OGGI);
+    expect(g.map((x) => [x.chiave, x.titolo, x.righe.map((y) => y.id)])).toEqual([
+      ['oltre', 'Oltre la scadenza', ['1']], ['prossima', 'Scadono lunedì 14 giugno', ['2']],
+      ['avanti', 'Scadono più avanti', ['3']], ['senza', 'Senza scadenza', ['4']],
     ]);
   });
-  it('oggi e domani hanno il loro titolo', () => {
+  it('titoli di «prossima»: oggi, domani, giorni/mesi vari (senza zero davanti) e Capodanno', () => {
     expect(gruppiPerScadenza([c('A', 'a', OGGI)], OGGI)[0].titolo).toBe('Scadono oggi');
     expect(gruppiPerScadenza([c('A', 'a', '2027-06-11')], OGGI)[0].titolo).toBe('Scadono domani');
+    expect(gruppiPerScadenza([c('A', 'a', '2027-06-01')], '2027-05-30')[0].titolo).toBe('Scadono martedì 1 giugno');
+    expect(gruppiPerScadenza([c('A', 'a', '2028-02-29')], '2028-02-20')[0].titolo).toBe('Scadono martedì 29 febbraio');
+    expect(gruppiPerScadenza([c('A', 'a', '2027-12-30'), c('B', 'b', '2028-01-03')], '2028-01-01')[1].titolo).toBe('Scadono lunedì 3 gennaio');
   });
   it('senza righe non ci sono gruppi', () => expect(gruppiPerScadenza([], OGGI)).toEqual([]));
-  it('dentro un gruppo: scadenza, cognome, nome (alla maniera italiana)', () => {
-    const g = gruppiPerScadenza([c('Zanni', 'Zoe', '2027-06-21'), c('Èlia', 'Ada', '2027-06-21'), c('Elia', 'Bea', '2027-06-21'), c('Elia', 'Aldo', '2027-06-21'), c('Zanni', 'Anna', '2027-06-12')], OGGI);
+  it('dentro ogni gruppo: scadenza, cognome, nome (localeCompare it: accenti e maiuscole)', () => {
+    const g = gruppiPerScadenza([
+      c('Zanni', 'Zoe', '2027-06-21'), c('Èlia', 'Ada', '2027-06-21'), c('de Luca', 'Bea', '2027-06-21'),
+      c('Elia', 'Álvaro', '2027-06-21'), c('Elia', 'Alberto', '2027-06-21'), c('Zanni', 'Anna', '2027-06-12'),
+      c('Verdi', 'Anna', null), c('Bianchi', 'Zeno', null),
+    ], OGGI);
     const avanti = g.find((x) => x.chiave === 'avanti')!;
-    expect(avanti.righe.map((x) => `${x.cognome} ${x.nome}`)).toEqual(['Elia Aldo', 'Elia Bea', 'Èlia Ada', 'Zanni Zoe']);
+    expect(avanti.righe.map((x) => `${x.cognome} ${x.nome}`)).toEqual(['de Luca Bea', 'Elia Alberto', 'Elia Álvaro', 'Èlia Ada', 'Zanni Zoe']);
+    expect(g.find((x) => x.chiave === 'senza')!.righe.map((x) => x.cognome)).toEqual(['Bianchi', 'Verdi']);
   });
-  it('non cambia l\'array ricevuto', () => {
-    const dato = [c('B', 'b', '2027-06-21'), c('A', 'a', '2027-06-14')];
-    const copia = [...dato];
-    gruppiPerScadenza(dato, OGGI);
-    expect(dato).toEqual(copia);
+  it('non cambia l\'array ricevuto nemmeno se congelato', () => {
+    const dato = Object.freeze([Object.freeze(c('B', 'b', '2027-06-21')), Object.freeze(c('A', 'a', '2027-06-14'))]);
+    expect(() => gruppiPerScadenza(dato as RigaCoda[], OGGI)).not.toThrow();
   });
   it('senza scadenze future non c\'è «prossima»: restano solo «oltre» e «senza»', () => {
     expect(gruppiPerScadenza([c('A', 'a', '2027-06-01'), c('B', 'b', null)], OGGI).map((x) => x.chiave)).toEqual(['oltre', 'senza']);
@@ -112,26 +136,42 @@ describe('gruppiPerScadenza', () => {
 
 describe('faseInCorso', () => {
   const base = { dal: '2027-09-13', raccoltaDal: '2027-06-15', chiusuraPrecedenze: '2027-06-30' };
-  it('chiusa è la sesta, bozza la prima', () => {
+  it('chiusa è sempre la sesta, bozza sempre la prima', () => {
     expect(faseInCorso({ ...base, stato: 'CHIUSA' }, '2027-01-01')).toBe(6);
+    expect(faseInCorso({ ...base, stato: 'CHIUSA' }, '2027-06-20')).toBe(6);
     expect(faseInCorso({ ...base, stato: 'BOZZA' }, '2027-10-01')).toBe(1);
+    expect(faseInCorso({ ...base, stato: 'BOZZA' }, '2027-08-01')).toBe(1);
   });
-  it('aperta: riconferme, richieste nuove, assegnazione, chiusura', () => {
+  it('aperta: riconferme, richieste nuove, assegnazione, chiusura e casi limite sulle date', () => {
     expect(faseInCorso({ ...base, stato: 'APERTA' }, '2027-06-10')).toBe(2);
     expect(faseInCorso({ ...base, stato: 'APERTA' }, '2027-06-15')).toBe(3);
     expect(faseInCorso({ ...base, stato: 'APERTA' }, '2027-06-30')).toBe(3);
     expect(faseInCorso({ ...base, stato: 'APERTA' }, '2027-07-01')).toBe(4);
+    expect(faseInCorso({ ...base, stato: 'APERTA' }, '2027-09-12')).toBe(4);
     expect(faseInCorso({ ...base, stato: 'APERTA' }, '2027-09-13')).toBe(6);
+    // raccolta e chiusura lo stesso giorno: quel giorno è 3, il dopo è 4
+    expect(faseInCorso({ stato: 'APERTA', dal: '2027-09-13', raccoltaDal: '2027-06-10', chiusuraPrecedenze: '2027-06-10' }, '2027-06-10')).toBe(3);
+    expect(faseInCorso({ stato: 'APERTA', dal: '2027-09-13', raccoltaDal: '2027-06-10', chiusuraPrecedenze: '2027-06-10' }, '2027-06-11')).toBe(4);
+    // solo chiusuraPrecedenze senza raccoltaDal
+    expect(faseInCorso({ stato: 'APERTA', dal: '2027-09-13', raccoltaDal: null, chiusuraPrecedenze: '2027-07-15' }, '2027-07-15')).toBe(2);
+    expect(faseInCorso({ stato: 'APERTA', dal: '2027-09-13', raccoltaDal: null, chiusuraPrecedenze: '2027-07-15' }, '2027-07-16')).toBe(4);
   });
-  it('senza le date resta la seconda fino all\'inizio del periodo', () => {
-    expect(faseInCorso({ stato: 'APERTA', dal: '2027-09-13', raccoltaDal: null, chiusuraPrecedenze: null }, '2027-09-12')).toBe(2);
+  it('senza le date resta la seconda fino al giorno prima del periodo; fase 5 mai «in corso»', () => {
+    expect(faseInCorso({ stato: 'APERTA', dal: '2028-01-01', raccoltaDal: null, chiusuraPrecedenze: null }, '2027-12-31')).toBe(2);
+    expect(faseInCorso({ stato: 'APERTA', dal: '2028-01-01', raccoltaDal: null, chiusuraPrecedenze: null }, '2028-01-01')).toBe(6);
+    for (const stato of ['BOZZA', 'APERTA', 'CHIUSA'] as StatoCampagna[]) {
+      for (const oggi of ['2027-06-10', '2027-06-20', '2027-07-10', '2027-09-13']) {
+        expect(faseInCorso({ ...base, stato }, oggi)).not.toBe(5);
+      }
+    }
   });
 });
 
 describe('testoPosti', () => {
   it.each([
-    [{ posti: null, liberi: null }, 'senza limite'], [{ posti: 8, liberi: 2 }, 'ha 2 posti'], [{ posti: 8, liberi: 1 }, 'ha 1 posto'],
-    [{ posti: 8, liberi: 0 }, 'è pieno'], [{ posti: 8, liberi: -2 }, 'è pieno · 2 oltre i posti'],
+    [{ posti: null, liberi: null }, 'senza limite'], [{ posti: null, liberi: 5 }, 'senza limite'],
+    [{ posti: 8, liberi: 2 }, 'ha 2 posti'], [{ posti: 8, liberi: 1 }, 'ha 1 posto'],
+    [{ posti: 8, liberi: 0 }, 'è pieno'], [{ posti: 8, liberi: -1 }, 'è pieno · 1 oltre i posti'], [{ posti: 8, liberi: -2 }, 'è pieno · 2 oltre i posti'],
   ])('%j', (t, testo) => expect(testoPosti(t)).toBe(testo));
   it('haPosto: anche senza limite', () => {
     expect(haPosto({ posti: null, liberi: null })).toBe(true);

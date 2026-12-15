@@ -13,6 +13,7 @@
   import { euro, euroColonna, numeroDa, perCampo } from '../lib/numeri';
   import { contaModifiche } from '../lib/salvataggio';
   import { sessione } from '../lib/sessione.svelte';
+  import { CARICO } from '../lib/testi';
 
   /**
    * Impostazioni della cassa (ADR 0018, parte 11): una cassa o una per postazione, come funziona il fondo e quando si
@@ -337,7 +338,7 @@
 
     {#if puo}<BarraSalva {modifiche} {valida} onannulla={() => (bozza = JSON.parse(originale))} onsalva={salva} />{/if}
   {:else if !errore}
-    <p class="muted small">Caricamento…</p>
+    <p class="muted small">{CARICO}</p>
   {/if}
 </div>
 

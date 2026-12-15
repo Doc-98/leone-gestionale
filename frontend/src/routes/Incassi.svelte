@@ -163,9 +163,25 @@
   const clienti = $derived(new Set(validi.map((p) => p.paganteId)).size);
   const PRIMI_PAGAMENTI = 50;
   let tuttiPagamenti = $state(false);
+  let cercaPagamenti = $state('');
   /** I pagamenti del periodo si ordinano dalle intestazioni (o dal menu «Ordina per» con le schede); parte dai più recenti */
   const ordinePagamenti = creaOrdine<Pagamento>('incassi.pagamenti', COLONNE_PAGAMENTI, { colonna: 'data' });
   const pagamentiOrdinati = $derived(dati ? ordinePagamenti.ordina(dati.pagamenti) : []);
+  function corrispondePagamento(p: Pagamento, q: string): boolean {
+    const numeroRic = (p as Pagamento & { numeroRicevuta?: string | null }).numeroRicevuta;
+    const testi = [
+      p.pagante,
+      numeroRic,
+      p.note,
+      ...p.metodi.map((m) => m.riferimento),
+      ...p.voci.flatMap((v) => [v.persona, v.descrizione]),
+    ];
+    return testi.some((t) => t?.toLowerCase().includes(q));
+  }
+  const pagamentiPeriodoFiltrati = $derived.by(() => {
+    const q = cercaPagamenti.trim().toLowerCase();
+    return q ? pagamentiOrdinati.filter((p) => corrispondePagamento(p, q)) : pagamentiOrdinati;
+  });
   const colonnePagamenti: ColonnaTabella<Pagamento>[] = [
     { id: 'data', titolo: 'Data', cella: cData },
     { id: 'chi', titolo: 'Chi paga', cella: cChi, principale: true },
@@ -197,7 +213,7 @@
   {#if annullatoDopo(p)}<span class="pill dopo" title={[motivoDelPagamento(p), p.importoOriginale != null && p.importoOriginale !== p.importo ? `pagati ${euro(p.importoOriginale)}, restano i contanti` : null].filter(Boolean).join(' · ')}>{PILLOLA_ANNULLATO_DOPO}</span>{/if}
 {/snippet}
 {#snippet cData(p: Pagamento)}<span class="col m muted nw"><span>{dataBreve(p.data)}</span><span class="small">{oraDi(p.registratoIl)}</span></span>{/snippet}
-{#snippet cChi(p: Pagamento)}<strong>{p.pagante}</strong>{/snippet}
+{#snippet cChi(p: Pagamento)}<strong>{#if p.paganteId && p.pagante}<a class="link-cliente" href={`#/clienti/${p.paganteId}`}>{p.pagante}</a>{:else}{p.pagante}{/if}</strong>{/snippet}
 {#snippet cPer(p: Pagamento)}
   <span class="muted">{per(p)}</span>{@render dopoLaChiusura(p)}
   {#if p.annullatoIl && !annullatoDopo(p)}<span class="tag t-neutro" title={motivoDelPagamento(p) ?? ''}>Annullato</span>{/if}
@@ -292,7 +308,7 @@
               <li class:annullato={p.annullatoIl && !annullatoDopo(p)}>
                 <span class="m ora">{oraDi(p.registratoIl)}</span>
                 <span class="m imp">{euroColonna(p.importo)}</span>
-                <span class="col"><strong class="tronca">{p.pagante}</strong><span class="muted small tronca">{per(p)}{p.note ? ` · ${p.note}` : ''}</span>{@render dopoLaChiusura(p)}</span>
+                <span class="col"><strong class="tronca">{#if p.paganteId && p.pagante}<a class="link-cliente" href={`#/clienti/${p.paganteId}`}>{p.pagante}</a>{:else}{p.pagante}{/if}</strong><span class="muted small tronca">{per(p)}{p.note ? ` · ${p.note}` : ''}</span>{@render dopoLaChiusura(p)}</span>
                 <span class="tags">
                   {#each p.metodi as m (m.id)}<span class="pill" class:warn={m.daIncassare && !m.incassatoIl}><i style:background={colore(chiaveMetodo(m))}></i>{m.metodo}{p.metodi.length > 1 ? ` ${euro(m.importo)}` : ''}</span>{/each}
                   {#if p.annullatoIl && !annullatoDopo(p)}<span class="tag t-neutro" title={motivoDelPagamento(p) ?? ''}>Annullato</span>{/if}
@@ -309,7 +325,7 @@
             <ul class="card pagamenti">
               {#each dati.uscite as u (u.id)}
                 <li><span class="m ora">{oraDi(u.registratoIl)}</span><span class="m imp">{importoUscita(u.importo, euroColonna)}</span>
-                  <span class="col"><strong>{u.persona}</strong><span class="muted small">{testoUscita(u, dataPagamento(u.pagamentoId))}</span></span>
+                  <span class="col"><strong>{#if u.personaId && u.persona}<a class="link-cliente" href={`#/clienti/${u.personaId}`}>{u.persona}</a>{:else}{u.persona}{/if}</strong><span class="muted small">{testoUscita(u, dataPagamento(u.pagamentoId))}</span></span>
                   <span class="tags"><span class="pill"><i style:background={colore(chiaveMetodo(u))}></i>{u.metodo}</span></span></li>
               {/each}
             </ul>
@@ -367,10 +383,14 @@
     <div class="colonne">
       <div class="col-sx">
         <section class="blocco">
-          <h2 class="lbl">Pagamenti · {validi.length}</h2>
-          <Tabella colonne={colonnePagamenti} righe={tuttiPagamenti ? pagamentiOrdinati : pagamentiOrdinati.slice(0, PRIMI_PAGAMENTI)} chiave={(p) => p.id} etichetta="Pagamenti del periodo"
-            ordine={ordinePagamenti} attenuata={(p) => !!p.annullatoIl && !annullatoDopo(p)} testoVuoto="Nessun pagamento nel periodo." zebra={false} />
-          {#if dati.pagamenti.length > PRIMI_PAGAMENTI}<button type="button" class="btn btn-quieto btn-sm sx" aria-expanded={tuttiPagamenti} onclick={() => (tuttiPagamenti = !tuttiPagamenti)}><Icona nome={tuttiPagamenti ? 'su' : 'giu'} />{tuttiPagamenti ? `Solo i primi ${PRIMI_PAGAMENTI}` : 'Mostra tutto'}</button>{/if}
+          <div class="b-testa">
+            <h2 class="lbl">Pagamenti · {cercaPagamenti.trim() ? `${pagamentiPeriodoFiltrati.length} di ${dati.pagamenti.length}` : validi.length}</h2>
+            <span class="grow"></span>
+            <input class="inp cerca-pag" type="search" bind:value={cercaPagamenti} placeholder="Cerca pagante o ricevuta" aria-label="Cerca pagante o ricevuta" />
+          </div>
+          <Tabella colonne={colonnePagamenti} righe={tuttiPagamenti ? pagamentiPeriodoFiltrati : pagamentiPeriodoFiltrati.slice(0, PRIMI_PAGAMENTI)} chiave={(p) => p.id} etichetta="Pagamenti del periodo"
+            ordine={ordinePagamenti} attenuata={(p) => !!p.annullatoIl && !annullatoDopo(p)} testoVuoto={cercaPagamenti.trim() ? 'Nessun pagamento trovato.' : 'Nessun pagamento nel periodo.'} zebra={false} />
+          {#if pagamentiPeriodoFiltrati.length > PRIMI_PAGAMENTI}<button type="button" class="btn btn-quieto btn-sm sx" aria-expanded={tuttiPagamenti} onclick={() => (tuttiPagamenti = !tuttiPagamenti)}><Icona nome={tuttiPagamenti ? 'su' : 'giu'} />{tuttiPagamenti ? `Solo i primi ${PRIMI_PAGAMENTI}` : 'Mostra tutto'}</button>{/if}
         </section>
       </div>
       <aside class="dx">
@@ -484,6 +504,9 @@
   .blocco { display: flex; flex-direction: column; gap: var(--space-8); }
   .b-testa { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; min-height: 32px; }
   .col { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+  .link-cliente { color: inherit; text-decoration: none; }
+  .link-cliente:hover { color: var(--cloro); text-decoration: underline; }
+  .cerca-pag { width: 240px; max-width: 100%; }
   .tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .imp { font-weight: 700; white-space: nowrap; }
   .annullato { opacity: 0.6; }

@@ -46,43 +46,56 @@ describe('senzaSpezzare', () => {
 });
 
 describe('indirizzi', () => {
-  it('legge id, corso e richiesta in qualsiasi ordine', () => {
+  it('legge id (anche uuid), corso e richiesta in qualsiasi ordine', () => {
     expect(leggiIndirizzoAssegnazione('#/campagne/c1/assegnazione')).toEqual({ id: 'c1', corso: null, richiesta: null });
     expect(leggiIndirizzoAssegnazione('#/campagne/c1/assegnazione?corso=k2&richiesta=n1')).toEqual({ id: 'c1', corso: 'k2', richiesta: 'n1' });
     expect(leggiIndirizzoAssegnazione('#/campagne/c1/assegnazione?richiesta=n1&corso=k2')).toEqual({ id: 'c1', corso: 'k2', richiesta: 'n1' });
+    expect(leggiIndirizzoAssegnazione('#/campagne/c1/assegnazione?richiesta=n1')).toEqual({ id: 'c1', corso: null, richiesta: 'n1' });
     expect(leggiIndirizzoAssegnazione('campagne/c1/assegnazione?corso=k2')).toEqual({ id: 'c1', corso: 'k2', richiesta: null });
+    const id = '0b3f6c1e-8a52-4c1d-9a41-0a6f2d9e7c11';
+    const corso = '7d1e0a44-5c3b-4a77-8e5f-2b9c6a1d3e08';
+    expect(leggiIndirizzoAssegnazione(`#/campagne/${id}/assegnazione?corso=${corso}`)).toEqual({ id, corso, richiesta: null });
   });
   it('ogni altro indirizzo è null', () => {
-    for (const h of ['', '#/campagne', '#/campagne/c1', '#/campagne/c1/graduatoria', '#/campagne/c1/assegnazione/x', '#/campagne//assegnazione', '#/clienti/c1/assegnazione'])
+    for (const h of ['', '#/', '#/campagne', '#/campagne/c1', '#/campagne/c1/graduatoria?corso=k1', '#/campagne/c1/assegnazione/x', '#/campagne/c1/richieste/assegnazione', '#/campagne//assegnazione', '#/clienti/c1/assegnazione', '#/piano'])
       expect(leggiIndirizzoAssegnazione(h), h).toBeNull();
   });
-  it('lo scrive con corso e richiesta solo se dati, in quest\'ordine', () => {
+  it('lo scrive con corso e richiesta solo se dati, in quest\'ordine, ed è l\'inverso di leggi', () => {
     expect(indirizzoAssegnazione('c1')).toBe('#/campagne/c1/assegnazione');
+    expect(indirizzoAssegnazione('c1', {})).toBe('#/campagne/c1/assegnazione');
+    expect(indirizzoAssegnazione('c1', { corso: 'k2' })).toBe('#/campagne/c1/assegnazione?corso=k2');
     expect(indirizzoAssegnazione('c1', { richiesta: 'n1' })).toBe('#/campagne/c1/assegnazione?richiesta=n1');
     expect(indirizzoAssegnazione('c1', { richiesta: 'n1', corso: 'k2' })).toBe('#/campagne/c1/assegnazione?corso=k2&richiesta=n1');
-    expect(leggiIndirizzoAssegnazione(indirizzoAssegnazione('c1', { corso: 'k2', richiesta: 'n1' }))).toEqual({ id: 'c1', corso: 'k2', richiesta: 'n1' });
+    for (const o of [{}, { corso: 'k2' }, { richiesta: 'n1' }, { corso: 'k2', richiesta: 'n1' }]) {
+      expect(leggiIndirizzoAssegnazione(indirizzoAssegnazione('c1', o))).toEqual({ id: 'c1', corso: o.corso ?? null, richiesta: o.richiesta ?? null });
+    }
   });
 });
 
 describe('sceltaDelTurno', () => {
   const r = { preferenze: ['a', 'b'], qualsiasiTurno: false };
-  it('è la posizione tra le preferenze, da 1', () => {
+  it('è la posizione tra le preferenze, da 1, anche con qualsiasi turno se è tra le preferenze', () => {
     expect(sceltaDelTurno(r, 'a')).toBe(1);
     expect(sceltaDelTurno(r, 'b')).toBe(2);
+    expect(sceltaDelTurno({ preferenze: ['a', 'b'], qualsiasiTurno: true }, 'b')).toBe(2);
   });
   it('non c\'è: null, anche con qualsiasi turno', () => {
     expect(sceltaDelTurno(r, 'z')).toBeNull();
+    expect(sceltaDelTurno({ preferenze: [], qualsiasiTurno: false }, 'a')).toBeNull();
     expect(sceltaDelTurno({ preferenze: [], qualsiasiTurno: true }, 'a')).toBeNull();
+    expect(sceltaDelTurno({ preferenze: ['a'], qualsiasiTurno: true }, 'z')).toBeNull();
   });
 });
 
 describe('turniDopoAssegna', () => {
-  it('senza proposta il turno è il primo', () => {
+  it('senza proposta o con proposta senza turni il turno è il primo', () => {
     expect(turniDopoAssegna({ volte: 1, proposta: null }, 'a')).toEqual({ turni: ['a'] });
     expect(turniDopoAssegna({ volte: 2, proposta: null }, 'a')).toEqual({ turni: ['a'] });
+    expect(turniDopoAssegna({ volte: 1, proposta: { turni: [] } }, 'a')).toEqual({ turni: ['a'] });
   });
   it('già presente: invariati, stesso ordine', () => {
     expect(turniDopoAssegna({ volte: 2, proposta: { turni: ['b', 'a'] } }, 'a')).toEqual({ turni: ['b', 'a'] });
+    expect(turniDopoAssegna({ volte: 1, proposta: { turni: ['a'] } }, 'a')).toEqual({ turni: ['a'] });
   });
   it('meno turni delle volte: in fondo', () => {
     expect(turniDopoAssegna({ volte: 2, proposta: { turni: ['a'] } }, 'b')).toEqual({ turni: ['a', 'b'] });
@@ -110,6 +123,9 @@ describe('turniDopoAssegna', () => {
 describe('turniDopoTogli', () => {
   it('toglie il turno e tiene l\'ordine degli altri', () => {
     expect(turniDopoTogli(['a', 'b', 'c'], 'b')).toEqual(['a', 'c']);
+    expect(turniDopoTogli(['a', 'b', 'c'], 'a')).toEqual(['b', 'c']);
+    expect(turniDopoTogli(['a', 'b', 'c'], 'c')).toEqual(['a', 'b']);
+    expect(turniDopoTogli(['a'], 'a')).toEqual([]);
   });
   it('un turno che non c\'è: copia uguale; l\'ingresso non cambia', () => {
     const t = ['a'];
@@ -124,16 +140,19 @@ describe('testoBozza', () => {
   const nuova = (stato: string, turni: string[], volte = 1) => ({ tipo: 'NUOVA' as const, volte, proposta: { stato, turni } });
   it('senza proposta niente', () => {
     expect(testoBozza({ tipo: 'NUOVA', volte: 1, proposta: null })).toBe('');
+    expect(testoBozza({ tipo: 'RICONFERMA', volte: 1, proposta: null })).toBe('');
   });
   it('proposta aperta e accettata', () => {
     expect(testoBozza(nuova('APERTA', ['a']))).toBe('proposta');
     expect(testoBozza(nuova('ACCETTATA', ['a']))).toBe('accettata');
+    expect(testoBozza({ tipo: 'RICONFERMA', volte: 1, proposta: { stato: 'ACCETTATA', turni: [] } })).toBe('accettata');
   });
   it('bozza completa, parziale, riconferma senza turni', () => {
     expect(testoBozza(nuova('BOZZA', ['a']))).toBe('bozza');
     expect(testoBozza(nuova('BOZZA', ['a'], 2))).toBe('bozza 1 di 2');
     expect(testoBozza(nuova('BOZZA', ['a', 'b'], 2))).toBe('bozza');
     expect(testoBozza({ tipo: 'RICONFERMA', volte: 1, proposta: { stato: 'BOZZA', turni: [] } })).toBe('bozza · turno da assegnare');
+    expect(testoBozza({ tipo: 'RICONFERMA', volte: 1, proposta: { stato: 'BOZZA', turni: ['a'] } })).toBe('bozza');
     expect(testoBozza({ tipo: 'RICONFERMA', volte: 2, proposta: { stato: 'BOZZA', turni: ['a'] } })).toBe('bozza 1 di 2');
   });
   it('una nuova senza turni (non dovrebbe esserci) è «bozza 0 di 1»', () => {
@@ -169,6 +188,7 @@ describe('testi dei posti', () => {
     expect(testoLiberi({ liberi: 1 })).toBe('1 libero');
     expect(testoLiberi({ liberi: 3 })).toBe('3 liberi');
     expect(testoLiberi({ liberi: 0 })).toBe('pieno');
+    expect(testoLiberi({ liberi: -1 })).toBe('pieno · 1 oltre');
     expect(testoLiberi({ liberi: -2 })).toBe('pieno · 2 oltre');
   });
   it('testoSottoTurno', () => {
@@ -180,6 +200,7 @@ describe('testi dei posti', () => {
   });
   it('testoTenuti', () => {
     expect(testoTenuti({ postiCampagna: 8, tenuti: 0 })).toBe('');
+    expect(testoTenuti({ postiCampagna: null, tenuti: 0 })).toBe('');
     expect(testoTenuti({ postiCampagna: 6, tenuti: 2 })).toBe('6 per la campagna, 2 tenuti per i passaggi');
     expect(testoTenuti({ postiCampagna: 7, tenuti: 1 })).toBe('7 per la campagna, 1 tenuto per i passaggi');
     expect(testoTenuti({ postiCampagna: 0, tenuti: 8 })).toBe('0 per la campagna, 8 tenuti per i passaggi');
@@ -190,24 +211,27 @@ describe('toccaA', () => {
   const r = (id: string, extra: Record<string, unknown> = {}) => ({
     id, assegnabile: true, daIscrivere: false, preferenze: ['a'], qualsiasiTurno: false, turniEsclusi: [] as string[], volte: 1, proposta: null as { turni: string[] } | null, ...extra,
   });
-  it('prende chi l\'aveva scelto, nell\'ordine dato, con la scelta', () => {
-    const righe = [r('1', { preferenze: ['b', 'a'] }), r('2'), r('3', { preferenze: ['b'] })];
+  it('prende chi l\'aveva scelto, nell\'ordine dato (non della scelta), con la scelta', () => {
+    const righe = [r('1', { preferenze: ['b', 'c', 'a'] }), r('2'), r('3', { preferenze: ['b'] })];
     const t = toccaA('a', righe);
-    expect(t.primi.map((p) => [p.riga.id, p.scelta])).toEqual([['1', 2], ['2', 1]]);
+    expect(t.primi.map((p) => [p.riga.id, p.scelta])).toEqual([['1', 3], ['2', 1]]);
     expect(t.altri).toBe(0);
   });
-  it('conta gli altri oltre i primi due (o `quanti`)', () => {
-    const righe = [r('1'), r('2'), r('3'), r('4')];
+  it('conta solo i candidati oltre i primi due (o `quanti`)', () => {
+    const righe = [r('1'), r('x', { preferenze: ['z'] }), r('2'), r('3'), r('4')];
     const t = toccaA('a', righe);
     expect(t.primi.map((p) => p.riga.id)).toEqual(['1', '2']);
     expect(t.altri).toBe(2);
     expect(toccaA('a', righe, 3).altri).toBe(1);
     expect(toccaA('a', righe, 10)).toMatchObject({ altri: 0 });
+    expect(toccaA('a', righe, 0)).toEqual({ primi: [], altri: 4 });
   });
-  it('qualsiasi turno va bene, con scelta null', () => {
-    const t = toccaA('a', [r('1', { preferenze: [], qualsiasiTurno: true })]);
-    expect(t.primi).toHaveLength(1);
-    expect(t.primi[0].scelta).toBeNull();
+  it('qualsiasi turno va bene, con scelta null, ma rispetta i turni esclusi', () => {
+    const t = toccaA('a', [
+      r('1', { preferenze: [], qualsiasiTurno: true }),
+      r('2', { preferenze: [], qualsiasiTurno: true, turniEsclusi: ['a'] }),
+    ]);
+    expect(t.primi.map((p) => [p.riga.id, p.scelta])).toEqual([['1', null]]);
   });
   it('salta chi non è assegnabile né da iscrivere, chi ha rifiutato il turno e chi l\'ha già', () => {
     const righe = [
@@ -229,8 +253,11 @@ describe('toccaA', () => {
 describe('daInviare', () => {
   const r = (id: string, extra: Record<string, unknown> = {}) => ({ richiestaId: id, assegnabile: true, bozzaCompleta: true, proposta: { stato: 'BOZZA' }, ...extra });
   it('assegnabili, con bozza completa e proposta in bozza, nell\'ordine dato', () => {
-    const righe = [r('1'), r('2', { bozzaCompleta: false }), r('3', { assegnabile: false }), r('4', { proposta: { stato: 'APERTA' } }), r('5', { proposta: null }), r('6')];
-    expect(daInviare(righe)).toEqual(['1', '6']);
+    const righe = [
+      r('1'), r('2', { bozzaCompleta: false }), r('3', { assegnabile: false }),
+      r('4', { proposta: { stato: 'APERTA' } }), r('5', { proposta: { stato: 'ACCETTATA' } }), r('6', { proposta: null }), r('7'),
+    ];
+    expect(daInviare(righe)).toEqual(['1', '7']);
   });
   it('nessuna riga: vuoto', () => {
     expect(daInviare([])).toEqual([]);
@@ -247,13 +274,17 @@ describe('mancaNeiPosti', () => {
     expect(mancaNeiPosti('6', 8)).toBeNull();
     expect(mancaNeiPosti('8', 8)).toBeNull();
     expect(mancaNeiPosti(' 5 ', 8)).toBeNull();
+    expect(mancaNeiPosti('0', 0)).toBeNull();
     expect(mancaNeiPosti('99', null)).toBeNull();
   });
-  it('non intero o negativo', () => {
+  it('non intero o negativo (anche senza limite)', () => {
     for (const v of ['-1', '1.5', '1,5', 'otto', '3 posti', '+2']) expect(mancaNeiPosti(v, 8), v).toBe('Scrivi un numero intero da 0 in su.');
+    expect(mancaNeiPosti('-1', null)).toBe('Scrivi un numero intero da 0 in su.');
+    expect(mancaNeiPosti('abc', null)).toBe('Scrivi un numero intero da 0 in su.');
   });
-  it('oltre i posti del turno', () => {
+  it('oltre i posti del turno (anche con spazi)', () => {
     expect(mancaNeiPosti('9', 8)).toBe('Al massimo 8: sono i posti del turno.');
+    expect(mancaNeiPosti(' 9 ', 8)).toBe('Al massimo 8: sono i posti del turno.');
     expect(mancaNeiPosti('1', 0)).toBe('Al massimo 0: sono i posti del turno.');
   });
 });

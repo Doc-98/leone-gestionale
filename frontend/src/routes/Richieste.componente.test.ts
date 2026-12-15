@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ErroreApi, type Me, type Richiesta, type Turno } from '../lib/api';
 import { sessione } from '../lib/sessione.svelte';
 import Richieste from './Richieste.svelte';
+import sorgente from './Richieste.svelte?raw';
 
 /** Le mie richieste: barra con vista, schede con conto, pulsanti delle card, messaggio nella card, stati vuoti. Dati inventati. */
 const utente: Me = { accountId: 'a1', personaId: 'io', email: 'prova@esempio.test', nome: 'Sara', cognome: 'Prova', ruoli: [], permessi: [], admin: false, deveCambiarePassword: false };
@@ -219,9 +220,8 @@ describe('Le mie richieste – tipo, esito, avatar e «Mostra tutto»', () => {
   it('l\'avatar di «Per te» è neutro (surface-sunken con ink)', async () => {
     const { container } = render(Richieste);
     await screen.findByText('Accetto');
-    expect(container.querySelector('.av')).not.toBeNull();
-    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
-    expect(css).not.toMatch(/\.av[^{]*\{[^}]*cloro-soft/);
+    expect(container.querySelector('.avatar')).toHaveAttribute('aria-hidden', 'true');
+    expect(sorgente).toMatch(/:global\(\.avatar\)[^{]*\{[^}]*surface-sunken/);
   });
 
   it('le richieste concluse oltre le prime tre si aprono con «Mostra tutto» e si richiudono con «Solo gli ultimi»', async () => {

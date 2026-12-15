@@ -1,9 +1,12 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import ElencoModificabile from './ElencoModificabile.svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import MetodiPagamento from '../routes/MetodiPagamento.svelte';
+import type { Me, MetodoPagamento } from '../lib/api';
 import { annunciCorrenti } from '../lib/annuncia';
+import { sessione } from '../lib/sessione.svelte';
+import ElencoModificabile from './ElencoModificabile.svelte';
 
 afterEach(cleanup);
 
@@ -310,27 +313,63 @@ describe('ElencoModificabile – apertura', () => {
 });
 
 describe('ElencoModificabile – cestinoApre', () => {
-  it('per la riga che apre il primo tocco chiama subito onelimina, senza «Elimina?», e l\'etichetta finisce con «…»', async () => {
-    const p = monta({ cestinoApre: (v: Voce) => v.id === 'a' });
-    expect(screen.getByLabelText('Elimina «Contanti»…')).toBeInTheDocument();
-    await userEvent.click(screen.getByLabelText('Elimina «Contanti»…'));
+  const riDi = (nome: string) => screen.getByText(nome).closest('li') as HTMLElement;
+
+  it('per la riga che apre il primo tocco chiama subito onelimina, senza «Elimina?», l\'etichetta finisce con «…» e non resta armata', async () => {
+    const p = monta({ cestinoApre: (v: Voce) => v.id === 'a' || v.id === 'c' });
+    expect(screen.getByRole('button', { name: 'Elimina «Contanti»…' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Elimina «Satispay»…' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Elimina «Contanti»…' }));
     expect(p.onelimina).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText('Elimina?')).toBeNull();
+    expect(p.onelimina.mock.calls[0][0]).toMatchObject({ id: 'a', nome: 'Contanti' });
+    expect(screen.queryByRole('button', { name: /Elimina\?/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Elimina «Contanti»…' })).toBeInTheDocument();
   });
 
-  it('le altre righe restano a due tocchi', async () => {
+  it('non chiede conferma nemmeno con `conferma` personalizzata («Rimuovi?»)', async () => {
+    const p = monta({ cestinoApre: (v: Voce) => v.id === 'a', conferma: 'Rimuovi?' });
+    await userEvent.click(screen.getByRole('button', { name: 'Rimuovi «Contanti»…' }));
+    expect(p.onelimina).toHaveBeenCalledTimes(1);
+  });
+
+  it('le altre righe e il default senza cestinoApre restano a due tocchi senza puntini', async () => {
     const p = monta({ cestinoApre: (v: Voce) => v.id === 'a' });
-    await userEvent.click(screen.getByLabelText('Elimina «Carta»'));
+    expect(screen.getByRole('button', { name: 'Elimina «Carta»' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Elimina «Carta»…' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Elimina «Carta»' }));
     expect(p.onelimina).not.toHaveBeenCalled();
-    expect(screen.getByText('Elimina?')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Elimina\?/ }));
     expect(p.onelimina).toHaveBeenCalledTimes(1);
+    expect(p.onelimina.mock.calls[0][0]).toMatchObject({ id: 'b' });
+
+    cleanup();
+    monta();
+    expect(screen.queryByRole('button', { name: /^Elimina .*…$/ })).toBeNull();
   });
 
-  it('un testo restituito da onelimina compare sotto la riga', async () => {
-    monta({ cestinoApre: () => true, onelimina: vi.fn(async () => 'Non si può eliminare: ha persone.\nUsa la finestra.') });
-    await userEvent.click(screen.getByLabelText('Elimina «Contanti»…'));
-    expect(await screen.findByTestId('messaggio')).toHaveTextContent('Non si può eliminare: ha persone.');
+  it('un testo restituito (sincrono o promessa) compare solo sotto la riga che ha aperto, con grassetto su più righe; undefined non mostra nulla', async () => {
+    monta({
+      cestinoApre: (v: Voce) => v.id === 'a' || v.id === 'c',
+      onelimina: vi.fn((v: Voce) =>
+        v.id === 'a'
+          ? 'Non si può eliminare: «Contanti» è in uso.\nPuoi spegnerlo: resta nello storico.'
+          : Promise.resolve('Satispay è in uso.'),
+      ),
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Elimina «Contanti»…' }));
+    const testo = await screen.findByText(/«Contanti» è in uso\./);
+    expect(riDi('Contanti').contains(testo)).toBe(true);
+    expect(riDi('Satispay').contains(testo)).toBe(false);
+    expect([...riDi('Contanti').querySelectorAll('b')].map((b) => b.textContent)).toEqual(['Non si può eliminare:', 'Puoi spegnerlo:']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Elimina «Satispay»…' }));
+    const testo2 = await screen.findByText(/Satispay è in uso\./);
+    expect(riDi('Satispay').contains(testo2)).toBe(true);
+
+    cleanup();
+    monta({ cestinoApre: () => true, onelimina: vi.fn(() => undefined) });
+    await userEvent.click(screen.getByRole('button', { name: 'Elimina «Contanti»…' }));
+    await waitFor(() => expect(within(riDi('Contanti')).queryByTestId('messaggio')).toBeNull());
   });
 });
 
@@ -348,5 +387,203 @@ describe('ElencoModificabile – sotto e controlli', () => {
     cleanup();
     monta({ haInterruttore: () => false, soloCestino: true });
     expect(document.querySelectorAll('.ctl.solo-cestino').length).toBe(4);
+  });
+});
+
+describe('Metodi di pagamento – integrazione con ElencoModificabile', () => {
+  type Chiamata = { metodo: string; url: string; corpo: unknown };
+  let chiamate: Chiamata[];
+  let metodi: MetodoPagamento[];
+  let forzate: Record<string, { status: number; corpo?: unknown }>;
+
+  const metodo = (id: string, nome: string, extra: Partial<MetodoPagamento> = {}): MetodoPagamento => ({
+    id, nome, daIncassare: false, contanti: false, riscontro: false, attivo: true, ordine: 0,
+    borsellino: false, eliminabile: true, motivoBlocco: null, ...extra,
+  });
+  const elenco = (): MetodoPagamento[] => [
+    metodo('m1', 'Contanti', { contanti: true, ordine: 1 }),
+    metodo('m2', 'Carta', { riscontro: true, ordine: 2 }),
+    metodo('m3', 'Satispay', { daIncassare: true, ordine: 3, eliminabile: false, motivoBlocco: 'Satispay ha ancora 2 pagamenti da incassare' }),
+    metodo('m4', 'Bonifico', { daIncassare: true, ordine: 4 }),
+    metodo('m5', 'Borsellino', { borsellino: true, ordine: 5, eliminabile: false, motivoBlocco: 'Il borsellino è richiesto dal sistema' }),
+  ];
+  const utente = (permessi: Me['permessi']): Me => ({
+    accountId: 'a1', personaId: 'p1', email: 'prova@example.test', nome: 'Anna', cognome: 'Prova',
+    ruoli: [], permessi, admin: false, deveCambiarePassword: false,
+  });
+  const json = (status: number, corpo?: unknown) =>
+    new Response(corpo === undefined ? null : JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } });
+
+  beforeEach(() => {
+    chiamate = [];
+    forzate = {};
+    metodi = elenco();
+    sessione.utente = utente(['IMPOSTAZIONI', 'PAGAMENTI']);
+    sessione.pronto = true;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const m = init?.method ?? 'GET';
+      const corpo = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if (url === '/api/auth/csrf') return json(204);
+      chiamate.push({ metodo: m, url, corpo });
+      const f = forzate[`${m} ${url}`];
+      if (f) return json(f.status, f.corpo);
+      if (m === 'GET' && url === '/api/pagamenti/metodi') return json(200, metodi);
+      if (m === 'PUT' && url === '/api/pagamenti/metodi/ordine') {
+        const ids = (corpo as { ids: string[] }).ids;
+        metodi = ids.map((id, i) => ({ ...metodi.find((x) => x.id === id)!, ordine: i + 1 }));
+        return json(204);
+      }
+      const id = url.match(/^\/api\/pagamenti\/metodi\/([^/]+)$/)?.[1];
+      if (m === 'DELETE' && id) {
+        metodi = metodi.filter((x) => x.id !== id);
+        return json(204);
+      }
+      if (m === 'PUT' && id) {
+        const i = metodi.findIndex((x) => x.id === id);
+        metodi[i] = { ...metodi[i], ...(corpo as object) } as MetodoPagamento;
+        return json(200, metodi[i]);
+      }
+      return json(200, {});
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    sessione.utente = null;
+  });
+
+  const ordineRighe = () =>
+    screen.queryAllByLabelText(/^Sposta «/).map((e) => e.getAttribute('aria-label')!.replace(/^Sposta «|»$/g, ''));
+  const attese = async () => { await screen.findByLabelText('Sposta «Contanti»'); };
+  const put = (url: string) => chiamate.filter((c) => c.metodo === 'PUT' && c.url === url);
+
+  it('con IMPOSTAZIONI mostra maniglia, interruttore, cestino, «Aggiungi un metodo…», borsellino senza cestino e ordine del server', async () => {
+    render(MetodiPagamento);
+    await attese();
+    for (const nome of ['Contanti', 'Carta', 'Satispay', 'Bonifico']) {
+      expect(screen.getByLabelText(`Sposta «${nome}»`)).toBeTruthy();
+      expect(screen.getByRole('switch', { name: `Acceso: «${nome}»` })).toBeTruthy();
+      expect(screen.getByRole('button', { name: `Elimina «${nome}»` })).toBeTruthy();
+    }
+    expect(ordineRighe().slice(0, 4)).toEqual(['Contanti', 'Carta', 'Satispay', 'Bonifico']);
+    expect(screen.getByText('Borsellino')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Elimina «Borsellino»' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Aggiungi un metodo/ })).toBeTruthy();
+  });
+
+  it('senza IMPOSTAZIONI (sola lettura): niente maniglia, interruttore, cestino né «Aggiungi», anche se vuoto', async () => {
+    sessione.utente = utente(['PAGAMENTI']);
+    render(MetodiPagamento);
+    await screen.findByText('Carta');
+    expect(screen.getByText('Contanti')).toBeTruthy();
+    expect(screen.queryByLabelText(/^Sposta «/)).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Elimina «/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Aggiungi un metodo/ })).toBeNull();
+
+    cleanup();
+    metodi = [];
+    render(MetodiPagamento);
+    await screen.findByText('Nessun metodo.');
+    expect(screen.queryByRole('button', { name: /Aggiungi un metodo/ })).toBeNull();
+  });
+
+  it('elenco vuoto con IMPOSTAZIONI: «Nessun metodo.» senza pulsante dentro e sotto la riga «Aggiungi un metodo…»', async () => {
+    metodi = [];
+    render(MetodiPagamento);
+    const vuoto = await screen.findByText('Nessun metodo.');
+    expect(within(vuoto.parentElement!).queryByRole('button')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Aggiungi un metodo/ })).toHaveLength(1);
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('interruttore: spegne (PUT attivo=false), lascia attivi i controlli della riga spenta e riaccende (PUT attivo=true)', async () => {
+    const user = userEvent.setup();
+    render(MetodiPagamento);
+    await attese();
+    expect(screen.getByRole('switch', { name: 'Acceso: «Contanti»' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('switch', { name: 'Acceso: «Carta»' }));
+    await waitFor(() => expect(put('/api/pagamenti/metodi/m2')).toHaveLength(1));
+    expect((put('/api/pagamenti/metodi/m2')[0].corpo as { attivo: boolean }).attivo).toBe(false);
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Acceso: «Carta»' })).toHaveAttribute('aria-checked', 'false'));
+    expect(screen.getByRole('switch', { name: 'Acceso: «Carta»' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Elimina «Carta»' })).toBeEnabled();
+    expect(screen.getByLabelText('Sposta «Carta»').getAttribute('aria-disabled')).not.toBe('true');
+    expect(screen.getByText('Carta')).toBeVisible();
+
+    await user.click(screen.getByRole('switch', { name: 'Acceso: «Carta»' }));
+    await waitFor(() => expect(put('/api/pagamenti/metodi/m2')).toHaveLength(2));
+    expect((put('/api/pagamenti/metodi/m2')[1].corpo as { attivo: boolean }).attivo).toBe(true);
+  });
+
+  it('cestino a due tocchi: DELETE rimuove la riga; 409 mostra il messaggio del backend e lascia la riga intatta', async () => {
+    forzate['DELETE /api/pagamenti/metodi/m3'] = { status: 409, corpo: { detail: 'Satispay ha ancora 2 pagamenti da incassare' } };
+    const user = userEvent.setup();
+    render(MetodiPagamento);
+    await attese();
+    await user.click(screen.getByRole('button', { name: 'Elimina «Bonifico»' }));
+    expect(screen.getByRole('button', { name: /Elimina\?/ })).toBeTruthy();
+    expect(chiamate.filter((c) => c.metodo === 'DELETE')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: /Elimina\?/ }));
+    await waitFor(() => expect(chiamate.filter((c) => c.metodo === 'DELETE' && c.url === '/api/pagamenti/metodi/m4')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByLabelText('Sposta «Bonifico»')).toBeNull());
+    expect(screen.getByLabelText('Sposta «Carta»')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Elimina «Satispay»' }));
+    await user.click(screen.getByRole('button', { name: /Elimina\?/ }));
+    expect(await screen.findByText(/Satispay ha ancora 2 pagamenti da incassare/)).toBeTruthy();
+    expect(ordineRighe()).toContain('Satispay');
+  });
+
+  it('riordino via tastiera: chiama PUT /ordine, annuncia, rispetta i bordi e ripristina in caso di errore 500', async () => {
+    const user = userEvent.setup();
+    render(MetodiPagamento);
+    await attese();
+    screen.getByLabelText('Sposta «Contanti»').focus();
+    await user.keyboard('{ArrowUp}');
+    expect(put('/api/pagamenti/metodi/ordine')).toHaveLength(0);
+
+    await user.keyboard('{ArrowDown}');
+    await waitFor(() => expect(put('/api/pagamenti/metodi/ordine')).toHaveLength(1));
+    expect(put('/api/pagamenti/metodi/ordine')[0].corpo).toEqual({ ids: ['m2', 'm1', 'm3', 'm4', 'm5'] });
+    await waitFor(() => expect(ordineRighe().slice(0, 2)).toEqual(['Carta', 'Contanti']));
+    await waitFor(() => {
+      const testi = screen.getAllByRole('status').map((s) => s.textContent ?? '');
+      expect(testi.some((t) => /Contanti spostato al posto 2 di 5/.test(t))).toBe(true);
+    });
+
+    screen.getByLabelText('Sposta «Bonifico»').focus();
+    await user.keyboard('{ArrowUp}');
+    await waitFor(() => expect(put('/api/pagamenti/metodi/ordine')).toHaveLength(2));
+    expect(put('/api/pagamenti/metodi/ordine')[1].corpo).toEqual({ ids: ['m2', 'm1', 'm4', 'm3', 'm5'] });
+
+    forzate['PUT /api/pagamenti/metodi/ordine'] = { status: 500 };
+    const prima = ordineRighe();
+    screen.getByLabelText('Sposta «Carta»').focus();
+    await user.keyboard('{ArrowDown}');
+    await waitFor(() => expect(put('/api/pagamenti/metodi/ordine')).toHaveLength(3));
+    await waitFor(() => expect(ordineRighe()).toEqual(prima));
+  });
+
+  it('«Aggiungi un metodo…» e clic sul nome aprono il foglio senza scrivere sul server', async () => {
+    const user = userEvent.setup();
+    render(MetodiPagamento);
+    await attese();
+    await user.click(screen.getByRole('button', { name: /Aggiungi un metodo/ }));
+    const foglio = await screen.findByRole('dialog');
+    expect(within(foglio).getByText(/Nuovo metodo/)).toBeTruthy();
+    for (const scelta of ['Incassato subito', 'Nel cassetto', 'Da incassare']) {
+      expect(within(foglio).getByText(scelta)).toBeTruthy();
+    }
+    expect(within(foglio).getAllByRole('switch').length).toBeGreaterThanOrEqual(1);
+
+    cleanup();
+    render(MetodiPagamento);
+    await attese();
+    const prima = chiamate.length;
+    await user.click(screen.getByText('Bonifico'));
+    const modifica = await screen.findByRole('dialog');
+    expect(within(modifica).getByDisplayValue('Bonifico')).toBeTruthy();
+    expect(chiamate.slice(prima).filter((c) => c.metodo !== 'GET')).toHaveLength(0);
   });
 });

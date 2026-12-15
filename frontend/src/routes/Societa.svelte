@@ -23,6 +23,7 @@
   import { giorniAnticipoNonValidi, MSG_GIORNI_ANTICIPO } from '../lib/validita';
   import ErroreCampo from '../components/ErroreCampo.svelte';
   import { sessione } from '../lib/sessione.svelte';
+  import { CARICO } from '../lib/testi';
 
   /**
    * Dati, stagioni e gruppi (ADR 0018, 0024): chi è la società (compare su ricevute ed email), le sue stagioni con la
@@ -460,7 +461,7 @@
 
   <BarraSalva {modifiche} valida={!quotaNonValida && !giorniNonValidi} onannulla={annulla} onsalva={salva} />
 {:else if !errore}
-  <p class="muted">Caricamento…</p>
+  <p class="muted">{CARICO}</p>
 {/if}
 
 {#snippet spiega(corta: string, tema: string, lunga: string)}

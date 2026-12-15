@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Avatar from '../components/Avatar.svelte';
   import BarraPagina from '../components/BarraPagina.svelte';
   import Conferma from '../components/Conferma.svelte';
   import Fumetto from '../components/Fumetto.svelte';
@@ -150,7 +151,7 @@
 
 {#snippet schedaPerTe(r: Richiesta)}
   <article class="card scheda">
-    <span class="riga"><span class="av" aria-hidden="true">{iniziali(chiChiede(r).nome)}</span><span class="grow testo-c"><b>{chiChiede(r).nome}</b>{r.propostaDa ? ' (coordinatore)' : ''} {cosaChiede(r)}</span><span class="tag t-neutro">{NOMI_TIPO[r.tipo]}</span></span>
+    <span class="riga"><Avatar iniziali={iniziali(chiChiede(r).nome)} misura={32} /><span class="grow testo-c"><b>{chiChiede(r).nome}</b>{r.propostaDa ? ' (coordinatore)' : ''} {cosaChiede(r)}</span><span class="tag t-neutro">{NOMI_TIPO[r.tipo]}</span></span>
     {#if r.tipo === 'SCAMBIO' && r.turnoCollega}
       {@render miniTurno(r.turno, 'il suo')}{@render miniTurno(r.turnoCollega, 'il tuo')}
     {:else}
@@ -303,7 +304,7 @@
   .scheda { padding: var(--space-14); display: flex; flex-direction: column; gap: var(--space-10); }
   .riga { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
   .riga :global(.ic) { width: 16px; height: 16px; }
-  .av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-sunken); color: var(--ink); font-size: var(--text-2xs); font-weight: 700; flex-shrink: 0; }
+  .scheda .riga :global(.avatar) { background: var(--surface-sunken); color: var(--ink); }
   .testo-c { min-width: 0; }
   .mini { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); padding: var(--space-8) var(--space-10); border-radius: var(--radius-sm); background: var(--carta); font-size: var(--text-sm); min-width: 0; }
   .mini .di { min-width: 34px; }

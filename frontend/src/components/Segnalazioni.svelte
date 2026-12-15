@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icona from './Icona.svelte';
+  import Azione from './Azione.svelte';
   import { onDestroy } from 'svelte';
   import { api, type Passaggio } from '../lib/api';
   import { oraDi } from '../lib/date';
@@ -37,7 +37,7 @@
       <div class="avviso card">
         <div class="testa">
           <span class="lbl">Sotto controllo · {a.verso === 'USCITA' ? 'uscita' : 'entrata'} alle {oraDi(a.istante)}</span>
-          <button class="chiudi" aria-label="Chiudi l'avviso" onclick={() => chiudi(a.id)}><Icona nome="chiudi" /></button>
+          <Azione icona="chiudi" etichetta="Chiudi l'avviso" onclick={() => chiudi(a.id)} />
         </div>
         {#if a.persona}<a class="nome" href={`#/clienti/${a.persona.id}`} onclick={() => chiudi(a.id)}>{a.persona.nome} {a.persona.cognome}</a>{/if}
         <div class="small">{perche(a)}</div>
@@ -54,7 +54,7 @@
     box-shadow: 0 8px 24px rgba(16, 33, 43, 0.18); display: flex; flex-direction: column; gap: 2px; }
   .testa { display: flex; justify-content: space-between; align-items: center; }
   .testa .lbl { color: inherit; }
-  .chiudi { border: none; background: none; font-size: 22px; line-height: 1; color: inherit; cursor: pointer; min-width: 32px; min-height: 32px; }
+  .testa :global(.azione) { color: inherit; }
   .nome { font-weight: 700; font-size: var(--text-lg); color: inherit; }
   @media (min-width: 1024px) { .pila { bottom: var(--space-20); } }
 </style>

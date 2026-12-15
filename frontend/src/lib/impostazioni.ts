@@ -78,6 +78,7 @@ export const VOCI_RICERCA: VoceRicerca[] = [
   { titolo: 'Dispositivi registrati', dove: 'Sistema › Dispositivi registrati', sezione: 'dispositivi-registrati', ancora: 'dispositivi', parole: 'dispositivo tablet computer registrato codice qr revoca consultazioni banco atrio livello 2' },
   { titolo: 'Scheda completa solo su dispositivi registrati', dove: 'Sistema › Dispositivi registrati', sezione: 'dispositivi-registrati', ancora: 'regole-dispositivi', parole: 'sicurezza scheda completa vincolo dispositivo registrato tempo abbinare ore' },
   { titolo: 'Registra questo dispositivo', dove: 'Il mio account › Questo dispositivo', sezione: 'mio-account', ancora: 'dispositivo', parole: 'abbina registra dispositivo codice tablet scollega' },
+  { titolo: 'Importazione dati da CSV', dove: 'Sistema › Importazione dati', sezione: 'importazione', parole: 'importa importazione csv excel migrazione clienti anagrafica braccialetti certificati tesseramenti teamsystem' },
 ];
 
 const piega = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');

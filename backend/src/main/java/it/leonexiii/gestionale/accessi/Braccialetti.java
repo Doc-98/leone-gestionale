@@ -64,4 +64,28 @@ public class Braccialetti {
             return codice == null ? "" : codice.strip();
         }
     }
+
+    /** Il codice normalizzato; lancia {@link IllegalArgumentException} se non è un codice valido. */
+    public String normalizzaValido(String codice) {
+        return Codici.normalizza(codice);
+    }
+
+    /**
+     * Assegna un braccialetto importato da CSV senza addebitare cauzione (ADR 0038).
+     * Restituisce {@code false} se il codice è già assegnato e non libero alla stessa persona;
+     * lancia {@link it.leonexiii.gestionale.condiviso.Conflitto} se è già assegnato a un'altra persona.
+     */
+    @Transactional
+    public boolean assegnaImportato(UUID personaId, String codice, java.time.Instant ora) {
+        String c = Codici.normalizza(codice);
+        var occupato = braccialetti.findByCodiceOrderByAssegnatoIlDesc(c).stream()
+            .filter(b -> !b.stato().libero())
+            .findFirst();
+        if (occupato.isPresent()) {
+            if (occupato.get().getPersonaId().equals(personaId)) return false;
+            throw new it.leonexiii.gestionale.condiviso.Conflitto("Braccialetto " + c + " già assegnato a un'altra persona.");
+        }
+        braccialetti.saveAndFlush(new Braccialetto(c, personaId, "Importato da CSV", ora));
+        return true;
+    }
 }

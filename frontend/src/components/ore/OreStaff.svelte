@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icona from '../Icona.svelte';
+  import Avatar from '../Avatar.svelte';
   import Azione from '../Azione.svelte';
   import MessaggioBlocco from '../MessaggioBlocco.svelte';
   import MostraTutto from '../MostraTutto.svelte';
@@ -107,7 +108,7 @@
     {#each visibili as p, i (p.persona.id)}
       <div class="persona" class:pari={i % 2 === 1} class:aperta={aperto === p.persona.id}>
         <button type="button" class="gp riga" aria-expanded={aperto === p.persona.id} onclick={() => (aperto = aperto === p.persona.id ? null : p.persona.id)}>
-          <span class="chi riga-av"><span class="av" aria-hidden="true">{iniziali(p.persona.nome)}</span><b class="nome-p">{p.persona.nome}</b></span>
+          <span class="chi riga-av"><Avatar iniziali={iniziali(p.persona.nome)} misura={30} /><b class="nome-p">{p.persona.nome}</b></span>
           <span class="small muted nome">{piuGruppi && !gruppo ? p.gruppo ?? '—' : p.voci.map((v) => v.mansione).join(', ')}</span>
           <span class="m">{p.turni}</span>
           <span class="m dx">{formatOre(p.ore)} h</span>
@@ -168,7 +169,7 @@
   .chi { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
   .riga-av { flex-direction: row; align-items: center; gap: var(--space-10); }
   /* avatar neutro, come nella Gestione */
-  .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-sunken); color: var(--ink); font-size: var(--text-2xs); font-weight: 700; flex-shrink: 0; }
+  .riga-av :global(.avatar) { background: var(--surface-sunken); color: var(--ink); }
   .nome, .nome-p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .dx { text-align: right; }
   .m { white-space: nowrap; }

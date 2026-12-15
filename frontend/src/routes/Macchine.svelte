@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Avatar from '../components/Avatar.svelte';
+  import Azione from '../components/Azione.svelte';
   import BorsellinoCliente from '../components/BorsellinoCliente.svelte';
   import Fumetto from '../components/Fumetto.svelte';
   import Icona from '../components/Icona.svelte';
@@ -208,7 +210,7 @@
         <ul class="card trovate" id="trovate-pd" role="listbox" aria-label="Clienti trovati">
           {#each trovate as p, i (p.id)}
             <li role="option" aria-selected={i === attivo}><button type="button" class:on={i === attivo} onclick={() => apri(p.id)}>
-              <span class="av" aria-hidden="true">{iniziali(p.nome, p.cognome)}</span><b>{p.cognome} {p.nome}</b>
+              <Avatar iniziali={iniziali(p.nome, p.cognome)} misura={32} /><b>{p.cognome} {p.nome}</b>
               {#if p.dataNascita}<span class="muted small">{dataBreve(p.dataNascita)}</span>{/if}</button></li>
           {/each}
         </ul>
@@ -227,10 +229,10 @@
       {#if scelta}
         {@const p = scelta.persona}
         <div class="card chi-c">
-          <span class="av grande" aria-hidden="true">{iniziali(p.nome, p.cognome)}</span>
+          <Avatar iniziali={iniziali(p.nome, p.cognome)} misura={52} grande />
           <span class="chi-t"><a class="nome-g" href={`#/clienti/${p.id}`}>{p.nome} {p.cognome}</a><span class="muted small">{chi}</span></span>
           <a class="btn btn-secondary btn-sm" href={`#/clienti/${p.id}`}><Icona nome="freccia" />Scheda completa</a>
-          <button type="button" class="mini-btn" aria-label="Chiudi questo cliente" onclick={() => { scelta = null; campo?.focus(); }}><Icona nome="chiudi" /></button>
+          <Azione icona="chiudi" etichetta="Chiudi questo cliente" onclick={() => { scelta = null; campo?.focus(); }} />
         </div>
         {#if respinta}
           <p class="avviso-r" role="status"><Icona nome="avviso" />Alle {oraDi(respinta.ultimo)} {respinta.dove} ha detto «crediti finiti»{respinta.tentativi > 1 ? ` (${respinta.tentativi} tentativi)` : ''}.</p>
@@ -262,7 +264,7 @@
           <ul class="coda">
             {#each coda as c (c.personaId ?? c.codice)}
               <li><button type="button" aria-pressed={c.personaId === scelta?.persona.id} disabled={!c.personaId} onclick={() => c.personaId && apri(c.personaId)}>
-                <span class="av" aria-hidden="true">{c.nome ? c.nome.split(' ').map((x) => x[0]).slice(0, 2).join('') : '?'}</span>
+                <Avatar iniziali={c.nome ? c.nome.split(' ').map((x) => x[0]).slice(0, 2).join('') : '?'} misura={32} />
                 <span class="grow"><b>{c.nome ?? c.codice}</b><span class="muted small">{c.dove}{c.tentativi > 1 ? ` · ${c.tentativi} tentativi` : ''}</span></span>
                 <span class="m muted small">{oraDi(c.ultimo)}</span></button></li>
             {/each}
@@ -343,9 +345,6 @@
     background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
   .trovate button.on, .trovate button:hover { background: var(--cloro-soft); }
   .trovate b { flex: 1; }
-  .av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-sunken); color: var(--seg-fg); font-size: var(--text-xs);
-    font-weight: 700; flex-shrink: 0; }
-  .av.grande { width: 52px; height: 52px; font-size: var(--text-lg); background: var(--cloro-soft); color: var(--cloro-ink); }
   .corpo { display: flex; flex-wrap: wrap; gap: var(--space-20); align-items: flex-start; }
   .princ { flex: 7 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-12); }
   .lato-m { flex: 4 1 300px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-16); }

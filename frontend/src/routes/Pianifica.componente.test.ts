@@ -16,7 +16,7 @@ const turno = (id: string, persona: Turno['persona']): Turno => ({
   postazione: 'Spogliatoio M · Postazione 1', stato: 'PIANIFICATO', note: null, persona,
 });
 
-const larga0 = schermo.larga;
+const schermo0 = { larga: schermo.larga, media: schermo.media, telefono: schermo.telefono };
 beforeEach(() => {
   sessione.utente = utente;
   sessione.pronto = true;
@@ -30,7 +30,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   localStorage.clear();
-  schermo.larga = larga0;
+  Object.assign(schermo, schermo0);
 });
 
 const tile = (nome: string) => [...document.querySelectorAll('.riep .tile')].find((t) => t.querySelector('.lbl')?.textContent === nome) as HTMLElement;
@@ -379,5 +379,134 @@ describe('Pianificazione – titoli delle card e testi corti (blocco 7, lotto 3)
     expect(within(intesta).getByRole('button', { name: 'Spiega le ore della settimana' })).toBeInTheDocument();
     // il titolo sta su una riga, accanto alla «i»: niente a capo
     expect(ore).toHaveClass('nowrap');
+  });
+});
+
+describe('Pianificazione – tablet', () => {
+  beforeEach(() => {
+    Object.assign(schermo, { larga: false, media: true, telefono: false });
+  });
+
+  it('mostra la griglia per postazione, non la lista del giorno', async () => {
+    render(Pianifica);
+    expect(await screen.findByRole('grid', { name: 'Turni della settimana per postazione' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Giorno' })).toBeNull();
+  });
+
+  it('ha le tre viste nella barra e «Genera un mese» nel «⋯»', async () => {
+    render(Pianifica);
+    const vista = await screen.findByRole('group', { name: 'Come vedere la settimana' });
+    expect(within(vista).getAllByRole('button').map((b) => b.textContent)).toEqual(['Per postazione', 'Per persona', 'Pianta']);
+    await fireEvent.click(screen.getByRole('button', { name: 'Altre azioni' }));
+    expect(await screen.findByRole('menuitem', { name: /Genera un mese/ })).toBeInTheDocument();
+  });
+
+  it('il turno si apre in un foglio (dialogo), non nel pannello a lato', async () => {
+    render(Pianifica);
+    await fireEvent.click(await screen.findByRole('button', { name: /Spogliatoio M · Postazione 1, .*scoperto/ }));
+    const foglio = await screen.findByRole('dialog');
+    expect(foglio).toHaveAccessibleName(/^Assegna il turno di /);
+    expect(document.querySelector('aside.lato-p')).toBeNull();
+    await fireEvent.click(within(foglio).getByRole('button', { name: 'Chiudi' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('«Da sistemare» sta sotto la griglia', async () => {
+    render(Pianifica);
+    await screen.findByRole('grid');
+    expect(await screen.findByRole('heading', { name: 'Da sistemare' })).toBeInTheDocument();
+  });
+
+  it('sotto i 768 px resta la lista del giorno', async () => {
+    Object.assign(schermo, { media: false, telefono: true });
+    render(Pianifica);
+    expect(await screen.findByRole('group', { name: 'Giorno' })).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).toBeNull();
+  });
+
+  it('dopo l\'assegnazione il foglio si chiude e il messaggio sta sopra la griglia', async () => {
+    vi.spyOn(api, 'modificaTurno').mockResolvedValue(turno('t1', { id: 'l', nome: 'Luca Bianchi' }));
+    render(Pianifica);
+    await fireEvent.click(await screen.findByRole('button', { name: /Spogliatoio M · Postazione 1, .*scoperto/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Assegna a Luca Bianchi' }));
+    const stato = await screen.findByText('Assegnato a Luca Bianchi.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const colonna = stato.closest('.princ')!;
+    expect(colonna.querySelector('[role="grid"]')).not.toBeNull();
+    expect(colonna.firstElementChild!.contains(stato)).toBe(true);
+  });
+
+  it('Esc chiude il foglio e il fuoco torna al blocco del turno nella griglia', async () => {
+    render(Pianifica);
+    await fireEvent.click(await screen.findByRole('button', { name: /Spogliatoio M · Postazione 1, .*scoperto/ }));
+    await screen.findByRole('dialog');
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-blocco', 't1'));
+  });
+});
+
+describe('Pianificazione – scalabilità 300 staff (PerPersona e Ore della settimana)', () => {
+  const moltiStaff = (n: number): PersonaStaff[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `s${i}`, nome: `Staff ${String(i + 1).padStart(3, '0')}`, sesso: i % 2 === 0 ? 'M' : 'F' }));
+
+  it('PerPersona: barra ricerca, filtro «Solo con turni», contatore e paginazione progressiva a 40 righe', async () => {
+    const staff = moltiStaff(55);
+    vi.spyOn(api, 'personale').mockResolvedValue(staff);
+    vi.spyOn(api, 'turniTutti').mockResolvedValue([
+      turno('t1', { id: 's0', nome: 'Staff 001' }),
+      turno('t2', { id: 's1', nome: 'Staff 002' }),
+    ]);
+    render(Pianifica);
+    await fireEvent.click(screen.getByRole('button', { name: 'Per persona' }));
+
+    expect(await screen.findByText('Mostrate 40 di 55 persone')).toBeInTheDocument();
+    expect(document.querySelectorAll('.gp .riga .avatar')).toHaveLength(40);
+    expect(document.querySelector('.av')).toBeNull();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Mostra tutti' }));
+    expect(screen.getByText('Mostrate 55 di 55 persone')).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Solo con turni' }));
+    expect(screen.getByText('Mostrate 2 di 2 persone')).toBeInTheDocument();
+
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Cerca una persona' }), { target: { value: '002' } });
+    expect(screen.getByText('Mostrate 1 di 1 persone')).toBeInTheDocument();
+    expect(screen.getByText('Staff 002')).toBeInTheDocument();
+  });
+
+  it('Ore della settimana: con > 15 persone mostra ricerca, paginazione a 25 e scala dinamica sul massimo reale', async () => {
+    const staff = moltiStaff(30);
+    vi.spyOn(api, 'personale').mockResolvedValue(staff);
+    vi.spyOn(api, 'turniTutti').mockResolvedValue(
+      staff.map((p, i) => ({
+        ...turno(`t${i}`, { id: p.id, nome: p.nome }),
+        inizio: '08:00',
+        fine: i === 0 ? '18:00' : '13:00',
+        ore: i === 0 ? 40 : 5,
+      })),
+    );
+    // aggiunge altri turni a Staff 001 per portare il totale oltre 20h (es. 40h -> 4 turni da 10h)
+    vi.spyOn(api, 'turniTutti').mockResolvedValue([
+      ...staff.map((p, i) => ({ ...turno(`t${i}`, { id: p.id, nome: p.nome }), inizio: '08:00', fine: '18:00', ore: 10 })),
+      { ...turno('t0b', { id: 's0', nome: 'Staff 001' }), data: aggiungiGiorni(lunedi(oggi), 1), inizio: '08:00', fine: '18:00', ore: 10 },
+      { ...turno('t0c', { id: 's0', nome: 'Staff 001' }), data: aggiungiGiorni(lunedi(oggi), 2), inizio: '08:00', fine: '18:00', ore: 10 },
+      { ...turno('t0d', { id: 's0', nome: 'Staff 001' }), data: aggiungiGiorni(lunedi(oggi), 3), inizio: '08:00', fine: '18:00', ore: 10 },
+    ]);
+    render(Pianifica);
+    const cerca = await screen.findByRole('searchbox', { name: 'Cerca nelle ore della settimana' });
+    expect(document.querySelectorAll('.persone-o button')).toHaveLength(25);
+
+    // max reale = 40h: Staff 001 = 100%, chi ha 10h = 25% (non 50% di /20)
+    const barre = document.querySelectorAll('.persone-o .barra-o i');
+    expect((barre[0] as HTMLElement).style.width).toBe('100%');
+    expect((barre[1] as HTMLElement).style.width).toBe('25%');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Mostra altri' }));
+    expect(document.querySelectorAll('.persone-o button')).toHaveLength(30);
+
+    await fireEvent.input(cerca, { target: { value: 'Staff 029' } });
+    expect(document.querySelectorAll('.persone-o button')).toHaveLength(1);
+    expect(screen.getByText('Staff 029')).toBeInTheDocument();
   });
 });
