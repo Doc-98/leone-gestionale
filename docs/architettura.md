@@ -129,7 +129,7 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
 | `staff` | Mansioni, postazioni, modello settimanale, turni, richieste di cambio, tariffe, riepilogo mensile |
 | `pianovasca` | Corsi, lezioni ricorrenti con eccezioni, eventi; livelli, esiti e percorsi dei corsi (ADR 0026, 0033) |
 | `clienti` | Certificati, tesseramento annuale, abbonamenti (corso o carnet), scheda cliente con registro delle consultazioni; poi pagamenti e tutori |
-| `campagne` | Campagne di iscrizione: periodi, riconferme, richieste nuove con codice di domanda, graduatoria a categorie, griglia di assegnazione, proposte con scadenza, scorrimento (ADR 0026) |
+| `campagne` | Campagne di iscrizione: periodi, riconferme, richieste nuove con codice di domanda, graduatoria a categorie, griglia di assegnazione, proposte con scadenza, scorrimento «Posti liberati», rinuncia col recesso, acconto, chiusura (ADR 0026) |
 | `annullamenti` | Voci dei motivi d'annullamento (modificabili), limite di tempo per annullare un pagamento, elenco «Annullamenti» (ADR 0031) |
 | `accessi` | Braccialetti, ban, golden pass, regole del tornello (controlli indipendenti), passaggi |
 | `notifiche` | Invio delle email (SMTP) e registro di tutte le email |
@@ -143,7 +143,7 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
 | `FonteAnnullamenti` | `annullamenti` | implementazioni in `pagamenti`, `ricevute` e `clienti` | l'elenco «Annullamenti» unisce le righe dei tre moduli senza leggere le loro tabelle (ADR 0031) |
 | `ChiusureCassa` | `pagamenti` | `ChiusureDellaCassa` (`cassa`) | `pagamenti` chiede alla cassa se un movimento sta già in una chiusura, per il limite «fino alla chiusura della cassa» e per i contanti restituiti; blocca le casse coinvolte nell'annullo (ADR 0031) |
 
-Il modulo `campagne` usa `pianovasca` (turni con posti, esiti, iscrivere, liste d'attesa), `clienti` (gruppi verificati, vendita dell'abbonamento, recesso), `listino`, `pagamenti`, `identita` (fratelli), `societa` (stagioni e periodi) e `notifiche` dalle loro classi pubbliche; nessun modulo dipende da `campagne`, che espone la classe pubblica `Campagne` per il futuro modulo `famiglie` (ADR 0026, 0027).
+Il modulo `campagne` usa `pianovasca` (turni con posti, esiti, iscrivere, liste d'attesa), `clienti` (gruppi verificati, vendita dell'abbonamento, recesso con importo finale, annullo di sistema dell'acconto non pagato), `listino` (rate con acconto), `pagamenti` (evento `RataPagata`), `identita` (fratelli), `societa` (stagioni e periodi) e `notifiche` dalle loro classi pubbliche; nessun modulo dipende da `campagne`, che espone la classe pubblica `Campagne` per il futuro modulo `famiglie` (ADR 0026, 0027).
 
 Il modulo `annullamenti` dipende da `identita` e `societa`; gli altri moduli usano la sua classe pubblica `MotiviAnnullamento` (`scelto(ambito, motivoId, testo)` controlla la scelta e dà la copia da salvare) e non leggono le sue tabelle.
 
@@ -168,7 +168,7 @@ Ruoli assegnati **con un ambito** (es. "coordinatore · Piscina"). I ruoli sono 
 
 Il permesso `PROMEMORIA` («Promemoria email», V38) è dato a ogni ruolo che ha `CLIENTI`: la pagina Promemoria si legge con uno dei due e si cambia solo con `PROMEMORIA` (ADR 0013). `RuoliService` espone `GET /api/ruoli/{codice}/eliminazione?sostituto=` e `DELETE /api/ruoli/{codice}?sostituto=&pesante=true` (ADR 0030).
 
-Campagne (ADR 0026): `CAMPAGNE` («Campagne», gruppo Piscina, per impianto; di partenza a coordinatori e segreteria) crea, imposta, apre e chiude le campagne, cambia criteri e date, corregge categoria e ora di arrivo di una richiesta. Registrare richieste e risposte per conto della famiglia, assegnare i turni e inviare le proposte richiede `ISCRIZIONI`. La graduatoria con i nomi la vede solo chi ha uno dei due nell'impianto, e non esce dal gestionale.
+Campagne (ADR 0026): `CAMPAGNE` («Campagne», gruppo Piscina, per impianto; di partenza a coordinatori e segreteria) crea, imposta, apre e chiude le campagne, cambia criteri e date, corregge categoria e ora di arrivo di una richiesta. Registrare richieste e risposte per conto della famiglia, assegnare i turni e inviare le proposte richiede `ISCRIZIONI`. La graduatoria con i nomi la vede solo chi ha uno dei due nell'impianto, e non esce dal gestionale. Fase 4: scorrimento, «Passa alla prossima», lista d'attesa e rinuncia con recesso richiedono `ISCRIZIONI` (la coda si legge anche con `CAMPAGNE`); correggere l'importo del rimborso richiede in più `SCONTI`; chiudere la campagna e l'acconto nella campagna richiedono `CAMPAGNE`, e chiudere mandando le richieste in lista d'attesa anche `ISCRIZIONI`. Due lavori pianificati dopo la mezzanotte (Europe/Rome, e all'avvio): `ScadenzeCampagne` (scadenze e acconto) e `UsciteAttesa` (uscita alla data delle liste d'attesa).
 
 Annullamenti (V41, ADR 0031): `ANNULLA_SENZA_LIMITE` («Annullare senza limite di tempo») va di partenza ai ruoli che hanno `RUOLI`; `ANNULLAMENTI_ELENCO` («Vedere gli annullamenti») ai ruoli che hanno `RUOLI` e al `COORDINATORE`. `PAGAMENTI_ANNULLA` ora copre anche le ricevute. Tutti nel gruppo «Clienti e accessi».
 
@@ -234,7 +234,7 @@ Il diagramma ER e il riepilogo delle tabelle per modulo (`Identità`, `Struttura
    Account dello staff (ADR 0012); pagina Scadenze e promemoria email automatici (ADR 0013).
    Scheda cliente completa: anagrafica con codice fiscale, tutori e fratelli, consensi privacy. *(fatto — ADR 0014)*
    Liste d'attesa dei turni pieni con avviso alle famiglie, cambio di turno in un passaggio. *(fatto — ADR 0015)*
-   Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(fasi 1–3 applicate: periodi, campagna, riconferme, posti tenuti, impostazioni, V47–V49; richieste nuove, graduatoria, ricevuta, V50; griglia di assegnazione, bozze, posti della campagna, V51; fase 4 da fare)*
+   Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(fasi 1–4 applicate: periodi, campagna, riconferme, posti tenuti, impostazioni, V47–V49; richieste nuove, graduatoria, ricevuta, V50; griglia di assegnazione, bozze, posti della campagna, V51; scorrimento, liste d'attesa con «fino al», rinuncia col recesso, acconto, chiusura, V52)*
 4. **Poi** – notifiche, altri sport, area per tutori/clienti, importazione dal vecchio gestionale.
 
 ## Domande aperte

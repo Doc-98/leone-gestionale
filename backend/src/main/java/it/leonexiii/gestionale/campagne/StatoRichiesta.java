@@ -14,18 +14,23 @@ enum StatoRichiesta {
     /** Da qui dove si può andare. */
     Set<StatoRichiesta> successivi() {
         return switch (this) {
-            case DA_PROPORRE -> EnumSet.of(PROPOSTA, ACCETTATA, ISCRITTA, RINUNCIATA, ANNULLATA);
+            // alla chiusura della campagna una riconferma rimasta da proporre si chiude
+            case DA_PROPORRE -> EnumSet.of(PROPOSTA, ACCETTATA, ISCRITTA, RINUNCIATA, CHIUSA, ANNULLATA);
             case IN_GRADUATORIA -> EnumSet.of(PROPOSTA, RINUNCIATA, IN_ATTESA, CHIUSA, ANNULLATA);
             // per una nuova, rifiutare il turno la riporta in graduatoria
             case PROPOSTA -> EnumSet.of(ACCETTATA, ISCRITTA, RINUNCIATA, SCADUTA, IN_GRADUATORIA, ANNULLATA);
-            case ACCETTATA -> EnumSet.of(ISCRITTA, RINUNCIATA, ANNULLATA);
+            // SCADUTA: l'acconto non è stato pagato entro la scadenza (fase 4)
+            case ACCETTATA -> EnumSet.of(ISCRITTA, RINUNCIATA, SCADUTA, ANNULLATA);
             // ripristinata, oppure risposta arrivata in tempo ma registrata dopo la scadenza
             // una riconferma scaduta può rientrare tra le nuove (CHIUSA)
-            case SCADUTA -> EnumSet.of(PROPOSTA, ACCETTATA, ISCRITTA, RINUNCIATA, CHIUSA, ANNULLATA);
+            // IN_ATTESA: una richiesta nuova scaduta passa alla lista d'attesa (fase 4)
+            case SCADUTA -> EnumSet.of(PROPOSTA, ACCETTATA, ISCRITTA, RINUNCIATA, IN_ATTESA, CHIUSA, ANNULLATA);
             case RINUNCIATA -> EnumSet.of(ANNULLATA);
             case IN_ATTESA -> EnumSet.of(PROPOSTA, CHIUSA, ANNULLATA);
             case CHIUSA -> EnumSet.of(ANNULLATA);
-            case ISCRITTA, ANNULLATA -> EnumSet.noneOf(StatoRichiesta.class);
+            // ISCRITTA → RINUNCIATA: la rinuncia dopo l'accettazione è un recesso (fase 4)
+            case ISCRITTA -> EnumSet.of(RINUNCIATA);
+            case ANNULLATA -> EnumSet.noneOf(StatoRichiesta.class);
         };
     }
 

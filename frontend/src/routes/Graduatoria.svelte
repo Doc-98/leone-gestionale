@@ -11,6 +11,8 @@
   import FoglioAnnullaRichiesta from '../components/campagne/FoglioAnnullaRichiesta.svelte';
   import FoglioCambiaCorso from '../components/campagne/FoglioCambiaCorso.svelte';
   import FoglioCategoria from '../components/campagne/FoglioCategoria.svelte';
+  import FoglioAttesa from '../components/campagne/FoglioAttesa.svelte';
+  import FoglioRinuncia from '../components/campagne/FoglioRinuncia.svelte';
   import FoglioNota from '../components/campagne/FoglioNota.svelte';
   import FoglioNuovaRichiesta from '../components/campagne/FoglioNuovaRichiesta.svelte';
   import FoglioProponi from '../components/campagne/FoglioProponi.svelte';
@@ -21,6 +23,7 @@
   import Preferenze from '../components/campagne/Preferenze.svelte';
   import { api, messaggioErrore, type Campagna, type Graduatoria, type RichiestaCampagna, type RigaGraduatoria, type TestoCampagna } from '../lib/api';
   import { indirizzoAssegnazione } from '../lib/assegnazione';
+  import { testoEsitoAttesa } from '../lib/scorrimentoCampagna';
   import {
     arrivataIlBreve, fasce, indirizzoCriteri, indirizzoGraduatoria, leggiIndirizzoGraduatoria, normalizzaCodice, ordinale, riepilogoGraduatoria, testoLineaPosti,
     testoStatoGraduatoria, toneStatoGraduatoria, ultimaEntroIPosti,
@@ -53,7 +56,7 @@
   type FoglioAperto =
     | { tipo: 'nuova' }
     | { tipo: 'risposta'; richiesta: RichiestaCampagna }
-    | { tipo: 'proponi' | 'modifica' | 'categoria' | 'verifica' | 'cambia' | 'ripristina' | 'annulla' | 'nota'; richiesta: RichiestaCampagna };
+    | { tipo: 'proponi' | 'modifica' | 'categoria' | 'verifica' | 'cambia' | 'ripristina' | 'annulla' | 'nota' | 'rinuncia' | 'attesa'; richiesta: RichiestaCampagna };
   let foglio = $state<FoglioAperto | null>(null);
 
   const puoIscrizioni = $derived(sessione.puo('ISCRIZIONI'));
@@ -200,6 +203,8 @@
     if (a.cambiaCorso) v.push({ testo: 'Cambia il corso…', icona: 'corsi', onclick: () => (foglio = { tipo: 'cambia', richiesta: d }) });
     if (a.ripristina) v.push({ testo: 'Ripristina…', icona: 'annulla', onclick: () => (foglio = { tipo: 'ripristina', richiesta: d }) });
     if (a.segnaScaduta) v.push({ testo: 'Segna scaduta', icona: 'storico', elimina: 'Segna scaduta?', onclick: () => segnaScaduta(d) });
+    if (a.attesa) v.push({ testo: 'Metti in lista d\'attesa…', icona: 'attesa', onclick: () => (foglio = { tipo: 'attesa', richiesta: d }) });
+    if (a.rinunciaConRimborso) v.push({ testo: 'Rinuncia con rimborso…', icona: 'borsellino', rossa: true, onclick: () => (foglio = { tipo: 'rinuncia', richiesta: d }) });
     if (a.annulla) v.push({ testo: 'Annulla la richiesta…', icona: 'cestino', rossa: true, onclick: () => (foglio = { tipo: 'annulla', richiesta: d }) });
     return v;
   });
@@ -375,13 +380,17 @@
   {:else if foglio?.tipo === 'verifica'}
     <FoglioVerificaGruppo richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={() => fatto('Gruppo verificato: categoria e posizione sono ricalcolate.')} />
   {:else if foglio?.tipo === 'risposta'}
-    <FoglioRisposta richiesta={foglio.richiesta} rifiutoTurno={campagna.rifiutoTurno} chiudi={() => (foglio = null)} fatto={(_, testo) => fatto(testo)} />
+    <FoglioRisposta richiesta={foglio.richiesta} rifiutoTurno={campagna.rifiutoTurno} acconto={campagna.acconto ? { importo: campagna.accontoImporto ?? null } : false} chiudi={() => (foglio = null)} fatto={(_, testo) => fatto(testo)} />
   {:else if foglio?.tipo === 'cambia'}
     <FoglioCambiaCorso {campagna} richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={(r) => fatto(`Corso di ${r.nome} ${r.cognome} cambiato in ${r.corso}.`)} />
   {:else if foglio?.tipo === 'ripristina'}
     <FoglioRipristina richiesta={foglio.richiesta} giorni={campagna.durataNuova} chiudi={() => (foglio = null)} fatto={(r) => fatto(`Proposta di ${r.nome} ${r.cognome} ripristinata.`)} />
   {:else if foglio?.tipo === 'annulla'}
     <FoglioAnnullaRichiesta richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={(r) => fatto(`Richiesta di ${r.nome} ${r.cognome} annullata.`)} />
+  {:else if foglio?.tipo === 'rinuncia'}
+    <FoglioRinuncia richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={(_, testo) => fatto(testo)} />
+  {:else if foglio?.tipo === 'attesa'}
+    <FoglioAttesa {campagna} richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={(r, finoAl) => fatto(testoEsitoAttesa(`${r.nome} ${r.cognome}`, finoAl))} />
   {:else if foglio?.tipo === 'nota'}
     <FoglioNota richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={() => fatto('Nota aggiunta.')} />
   {/if}

@@ -47,11 +47,13 @@
   import Campagne from './routes/Campagne.svelte';
   import Riconferme from './routes/Riconferme.svelte';
   import Assegnazione from './routes/Assegnazione.svelte';
+  import Scorrimento from './routes/Scorrimento.svelte';
   import Graduatoria from './routes/Graduatoria.svelte';
   import CriteriCampagna from './routes/CriteriCampagna.svelte';
   import ImpostazioniCampagne from './routes/ImpostazioniCampagne.svelte';
   import { leggiIndirizzoCampagne } from './lib/campagne';
   import { leggiIndirizzoAssegnazione } from './lib/assegnazione';
+  import { leggiIndirizzoScorrimento } from './lib/scorrimentoCampagna';
   import { leggiIndirizzoGraduatoria } from './lib/graduatoria';
   import Livelli from './routes/Livelli.svelte';
   import Scadenze from './routes/Scadenze.svelte';
@@ -179,6 +181,7 @@
   let indirizzoGraduatoria = $state(leggiIndirizzoGraduatoria(location.hash));
   /** `#/campagne/<id>/assegnazione?…` (fase 3): la griglia di assegnazione. */
   let indirizzoAssegnazione = $state(leggiIndirizzoAssegnazione(location.hash));
+  let indirizzoScorrimento = $state(leggiIndirizzoScorrimento(location.hash));
   // Il telefono come lettore NFC di un PC: pagina a sé, senza accesso (ADR 0017)
   let paginaLettore = $state(location.hash.startsWith('#/lettore'));
   let daApprovare = $state(0);
@@ -228,6 +231,7 @@
       indirizzoCampagne = leggiIndirizzoCampagne(location.hash);
       indirizzoGraduatoria = leggiIndirizzoGraduatoria(location.hash);
       indirizzoAssegnazione = leggiIndirizzoAssegnazione(location.hash);
+      indirizzoScorrimento = leggiIndirizzoScorrimento(location.hash);
       paginaLettore = location.hash.startsWith('#/lettore');
     };
     window.addEventListener('hashchange', f);
@@ -428,7 +432,7 @@
     {:else if corrente.id === 'regole'}<Regole />
     {:else if corrente.id === 'scadenze'}<Scadenze />
     {:else if corrente.id === 'attesa'}<ListaAttesa />
-    {:else if corrente.id === 'campagne'}{#if indirizzoAssegnazione}<Assegnazione />{:else if indirizzoGraduatoria?.pagina === 'graduatoria'}<Graduatoria />{:else if indirizzoGraduatoria?.pagina === 'criteri'}<CriteriCampagna />{:else if indirizzoCampagne.id && indirizzoCampagne.riconferme}<Riconferme />{:else}<Campagne />{/if}
+    {:else if corrente.id === 'campagne'}{#if indirizzoScorrimento}<Scorrimento />{:else if indirizzoAssegnazione}<Assegnazione />{:else if indirizzoGraduatoria?.pagina === 'graduatoria'}<Graduatoria />{:else if indirizzoGraduatoria?.pagina === 'criteri'}<CriteriCampagna />{:else if indirizzoCampagne.id && indirizzoCampagne.riconferme}<Riconferme />{:else}<Campagne />{/if}
     {:else if corrente.id === 'campagne-impostazioni'}<ImpostazioniCampagne />
     {:else if corrente.id === 'societa'}<Societa />
     {:else if corrente.id === 'calendario'}<Calendario />

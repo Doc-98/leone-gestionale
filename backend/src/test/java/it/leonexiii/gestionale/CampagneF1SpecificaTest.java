@@ -494,9 +494,10 @@ class CampagneF1SpecificaTest extends ProvaApi {
         assertThat(statoUltimaProposta(accettata)).isEqualTo("RITIRATA");
         assertThat(statoUltimaProposta(daProporre)).isEqualTo("RITIRATA");
         // ISCRITTA e ANNULLATA non si annullano
+        // (fase 4: l'iscritta con abbonamento si chiude con la rinuncia con recesso, non con l'annullo)
         for (String id : List.of(iscritta, daProporre)) {
             Foto prima = foto(id);
-            assertErrore(annullaR(id, null), 409, "STATO_NON_VALIDO");
+            assertErrore(annullaR(id, null), 409, id.equals(iscritta) ? "SERVE_RECESSO" : "STATO_NON_VALIDO");
             assertThat(foto(id)).isEqualTo(prima);
         }
         assertThat(mappa(campagnaGet(sc.camp).get("contatori"))).containsEntry("annullate", 4).containsEntry("iscritte", 1);

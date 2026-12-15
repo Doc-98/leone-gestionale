@@ -36,10 +36,12 @@ class RichiesteCampagneService {
     private final Persone persone;
     private final Clienti clienti;
     private final GraduatoriaService graduatoria;
+    private final AccontoCampagne acconto;
 
     RichiesteCampagneService(Contesto ctx, RichiesteCampagnaRepository richieste, PropostaRepository proposte, RichiestaEventoRepository eventi, CampagnaRepository campagne,
-                     Iscrizioni iscrizioni, Persone persone, Clienti clienti, GraduatoriaService graduatoria) {
+                     Iscrizioni iscrizioni, Persone persone, Clienti clienti, GraduatoriaService graduatoria, AccontoCampagne acconto) {
         this.graduatoria = graduatoria;
+        this.acconto = acconto;
         this.ctx = ctx;
         this.richieste = richieste;
         this.proposte = proposte;
@@ -195,7 +197,14 @@ class RichiesteCampagneService {
             p == null ? "?" : p.cognome(), eta, r.getDaCorsoId(), da == null ? null : da.nome(), r.getCorsoId(), cor == null ? "?" : cor.nome(), r.getEsitoUsato(),
             r.getVolte(), turno, scadeIl, scadutaDa, corrente == null ? null : corrente.getAvvisataIl(), corrente == null ? null : corrente.getAvvisataCome(),
             k.conEmail().contains(r.getPersonaId()), gruppo, r.isTardiva(), ult == null ? null : new Dto.UltimoEvento(ult.getTipo(), ult.getRegistratoIl()),
-            r.getCodice(), posizione(k, r));
+            r.getCodice(), posizione(k, r), accontoDi(c, r, pp.isEmpty() ? null : pp.getFirst()), r.getSaltataIl(), r.getAspettaFinoAl());
+    }
+
+    /** L'acconto della conferma: importo della campagna, scadenza della proposta e a che punto è il pagamento; vuoto se la richiesta non ne ha uno. */
+    private Dto.Acconto accontoDi(Campagna c, Richiesta r, Proposta p) {
+        if (r.getAbbonamentoId() == null || c.getAccontoImporto() == null) return null;
+        if (r.getStato() != StatoRichiesta.ACCETTATA && !(r.getStato() == StatoRichiesta.ISCRITTA && c.isAcconto())) return null;
+        return new Dto.Acconto(c.getAccontoImporto(), p == null ? null : p.getScadeIl(), acconto.stato(r));
     }
 
     private static Integer posizione(Carico k, Richiesta r) {
@@ -246,7 +255,8 @@ class RichiesteCampagneService {
             r.getIscrizioneId(), r.getAbbonamentoId(), r.getMotivoAnnullo(), azioni(u, c, r, corrente, k.oggi(), k.finestre().get(c.getId())),
             r.getCodice(), r.getArrivataIl(), r.getCanale(), r.isQualsiasiTurno(), categoria, b.posizione(),
             calcolo == null ? null : calcolo.esito().righe().size(), se, stesso, gruppi, esclusi, r.getDaRichiestaId(), verso,
-            daR == null ? null : new Dto.RichiestaCollegata(daR.getId(), daR.getCodice()), versoR == null ? null : new Dto.RichiestaCollegata(versoR.getId(), versoR.getCodice()));
+            daR == null ? null : new Dto.RichiestaCollegata(daR.getId(), daR.getCodice()), versoR == null ? null : new Dto.RichiestaCollegata(versoR.getId(), versoR.getCodice()),
+            b.acconto(), b.saltataIl(), b.aspettaFinoAl());
     }
 
     private Dto.PropostaDto propostaDto(Proposta p, Map<UUID, Contesto.TurnoPosti> turni, Iscrizioni.Turno rif, Richiesta r) {
@@ -270,11 +280,14 @@ class RichiesteCampagneService {
         boolean entroChiusura = !Graduatoria.dopoChiusura(r.getArrivataIl(), c.getChiusuraPrecedenze());
         return new Dto.AzioniRichiesta(inCorso && s == StatoRichiesta.DA_PROPORRE, inCorso && (s == StatoRichiesta.DA_PROPORRE || s == StatoRichiesta.PROPOSTA),
             rispondi, inCorso && s == StatoRichiesta.ACCETTATA, inCorso && s == StatoRichiesta.SCADUTA, scadutaDaSegnare, inCorso && s == StatoRichiesta.DA_PROPORRE,
-            iscr && c.getStato() != StatoCampagna.CHIUSA && s != StatoRichiesta.ISCRITTA && s != StatoRichiesta.ANNULLATA, iscr && c.getStato() != StatoCampagna.CHIUSA,
+            iscr && c.getStato() != StatoCampagna.CHIUSA && s != StatoRichiesta.ISCRITTA && s != StatoRichiesta.ANNULLATA && !RinunciaService.serveRecesso(r), iscr && c.getStato() != StatoCampagna.CHIUSA,
             inCorso && nuova && s == StatoRichiesta.IN_GRADUATORIA,
             inCorso && nuova && (s == StatoRichiesta.IN_GRADUATORIA || s == StatoRichiesta.PROPOSTA || s == StatoRichiesta.SCADUTA),
             camp && c.getStato() != StatoCampagna.CHIUSA && nuova && s != StatoRichiesta.ANNULLATA && entroChiusura,
             inCorso && r.getTipo() == TipoRichiesta.RICONFERMA && s == StatoRichiesta.SCADUTA,
-            iscr && nuova && s != StatoRichiesta.ANNULLATA);
+            iscr && nuova && s != StatoRichiesta.ANNULLATA,
+            inCorso && RinunciaService.serveRecesso(r),
+            inCorso && nuova && (s == StatoRichiesta.IN_GRADUATORIA || s == StatoRichiesta.SCADUTA),
+            inCorso && nuova && s == StatoRichiesta.IN_GRADUATORIA);
     }
 }

@@ -53,7 +53,7 @@ class AnnullamentiClienti implements FonteAnnullamenti {
                 ? "Carnet di " + a.getIngressi() + " ingressi" + (corso == null ? "" : " · " + corso)
                 : "Abbonamento " + (corso == null ? "a un corso" : corso) + ", " + a.getVolteASettimana() + (a.getVolteASettimana() == 1 ? " volta" : " volte") + " a settimana";
             out.add(new RigaAnnullo(a.getId(), a.getAnnullatoIl(), a.getAnnullatoDa(), TipoAnnullo.ABBONAMENTO, cosa + ", dal " + GIORNO.format(a.getDal()), a.getImporto(),
-                a.getPersonaId(), a.getMotivoVoce(), a.getMotivoTesto(), false, null, null));
+                a.getPersonaId(), a.getMotivoVoce(), a.getMotivoTesto(), a.isAnnulloAutomatico(), null, null));
         }
         for (Tesseramento t : tesseramenti.findByAnnullatoIlGreaterThanEqualAndAnnullatoIlLessThan(dal, al))
             out.add(new RigaAnnullo(t.getId(), t.getAnnullatoIl(), t.getAnnullatoDa(), TipoAnnullo.TESSERAMENTO, "Tesseramento " + t.getStagione(), t.getImporto(),

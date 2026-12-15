@@ -29,6 +29,21 @@ class AmbienteDiProva {
         return new CasellaFinta();
     }
 
+    @Bean
+    RateCatturate rateCatturate() {
+        return new RateCatturate();
+    }
+
+    /** Le rate pagate del tutto (evento di {@code pagamenti.Pagamenti}) che i test possono controllare. */
+    static final class RateCatturate {
+        final List<it.leonexiii.gestionale.pagamenti.Pagamenti.RataPagata> viste = new CopyOnWriteArrayList<>();
+
+        @org.springframework.context.event.EventListener
+        void rata(it.leonexiii.gestionale.pagamenti.Pagamenti.RataPagata e) {
+            viste.add(e);
+        }
+    }
+
     /** L'ora vera, finché un test non la ferma su un momento preciso (ora di Roma). */
     static final class OrologioDiProva extends Clock {
         private volatile Instant fermo;

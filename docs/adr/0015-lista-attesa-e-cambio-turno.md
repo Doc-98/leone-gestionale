@@ -45,3 +45,17 @@ passaggio a un altro corso) oggi sono due operazioni a mano: ritiro e nuova iscr
   chi l'ha fatta; la pagina mostra le ultime.
 - La pagina ha due viste a scelta (interruttore in alto, ricordato per account): «Posti da assegnare» e «Persone in
   attesa». Gli avvisi restano decisi dalla segreteria: nessun invio automatico.
+
+**Aggiornamento (dicembre 2026): voci che vengono da una campagna (ADR 0026, fase 4).**
+
+- Una voce può venire da una **campagna di iscrizione**: ricorda l'id della richiesta (senza chiave esterna: la lista
+  d'attesa non dipende dalle campagne), il **codice di domanda**, la posizione in graduatoria al momento del passaggio
+  e «**aspetta fino al**» (facoltativo). La pagina mostra il codice e «fino al gg/mm» con il segno «Campagna».
+- **Ordine** di una lista: prima i passaggi di livello; poi le voci da campagna, per posizione in graduatoria e poi per
+  data di aggiunta; poi le altre per data di aggiunta. Chi arriva dalla campagna passa davanti a chi era in lista
+  senza campagna (decisione del 14/12/2026).
+- **Uscita alla data**: il giorno dopo «fino al» un lavoro pianificato (dopo la mezzanotte, Europe/Rome, e all'avvio)
+  chiude la voce con lo stato **uscita** e una riga nello storico senza autore; ripeterlo non cambia niente. Una voce
+  senza «fino al» non esce da sola. La richiesta della campagna resta «in attesa». Chi è già in lista per quel turno non
+  si duplica: la voce prende codice, posizione e data.
+- Avvisi, iscrizione dalla lista e rinuncia non cambiano.

@@ -94,3 +94,35 @@ describe('Impostazioni › Campagne di iscrizione', () => {
     expect(criteri.every((k: any) => k.tipo !== 'GRUPPO' || k.gruppoId)).toBe(true);
   });
 });
+
+describe('Impostazioni › Campagne · acconto e testo «turno non scelto» (fase 4)', () => {
+  it('l\'acconto: spento di base; acceso chiede l\'importo (maggiore di zero) e lo salva', async () => {
+    render(ImpostazioniCampagne);
+    const sez = await screen.findByRole('region', { name: 'Acconto per confermare' });
+    expect(within(sez).getByRole('switch', { name: /Si conferma pagando un acconto/ })).toHaveAttribute('aria-checked', 'false');
+    expect(within(sez).queryByLabelText('Importo dell\'acconto')).toBeNull();
+    await userEvent.click(within(sez).getByRole('switch', { name: /Si conferma pagando un acconto/ }));
+    expect(screen.getByRole('button', { name: 'Salva' })).toBeDisabled();
+    await userEvent.type(within(sez).getByLabelText('Importo dell\'acconto'), '50');
+    await userEvent.click(screen.getByRole('button', { name: 'Salva' }));
+    await waitFor(() => expect(rete.chiamate.filter((c) => c.metodo === 'PUT')).toHaveLength(1));
+    expect(rete.chiamate.find((c) => c.metodo === 'PUT')!.corpo).toMatchObject({ acconto: true, accontoImporto: 50 });
+  });
+
+  it('il quinto testo compare solo se il server lo manda e senza {motivo} non si salva', async () => {
+    rete.scrivi('GET /api/impostazioni/campagne', () => ({ ...impostazioni(), testi: { ...impostazioni().testi, scorrimentoNonScelto: { oggetto: 'Un posto per {nome}', testo: 'Buongiorno {nome}.\n{motivo}' } } }));
+    render(ImpostazioniCampagne);
+    const testo5 = await screen.findByLabelText('Testo: Scorrimento su un turno non scelto');
+    expect(screen.getByText(/Segnaposto: .*\{codice\} \{motivo\}/)).toBeTruthy();
+    await userEvent.clear(testo5);
+    await userEvent.type(testo5, 'Buongiorno senza il motivo');
+    expect(screen.getByRole('alert')).toHaveTextContent('Nel testo serve {motivo}');
+    expect(screen.getByRole('button', { name: 'Salva' })).toBeDisabled();
+  });
+
+  it('senza il quinto testo (server vecchio) la pagina è quella di prima', async () => {
+    render(ImpostazioniCampagne);
+    await screen.findByRole('region', { name: 'Testi delle email' });
+    expect(screen.queryByLabelText('Testo: Scorrimento su un turno non scelto')).toBeNull();
+  });
+});

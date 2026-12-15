@@ -32,7 +32,7 @@ public class Frequenze {
 
     /** Un turno in cui la persona è in lista d'attesa, con la posizione e i posti liberi oggi (null se senza limite). */
     public record InAttesa(UUID attesaId, UUID lezioneId, UUID corsoId, String corso, int giornoSettimana, LocalTime inizio, LocalTime fine,
-                           java.time.Instant aggiuntaIl, int posizione, Integer liberi) {}
+                           java.time.Instant aggiuntaIl, int posizione, Integer liberi, LocalDate finoAl) {}
 
     private final IscrizioneRepository iscrizioni;
     private final LezioneRepository lezioni;
@@ -51,7 +51,7 @@ public class Frequenze {
     @Transactional(readOnly = true)
     public List<InAttesa> attesaDi(UUID personaId) {
         return attesa.attesaDi(personaId).stream().map(a -> new InAttesa(a.id(), a.lezioneId(), a.corsoId(), a.corso(), a.giornoSettimana(), a.inizio(),
-            a.fine(), a.aggiuntaIl(), a.posizione(), a.liberi())).toList();
+            a.fine(), a.aggiuntaIl(), a.posizione(), a.liberi(), a.finoAl())).toList();
     }
 
     /** Le iscrizioni ancora attive alla data o che iniziano dopo. */

@@ -37,9 +37,18 @@ class CampagneController {
     private final GraduatoriaService graduatoria;
     private final RicevutaDomandaService ricevute;
     private final AssegnazioneService assegnazione;
+    private final ScorrimentoService scorrimento;
+    private final AttesaCampagneService attesa;
+    private final RinunciaService rinuncia;
+    private final ChiusuraService chiusura;
 
     CampagneController(CampagneService campagne, RiconfermeService riconferme, RichiesteCampagneService richieste, AzioniService azioni,
-                       NuoveRichiesteService nuove, GraduatoriaService graduatoria, RicevutaDomandaService ricevute, AssegnazioneService assegnazione) {
+                       NuoveRichiesteService nuove, GraduatoriaService graduatoria, RicevutaDomandaService ricevute, AssegnazioneService assegnazione,
+                       ScorrimentoService scorrimento, AttesaCampagneService attesa, RinunciaService rinuncia, ChiusuraService chiusura) {
+        this.scorrimento = scorrimento;
+        this.attesa = attesa;
+        this.rinuncia = rinuncia;
+        this.chiusura = chiusura;
         this.assegnazione = assegnazione;
         this.nuove = nuove;
         this.graduatoria = graduatoria;
@@ -267,5 +276,56 @@ class CampagneController {
     @PutMapping("/campagne/{id}/turni/{lezioneId}/posti")
     Dto.Assegnazione postiDelTurno(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @PathVariable UUID lezioneId, @RequestBody Dto.PostiTurnoInput in) {
         return assegnazione.posti(u, id, lezioneId, in);
+    }
+
+    // ── Fase 4: scorrimento, attesa, rinuncia con recesso, chiusura ─────────
+
+    @GetMapping("/campagne/{id}/scorrimento")
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'ISCRIZIONI', 'CAMPAGNE')")
+    Dto.Scorrimento scorrimento(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestParam(required = false) UUID corso, @RequestParam(required = false) UUID richiesta) {
+        return scorrimento.leggi(u, id, corso, richiesta);
+    }
+
+    @PostMapping("/campagne/richieste/{id}/scorrimento/anteprima")
+    Dto.AnteprimaScorrimento anteprimaScorrimento(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.AnteprimaScorrimentoInput in) {
+        return scorrimento.anteprima(u, id, in);
+    }
+
+    @PostMapping("/campagne/richieste/{id}/scorrimento")
+    Dto.EsitoScorrimento proponiScorrimento(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.ProponiScorrimento in) {
+        return scorrimento.proponi(u, id, in);
+    }
+
+    @PostMapping("/campagne/richieste/{id}/salta")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void salta(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody(required = false) Dto.SaltaInput in) {
+        scorrimento.salta(u, id, in);
+    }
+
+    @PostMapping("/campagne/richieste/{id}/attesa")
+    Dto.Richiesta mettiInAttesa(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.AttesaInput in) {
+        return attesa.mettiInAttesa(u, id, in);
+    }
+
+    @GetMapping("/campagne/richieste/{id}/rinuncia/anteprima")
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'ISCRIZIONI', 'CAMPAGNE')")
+    Dto.AnteprimaRinuncia anteprimaRinuncia(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestParam(required = false) java.time.LocalDate giorno) {
+        return rinuncia.anteprima(u, id, giorno);
+    }
+
+    @PostMapping("/campagne/richieste/{id}/rinuncia")
+    Dto.Richiesta rinunciaConRimborso(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.RinunciaInput in) {
+        return rinuncia.rinuncia(u, id, in);
+    }
+
+    @GetMapping("/campagne/{id}/chiusura/anteprima")
+    @PreAuthorize("@autorizzazioni.ha(authentication, 'ISCRIZIONI', 'CAMPAGNE')")
+    Dto.AnteprimaChiusura anteprimaChiusura(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
+        return chiusura.anteprima(u, id);
+    }
+
+    @PostMapping("/campagne/{id}/chiudi")
+    Dto.Campagna chiudi(@AuthenticationPrincipal Utente u, @PathVariable UUID id, @RequestBody Dto.ChiudiInput in) {
+        return chiusura.chiudi(u, id, in);
     }
 }

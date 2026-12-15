@@ -78,10 +78,10 @@ class RegoleCampagneTest {
         assertThat(StatoRichiesta.DA_PROPORRE.puoPassareA(StatoRichiesta.PROPOSTA)).isTrue();
         assertThat(StatoRichiesta.PROPOSTA.puoPassareA(StatoRichiesta.SCADUTA)).isTrue();
         assertThat(StatoRichiesta.SCADUTA.puoPassareA(StatoRichiesta.PROPOSTA)).isTrue(); // ripristino
-        assertThat(StatoRichiesta.ACCETTATA.puoPassareA(StatoRichiesta.SCADUTA)).isFalse();
+        assertThat(StatoRichiesta.ACCETTATA.puoPassareA(StatoRichiesta.SCADUTA)).isTrue(); // acconto non pagato (fase 4)
         assertThat(StatoRichiesta.RINUNCIATA.successivi()).containsExactly(StatoRichiesta.ANNULLATA);
-        // da iscritta e da annullata non si va più da nessuna parte
-        assertThat(StatoRichiesta.ISCRITTA.successivi()).isEmpty();
+        // da iscritta si va solo alla rinuncia con recesso (fase 4); da annullata da nessuna parte
+        assertThat(StatoRichiesta.ISCRITTA.successivi()).containsExactly(StatoRichiesta.RINUNCIATA);
         assertThat(StatoRichiesta.ANNULLATA.successivi()).isEmpty();
         // tutto si annulla, tranne ciò che è già finito
         for (StatoRichiesta s : StatoRichiesta.values())
@@ -117,7 +117,7 @@ class RegoleCampagneTest {
 
     @Test
     void unPassaggioNonAmmessoDa409ConMessaggioADueRighe() {
-        assertThatThrownBy(() -> StatoRichiesta.ISCRITTA.controllaPassaggio(StatoRichiesta.RINUNCIATA, "registrare la rinuncia"))
+        assertThatThrownBy(() -> StatoRichiesta.ISCRITTA.controllaPassaggio(StatoRichiesta.PROPOSTA, "registrare la rinuncia"))
             .isInstanceOf(Conflitto.class)
             .satisfies(e -> {
                 String[] righe = e.getMessage().split("\n");

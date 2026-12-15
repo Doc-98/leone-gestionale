@@ -11,7 +11,7 @@
   import { api, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../../lib/api';
   import { quanti as nQuanti } from '../../lib/plurali';
   import {
-    azionePersona, eta, FILTRI_PERSONE, nelFiltro, ordinaPersone, personeInAttesa, personeSelezionate, postiDaAssegnare, principale, quandoTurnoBreve, statoPersona, statoVoce,
+    azionePersona, eta, FILTRI_PERSONE, nelFiltro, ordinaPersone, personeInAttesa, personeSelezionate, postiDaAssegnare, principale, quandoTurnoBreve, rigaDaCampagna, statoPersona, statoVoce,
     type AzioniAttesa, type FiltroPersone, type PersonaInAttesa,
   } from '../../lib/attesa';
   import { colore } from '../../lib/piano';
@@ -190,6 +190,7 @@
             <span class="cn"><b>{t.turno.corso}</b><span class="muted ora">{quandoTurnoBreve(t.turno)}</span></span>
           </span>
           <span class="pos" class:posto={t.tocca}>{t.tocca ? `${t.voce.posizione}° · c'è posto` : `${t.voce.posizione}° di ${t.di}`}</span>
+          {#if rigaDaCampagna(t.voce)}<span class="pos" data-testid="da-campagna">{rigaDaCampagna(t.voce)}</span>{/if}
         </span>
         {#if p.turni.length > 1}
           <!-- più turni: ognuno ha il suo menu (al massimo sette voci per menu) -->

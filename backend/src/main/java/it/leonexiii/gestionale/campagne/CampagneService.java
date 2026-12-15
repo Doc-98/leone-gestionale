@@ -8,6 +8,7 @@ import it.leonexiii.gestionale.identita.Persone;
 import it.leonexiii.gestionale.identita.Utente;
 import it.leonexiii.gestionale.pianovasca.Iscrizioni;
 import it.leonexiii.gestionale.societa.Societa;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -42,11 +43,14 @@ class CampagneService {
     private final Autorizzazioni autorizzazioni;
     private final Clock orologio;
     private final GraduatoriaService graduatoria;
+    private final ScorrimentoService scorrimento;
 
     CampagneService(Contesto ctx, CampagnaRepository campagne, CriterioGraduatoriaRepository criteri, CriterioPredefinitoRepository criteriPredefiniti,
                     ImpostazioniCampagneService impostazioni, RichiesteCampagnaRepository richieste, PropostaRepository proposte, RiconfermeService riconferme,
-                    Iscrizioni iscrizioni, Societa societa, Persone persone, Clienti clienti, Autorizzazioni autorizzazioni, Clock orologio, GraduatoriaService graduatoria) {
+                    Iscrizioni iscrizioni, Societa societa, Persone persone, Clienti clienti, Autorizzazioni autorizzazioni, Clock orologio, GraduatoriaService graduatoria,
+                    ScorrimentoService scorrimento) {
         this.graduatoria = graduatoria;
+        this.scorrimento = scorrimento;
         this.ctx = ctx;
         this.campagne = campagne;
         this.criteri = criteri;
@@ -131,7 +135,7 @@ class CampagneService {
             n.getOrDefault(StatoRichiesta.ISCRITTA, 0), n.getOrDefault(StatoRichiesta.SCADUTA, 0), n.getOrDefault(StatoRichiesta.RINUNCIATA, 0));
     }
 
-    private Dto.Campagna completa(Utente u, Campagna c) {
+    Dto.Campagna completa(Utente u, Campagna c) {
         Contesto.Finestra f = ctx.finestra(c);
         Dto.CampagnaBreve b = breve(c);
         List<Dto.Criterio> cr = criteri.findByCampagnaIdOrderByPosizione(c.getId()).stream().map(x -> new Dto.Criterio(x.getTipo(), x.getGruppoId(), x.getGruppoNome())).toList();
@@ -150,11 +154,12 @@ class CampagneService {
             campagneP && c.getStato() == StatoCampagna.BOZZA && (!conRiconferme || iscr),
             campagneP && c.getStato() != StatoCampagna.CHIUSA && !f.iniziata() && (c.getStato() == StatoCampagna.BOZZA || iscr),
             iscr && c.getStato() == StatoCampagna.APERTA, iscr && c.getStato() == StatoCampagna.APERTA,
-            campagneP && c.getStato() != StatoCampagna.CHIUSA && !b.criteriBloccati(), iscr && c.getStato() == StatoCampagna.APERTA);
+            campagneP && c.getStato() != StatoCampagna.CHIUSA && !b.criteriBloccati(), iscr && c.getStato() == StatoCampagna.APERTA,
+            iscr && c.getStato() == StatoCampagna.APERTA && scorrimento.qualcunoInCoda(c, f), campagneP && c.getStato() == StatoCampagna.APERTA);
         return new Dto.Campagna(b.id(), b.nome(), b.impiantoId(), b.stagioneId(), b.periodoId(), b.periodoNome(), b.dal(), b.al(), b.stato(), b.apertaIl(), b.chiusaIl(),
             b.contatori(), b.contatoriNuove(), b.precedenzeFotografateIl(), b.criteriBloccati(), f.stagione().nome(), c.getDataRiferimento(), c.getDurataRiconferma(), c.getDurataNuova(), c.getDurataScorrimento(), c.isScadenzaAutomatica(),
             c.getRifiutoTurno(), c.isFratelliStessoTurno(), c.getPrefisso(), c.getRaccoltaDal(), c.getChiusuraPrecedenze(), cr, righeCorsi(c, f),
-            prossima, prossima == null ? 0 : scadenze.get(prossima), azioni);
+            prossima, prossima == null ? 0 : scadenze.get(prossima), azioni, c.isAcconto(), c.getAccontoImporto());
     }
 
     private List<Dto.RigaCorso> righeCorsi(Campagna c, Contesto.Finestra f) {
@@ -203,6 +208,8 @@ class CampagneService {
             durata(in.durataScorrimento(), i.getDurataScorrimento(), "dello scorrimento"), in.scadenzaAutomatica() != null ? in.scadenzaAutomatica() : i.isScadenzaAutomatica(),
             in.rifiutoTurno() != null ? ImpostazioniCampagneService.rifiuto(in.rifiutoTurno()) : i.getRifiutoTurno(),
             in.fratelliStessoTurno() != null ? in.fratelliStessoTurno() : i.isFratelliStessoTurno(), prefisso);
+        boolean acconto = in.acconto() != null ? in.acconto() : i.isAcconto();
+        c.acconto(acconto, acconto ? ImpostazioniCampagneService.validaAcconto(in.acconto() != null || in.accontoImporto() != null ? in.accontoImporto() : i.getAccontoImporto()) : null);
         c.getCorsi().addAll(new LinkedHashSet<>(in.corsi()));
         c = campagne.saveAndFlush(c);
         for (CriterioPredefinito p : criteriPredefiniti.findAllByOrderByPosizione()) criteri.save(new CriterioGraduatoria(c.getId(), p));
@@ -239,6 +246,9 @@ class CampagneService {
             in.rifiutoTurno() != null ? ImpostazioniCampagneService.rifiuto(in.rifiutoTurno()) : c.getRifiutoTurno(),
             in.fratelliStessoTurno() != null ? in.fratelliStessoTurno() : c.isFratelliStessoTurno(),
             in.prefisso() != null ? ImpostazioniCampagneService.prefisso(in.prefisso()) : c.getPrefisso());
+        // l'acconto vale per le conferme da qui in poi; vuoto = com'era
+        boolean acconto = in.acconto() != null ? in.acconto() : c.isAcconto();
+        c.acconto(acconto, acconto ? ImpostazioniCampagneService.validaAcconto(in.acconto() != null || in.accontoImporto() != null ? in.accontoImporto() : c.getAccontoImporto()) : null);
         c.getCorsi().retainAll(nuovi);
         c.getCorsi().addAll(nuovi);
         if (!bozza && !aggiunti.isEmpty()) controllaAltreCampagne(c, aggiunti);

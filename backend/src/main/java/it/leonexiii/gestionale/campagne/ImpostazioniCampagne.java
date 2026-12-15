@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 
 /** Le impostazioni delle campagne della società (una riga sola): i valori di partenza di ogni campagna nuova (ADR 0026, §13). */
 @Entity
@@ -41,6 +42,14 @@ class ImpostazioniCampagne {
     private String scorrimentoOggetto;
     @Column(name = "scorrimento_testo", nullable = false)
     private String scorrimentoTesto;
+    @Column(name = "scorrimento_altro_oggetto", nullable = false)
+    private String scorrimentoAltroOggetto;
+    @Column(name = "scorrimento_altro_testo", nullable = false)
+    private String scorrimentoAltroTesto;
+    @Column(nullable = false)
+    private boolean acconto;
+    @Column(name = "acconto_importo")
+    private BigDecimal accontoImporto;
     @Column(name = "scadenza_oggetto", nullable = false)
     private String scadenzaOggetto;
     @Column(name = "scadenza_testo", nullable = false)
@@ -67,6 +76,17 @@ class ImpostazioniCampagne {
         this.scadenzaTesto = scadenzaT[1];
     }
 
+    /** Il testo dello scorrimento su un turno non scelto e l'acconto: si cambiano a parte, perché le richieste di prima non li mandano. */
+    void scorrimentoNonScelto(String[] t) {
+        this.scorrimentoAltroOggetto = t[0];
+        this.scorrimentoAltroTesto = t[1];
+    }
+
+    void acconto(boolean acceso, BigDecimal importo) {
+        this.acconto = acceso;
+        this.accontoImporto = acceso ? importo : null;
+    }
+
     int getDurataRiconferma() { return durataRiconferma; }
     int getDurataNuova() { return durataNuova; }
     int getDurataScorrimento() { return durataScorrimento; }
@@ -77,5 +97,8 @@ class ImpostazioniCampagne {
     String[] riconferma() { return new String[] {riconfermaOggetto, riconfermaTesto}; }
     String[] proposta() { return new String[] {propostaOggetto, propostaTesto}; }
     String[] scorrimento() { return new String[] {scorrimentoOggetto, scorrimentoTesto}; }
+    String[] scorrimentoNonScelto() { return new String[] {scorrimentoAltroOggetto, scorrimentoAltroTesto}; }
+    boolean isAcconto() { return acconto; }
+    BigDecimal getAccontoImporto() { return accontoImporto; }
     String[] scadenza() { return new String[] {scadenzaOggetto, scadenzaTesto}; }
 }
