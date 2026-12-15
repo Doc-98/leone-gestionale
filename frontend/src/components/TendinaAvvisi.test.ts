@@ -43,6 +43,17 @@ describe('TendinaAvvisi', () => {
     expect(screen.queryByText('Già letti')).toBeNull();
   });
 
+  it('stato vuoto completo, anche nella vista del telefono: nessun riquadro, nessun avviso, nessun «Già letti»', async () => {
+    elenco = { daLeggere: [], altriDaLeggere: 0, giaLetti: [] };
+    avvisiStato.riepilogo = riepilogo({ daLeggere: 0, daFare: [{ codice: 'CASSA', etichetta: 'Cassa', numero: 0, sezione: 'incassi', azione: 'Vai alla cassa' }] });
+    render(TendinaAvvisi, { vista: true });
+    await waitFor(() => expect(screen.getByText('Nessun avviso.')).toBeTruthy());
+    expect(screen.getByText('Niente da gestire.')).toBeTruthy();
+    expect(screen.getByText('Da leggere')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText('Già letti')).toBeNull();
+  });
+
   it('mostra i riquadri «Da fare» con il conto, gli avvisi da leggere e quelli già letti', async () => {
     elenco = { daLeggere: [av('r1'), av('r2')], altriDaLeggere: 3, giaLetti: [av('g1', { letto: true, titolo: 'La tua richiesta è stata approvata' })] };
     avvisiStato.riepilogo = riepilogo({ daFare: [{ codice: 'RICHIESTE_TURNI', etichetta: 'Richieste turni', numero: 3, sezione: 'approva', azione: 'Da gestire' }, { codice: 'CASSA', etichetta: 'Cassa', numero: 0, sezione: 'incassi', azione: 'Vai alla cassa' }] });

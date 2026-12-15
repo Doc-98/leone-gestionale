@@ -138,6 +138,25 @@ relative a oggi.
 Il turno libero, il turno della proposta di Viola e quello di Alba si scelgono dal piano vasca della tua installazione, quindi cambiano da un'installazione all'altra, non i casi.
 L'acconto resta spento nelle impostazioni demo.
 
+## Notifiche: la campanella dello staff (ADR 0039, fase 1)
+
+Dati in `V1037`. Le date sono relative a «adesso»: la demo si vede uguale ogni giorno. Accedi con `demo1234`.
+
+| Account | Cosa vedi nella campanella |
+|---|---|
+| `coordinatore@demo.leone` (Paolo Galli) | «Da fare» con le richieste dei turni; da leggere: i cambi orario e la sostituzione in cerca di un sostituto, il turno scoperto di domani sera (20:30–21:30); già letto: il passaggio di Sofia di ieri |
+| `segreteria@demo.leone` | «Da fare» con la cassa; da leggere: il passaggio di Sofia Marchetti sotto controllo (urgente, con il fumetto oro al banco) e «Cassa aperta da più di 14 ore» |
+| `staff@demo.leone` (Luca Bianchi) | «Marta Ricci ti propone uno scambio» da leggere, «La tua richiesta è stata approvata» già letta; niente «Da fare» |
+| `admin@demo.leone` | vede tutti gli avvisi a permesso |
+| `sara@`, `davide@` (solo turni) | stato vuoto: «Nessun avviso» e «Niente da gestire» |
+
+Come provare: sul computer la campanella sta accanto al marchio e apre una tendina (Esc la chiude); sotto i 1024 px è nella prima riga
+della barra di pagina e porta a `#/avvisi`. Aprire non segna niente: un avviso diventa letto al tocco sulla riga, che porta alla sua
+schermata. «Segna tutti come letti» azzera il numero. In `admin@demo.leone`, Impostazioni › Sistema › Notifiche: ogni tipo si
+spegne e si cambia il destinatario; «giorni» dei turni scoperti (1–14) e la conservazione. La demo apre la cassa principale «Segreteria» con una sessione di 20 ore fa (è `V1037` a farlo: i dati delle chiusure, `V1022`, arrivano solo a ieri). L'avviso dipende da
+«Avvisa se una cassa resta aperta» in Impostazioni › Cassa (di partenza 14 ore; 0 = mai): chiudi la cassa e l'avviso sparisce. Il turno
+scoperto sparisce se lo assegni. Per un nuovo passaggio sotto controllo scrivi `D0000001` al tornello: arriva un avviso nuovo e il fumetto al banco.
+
 ## Altri scenari della demo (scadenze, pagamenti, cassa, ricevute, servizi)
 
 - **Scadenze e promemoria** (ADR 0012, 0013): pagina «Scadenze» (certificati, abbonamenti, tesseramento mancante) e

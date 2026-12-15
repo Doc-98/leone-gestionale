@@ -99,6 +99,8 @@
 
 <style>
   .campana { text-decoration: none; color: var(--muted); }
+  /* su touch e sotto i 1024 px il pulsante è da 44 px a vista, come gli altri controlli della barra */
+  @media (max-width: 1023px), (pointer: coarse) { .campana { width: 44px; height: 44px; } }
   .campana:hover { color: var(--ink); }
   .campana[aria-expanded='true'], .campana.aperta { background: var(--cloro-soft); color: var(--cloro-ink); }
   .campana[aria-expanded='true'] :global(.ic), .campana.aperta :global(.ic) { color: var(--cloro); }

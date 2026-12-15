@@ -95,6 +95,8 @@
   .sez .lbl { white-space: nowrap; }
   .fare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); padding: 0 var(--space-16) var(--space-4); }
   .vista .fare { padding: 0; }
+  /* sul telefono un riquadro per riga: l'etichetta si legge intera */
+  @media (max-width: 479px) { .fare { grid-template-columns: minmax(0, 1fr); } }
   a.tile { text-decoration: none; }
   .vai { display: flex; align-items: center; gap: var(--space-4); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; overflow: hidden; }
   .vai :global(.ic) { width: 14px; height: 14px; }
@@ -109,8 +111,9 @@
   .av .q { width: 32px; height: 32px; border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--muted); display: grid; place-items: center; flex-shrink: 0; }
   .av .q :global(.ic) { width: 18px; height: 18px; }
   .av .t { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; flex: 1; }
-  .av .t b { font-weight: 600; font-size: var(--text-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .av .r2 { font-size: var(--text-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* titolo e testo sono contenuto: vanno a capo (al massimo due righe) invece di perdere la parte utile nei puntini */
+  .av .t b { font-weight: 600; font-size: var(--text-md); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .av .r2 { font-size: var(--text-sm); color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
   .av .r3 { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .av :global(.chev) { width: 18px; height: 18px; color: var(--chevron); align-self: center; }
   .av .pall { width: 8px; height: 8px; border-radius: 50%; background: var(--cloro); flex-shrink: 0; align-self: center; }

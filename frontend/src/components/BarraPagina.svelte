@@ -90,9 +90,9 @@
   .barra:not(.larga) { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: var(--space-4); }
   .alto { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-width: 0; min-height: 24px; margin-bottom: var(--space-8); } /* 4 + 8 = 12px: stacca il nome dal titolo e lascia all area da 44px dell avatar 10px liberi sotto */
   .societa { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dx { flex: 0 1 auto; max-width: 70%; min-width: 0; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-4); }
-  /* la campanella è da 40 px a vista: i margini negativi tengono la riga alta come prima (l'area di tocco da 44 resta) */
-  .camp { display: inline-flex; margin: calc(-1 * var(--space-8)) 0; flex-shrink: 0; }
+  .dx { flex: 0 1 auto; max-width: 70%; min-width: 0; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-12); }
+  /* la campanella è da 44 px a vista: i margini negativi tengono la riga alta come prima (l'area di tocco da 44 resta) */
+  .camp { display: inline-flex; margin: calc(-1 * var(--space-10)) 0; flex-shrink: 0; }
   .chi { flex: 0 1 auto; max-width: 100%; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-6); min-height: 24px; padding: 0 var(--space-4) 0 0;
     border: none; background: transparent; color: var(--muted); font: inherit; font-size: var(--text-xs); font-weight: 600; text-decoration: none; cursor: pointer; }
   .nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

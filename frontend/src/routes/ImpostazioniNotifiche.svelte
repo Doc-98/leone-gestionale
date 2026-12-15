@@ -119,6 +119,7 @@
   .corto { width: 90px; text-align: right; }
   .pagina :global(.riga-imp) { row-gap: var(--space-20); }
   .riga-imp.sotto { padding-top: 0; border-top: none; padding-left: var(--space-20); }
+  @media (max-width: 1023px), (pointer: coarse) { .pagina :global(.riga-imp > .ctl select.inp), .pagina :global(.riga-imp > .ctl .inp) { height: 44px; } }
   .nome { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .corta { display: flex; align-items: center; gap: var(--space-4); white-space: nowrap; min-width: 0; }
   .t-c { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

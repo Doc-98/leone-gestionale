@@ -3,6 +3,9 @@
 **Stato:** accettata il 15/12/2026. L'utente ha confermato le scelte D1–D6 come proposte qui sotto (raccomandazioni
 dell'architetto). Si consegna in fasi: fase 1 la campanella per lo staff, poi registro unico, modelli e avvisi alle famiglie.
 
+**Avanzamento.** Fase 1 applicata (V56, V1037): campanella dello staff con sei tipi di avviso, riga «Da fare», Impostazioni › Notifiche,
+vista `#/avvisi` su telefono e tablet. Il resto (registro unico, coda e riprova, consensi, modelli, comunicazioni alle famiglie) è da fare.
+
 **Contesto.**
 
 - Il modulo `notifiche` oggi è solo `Posta`: invio email sincrono, registro `email_inviata` (inviata, non inviata,
@@ -45,10 +48,10 @@ dell'architetto). Si consegna in fasi: fase 1 la campanella per lo staff, poi re
      modulo che li possiede (spariscono quando la cosa è fatta, non quando si legge). Il centro li mostra in una riga
      «Da fare» in cima, letti da un unico endpoint di riepilogo, così `App.svelte` non ha più due logiche scritte a mano.
    - **Niente doppioni:** ogni avviso ha una chiave (tipo + oggetto + giorno); la stessa chiave non crea un secondo avviso.
-   - **Aggiornamento:** interrogazione leggera del riepilogo (ogni 30 s; 15 s dove serve, come il tornello). Server
-     push (SSE) solo se servirà davvero.
+   - **Aggiornamento:** interrogazione leggera del riepilogo; il server dice ogni quanto richiederlo (`aggiornaTraSecondi`) e la
+     finestra nascosta non chiede. Server push (SSE) solo se servirà davvero. *(applicato: stessa interrogazione per il fumetto degli urgenti al banco)*
    - Ogni tipo di avviso si accende e si spegne in Impostazioni › Notifiche; il destinatario di partenza (il permesso) si
-     può cambiare.
+     può cambiare. *(applicato: elenco chiuso di permessi ammessi per tipo in `TipoAvviso`; servono `IMPOSTAZIONI`)*
 
 3. **Comunicazioni con registro unico, coda e riprova** (fase 2).
    - `Posta.invia` resta come porta d'ingresso per non toccare i moduli che la usano, ma dietro c'è un **canale**:
@@ -94,7 +97,7 @@ dell'architetto). Si consegna in fasi: fase 1 la campanella per lo staff, poi re
   `staff` (richieste da gestire) e `cassa`/`pagamenti` (avvisi della cassa), come `FonteAnnullamenti` (ADR 0031).
 - Prime sorgenti di avvisi (fase 1): `staff` (richiesta di cambio nuova → chi gestisce i turni; richiesta decisa → chi
   l'ha fatta; turno rimasto scoperto entro N giorni), `accessi` (passaggio di una persona sotto controllo → chi ha il
-  permesso, al posto dell'interrogazione propria di `Segnalazioni.svelte`), `cassa` (cassa aperta da troppo).
+  permesso, al posto dell'interrogazione propria di `Segnalazioni.svelte`, che ora è solo il fumetto al banco), `cassa` (cassa aperta da troppo).
   Dopo: `clienti` (scadenze del giorno, riassunto), `pianovasca` (posto libero in un turno con lista d'attesa),
   `campagne` (risposta arrivata, proposta scaduta).
 
@@ -102,13 +105,14 @@ dell'architetto). Si consegna in fasi: fase 1 la campanella per lo staff, poi re
 
 | Tabella | Contenuto |
 |---|---|
-| `avviso_staff` | id, tipo, categoria, chiave (unica), titolo, testo breve, collegamento (sezione + id), id della cosa a cui si riferisce, `per_permesso`, `ambito_impianto_id`, `per_persona_id`, autore escluso, creato_il, scade_il |
-| `avviso_staff_lettura` | avviso_id, account_id, letto_il (l'archiviazione arriva con la pagina completa, fase 2) |
-| `impostazione_avviso_staff` | tipo, acceso, permesso destinatario (da un elenco chiuso per tipo), giorni (dove serve) |
+| `avviso_staff` | id, tipo, categoria, chiave (unica), titolo, testo breve, luogo, collegamento (sezione + riferimento), id della cosa a cui si riferisce, `per_permesso`, `ambito_impianto_id`, `per_persona_id` (uno solo dei due permesso/persona), autore (escluso dal destinatario), creato_il, scade_il *(V56)* |
+| `avviso_staff_lettura` | avviso_id, account_id, letto_il (l'archiviazione arriva con la pagina completa, fase 2) *(V56)* |
+| `impostazione_avviso_staff` | tipo, acceso, permesso destinatario (da un elenco chiuso per tipo), giorni (solo `TURNO_SCOPERTO`) *(V56)* |
+| `impostazioni_avvisi_staff` | una riga: giorni di conservazione (7–365, di partenza 90) *(V56)* |
 | `email_inviata` (allargata) | + canale, tipo, categoria, origine_modulo, origine_id, tentativi, prossimo_tentativo; stati + `IN_CODA`, `SENZA_CONSENSO`, `A_VOCE` |
 | `modello_messaggio` (fase 3) | tipo, canale, oggetto, testo, attivo, modificato_da, modificato_il |
 
-Gli avvisi letti e scaduti si cancellano dopo un periodo impostabile (di partenza 90 giorni).
+Gli avvisi letti e scaduti si cancellano dopo un periodo impostabile (di partenza 90 giorni): `PuliziaAvvisi` ogni notte alle 3:20 e all'avvio.
 
 **Pensando all'app delle famiglie (ADR 0027, in pausa).** Il registro delle comunicazioni ha già il canale: il giorno
 dell'app si aggiungono il canale `APP` (posta in arrivo nell'app) e `PUSH`, e le preferenze per categoria

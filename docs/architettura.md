@@ -132,7 +132,7 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
 | `campagne` | Campagne di iscrizione: periodi, riconferme, richieste nuove con codice di domanda, graduatoria a categorie, griglia di assegnazione, proposte con scadenza, scorrimento «Posti liberati», rinuncia col recesso, acconto, chiusura (ADR 0026) |
 | `annullamenti` | Voci dei motivi d'annullamento (modificabili), limite di tempo per annullare un pagamento, elenco «Annullamenti» (ADR 0031) |
 | `accessi` | Braccialetti, ban, golden pass, regole del tornello (controlli indipendenti), passaggi |
-| `notifiche` | Invio delle email (SMTP) e registro di tutte le email |
+| `notifiche` | Invio delle email (SMTP) e registro di tutte le email; **avvisi dello staff** (la campanella: `Avvisi`, `AvvisiService`, `TipoAvviso`, impostazioni per tipo, pulizia notturna) (ADR 0039) |
 
 **Chi usa cosa, tra moduli** (nessun modulo legge le tabelle di un altro). Per eliminare una cosa che altri moduli usano, il servizio chiede a loro attraverso un'interfaccia pubblica, e i moduli che la usano la implementano (ADR 0029):
 
@@ -141,9 +141,12 @@ si applica lo stesso, e su un database nuovo i dati demo girano dopo le migrazio
 | `UsiStagione` | `societa` | `UsiStagioneListino` (`listino`: offerte e vendite), `UsiStagioneTesseramenti` (`clienti`), `UsiStagioneLivelli` (`pianovasca`) | `Societa.eliminaStagione` e `Societa.motivoBlocco` sanno cosa usa una stagione; l'ordine nel messaggio è dato da `@Order` |
 | `VenditeOfferte` | `listino` | `VenditeAbbonamenti` (`clienti`), `VenditeAddebiti` (`pagamenti`) | `Listino.elimina` e il campo `eliminabile` sanno quante volte è stata venduta un'offerta; ogni vendita si conta una volta |
 | `FonteAnnullamenti` | `annullamenti` | implementazioni in `pagamenti`, `ricevute` e `clienti` | l'elenco «Annullamenti» unisce le righe dei tre moduli senza leggere le loro tabelle (ADR 0031) |
+| `FonteDaFare` | `notifiche` | `RichiesteDaFare` (`staff`: richieste dei turni da gestire), `CassaDaFare` (`cassa`: chiusure da controllare e casse aperte da troppo) | la riga «Da fare» della campanella unisce i conteggi dei moduli, calcolati dal vivo e dati solo a chi ha il permesso, senza leggere le loro tabelle (ADR 0039) |
 | `ChiusureCassa` | `pagamenti` | `ChiusureDellaCassa` (`cassa`) | `pagamenti` chiede alla cassa se un movimento sta già in una chiusura, per il limite «fino alla chiusura della cassa» e per i contanti restituiti; blocca le casse coinvolte nell'annullo (ADR 0031) |
 
 Il modulo `campagne` usa `pianovasca` (turni con posti, esiti, iscrivere, liste d'attesa), `clienti` (gruppi verificati, vendita dell'abbonamento, recesso con importo finale, annullo di sistema dell'acconto non pagato), `listino` (rate con acconto), `pagamenti` (evento `RataPagata`), `identita` (fratelli), `societa` (stagioni e periodi) e `notifiche` dalle loro classi pubbliche; nessun modulo dipende da `campagne`, che espone la classe pubblica `Campagne` per il futuro modulo `famiglie` (ADR 0026, 0027).
+
+Avvisi dello staff (ADR 0039, fase 1): `notifiche` dipende solo da `identita`; le sorgenti degli altri moduli chiamano la classe pubblica `Avvisi` (`crea`, `allinea`, ritiro) e la dipendenza va sempre verso `notifiche`. Sei tipi (`TipoAvviso`): `RICHIESTA_DA_GESTIRE`, `RICHIESTA_PER_TE`, `RICHIESTA_DECISA` (`staff`: `AvvisiRichieste`), `TURNO_SCOPERTO` (`staff`: `AvvisiTurniScoperti`), `PERSONA_SOTTO_CONTROLLO` (`accessi`: `VerificaAccessi`) e `CASSA_APERTA_DA_TROPPO` (`cassa`: `AvvisiCassa`). L'avviso si scrive dopo il commit, in una transazione propria; una stessa chiave non ne crea due. Il destinatario è un permesso con ambito (calcolato a ogni lettura) o una persona; le letture sono per account. API sotto `/api/avvisi`: `riepilogo`, elenco, `{id}/letto`, `letti`, `impostazioni` (queste con `IMPOSTAZIONI`). Lavori pianificati nuovi (Europe/Rome, anche all'avvio, «-» li spegne): `AvvisiTurniScoperti` ogni ora (`gestionale.avvisi.turni-scoperti.cron`), `AvvisiCassa` ogni 10 minuti (`gestionale.avvisi.cassa.cron`), `PuliziaAvvisi` ogni notte alle 3:20 (`gestionale.avvisi.pulizia.cron`). Nessun permesso nuovo: ogni avviso lo vede chi ha il permesso della sua sorgente (di partenza `APPROVAZIONI`, `PIANIFICAZIONE`, `CLIENTI`, `PAGAMENTI`).
 
 Il modulo `annullamenti` dipende da `identita` e `societa`; gli altri moduli usano la sua classe pubblica `MotiviAnnullamento` (`scelto(ambito, motivoId, testo)` controlla la scelta e dà la copia da salvare) e non leggono le sue tabelle.
 
@@ -237,7 +240,8 @@ Il diagramma ER e il riepilogo delle tabelle per modulo (`Identità`, `Struttura
    Scheda cliente completa: anagrafica con codice fiscale, tutori e fratelli, consensi privacy. *(fatto — ADR 0014)*
    Liste d'attesa dei turni pieni con avviso alle famiglie, cambio di turno in un passaggio. *(fatto — ADR 0015)*
    Campagne di iscrizione per lo staff, in quattro fasi consegnabili (ADR 0026). *(fasi 1–4 applicate: periodi, campagna, riconferme, posti tenuti, impostazioni, V47–V49; richieste nuove, graduatoria, ricevuta, V50; griglia di assegnazione, bozze, posti della campagna, V51; scorrimento, liste d'attesa con «fino al», rinuncia col recesso, acconto, chiusura, V52)*
-4. **Poi** – notifiche, altri sport, area per tutori/clienti.
+4. **Poi** – altri sport, area per tutori/clienti.
+   Notifiche (ADR 0039): campanella per lo staff con avvisi, riga «Da fare» e Impostazioni › Notifiche. *(fase 1 applicata, V56; registro unico con coda e riprova, consensi, modelli di testo e avvisi alle famiglie: da fare)*
    Importazione guidata da CSV (anagrafica, braccialetti, certificati, tesseramenti, gruppi) in Impostazioni › Sistema. *(fatto — ADR 0038)*
 
 ## Domande aperte
