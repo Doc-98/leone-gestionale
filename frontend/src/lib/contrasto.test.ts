@@ -34,9 +34,9 @@ export function contrasto(a: string, b: string): number {
 
 /** Testo: 4,5:1 (WCAG AA) */
 const TESTO: [string, string][] = [
-  ['ink', 'carta'], ['ink', 'surface'], ['ink', 'cloro-soft'], ['ink', 'surface-sunken'],
-  ['muted', 'carta'], ['muted', 'surface'], ['muted', 'warn-bg'],
-  ['cloro', 'carta'], ['cloro', 'surface'],
+  ['ink', 'carta'], ['ink', 'surface'], ['ink', 'surface-elevated'], ['ink', 'cloro-soft'], ['ink', 'surface-sunken'],
+  ['muted', 'carta'], ['muted', 'surface'], ['muted', 'surface-elevated'], ['muted', 'warn-bg'],
+  ['cloro', 'carta'], ['cloro', 'surface'], ['cloro', 'surface-elevated'],
   ['cloro-ink', 'cloro-soft'], ['warn', 'warn-bg'], ['warn', 'surface'],
   ['danger', 'carta'], ['danger', 'surface'], ['seg-fg', 'surface-sunken'],
   ['on-fill', 'fill'], ['on-fill', 'ok'], ['on-cloro', 'cloro'], ['on-cloro', 'cloro-dark'],

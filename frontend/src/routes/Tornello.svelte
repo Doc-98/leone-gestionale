@@ -21,6 +21,7 @@
   import PassaggiOggi from '../components/banco/PassaggiOggi.svelte';
   import DaSistemare from '../components/banco/DaSistemare.svelte';
   import RiepilogoCliente from '../components/banco/RiepilogoCliente.svelte';
+  import QuickDrawerCliente from '../components/banco/QuickDrawerCliente.svelte';
   import { lettoreTelefono } from '../lib/lettore.svelte';
   import { adattaCifra } from '../lib/adattaCifra';
   import { impila } from '../lib/impila';
@@ -36,6 +37,7 @@
   let codice = $state('');
   let esito = $state<EsitoTornello | null>(null);
   let scelto = $state<string | null>(null);
+  let drawerAperto = $state(false);
   let errore = $state('');
   let inCorso = $state(false);
   let giornata = $state<GiornataBanco | null>(null);
@@ -211,7 +213,14 @@
     <div class="sx">
       {#if esito}
         <EsitoTornelloView {esito} schedaHref={href(esito.persona?.id)} />
-        {#if esito.persona && vedeSchede}<RiepilogoCliente personaId={esito.persona.id} turni={giornata?.turni[esito.persona.id] ?? []} />{/if}
+        {#if esito.persona && vedeSchede}
+          <RiepilogoCliente personaId={esito.persona.id} turni={giornata?.turni[esito.persona.id] ?? []} />
+          <div class="qd-riga">
+            <button type="button" class="btn btn-secondary btn-sm" onclick={() => (drawerAperto = true)}>
+              <Icona nome="occhio" />Anteprima rapida nel pannello
+            </button>
+          </div>
+        {/if}
         <p class="muted small nomargin riga-fum">Letto alle {oraDi(esito.istante)}.
           <Fumetto tema="l'ultimo letto">Resta l'ultimo letto finché non ne passa un altro; un clic su un passaggio ne riapre l'esito.</Fumetto></p>
       {:else}
@@ -260,7 +269,18 @@
   </div>
 </div>
 
+{#if drawerAperto && esito?.persona && vedeSchede}
+  <QuickDrawerCliente
+    personaId={esito.persona.id}
+    nome={`${esito.persona.nome} ${esito.persona.cognome}`}
+    {esito}
+    turni={giornata?.turni[esito.persona.id] ?? []}
+    chiudi={() => (drawerAperto = false)}
+  />
+{/if}
+
 <style>
+  .qd-riga { display: flex; justify-content: flex-start; }
   .banco { display: flex; flex-direction: column; gap: var(--space-16); }
   .lettore { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-14) var(--space-16); }
   .largo .lettore { flex-direction: row; align-items: center; flex-wrap: wrap; }

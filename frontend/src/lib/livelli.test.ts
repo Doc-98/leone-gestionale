@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BambinoLivelli, TurnoLivelli } from './api';
-import { conteggi, corsiDi, prossimoDaCompletare, quandoBreve, statoTurno, tuttiPassano } from './livelli';
+import { accodaEsitoLivello, conteggi, corsiDi, prossimoDaCompletare, quandoBreve, sottotitoloBambino, statoTurno, tuttiPassano } from './livelli';
 
 const turno = (id: string, o: Partial<TurnoLivelli> = {}): TurnoLivelli => ({
   lezioneId: id, corsoId: 'giallo', corso: 'Delfino Giallo', colore: '#E6B400', giornoSettimana: 2, inizio: '17:00:00', fine: '17:45:00',
@@ -40,5 +40,20 @@ describe('livelli', () => {
   it('elenca i corsi distinti in ordine di nome', () => {
     const t = [turno('a'), turno('b'), turno('c', { corsoId: 'stella', corso: 'Stella Marina' }), turno('d', { corsoId: 'azz', corso: 'Delfino Azzurro' })];
     expect(corsiDi(t).map((c) => c.nome)).toEqual(['Delfino Azzurro', 'Delfino Giallo', 'Stella Marina']);
+  });
+
+  it('compone il sottotitolo dinamico in base alla scelta (Passa, Continua, Da rivedere, senza esito)', () => {
+    const t = turno('a');
+    expect(sottotitoloBambino({ eta: 10, esito: 'PASSA' }, t, false, 'fine')).toBe('10 anni · Delfino Giallo → Delfino Verde');
+    expect(sottotitoloBambino({ eta: 10, esito: 'CONTINUA' }, t, false, 'fine')).toBe('10 anni · Resta in Delfino Giallo');
+    expect(sottotitoloBambino({ eta: 10, esito: null }, t, true, 'fine')).toBe('10 anni · Da rivedere');
+    expect(sottotitoloBambino({ eta: 10, esito: null }, t, false, 'fine')).toBe('10 anni · Delfino Giallo · senza esito');
+    expect(sottotitoloBambino({ eta: 10, esito: 'PASSA' }, t, false, 'anno')).toBe('10 anni · Delfino Giallo');
+  });
+
+  it('accoda gli esiti offline sostituendo l’eventuale scelta precedente per lo stesso bambino', () => {
+    const c1 = accodaEsitoLivello([], { lezioneId: 'l1', personaId: 'p1', esito: 'PASSA' });
+    const c2 = accodaEsitoLivello(c1, { lezioneId: 'l1', personaId: 'p1', esito: 'CONTINUA' });
+    expect(c2).toEqual([{ lezioneId: 'l1', personaId: 'p1', esito: 'CONTINUA' }]);
   });
 });

@@ -36,7 +36,7 @@
   .pila { position: fixed; right: var(--space-16); bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 30; display: flex; flex-direction: column;
     gap: var(--space-8); width: min(340px, calc(100vw - 32px)); }
   .avviso { padding: var(--space-10) var(--space-8) var(--space-12) var(--space-14); border: 2px solid var(--oro); background: var(--oro-bg); color: var(--oro-fg);
-    box-shadow: 0 6px 20px rgba(16, 33, 43, 0.14); display: flex; flex-direction: column; gap: var(--space-4); }
+    box-shadow: var(--shadow-float); display: flex; flex-direction: column; gap: var(--space-4); }
   .testa { display: flex; justify-content: space-between; align-items: center; }
   .testa .lbl { color: inherit; white-space: nowrap; }
   .testa :global(.azione) { color: inherit; }

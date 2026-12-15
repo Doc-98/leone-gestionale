@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.spyOn(api, 'incassi').mockRejectedValue(new Error('no'));
   vi.spyOn(api, 'cercaPersone').mockResolvedValue([]);
   vi.spyOn(api, 'cercaPersonePaginata').mockResolvedValue({ risultati: [], totale: 0, limite: 20, offset: 0 });
+  vi.spyOn(api, 'elencoClienti').mockRejectedValue(new Error('no'));
 });
 afterEach(() => {
   cleanup();
@@ -148,5 +149,31 @@ describe('Clienti – ricerca paginata con debounce e disambiguazione', () => {
     const scad = vi.spyOn(api, 'scadenze').mockResolvedValue({ oggi: '2026-11-18', entro: 7, certificati: [], abbonamenti: [], tesseramento: [], pagamenti: [], postaConfigurata: true });
     render(Clienti, { props: {} });
     await waitFor(() => expect(scad).toHaveBeenCalledWith(7, 6));
+  });
+
+  it('mostra la directory clienti filtrabile con chip e paginazione', async () => {
+    sessione.utente = { ...utente, permessi: ['CLIENTI'] };
+    const dir = vi.spyOn(api, 'elencoClienti')
+      .mockResolvedValueOnce({
+        risultati: [
+          { id: 'c1', nome: 'Elena', cognome: 'Bianchi', dataNascita: '2016-05-01', eta: 10, email: 'elena@esempio.test', telefono: null, attivo: true, certificatoStato: 'VALIDO', tesserato: true, debito: 0 },
+        ],
+        totale: 40, limite: 25, offset: 0,
+      })
+      .mockResolvedValueOnce({
+        risultati: [
+          { id: 'c2', nome: 'Marco', cognome: 'Verdi', dataNascita: '2015-01-01', eta: 11, email: null, telefono: '333999', attivo: true, certificatoStato: 'SCADUTO', tesserato: false, debito: 60 },
+        ],
+        totale: 1, limite: 25, offset: 0,
+      });
+
+    render(Clienti, { props: {} });
+    expect(await screen.findByText('Bianchi Elena')).toBeInTheDocument();
+    expect(dir).toHaveBeenCalledWith('', 'tutti', 25, 0);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Con debito' }));
+    await waitFor(() => expect(dir).toHaveBeenCalledWith('', 'debito', 25, 0));
+    expect(await screen.findByText('Verdi Marco')).toBeInTheDocument();
+    expect(screen.getByText('Cert. scaduto')).toBeInTheDocument();
   });
 });

@@ -37,6 +37,17 @@ class ClientiController {
         return schede.nuovoCliente(in);
     }
 
+    /** Directory paginata e filtrabile (tutti, attivi, debito, certificato, minori). */
+    @GetMapping("/elenco")
+    SchedaClientiService.ElencoClienti elenco(@AuthenticationPrincipal Utente u,
+                                              @RequestParam(defaultValue = "") String q,
+                                              @RequestParam(defaultValue = "tutti") String filtro,
+                                              @RequestParam(defaultValue = "25") int limite,
+                                              @RequestParam(defaultValue = "0") int offset) {
+        schede.richiediSchedaCompleta(u);
+        return schede.elenco(q, filtro, limite, offset);
+    }
+
     @GetMapping("/{id}")
     SchedaClientiService.Scheda scheda(@AuthenticationPrincipal Utente u, @PathVariable UUID id) {
         return schede.scheda(u, id);

@@ -564,6 +564,29 @@ export interface RisultatoRicercaPersone {
   offset: number;
 }
 
+export type FiltroElencoClienti = 'tutti' | 'attivi' | 'debito' | 'certificato' | 'minori';
+
+export interface VoceElencoClienti {
+  id: string;
+  nome: string;
+  cognome: string;
+  dataNascita: string | null;
+  eta: number | null;
+  email: string | null;
+  telefono: string | null;
+  attivo: boolean;
+  certificatoStato: 'VALIDO' | 'SCADUTO' | 'ASSENTE';
+  tesserato: boolean;
+  debito: number;
+}
+
+export interface ElencoClienti {
+  risultati: VoceElencoClienti[];
+  totale: number;
+  limite: number;
+  offset: number;
+}
+
 export interface ResocontoPromemoriaBatch {
   inviati: number;
   registrati: number;
@@ -1402,6 +1425,8 @@ export const api = {
   modificaRegola: (codice: string, attiva: boolean, parametri: Record<string, number | null>) =>
     richiesta<void>('PUT', `/api/accessi/regole/${codice}`, { attiva, parametri }),
   schedaCliente: (personaId: string) => richiesta<SchedaCliente>('GET', `/api/clienti/${personaId}`),
+  elencoClienti: (q = '', filtro: FiltroElencoClienti = 'tutti', limite = 25, offset = 0) =>
+    richiesta<ElencoClienti>('GET', `/api/clienti/elenco?q=${encodeURIComponent(q)}&filtro=${encodeURIComponent(filtro)}&limite=${limite}&offset=${offset}`),
   nuovoCliente: (c: { nome: string; cognome: string; dataNascita: string | null }) => richiesta<SchedaCliente['persona']>('POST', '/api/clienti', c),
   aggiornaAnagrafica: (personaId: string, a: ModificaAnagrafica) => richiesta<Anagrafica>('PUT', `/api/clienti/${personaId}/anagrafica`, a),
   aggiungiTutore: (personaId: string, t: NuovoTutore) => richiesta<{ id: string }>('POST', `/api/clienti/${personaId}/tutori`, t),

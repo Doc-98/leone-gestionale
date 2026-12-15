@@ -1,4 +1,5 @@
-import type { BambinoLivelli, TurnoLivelli } from './api';
+import type { BambinoLivelli, EsitoLivello, TurnoLivelli } from './api';
+import { eta } from './attesa';
 import { turnoSettimanale } from './date';
 
 /** «mar 17:00» */
@@ -40,3 +41,83 @@ export function corsiDi(turni: TurnoLivelli[]): { id: string; nome: string; colo
   for (const t of turni) if (!visti.has(t.corsoId)) visti.set(t.corsoId, { id: t.corsoId, nome: t.corso, colore: t.colore });
   return [...visti.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
 }
+
+/**
+ * Sottotitolo dinamico sotto il nome del bambino a bordo vasca (Ondata 2):
+ * - Passa: «10 anni · Delfino Giallo → Delfino Verde»
+ * - Continua: «10 anni · Resta in Delfino Giallo»
+ * - Da rivedere: «10 anni · Da rivedere»
+ * - Non valutato: «10 anni · Delfino Giallo · senza esito»
+ */
+export function sottotitoloBambino(
+  b: Pick<BambinoLivelli, 'eta' | 'esito'>,
+  turno: Pick<TurnoLivelli, 'corso' | 'successivo'>,
+  daRivedere: boolean,
+  vista: 'fine' | 'anno',
+): string {
+  const anni = eta(b.eta);
+  const prefisso = anni ? `${anni} · ` : '';
+  if (vista !== 'fine') return `${prefisso}${turno.corso}`;
+  if (b.esito === 'PASSA') return `${prefisso}${turno.corso} → ${turno.successivo}`;
+  if (b.esito === 'CONTINUA') return `${prefisso}Resta in ${turno.corso}`;
+  if (daRivedere) return `${prefisso}Da rivedere`;
+  return `${prefisso}${turno.corso} · senza esito`;
+}
+
+// ── Coda offline e marker locali «Da rivedere» per uso su tablet a bordo vasca ──
+
+export interface VoceCodaLivelli {
+  lezioneId: string;
+  personaId: string;
+  esito: EsitoLivello | null;
+}
+
+export const CHIAVE_CODA_LIVELLI = 'leone:livelli:coda';
+export const CHIAVE_RIVEDERE_LIVELLI = 'leone:livelli:rivedere';
+
+export function leggiCodaLivelli(): VoceCodaLivelli[] {
+  try {
+    const raw = localStorage.getItem(CHIAVE_CODA_LIVELLI);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function salvaCodaLivelli(coda: VoceCodaLivelli[]) {
+  try {
+    if (!coda.length) localStorage.removeItem(CHIAVE_CODA_LIVELLI);
+    else localStorage.setItem(CHIAVE_CODA_LIVELLI, JSON.stringify(coda));
+  } catch {
+    /* senza memoria locale */
+  }
+}
+
+export function accodaEsitoLivello(coda: VoceCodaLivelli[], voce: VoceCodaLivelli): VoceCodaLivelli[] {
+  const filtrata = coda.filter((v) => !(v.lezioneId === voce.lezioneId && v.personaId === voce.personaId));
+  return [...filtrata, voce];
+}
+
+export function leggiDaRivedere(): Record<string, true> {
+  try {
+    const raw = localStorage.getItem(CHIAVE_RIVEDERE_LIVELLI);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function salvaDaRivedere(mappa: Record<string, true>) {
+  try {
+    if (!Object.keys(mappa).length) localStorage.removeItem(CHIAVE_RIVEDERE_LIVELLI);
+    else localStorage.setItem(CHIAVE_RIVEDERE_LIVELLI, JSON.stringify(mappa));
+  } catch {
+    /* senza memoria locale */
+  }
+}
+
+export const chiaveRivedere = (lezioneId: string, personaId: string) => `${lezioneId}:${personaId}`;
