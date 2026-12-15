@@ -18,7 +18,7 @@ import {
 
 /**
  * Test in scatola nera per la logica pura del frontend di Notifiche fase 1 (`frontend/src/lib/avvisi.ts`).
- * Scritti esclusivamente dal §6 e §7 di `docs/brief/notifiche-fase-1.md` e da `docs/adr/0039-notifiche.md`,
+ * Scritti esclusivamente dal §6 e §7 del brief di lavoro (eliminato dopo l'unione, PR #82) e da `docs/adr/0039-notifiche.md`,
  * senza leggere l'implementazione né i suoi test.
  */
 

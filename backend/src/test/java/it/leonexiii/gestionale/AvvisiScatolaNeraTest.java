@@ -26,7 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
- * Test in scatola nera per Notifiche fase 1: campanella per lo staff (docs/brief/notifiche-fase-1.md §2–§3–§7,
+ * Test in scatola nera per Notifiche fase 1: campanella per lo staff (brief di lavoro §2–§3–§7, eliminato dopo l'unione nella PR #82;
  * docs/adr/0039-notifiche.md). Scritti esclusivamente dal brief e dall'ADR, senza leggere l'implementazione.
  *
  * Isolamento: ogni test usa turni in date dedicate (2029+), braccialetti/persone/account propri, e ripristina in
