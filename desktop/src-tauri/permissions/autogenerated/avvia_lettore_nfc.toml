@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-avvia-lettore-nfc"
+description = "Enables the avvia_lettore_nfc command without any pre-configured scope."
+commands.allow = ["avvia_lettore_nfc"]
+
+[[permission]]
+identifier = "deny-avvia-lettore-nfc"
+description = "Denies the avvia_lettore_nfc command without any pre-configured scope."
+commands.deny = ["avvia_lettore_nfc"]

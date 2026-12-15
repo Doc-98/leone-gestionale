@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ferma-lettore-nfc"
+description = "Enables the ferma_lettore_nfc command without any pre-configured scope."
+commands.allow = ["ferma_lettore_nfc"]
+
+[[permission]]
+identifier = "deny-ferma-lettore-nfc"
+description = "Denies the ferma_lettore_nfc command without any pre-configured scope."
+commands.deny = ["ferma_lettore_nfc"]

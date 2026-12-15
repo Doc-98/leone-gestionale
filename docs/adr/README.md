@@ -40,3 +40,4 @@ Ogni decisione importante ha un file breve: contesto, decisione, conseguenze.
 | [0034](0034-esportazioni-tabelle-ordinamento.md) | Esportazioni con un nome di file unico e il pulsante nella barra; tabelle a schede sul telefono; ordinamento comune dalle intestazioni | accettata |
 | [0035](0035-uscite-di-cassa-e-da-pagare-di-famiglia.md) | Uscite di cassa oltre i contanti attesi con avviso; «Da pagare» del genitore con i debiti dei figli | accettata |
 | [0036](0036-dispositivi-registrati.md) | Dispositivi registrati della società, scheda essenziale (Livello 2), vincolo facoltativo sulla scheda completa e traccia nelle consultazioni | accettata, in costruzione (fase 1; PIN rapido in fase 2) |
+| [0037](0037-lettore-nfc-desktop.md) | Lettore NFC da scrivania nel programma Windows (PC/SC nativo con ordine byte configurabile + cattura tastiera opzionale fuori dal campo) | accettata |

@@ -221,7 +221,9 @@ Il diagramma ER e il riepilogo delle tabelle per modulo (`Identità`, `Struttura
 3. **Clienti e accessi** – scheda cliente, credenziali NFC, stato di accesso, livelli 1–2, registro.
    Tornello con tutti i motivi del rosso e il nome della persona, regole modulari, golden pass, carnet, scheda per
    la segreteria. *(fatto — ADR 0009)* Dispositivi registrati (Livello 2, scheda essenziale in sola lettura, revoca
-   immediata, vincolo facoltativo sulla scheda completa, V53). *(fase 1 applicata — ADR 0036; PIN rapido in fase 2)* Da fare: lettore da scrivania nel programma per Windows.
+   immediata, vincolo facoltativo sulla scheda completa, V53). *(fase 1 applicata — ADR 0036; PIN rapido in fase 2)*
+   Lettore NFC da scrivania nel programma per Windows (PC/SC nativo con ordine byte configurabile + cattura tastiera
+   globale opzionale). *(fatto — ADR 0037)*
    Telefono Android come lettore NFC del PC (abbinamento con QR). *(fatto — ADR 0017)*
    Lettura dei bracciali dal PC: programma Tauri con lettore da scrivania (PC/SC o emulazione tastiera) e,
    come alternativa senza hardware, **telefono Android come lettore**: il PC mostra un QR con un codice
