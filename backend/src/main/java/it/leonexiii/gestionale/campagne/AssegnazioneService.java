@@ -72,7 +72,7 @@ class AssegnazioneService {
     /** Una richiesta della griglia con ciò che serve per vestirla. */
     private record Voce(Richiesta r, Sezione sezione, Proposta proposta, Integer posizione, Dto.Categoria categoria) {}
 
-    private Dto.Assegnazione costruisci(Utente u, Campagna c, UUID corsoId) {
+    Dto.Assegnazione costruisci(Utente u, Campagna c, UUID corsoId) {
         Contesto.Finestra f = ctx.finestra(c);
         Iscrizioni.CorsoBreve corso = iscrizioni.corsi(List.of(corsoId)).stream().findFirst()
             .orElseThrow(() -> new NonTrovato("Non si trova il corso: forse è stato tolto.\nAggiorna la pagina: poi riprova."));

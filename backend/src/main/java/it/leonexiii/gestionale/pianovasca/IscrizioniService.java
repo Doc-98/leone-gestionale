@@ -124,10 +124,29 @@ class IscrizioniService {
         } else if (in.nuovaPersona() != null) {
             p = persone.crea(in.nuovaPersona().nome(), in.nuovaPersona().cognome(), in.nuovaPersona().dataNascita());
         } else throw new IllegalArgumentException("Non si può iscrivere: manca la persona.\nScegli chi iscrivere: oppure inserisci nome, cognome e data di nascita.");
+        return salva(lezioneId, p, dal, al, u.personaId());
+    }
+
+    /**
+     * Iscrive senza utente né permesso: per le azioni «del gestionale» (l'acconto di una campagna pagato, ADR 0026 fase 4), con i
+     * posti già tenuti da chi ha accettato: il soprannumero sul turno ammesso è sempre permesso. Prende comunque il lock del turno.
+     */
+    @Transactional
+    IscrittoDto iscriviDalGestionale(UUID lezioneId, UUID personaId, LocalDate dal, LocalDate al) {
+        Lezione l = lezione(lezioneId);
+        if (dal == null) dal = LocalDate.now(FUSO);
+        if (l.getValidaAl() != null && dal.isAfter(l.getValidaAl())) throw new IllegalArgumentException("Non si può iscrivere da quella data: il turno finisce prima.\nScegli una data in cui il turno è ancora in corso: oppure un altro turno.");
+        controllaPosti(l, dal, al, true, personaId);
+        Persone.PersonaScheda p = persone.schede(List.of(personaId)).get(personaId);
+        if (p == null) throw new NonTrovato("Non si trova la persona: forse è stata tolta.\nAggiorna la pagina: poi scegline un'altra.");
+        return salva(lezioneId, p, dal, al, null);
+    }
+
+    private IscrittoDto salva(UUID lezioneId, Persone.PersonaScheda p, LocalDate dal, LocalDate al, UUID da) {
         Iscrizione nuova = new Iscrizione(lezioneId, p.id(), dal);
         if (al != null) nuova.termina(al);
         Iscrizione i = iscrizioni.saveAndFlush(nuova);
-        chiudiAttesa(u, lezioneId, p.id(), dal);
+        chiudiAttesa(da, lezioneId, p.id(), dal);
         Integer eta = p.dataNascita() == null ? null : Period.between(p.dataNascita(), dal).getYears();
         return new IscrittoDto(i.getId(), p.id(), p.nome(), p.cognome(), p.dataNascita(), eta, i.getDal(), null, null);
     }
@@ -176,7 +195,7 @@ class IscrizioniService {
         Iscrizione nuova = new Iscrizione(a.getId(), vecchia.getPersonaId(), dal);
         if (fine != null) nuova.termina(fine);
         iscrizioni.saveAndFlush(nuova);
-        chiudiAttesa(u, a.getId(), vecchia.getPersonaId(), dal);
+        chiudiAttesa(u.personaId(), a.getId(), vecchia.getPersonaId(), dal);
         Persone.PersonaScheda p = persone.schede(List.of(vecchia.getPersonaId())).get(vecchia.getPersonaId());
         Integer eta = p.dataNascita() == null ? null : Period.between(p.dataNascita(), dal).getYears();
         var dto = new IscrittoDto(nuova.getId(), p.id(), p.nome(), p.cognome(), p.dataNascita(), eta, nuova.getDal(), nuova.getAl(), null);
@@ -225,12 +244,12 @@ class IscrizioniService {
     }
 
     /** Chi viene iscritto esce dalla lista d'attesa di quel turno. */
-    private void chiudiAttesa(Utente u, UUID lezioneId, UUID personaId, LocalDate dal) {
+    private void chiudiAttesa(UUID da, UUID lezioneId, UUID personaId, LocalDate dal) {
         attese.inAttesa(lezioneId, personaId).ifPresent(x -> {
             x.chiudi(Attesa.Stato.ISCRITTA, orologio.instant());
-            eventiAttesa.save(new AttesaEvento(x.getId(), AttesaEvento.Tipo.ISCRITTA, orologio.instant(), u.personaId()));
+            eventiAttesa.save(new AttesaEvento(x.getId(), AttesaEvento.Tipo.ISCRITTA, orologio.instant(), da));
             // entrato nel livello nuovo: il passaggio è fatto
-            if (x.getPassaggioId() != null) passaggi.entrato(x.getPassaggioId(), dal, u.personaId());
+            if (x.getPassaggioId() != null) passaggi.entrato(x.getPassaggioId(), dal, da);
         });
     }
 

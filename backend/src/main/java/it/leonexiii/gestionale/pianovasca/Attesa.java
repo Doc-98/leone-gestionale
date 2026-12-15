@@ -16,7 +16,7 @@ import java.util.UUID;
 @Table(name = "attesa")
 class Attesa {
 
-    enum Stato { IN_ATTESA, ISCRITTA, RINUNCIA }
+    enum Stato { IN_ATTESA, ISCRITTA, RINUNCIA, USCITA }
 
     @Id
     private UUID id;
@@ -68,8 +68,28 @@ class Attesa {
     @Column(name = "passaggio_id")
     private UUID passaggioId;
 
-    /** L'ordine della lista: prima chi è passato di livello, poi in ordine di arrivo. */
-    static final Comparator<Attesa> ORDINE = Comparator.comparing((Attesa a) -> a.passaggioId == null)
+    /** Arrivata da una richiesta di una campagna (ADR 0026, fase 4): nessuna chiave esterna, pianovasca non dipende da campagne. */
+    @Column(name = "richiesta_id")
+    private UUID richiestaId;
+
+    /** Copia del codice di domanda della richiesta, per mostrarlo senza leggere le tabelle delle campagne. */
+    @Column(name = "codice_domanda")
+    private String codiceDomanda;
+
+    /** La posizione in graduatoria della richiesta al momento del passaggio in lista. */
+    @Column(name = "ordine_campagna")
+    private Integer ordineCampagna;
+
+    /** «Aspetta fino al»: vale fino a fine giornata; il giorno dopo la voce esce (stato USCITA). Vuoto = resta finché non la si toglie. */
+    @Column(name = "fino_al")
+    private LocalDate finoAl;
+
+    /**
+     * L'ordine della lista (ADR 0026 §8): prima chi è passato di livello; poi chi viene da una campagna, per posizione in
+     * graduatoria e poi per arrivo; infine gli altri, in ordine di arrivo.
+     */
+    static final Comparator<Attesa> ORDINE = Comparator.comparingInt(Attesa::fascia)
+        .thenComparingInt(a -> a.fascia() == 1 ? a.ordineCampagna : 0)
         .thenComparing(Attesa::getAggiuntaIl).thenComparing(Attesa::getId);
 
     protected Attesa() {}
@@ -83,6 +103,19 @@ class Attesa {
         this.aggiuntaDa = aggiuntaDa;
         this.aggiuntaIl = adesso;
         this.stato = Stato.IN_ATTESA;
+    }
+
+    /** 0 = passaggio di livello, 1 = da una campagna, 2 = le altre. */
+    private int fascia() {
+        return passaggioId != null ? 0 : richiestaId != null && ordineCampagna != null ? 1 : 2;
+    }
+
+    /** Arrivata (o già in lista) da una richiesta di campagna: la voce prende richiesta, codice, ordine e «fino al». */
+    void daCampagna(UUID richiestaId, String codice, int ordine, LocalDate finoAl) {
+        this.richiestaId = richiestaId;
+        this.codiceDomanda = codice;
+        this.ordineCampagna = ordine;
+        this.finoAl = finoAl;
     }
 
     void chiudi(Stato come, Instant adesso) {
@@ -126,6 +159,10 @@ class Attesa {
     Instant getChiusaIl() { return chiusaIl; }
     boolean inAttesa() { return stato == Stato.IN_ATTESA; }
     UUID getPassaggioId() { return passaggioId; }
+    UUID getRichiestaId() { return richiestaId; }
+    String getCodiceDomanda() { return codiceDomanda; }
+    Integer getOrdineCampagna() { return ordineCampagna; }
+    LocalDate getFinoAl() { return finoAl; }
 
     void perPassaggio(UUID passaggioId) {
         this.passaggioId = passaggioId;

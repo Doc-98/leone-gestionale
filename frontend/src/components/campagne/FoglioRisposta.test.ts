@@ -214,3 +214,39 @@ describe('FoglioRisposta · richiesta nuova con proposta aperta', () => {
       expect(fatto.mock.calls[0][1]).toContain(esito);
     });
 });
+
+describe('FoglioRisposta · con l\'acconto (fase 4)', () => {
+  const conAcconto = (r = richiesta('r1', 'Luca', 'Bianchi'), fatto = vi.fn()) => {
+    render(FoglioRisposta, { richiesta: r, acconto: { importo: 50 }, chiudi: vi.fn(), fatto });
+    return fatto;
+  };
+
+  it('l\'abbonamento è obbligatorio (niente «Non vendere») e dice acconto e scadenza', async () => {
+    conAcconto();
+    expect(await screen.findByTestId('acconto')).toHaveTextContent(/Acconto 50,00.*entro il/);
+    expect(screen.queryByRole('button', { name: /Non vendere/ })).toBeNull();
+  });
+
+  it('«Conferma, turno da assegnare» porta comunque l\'abbonamento nel corpo', async () => {
+    conAcconto();
+    await userEvent.click(await screen.findByRole('button', { name: 'Conferma, turno da assegnare' }));
+    await waitFor(() => expect(rete.chiamate.some((c) => c.url === '/api/campagne/richieste/r1/risposta')).toBe(true));
+    const corpo = rete.chiamate.find((c) => c.url === '/api/campagne/richieste/r1/risposta')!.corpo;
+    expect(corpo.iscrivi).toBeNull();
+    expect(corpo.abbonamento).toMatchObject({ offertaId: 'o1' });
+  });
+
+  it('senza l\'acconto resta tutto com\'era: «Non vendere» c\'è e nessuna riga acconto', async () => {
+    apri();
+    await screen.findByRole('button', { name: /Non vendere/ });
+    expect(screen.queryByTestId('acconto')).toBeNull();
+  });
+
+  it('una richiesta con la rinuncia con rimborso non ha il segmento «Rinuncia»', async () => {
+    const r = richiesta('r1', 'Luca', 'Bianchi', { stato: 'ACCETTATA' });
+    r.azioni = { ...r.azioni, rinunciaConRimborso: true };
+    apri(r);
+    await screen.findByRole('group', { name: 'Risposta' });
+    expect(screen.queryByRole('button', { name: 'Rinuncia' })).toBeNull();
+  });
+});

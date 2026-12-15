@@ -12,6 +12,7 @@
   import FoglioAvvisata from '../components/campagne/FoglioAvvisata.svelte';
   import FoglioCambiaCorso from '../components/campagne/FoglioCambiaCorso.svelte';
   import FoglioInvio from '../components/campagne/FoglioInvio.svelte';
+  import FoglioRinuncia from '../components/campagne/FoglioRinuncia.svelte';
   import FoglioNota from '../components/campagne/FoglioNota.svelte';
   import FoglioRientra from '../components/campagne/FoglioRientra.svelte';
   import FoglioRipristina from '../components/campagne/FoglioRipristina.svelte';
@@ -54,7 +55,7 @@
     | { tipo: 'risposta'; richiesta: RichiestaCampagna; inizio: 'CONFERMA' | 'RINUNCIA' }
     | { tipo: 'invio'; righe: RigaRichiesta[] }
     | { tipo: 'avvisata'; righe: RigaRichiesta[] }
-    | { tipo: 'cambia' | 'ripristina' | 'annulla' | 'nota' | 'rientra'; richiesta: RichiestaCampagna }
+    | { tipo: 'cambia' | 'ripristina' | 'annulla' | 'nota' | 'rientra' | 'rinuncia'; richiesta: RichiestaCampagna }
     | { tipo: 'tardiva' };
   let foglio = $state<FoglioAperto | null>(null);
 
@@ -195,6 +196,7 @@
     if (a.ripristina) v.push({ testo: 'Ripristina…', icona: 'annulla', onclick: () => (foglio = { tipo: 'ripristina', richiesta: d }) });
     if (a.rientraNuova) v.push({ testo: 'Rientra tra le richieste nuove…', icona: 'persone', onclick: () => (foglio = { tipo: 'rientra', richiesta: d }) });
     if (a.segnaScaduta) v.push({ testo: 'Segna scaduta', icona: 'storico', elimina: 'Segna scaduta?', onclick: () => segnaScaduta(d) });
+    if (a.rinunciaConRimborso) v.push({ testo: 'Rinuncia con rimborso…', icona: 'borsellino', rossa: true, onclick: () => (foglio = { tipo: 'rinuncia', richiesta: d }) });
     if (a.annulla) v.push({ testo: 'Annulla la richiesta…', icona: 'cestino', rossa: true, onclick: () => (foglio = { tipo: 'annulla', richiesta: d }) });
     return v;
   });
@@ -346,7 +348,7 @@
 
 {#if campagna}
   {#if foglio?.tipo === 'risposta'}
-    <FoglioRisposta richiesta={foglio.richiesta} inizio={foglio.inizio} chiudi={() => (foglio = null)} fatto={(_, testo) => fatto(testo)} />
+    <FoglioRisposta richiesta={foglio.richiesta} inizio={foglio.inizio} acconto={campagna.acconto ? { importo: campagna.accontoImporto ?? null } : false} chiudi={() => (foglio = null)} fatto={(_, testo) => fatto(testo)} />
   {:else if foglio?.tipo === 'invio'}
     <FoglioInvio {campagna} richieste={foglio.righe} testo={testi} chiudi={() => (foglio = null)} fatto={esitoInvio} />
   {:else if foglio?.tipo === 'avvisata'}
@@ -364,6 +366,8 @@
       // la nuova richiesta si apre nella graduatoria del suo corso, con il pannello aperto
       location.hash = indirizzoGraduatoria(campagna!.id, { corso: nuova.corsoId, richiesta: nuova.id });
     }} />
+  {:else if foglio?.tipo === 'rinuncia'}
+    <FoglioRinuncia richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={(_, testo) => fatto(testo)} />
   {:else if foglio?.tipo === 'nota'}
     <FoglioNota richiesta={foglio.richiesta} chiudi={() => (foglio = null)} fatto={() => fatto('Nota aggiunta.')} />
   {:else if foglio?.tipo === 'tardiva'}
