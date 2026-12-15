@@ -9,6 +9,10 @@ fn main() {
             "informazioni",
             "cerca_aggiornamento",
             "installa_aggiornamento",
+            "lettori_nfc",
+            "stato_lettore_nfc",
+            "avvia_lettore_nfc",
+            "ferma_lettore_nfc",
         ]),
     ))
     .expect("errore nella preparazione del programma");
