@@ -47,8 +47,8 @@ class DispositiviRegistratiTest extends ProvaApi {
             assertThat(rAbbina.statusCode()).as(rAbbina.body()).isEqualTo(200);
             assertThat(json(rAbbina).get("nome")).isEqualTo("Tablet prova atrio");
 
-            // Secondo utilizzo dello stesso codice rifiutato
-            var rRiuso = come("coordinatore@demo.leone").post("/api/dispositivi-registrati/abbina", "{\"codice\":\"" + codice + "\"}");
+            // Secondo utilizzo dello stesso codice rifiutato (usa admin per non inquinare il rate-limit di altri account nei test)
+            var rRiuso = admin.post("/api/dispositivi-registrati/abbina", "{\"codice\":\"" + codice + "\"}");
             assertThat(rRiuso.statusCode()).isEqualTo(400);
 
             // /api/me vede il dispositivo attivo
