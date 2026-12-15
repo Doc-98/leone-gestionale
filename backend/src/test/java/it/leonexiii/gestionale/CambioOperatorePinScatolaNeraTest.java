@@ -121,7 +121,7 @@ class CambioOperatorePinScatolaNeraTest extends ProvaApi {
     @Test
     void dopoLaRevocaIlDispositivoNonServePiu() throws Exception {
         var admin = come("admin@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
         var p = nuovoConPin(admin, "Revocato", PIN);
         String id = dispositivoAttivo(admin, browser, "Tablet PIN revoca");
         try {
@@ -143,7 +143,7 @@ class CambioOperatorePinScatolaNeraTest extends ProvaApi {
     @Test
     void ilCambioOperatoreSostituisceLaSessioneDaAutenticatoEDaAnonimo() throws Exception {
         var admin = come("admin@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
         var p = nuovoConPin(admin, "Cambiato", PIN);
         String id = dispositivoAttivo(admin, browser, "Tablet PIN cambio");
         try {
@@ -171,7 +171,7 @@ class CambioOperatorePinScatolaNeraTest extends ProvaApi {
     void daStaffASegreteriaConIlPinDemoELaConsultazioneVieneRegistrataASuoNome() throws Exception {
         var admin = come("admin@demo.leone");
         var segr = come("segreteria@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
         String idSegr = idAccountDemo(admin, "segreteria@demo.leone");
         String persona = creaId(segr, "/api/clienti", "{\"nome\":\"Pinprova\",\"cognome\":\"Consultata\",\"dataNascita\":\"2015-05-05\"}");
         String id = dispositivoAttivo(admin, browser, "Tablet PIN demo");
@@ -200,7 +200,7 @@ class CambioOperatorePinScatolaNeraTest extends ProvaApi {
     @Test
     void gliOperatoriElencatiSonoSoloQuelliAmmessiESenzaEmail() throws Exception {
         var admin = come("admin@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
         var buono = nuovoConPin(admin, "Elencato", PIN);
         var disattivo = nuovoConPin(admin, "Disattivo", PIN);
         var senzaPin = nuovoAccount(admin, "Senzapin");
@@ -247,7 +247,7 @@ class CambioOperatorePinScatolaNeraTest extends ProvaApi {
     @Test
     void impostareCambiareERimuovereIlPinConLeValidazioni() throws Exception {
         var admin = come("admin@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
         var p = nuovoAccount(admin, "Gestione");
         var c = come(p.email(), p.password());
         String id = dispositivoAttivo(admin, browser, "Tablet PIN gestione");
@@ -302,7 +302,7 @@ class CambioOperatorePinScatolaNeraTest extends ProvaApi {
     @Test
     void lAdminAzzeraIlPinDiUnCollega() throws Exception {
         var admin = come("admin@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
         var p = nuovoConPin(admin, "Dimenticato", PIN);
         String id = dispositivoAttivo(admin, browser, "Tablet PIN azzera");
         try {
@@ -360,7 +360,7 @@ class CambioOperatorePinScatolaNeraTest extends ProvaApi {
     @Test
     void dopoCinquePinErratiIlSestoTentativoDa429EAltriAccountContinuano() throws Exception {
         var admin = come("admin@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
         var bloccato = nuovoConPin(admin, "Bloccato", PIN);
         var libero = nuovoConPin(admin, "Libero", PIN);
         String id = dispositivoAttivo(admin, browser, "Tablet PIN limite");
@@ -387,7 +387,7 @@ class CambioOperatorePinScatolaNeraTest extends ProvaApi {
     @Test
     void azzerareIlPinSbloccaEUnAccessoRiuscitoAzzeraIlContatore() throws Exception {
         var admin = come("admin@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
         var a = nuovoConPin(admin, "Contatore", PIN);
         var b = nuovoConPin(admin, "Azzerato", PIN);
         String id = dispositivoAttivo(admin, browser, "Tablet PIN contatore");
@@ -454,7 +454,7 @@ class CambioOperatorePinScatolaNeraTest extends ProvaApi {
     @Test
     void ilBloccoImpostatoSiVedeNelleRispostePerIlDispositivo() throws Exception {
         var admin = come("admin@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
         var attuale = json(admin.get(BASE + "/impostazioni"));
         int originale = ((Number) attuale.get("bloccoInattivitaMinuti")).intValue();
         String id = dispositivoAttivo(admin, browser, "Tablet PIN blocco");

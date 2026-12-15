@@ -13,7 +13,7 @@ class CambioOperatorePinTest extends ProvaApi {
     @Test
     void cambioOperatoreRapidoLogoutRientroERevoca() throws Exception {
         var admin = come("admin@demo.leone");
-        var browser = come("staff@demo.leone");
+        var browser = comeNuovo("staff@demo.leone", PASSWORD_DEMO);
 
         // Senza dispositivo registrato: 403 sia autenticato sia anonimo
         assertThat(browser.get("/api/dispositivi-registrati/operatori").statusCode()).isEqualTo(403);
