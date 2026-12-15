@@ -213,6 +213,48 @@ public class Clienti {
         return gruppi.findAllById(ids).stream().collect(Collectors.toMap(GruppoClienti::getId, GruppoClienti::getNome));
     }
 
+    /** Mappa nome in minuscolo → id di tutti i gruppi clienti attivi (per l'importazione CSV, ADR 0038). */
+    @Transactional(readOnly = true)
+    public Map<String, UUID> gruppiAttiviPerNome() {
+        Map<String, UUID> out = new java.util.HashMap<>();
+        for (GruppoClienti g : gruppi.findAllByOrderByOrdineAscNomeAsc()) {
+            if (g.isAttivo()) out.putIfAbsent(g.getNome().strip().toLowerCase(java.util.Locale.ROOT), g.getId());
+        }
+        return out;
+    }
+
+    /** Aggiunge la persona a un gruppo già esistente e attivo (verificato); restituisce {@code false} se ne fa già parte. */
+    @Transactional
+    public boolean aggiungiAGruppoImportato(UUID personaId, UUID gruppoId) {
+        if (appartenenze.attiveDi(personaId).stream().anyMatch(a -> gruppoId.equals(a.getGruppoId()))) return false;
+        appartenenze.saveAndFlush(new AppartenenzaGruppo(gruppoId, personaId, LocalDate.now(orologio)));
+        return true;
+    }
+
+    /** Registra un certificato importato (solo tipo e scadenza, zero note sanitarie); restituisce {@code false} se identico già presente. */
+    @Transactional
+    public boolean registraCertificatoImportato(UUID personaId, String tipo, LocalDate scadenza, UUID registratoDa) {
+        boolean esiste = certificati.findByPersonaIdOrderByScadenzaDesc(personaId).stream()
+            .anyMatch(c -> c.getAnnullatoIl() == null && tipo.equals(c.getTipo()) && scadenza.equals(c.getScadenza()));
+        if (esiste) return false;
+        LocalDate oggi = LocalDate.now(orologio);
+        LocalDate rilasciato = "PROVVISORIO".equals(tipo) ? (scadenza.isBefore(oggi) ? scadenza : oggi) : null;
+        String firmatoDa = "PROVVISORIO".equals(tipo) ? "Importato da CSV" : null;
+        certificati.saveAndFlush(new CertificatoMedico(personaId, tipo, rilasciato, scadenza, null, firmatoDa, registratoDa, orologio.instant()));
+        return true;
+    }
+
+    /** Registra un tesseramento importato per la stagione indicata; restituisce {@code false} se la persona ce l'ha già per quella stagione. */
+    @Transactional
+    public boolean registraTesseramentoImportato(UUID personaId, String stagione, LocalDate dal, LocalDate al,
+                                                 java.math.BigDecimal importo, LocalDate pagatoIl, UUID registratoDa) {
+        boolean esiste = tesseramenti.findByPersonaIdOrderByDalDesc(personaId).stream()
+            .anyMatch(t -> t.getAnnullatoIl() == null && stagione.equals(t.getStagione()));
+        if (esiste) return false;
+        tesseramenti.saveAndFlush(new Tesseramento(personaId, stagione, dal, al, importo, pagatoIl, registratoDa, orologio.instant()));
+        return true;
+    }
+
     @Transactional(readOnly = true)
     public Situazione situazione(UUID personaId) {
         var cert = certificati.findByPersonaIdOrderByScadenzaDesc(personaId).stream().filter(c -> c.getAnnullatoIl() == null)

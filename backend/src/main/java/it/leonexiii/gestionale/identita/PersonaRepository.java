@@ -19,6 +19,12 @@ interface PersonaRepository extends JpaRepository<Persona, UUID> {
 
     java.util.Optional<Persona> findByCodiceFiscale(String codiceFiscale);
 
+    @Query("""
+        select p from Persona p
+        where lower(p.nome) = lower(:nome) and lower(p.cognome) = lower(:cognome) and p.dataNascita = :dataNascita
+        """)
+    List<Persona> perNomeCognomeData(String nome, String cognome, LocalDate dataNascita);
+
     /**
      * Persone con un account attivo e un ruolo valido oggi che ha il permesso (esplicito, non quello implicito di
      * ADMIN), nell'impianto indicato o in tutta la società.
