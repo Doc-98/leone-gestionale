@@ -74,3 +74,16 @@ spring:
     locations: classpath:db/migration,classpath:db/demo,filesystem:dati-locali
     out-of-order: true
     ignore-migration-patterns: "*:missing"
+---
+# Dataset ad alto volume (~8.000 anagrafiche clienti + 300 dipendenti staff, solo persone inventate)
+# per provare prestazioni e UX su volumi reali di Leone XIII Sport.
+# Si attiva insieme a «demo» (-Dspring-boot.run.profiles=demo,volume) oppure tramite scripts\carica-volume.ps1.
+# Con il solo profilo «demo» non viene caricato, lasciando veloci gli avvii rapidi e i test automatici.
+spring:
+  config:
+    activate:
+      on-profile: volume
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo,classpath:db/volume
+    out-of-order: true
+    ignore-migration-patterns: "*:missing"
