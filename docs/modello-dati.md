@@ -48,8 +48,8 @@ erDiagram
   come le altre; i fratelli si ricavano dai tutori in comune (ADR 0014).
 - `account`: credenziali di accesso (email, hash della password, attivo). Non tutti hanno un account.
 - `assegnazione_ruolo`: ruolo + ambito (impianto, oppure tutta la società) + validità; un ruolo eliminato lascia `ruolo` a null e `ruolo_nome` (V38), e l'assegnazione è chiusa.
-- `dispositivo`: tablet/telefono della società registrato per la postazione atrio (revocabile).
-- `consultazione`: registro delle schede cliente aperte.
+- `dispositivo_registrato` e `impostazioni_sicurezza` (V53, ADR 0036): dispositivi della società registrati con codice monouso/QR e cookie `HttpOnly` `LEONE_DISPOSITIVO` (revocabile subito; eliminabile tenendo la copia del nome nello storico); impostazione facoltativa `richiedi_dispositivo_scheda_completa` (spenta di base) e `durata_codice_ore` (1–24 ore).
+- `consultazione_scheda` (modulo `clienti`): registro delle schede cliente aperte, con `livello` (`ESSENZIALE` / `COMPLETA`), `dispositivo_id` (riferimento semplice) e copia `dispositivo_nome` (V53).
 
 **Struttura**
 - `sede`, `impianto` (es. Piscina), `spazio` (vasca grande, vasca piccola, corsie, spogliatoi, atrio),
@@ -87,7 +87,7 @@ erDiagram
 - `fascia_oraria`: per vasca e giorno della settimana, orario libero e assetto delle corsie (5/6), validità; niente
   fasce accavallate (vincolo nel database).
 - `lezione.posti`; `iscrizione` (persona ↔ turno del corso, dal/al, senza doppioni); `presenza` (turno + data + persona).
-- `attesa`: lista d'attesa di un turno pieno, in ordine di arrivo, con nota, avviso e stato (ADR 0015); prima i passaggi di livello, poi chi viene da una campagna nell'ordine della graduatoria (`richiesta_id`, «aspetta fino al», ADR 0026).
+- `attesa`: lista d'attesa di un turno pieno, in ordine di arrivo, con nota, avviso e stato (`IN_ATTESA`, `ISCRITTA`, `RINUNCIA`, `USCITA`; ADR 0015); prima i passaggi di livello, poi chi viene da una campagna nell'ordine della graduatoria, poi gli altri. Dalla V52 ha `richiesta_id` (senza chiave esterna: `pianovasca` non dipende da `campagne`), `codice_domanda` (copia), `ordine_campagna` (posizione in graduatoria al passaggio) e `fino_al` (ADR 0026); `USCITA` è l'uscita alla data.
 - Il piano di un periodo si calcola al momento (occorrenze con stato, sovrapposizioni, iscritti/posti).
 
 **Clienti**
@@ -161,8 +161,9 @@ erDiagram
   attiva per persona e campagna; nuovi tipi di evento dello storico. Categoria e posizione si calcolano (`GraduatoriaService`)
   finché non sono fotografate; il codice di domanda lo fa `CodiceDomanda`, la ricevuta `PdfRicevutaDomanda`.
 - Assegnazione (fase 3): `AssegnazioneService` calcola la griglia del corso (`GET /api/campagne/{id}/assegnazione`: turni con `occupati = continuano + proposte + bozze + altreCampagne`, richieste in ordine, avvisi di `AvvisiAssegnazione`), le bozze (`PUT`/`DELETE …/richieste/{id}/bozza`, sono proposte in stato BOZZA: occupano il posto, non scadono, non vanno all'app delle famiglie; l'indice unico è `proposta_che_occupa` di V48) e i posti della campagna (`PUT …/turni/{lezioneId}/posti`).
-- Schermate (fasi 1–3): «Assegnazione» (`#/campagne/<id>/assegnazione?corso=&richiesta=`), «Campagne» (`#/campagne`, `#/campagne/<id>`), «Riconferme» (`#/campagne/<id>/riconferme`, code e
-  pannello della richiesta), «Graduatoria» (`#/campagne/<id>/graduatoria`), «Criteri della campagna» (`#/campagne/<id>/criteri`,
+- Fase 4 (V52 `scorrimento_e_attesa`): `richiesta.saltata_il` (null = non saltata; indice parziale per campagna) e indice su `richiesta.abbonamento_id`; i tipi di evento `SALTATA`, `IN_ATTESA`, `CHIUSA`, `RECESSO`; `impostazioni_campagne` e `campagna` con `acconto` e `acconto_importo` (controllo: acceso solo con importo); `impostazioni_campagne.scorrimento_altro_oggetto` e `scorrimento_altro_testo` (testo «scorrimento su un turno non scelto», con `{codice}` e `{motivo}`); `attesa` come sopra, con indici su `fino_al` (voci in attesa) e su `richiesta_id`; `abbonamento` ammette `al >= dal - 1` (recesso prima dell'inizio: finisce il giorno prima, zero giorni). Servizi: `ScorrimentoService` (coda e invio), `AttesaCampagneService`, `RinunciaService` (recesso), `AccontoCampagne`, `ChiusuraService`.
+- Schermate (fasi 1–4): «Assegnazione» (`#/campagne/<id>/assegnazione?corso=&richiesta=`), «Campagne» (`#/campagne`, `#/campagne/<id>`), «Riconferme» (`#/campagne/<id>/riconferme`, code e
+  pannello della richiesta), «Graduatoria» (`#/campagne/<id>/graduatoria`), «Posti liberati» (`#/campagne/<id>/scorrimento?corso=&richiesta=`), «Criteri della campagna» (`#/campagne/<id>/criteri`,
   stampabile), Impostazioni › «Campagne di iscrizione» e i periodi dentro la card della stagione. Il
   riquadro «Campagne» sta nella scheda del cliente. Permessi: `CAMPAGNE` per creare e impostare, `ISCRIZIONI` per
   lavorare le riconferme, registrare le richieste nuove, mettere le bozze e inviare le proposte; `CAMPAGNE` anche per i posti della campagna in un turno; verificare un gruppo dichiarato richiede `CLIENTI`.

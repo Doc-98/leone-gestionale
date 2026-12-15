@@ -25,9 +25,10 @@ export const VOCI_RICERCA: VoceRicerca[] = [
   { titolo: 'Durata delle proposte', dove: 'La società › Campagne di iscrizione', sezione: 'campagne-impostazioni', ancora: 'durate', parole: 'durata proposte giorni riconferma richiesta nuova scorrimento rispondere campagna iscrizione' },
   { titolo: 'Scadenza automatica delle proposte', dove: 'La società › Campagne di iscrizione', sezione: 'campagne-impostazioni', ancora: 'scadenza', parole: 'scadenza automatica proposte scadute mezzanotte segreteria campagna' },
   { titolo: 'Rifiuto del turno e fratelli', dove: 'La società › Campagne di iscrizione', sezione: 'campagne-impostazioni', ancora: 'nuove', parole: 'rifiuto turno resta esce fratelli stesso turno richieste nuove' },
+  { titolo: 'Acconto per confermare', dove: 'La società › Campagne di iscrizione', sezione: 'campagne-impostazioni', ancora: 'acconto', parole: 'acconto pagare per confermare prima rata importo abbonamento senza pagare campagna iscrizione' },
   { titolo: 'Criteri della graduatoria', dove: 'La società › Campagne di iscrizione', sezione: 'campagne-impostazioni', ancora: 'criteri', parole: 'criteri graduatoria precedenza ordine di arrivo frequentava fratello sorella gruppo' },
   { titolo: 'Codice di domanda', dove: 'La società › Campagne di iscrizione', sezione: 'campagne-impostazioni', ancora: 'codice', parole: 'codice domanda prefisso sigla numero campagna' },
-  { titolo: 'Testi delle email di campagna', dove: 'La società › Campagne di iscrizione', sezione: 'campagne-impostazioni', ancora: 'testi', parole: 'testi email riconferma proposta scorrimento scadenza oggetto segnaposto campagna' },
+  { titolo: 'Testi delle email di campagna', dove: 'La società › Campagne di iscrizione', sezione: 'campagne-impostazioni', ancora: 'testi', parole: 'testi email riconferma proposta scorrimento turno non scelto motivo codice scadenza oggetto segnaposto campagna' },
   { titolo: 'Eliminare un gruppo o una stagione', dove: 'La società › Dati, stagioni e gruppi', sezione: 'societa', ancora: 'gruppi', parole: 'elimina eliminare cancella gruppo stagione cestino persone escono usata' },
   { titolo: 'Giorni di chiusura', dove: 'La società › Calendario della stagione', sezione: 'calendario', parole: 'chiusura chiuso festivo festa vacanze orario ridotto calendario' },
   { titolo: 'Festività nazionali e copia delle chiusure', dove: 'La società › Calendario della stagione', sezione: 'calendario', parole: 'festività nazionali copia chiusure stagione precedente natale pasqua aggiungi' },
@@ -74,6 +75,9 @@ export const VOCI_RICERCA: VoceRicerca[] = [
   { titolo: 'Account', dove: 'Sistema › Account e ruoli', sezione: 'account', parole: 'account accesso email disattiva utente' },
   { titolo: 'Password temporanea', dove: 'Sistema › Account e ruoli', sezione: 'account', parole: 'password temporanea reimposta accesso' },
   { titolo: 'Ruoli e permessi', dove: 'Sistema › Account e ruoli', sezione: 'account', ancora: 'ruoli', parole: 'ruolo permesso admin coordinatore segreteria staff' },
+  { titolo: 'Dispositivi registrati', dove: 'Sistema › Dispositivi registrati', sezione: 'dispositivi-registrati', ancora: 'dispositivi', parole: 'dispositivo tablet computer registrato codice qr revoca consultazioni banco atrio livello 2' },
+  { titolo: 'Scheda completa solo su dispositivi registrati', dove: 'Sistema › Dispositivi registrati', sezione: 'dispositivi-registrati', ancora: 'regole-dispositivi', parole: 'sicurezza scheda completa vincolo dispositivo registrato tempo abbinare ore' },
+  { titolo: 'Registra questo dispositivo', dove: 'Il mio account › Questo dispositivo', sezione: 'mio-account', ancora: 'dispositivo', parole: 'abbina registra dispositivo codice tablet scollega' },
   { titolo: 'Importazione dati da CSV', dove: 'Sistema › Importazione dati', sezione: 'importazione', parole: 'importa importazione csv excel migrazione clienti anagrafica braccialetti certificati tesseramenti teamsystem' },
 ];
 

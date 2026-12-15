@@ -18,7 +18,7 @@ Ogni decisione importante ha un file breve: contesto, decisione, conseguenze.
 | [0012](0012-account.md) | Account dello staff: password temporanea, disattivazione immediata | accettata |
 | [0013](0013-scadenze-e-promemoria.md) | Scadenze per la segreteria e promemoria via email | accettata |
 | [0014](0014-scheda-completa.md) | Scheda cliente completa: anagrafica, tutori e famiglia, consensi | accettata |
-| [0015](0015-lista-attesa-e-cambio-turno.md) | Lista d'attesa dei turni pieni e cambio di turno | accettata |
+| [0015](0015-lista-attesa-e-cambio-turno.md) | Lista d'attesa dei turni pieni e cambio di turno | accettata (ordine e «fino al» delle voci da campagna: aggiornamento di dicembre 2026) |
 | [0016](0016-aggiornamento-programma-windows.md) | Aggiornamento automatico del programma per Windows | accettata |
 | [0017](0017-telefono-come-lettore.md) | Il telefono come lettore NFC del PC | accettata |
 | [0018](0018-pagamenti-proposta.md) | Pagamenti, listino, borsellino e ricevute | accettata (parti 1–11 fatte; la 12 è diventata l'ADR 0026) |
@@ -29,7 +29,7 @@ Ogni decisione importante ha un file breve: contesto, decisione, conseguenze.
 | [0023](0023-gestione-turni.md) | Gestione dei turni: accavallamenti con avviso, una persona per postazione, postazioni per sesso, calendario della stagione | accettata |
 | [0024](0024-impostazioni.md) | Impostazioni: panoramica, ricerca condivisa, aree riordinate, salvataggio unico | accettata |
 | [0025](0025-crediti-sul-braccialetto.md) | Crediti di phon e docce sul braccialetto, con le macchine non collegate | accettata |
-| [0026](0026-campagne-di-iscrizione.md) | Campagne di iscrizione: periodi, riconferme e risposte registrate per conto della famiglia, graduatoria a categorie con codice di domanda, assegnazione manuale assistita, proposte con scadenza, scorrimento e rinunce col recesso | accettata, in costruzione (fasi 1–3 applicate: periodi, campagna, riconferme, richieste nuove, graduatoria, ricevuta, griglia di assegnazione con bozze e posti della campagna, sezione 7b; fase 4 da fare; app delle famiglie rimandata) |
+| [0026](0026-campagne-di-iscrizione.md) | Campagne di iscrizione: periodi, riconferme e risposte registrate per conto della famiglia, graduatoria a categorie con codice di domanda, assegnazione manuale assistita, proposte con scadenza, scorrimento e rinunce col recesso | accettata, in costruzione (fasi 1–4 applicate: periodi, campagna, riconferme, richieste nuove, graduatoria, ricevuta, griglia di assegnazione con bozze e posti della campagna (7b), scorrimento «Posti liberati», liste d'attesa con «fino al», rinuncia con recesso, acconto, chiusura (7c); app delle famiglie rimandata) |
 | [0027](0027-area-famiglie-e-vetrina-demo.md) | App delle famiglie accanto al gestionale, pubblicata da sola con un tunnel; vetrina della demo | accettata |
 | [0028](0028-componenti-comuni-interfaccia.md) | Componenti comuni dell'interfaccia; cose con storico eliminabili se lo storico ne tiene una copia | accettata |
 | [0029](0029-eliminare-senza-copia-nello-storico.md) | Eliminare ciò che lo storico usa senza tenerne una copia: si elimina se mai usato, altrimenti si blocca e si spegne | accettata, sostituita in parte da 0030 (resta per serie delle ricevute emesse, offerte vendute e stagioni usate; le casse seguono ora l'ADR 0030) |
@@ -39,4 +39,6 @@ Ogni decisione importante ha un file breve: contesto, decisione, conseguenze.
 | [0033](0033-percorsi-dei-corsi.md) | Percorsi dei corsi: pagina in Piscina, più collegamenti salvati insieme, giri rifiutati dal server | accettata |
 | [0034](0034-esportazioni-tabelle-ordinamento.md) | Esportazioni con un nome di file unico e il pulsante nella barra; tabelle a schede sul telefono; ordinamento comune dalle intestazioni | accettata |
 | [0035](0035-uscite-di-cassa-e-da-pagare-di-famiglia.md) | Uscite di cassa oltre i contanti attesi con avviso; «Da pagare» del genitore con i debiti dei figli | accettata |
+| [0036](0036-dispositivi-registrati.md) | Dispositivi registrati della società, scheda essenziale (Livello 2), vincolo facoltativo sulla scheda completa e traccia nelle consultazioni | accettata, in costruzione (fase 1; PIN rapido in fase 2) |
+| [0037](0037-lettore-nfc-desktop.md) | Lettore NFC da scrivania nel programma Windows (PC/SC nativo con ordine byte configurabile + cattura tastiera opzionale fuori dal campo) | accettata |
 | [0038](0038-importazione-csv.md) | Importazione guidata da CSV (anagrafica, braccialetti, certificati, tesseramenti, gruppi) in Impostazioni › Sistema | accettata |

@@ -9,7 +9,7 @@
   } from '../../lib/api';
   import { haPosto, testoPeriodo, testoPosti, testoRate } from '../../lib/campagne';
   import { dataAgenda, iso, turnoSettimanale } from '../../lib/date';
-  import { euro, importoNonValido, numeroDa, perCampo } from '../../lib/numeri';
+  import { euro, euroColonna, importoNonValido, numeroDa, perCampo } from '../../lib/numeri';
   import { sessione } from '../../lib/sessione.svelte';
 
   /**
@@ -23,13 +23,15 @@
    * domanda. Il testo sotto dice cosa succede secondo `rifiutoTurno` della campagna: resta in graduatoria (fuori da quel turno)
    * oppure esce.
    */
-  let { richiesta, inizio = 'CONFERMA', rifiutoTurno = 'RESTA', turnoIniziale, chiudi, fatto }: {
+  let { richiesta, inizio = 'CONFERMA', rifiutoTurno = 'RESTA', acconto = false, turnoIniziale, chiudi, fatto }: {
     richiesta: RichiestaCampagna;
     /** il turno già segnato quando si apre (dalla griglia di assegnazione: «Assegna» su un turno); se non è tra quelli validi si ignora */
     turnoIniziale?: string;
     inizio?: 'CONFERMA' | 'RINUNCIA' | 'RIFIUTA_TURNO';
     /** l'impostazione della campagna: cosa succede a chi rifiuta il turno */
     rifiutoTurno?: RifiutoTurno;
+    /** con l'acconto (impostazione della campagna) conferma = abbonamento obbligatorio, con la prima rata pagata entro la scadenza; `null`/assente: si conferma senza pagare */
+    acconto?: boolean | { importo: number | null };
     chiudi: () => void;
     fatto: (r: RichiestaCampagna, testo: string) => void;
   } = $props();
@@ -41,9 +43,17 @@
   const puoRifiutare = r0.tipo === 'NUOVA' && r0.stato === 'PROPOSTA';
   const scaduta = r0.stato === 'SCADUTA';
   const ultimoGiorno = scaduta && r0.scadeIl && r0.scadeIl.slice(0, 10) < oggi ? r0.scadeIl.slice(0, 10) : oggi;
+  /** Con l'acconto la conferma crea l'abbonamento: non si può non vendere. */
+  const acc0 = untrack(() => acconto);
+  const conAcconto = !!acc0;
+  const importoAcconto = typeof acc0 === 'object' && acc0 ? acc0.importo : null;
+  /** Fino a quando va pagato: la scadenza della proposta, o oggi se è già passata. */
+  const entroAcconto = r0.scadeIl && r0.scadeIl.slice(0, 10) >= oggi ? r0.scadeIl.slice(0, 10) : oggi;
+  /** Una richiesta già iscritta (o con l'abbonamento dell'acconto) rinuncia con il rimborso, da un altro foglio: qui il segmento «Rinuncia» non c'è. */
+  const rinunciaAltrove = !!r0.azioni?.rinunciaConRimborso;
   const puoCambiare = $derived(sessione.puo('SCONTI'));
 
-  let esito = $state<'CONFERMA' | 'RINUNCIA' | 'RIFIUTA_TURNO'>(untrack(() => (inizio === 'RIFIUTA_TURNO' && !puoRifiutare ? 'CONFERMA' : inizio)));
+  let esito = $state<'CONFERMA' | 'RINUNCIA' | 'RIFIUTA_TURNO'>(untrack(() => (inizio === 'RIFIUTA_TURNO' && !puoRifiutare ? 'CONFERMA' : inizio === 'RINUNCIA' && rinunciaAltrove ? 'CONFERMA' : inizio)));
   let canale = $state<CanaleCampagna>('TELEFONO');
   let giorno = $state(ultimoGiorno);
   let nota = $state('');
@@ -104,7 +114,7 @@
   const importoProposto = $derived(proposta?.proposto ?? null);
   const importoFinale = $derived(cambiaImporto && importo.trim() ? numeroDa(importo) : importoProposto);
   const importoOk = $derived(!cambiaImporto || (!importoNonValido(importo) && numeroDa(importo) != null && (numeroDa(importo) === importoProposto || motivoImporto.trim().length > 0)));
-  const vende = $derived(!!proposta && vendi);
+  const vende = $derived(!!proposta && (vendi || conAcconto));
   const giornoOk = $derived(!!giorno && giorno <= ultimoGiorno);
   const notaOk = $derived(nota.length <= 300);
 
@@ -148,7 +158,7 @@
     avviso = '';
     erroreAzione = '';
     try {
-      fatto(await api.rispondi(richiesta.id, { ...risposta(), iscrivi: null }), `Conferma di ${richiesta.nome} ${richiesta.cognome} registrata: turno da assegnare.`);
+      fatto(await api.rispondi(richiesta.id, { ...risposta(), iscrivi: null, ...(conAcconto ? { abbonamento: abbonamento() } : {}) }), `Conferma di ${richiesta.nome} ${richiesta.cognome} registrata: turno da assegnare.`);
     } catch (e) {
       try { await gestisci(e); } catch (x) { erroreAzione = messaggioErrore(x); }
     }
@@ -207,9 +217,9 @@
   >
     <p class="sotto-titolo muted small">{sottotitolo}</p>
 
-    <div class="seg" style:--n={puoRifiutare ? 3 : 2} role="group" aria-label="Risposta">
+    <div class="seg" style:--n={(rinunciaAltrove ? 1 : 2) + (puoRifiutare ? 1 : 0)} role="group" aria-label="Risposta">
       <button type="button" aria-pressed={esito === 'CONFERMA'} onclick={() => { esito = 'CONFERMA'; avviso = ''; }}>{accettata ? 'Iscrivi' : 'Conferma'}</button>
-      <button type="button" aria-pressed={esito === 'RINUNCIA'} onclick={() => { esito = 'RINUNCIA'; avviso = ''; }}>Rinuncia</button>
+      {#if !rinunciaAltrove}<button type="button" aria-pressed={esito === 'RINUNCIA'} onclick={() => { esito = 'RINUNCIA'; avviso = ''; }}>Rinuncia</button>{/if}
       {#if puoRifiutare}<button type="button" aria-pressed={esito === 'RIFIUTA_TURNO'} onclick={() => { esito = 'RIFIUTA_TURNO'; avviso = ''; }}>Rifiuta il turno</button>{/if}
     </div>
     {#if esito === 'RIFIUTA_TURNO'}
@@ -270,6 +280,9 @@
           </div>
           {#if periodo}<span class="muted small">{periodo}</span>{/if}
           {#if rate}<span class="muted small">{rate}</span>{/if}
+          {#if conAcconto}
+            <span class="acconto" data-testid="acconto">Acconto {importoAcconto != null ? euroColonna(importoAcconto) : 'dalla prima rata'} entro il {dataAgenda(entroAcconto)}: senza il pagamento la proposta si annulla.</span>
+          {/if}
           {#if vendi}
             {#if cambiaImporto}
               <div class="due">
@@ -280,7 +293,7 @@
               <button type="button" class="btn btn-ghost piccolo" onclick={() => { cambiaImporto = true; importo = perCampo(proposta?.proposto); }}>Cambia l'importo…</button>
             {/if}
           {/if}
-          <button type="button" class="btn btn-ghost piccolo" aria-pressed={!vendi} onclick={() => { vendi = !vendi; if (!vendi) cambiaImporto = false; }}>{vendi ? 'Non vendere l\'abbonamento ora' : 'Vendi l\'abbonamento'}</button>
+          {#if !conAcconto}<button type="button" class="btn btn-ghost piccolo" aria-pressed={!vendi} onclick={() => { vendi = !vendi; if (!vendi) cambiaImporto = false; }}>{vendi ? 'Non vendere l\'abbonamento ora' : 'Vendi l\'abbonamento'}</button>{/if}
         {/if}
       </section>
     {/if}
@@ -320,6 +333,7 @@
   .riga-abb.spento { opacity: 0.55; text-decoration: line-through; }
   .nome-o { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
   .piccolo { align-self: flex-start; }
+  .acconto { font-size: var(--text-sm); font-weight: 600; color: var(--cloro-ink); background: var(--cloro-soft); padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); }
   .piu { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-8); }
   .nomargin { margin: 0; }
 </style>

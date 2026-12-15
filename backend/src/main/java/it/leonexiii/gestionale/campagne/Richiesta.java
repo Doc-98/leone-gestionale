@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -85,6 +86,12 @@ class Richiesta {
     private UUID stessoTurnoDi;
     @Column(name = "da_richiesta_id")
     private UUID daRichiestaId;
+    /** Quando è stata «passata alla prossima» nello scorrimento (fase 4); vuoto = non saltata. Si azzera a ogni cambio di stato. */
+    @Column(name = "saltata_il")
+    private Instant saltataIl;
+    /** «Aspetta fino al» della lista d'attesa (fase 4); vuoto = finché non la si toglie. */
+    @Column(name = "aspetta_fino_al")
+    private LocalDate aspettaFinoAl;
 
     /** I turni rifiutati dalla famiglia: non le si propongono più (finché non li rimette tra le preferenze). */
     @ElementCollection
@@ -149,7 +156,16 @@ class Richiesta {
     void passaA(StatoRichiesta nuovo, String azione) {
         stato.controllaPassaggio(nuovo, azione);
         this.stato = nuovo;
+        this.saltataIl = null; // il segno «saltata» vale solo finché la richiesta resta dov'era
     }
+
+    /** «Passa alla prossima»: torna in fondo alla coda dello scorrimento; non cambia stato né posizione in graduatoria. */
+    void saltata(Instant ora) { this.saltataIl = ora; }
+
+    void aspettaFinoAl(LocalDate giorno) { this.aspettaFinoAl = giorno; }
+
+    /** L'abbonamento dell'acconto: la richiesta è accettata ma l'iscrizione ai turni arriva a rata pagata. */
+    void abbonamento(UUID abbonamentoId) { this.abbonamentoId = abbonamentoId; }
 
     void provenienza(UUID daCorsoId, String esito, UUID iscrizioneProvenienzaId, int volte, boolean tardiva) {
         this.daCorsoId = daCorsoId;
@@ -168,6 +184,8 @@ class Richiesta {
     }
     void annullata(String motivo) { this.motivoAnnullo = motivo; }
 
+    Instant getSaltataIl() { return saltataIl; }
+    LocalDate getAspettaFinoAl() { return aspettaFinoAl; }
     String getCodice() { return codice; }
     Canale getCanale() { return canale; }
     UUID getRichiedenteId() { return richiedenteId; }

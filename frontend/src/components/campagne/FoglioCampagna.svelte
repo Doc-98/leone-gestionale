@@ -12,6 +12,7 @@
   import { prefissoProposto } from '../../lib/campagne';
   import { dataBreve, iso } from '../../lib/date';
   import { impila } from '../../lib/impila';
+  import { importoNonValido, numeroDa, perCampo } from '../../lib/numeri';
   import { interoFra } from '../../lib/salvataggio';
   import { sessione } from '../../lib/sessione.svelte';
 
@@ -57,6 +58,8 @@
   let scadenzaAutomatica = $state(c0?.scadenzaAutomatica ?? true);
   let rifiutoTurno = $state<RifiutoTurno>(c0?.rifiutoTurno ?? 'RESTA');
   let fratelli = $state(c0?.fratelliStessoTurno ?? true);
+  let acconto = $state(c0?.acconto ?? false);
+  let accontoImporto = $state(c0?.accontoImporto != null ? perCampo(c0.accontoImporto) : '');
   let prefisso = $state(c0?.prefisso ?? '');
   let prefissoToccato = $state(!!c0);
   let raccoltaDal = $state(c0?.raccoltaDal ?? '');
@@ -76,6 +79,8 @@
         scadenzaAutomatica = imp?.scadenzaAutomatica ?? true;
         rifiutoTurno = imp?.rifiutoTurno ?? 'RESTA';
         fratelli = imp?.fratelliStessoTurno ?? true;
+        acconto = imp?.acconto ?? false;
+        accontoImporto = imp?.accontoImporto != null ? perCampo(imp.accontoImporto) : '';
       }
       caricato = true;
     }).catch((e) => {
@@ -113,9 +118,10 @@
   const nomeOk = $derived(nome.trim().length >= 1 && nome.trim().length <= 80);
   const durateOk = $derived([durataRiconferma, durataNuova, durataScorrimento].every((d) => interoFra(d, 1, 60)));
   const prefissoOk = $derived(/^[A-Z0-9]{1,8}$/.test(prefisso));
-  const valida = $derived(caricato && nomeOk && durateOk && prefissoOk && scelti.length > 0 && !!stagioneId && !!impiantoId);
+  const accontoOk = $derived(!acconto || (!importoNonValido(accontoImporto) && (numeroDa(accontoImporto) ?? 0) > 0));
+  const valida = $derived(caricato && nomeOk && durateOk && prefissoOk && accontoOk && scelti.length > 0 && !!stagioneId && !!impiantoId);
   const manca = $derived(
-    !nomeOk ? 'Scrivi il nome della campagna.' : !scelti.length ? 'Scegli almeno un corso.' : !durateOk ? 'Le durate sono da 1 a 60 giorni.' : !prefissoOk ? 'Il prefisso è di 1–8 lettere maiuscole o cifre.' : '',
+    !nomeOk ? 'Scrivi il nome della campagna.' : !scelti.length ? 'Scegli almeno un corso.' : !durateOk ? 'Le durate sono da 1 a 60 giorni.' : !prefissoOk ? 'Il prefisso è di 1–8 lettere maiuscole o cifre.' : !accontoOk ? 'Scrivi l\'importo dell\'acconto.' : '',
   );
 
   async function salva() {
@@ -124,6 +130,11 @@
       durataRiconferma: Number(durataRiconferma), durataNuova: Number(durataNuova), durataScorrimento: Number(durataScorrimento),
       scadenzaAutomatica, rifiutoTurno, fratelliStessoTurno: fratelli, prefisso, raccoltaDal: raccoltaDal || null, chiusuraPrecedenze: chiusuraPrecedenze || null,
     };
+    // l'acconto parte solo se il server lo conosce (campagna o impostazioni che lo portano) o se è acceso
+    if (acconto || campagna?.acconto !== undefined || impostazioni?.acconto !== undefined) {
+      corpo.acconto = acconto;
+      corpo.accontoImporto = acconto ? numeroDa(accontoImporto) : null;
+    }
     const c = campagna ? await api.modificaCampagna(campagna.id, corpo) : await api.nuovaCampagna(corpo);
     salvata(c);
   }
@@ -210,6 +221,14 @@
     <RigaSwitch etichetta="Fratelli nello stesso turno" bind:acceso={fratelli}>
       {#snippet spiega()}Nelle richieste nuove i fratelli si assegnano, se possibile, allo stesso turno.{/snippet}
     </RigaSwitch>
+    <RigaSwitch etichetta="Si conferma pagando un acconto" bind:acceso={acconto}>
+      {#snippet spiega()}Spento, si conferma senza pagare. Acceso, la prima rata dell'abbonamento è l'acconto: la richiesta diventa iscritta quando è pagato.{/snippet}
+    </RigaSwitch>
+    {#if acconto}
+      <label class="field"><span class="lbl">Importo dell'acconto</span>
+        <input class="inp m" inputmode="decimal" bind:value={accontoImporto} aria-label="Importo dell'acconto" aria-invalid={!accontoOk} />
+        <span class="muted small">In euro, è la prima rata.</span></label>
+    {/if}
     <div class="field">
       <span class="lbl titolo-c">Chi rifiuta il turno <Fumetto tema="il rifiuto del turno">Resta: chi rifiuta il turno proposto resta in graduatoria. Esce: chi rifiuta esce dalla graduatoria.</Fumetto></span>
       <div class="seg" style:--n="2" use:impila role="group" aria-label="Chi rifiuta il turno">

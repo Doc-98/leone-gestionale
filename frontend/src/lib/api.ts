@@ -14,8 +14,15 @@ export type Ruolo = string;
 export type Permesso =
   | 'TURNI' | 'PIANIFICAZIONE' | 'APPROVAZIONI' | 'ORE_STAFF' | 'ANAGRAFICHE_STAFF'
   | 'PIANO_MODIFICA' | 'ISCRIZIONI' | 'CAMPAGNE' | 'PRESENZE' | 'LIVELLI'
-  | 'CLIENTI' | 'PROMEMORIA' | 'BRACCIALETTI' | 'GOLDEN_PASS' | 'SCONTI' | 'PAGAMENTI' | 'PAGAMENTI_FLESSIBILI' | 'PAGAMENTI_ANNULLA' | 'ANNULLA_SENZA_LIMITE' | 'ANNULLAMENTI_ELENCO' | 'BORSELLINO' | 'BORSELLINO_RIMBORSI'
-  | 'REGOLE_TORNELLO' | 'RUOLI' | 'ACCOUNT' | 'IMPOSTAZIONI';
+  | 'CLIENTI' | 'CLIENTI_ESSENZIALE' | 'PROMEMORIA' | 'BRACCIALETTI' | 'GOLDEN_PASS' | 'SCONTI' | 'PAGAMENTI' | 'PAGAMENTI_FLESSIBILI' | 'PAGAMENTI_ANNULLA' | 'ANNULLA_SENZA_LIMITE' | 'ANNULLAMENTI_ELENCO' | 'BORSELLINO' | 'BORSELLINO_RIMBORSI'
+  | 'REGOLE_TORNELLO' | 'RUOLI' | 'ACCOUNT' | 'DISPOSITIVI' | 'IMPOSTAZIONI';
+
+export interface DispositivoAttivo {
+  id: string;
+  nome: string;
+  postazione: string | null;
+  impiantoId: string | null;
+}
 
 export interface Me {
   accountId: string;
@@ -28,6 +35,10 @@ export interface Me {
   admin: boolean;
   /** password temporanea: prima di tutto va cambiata */
   deveCambiarePassword: boolean;
+  /** se questo browser è un dispositivo registrato attivo della società (ADR 0036) */
+  dispositivo?: DispositivoAttivo | null;
+  /** se la società richiede un dispositivo registrato anche per la scheda completa */
+  richiediDispositivoSchedaCompleta?: boolean;
 }
 
 export interface Account {
@@ -428,6 +439,11 @@ export interface VoceAttesa {
   contatti: string[];
   /** nata da un passaggio di livello durante l'anno: viene prima degli altri */
   passaggio: boolean;
+  /** da una campagna (fase 4): la richiesta, il codice di domanda e «aspetta fino al»; assenti nei server più vecchi */
+  daCampagna?: boolean;
+  richiestaId?: string | null;
+  codiceDomanda?: string | null;
+  finoAl?: string | null;
 }
 /** Un turno del corso con i posti: liberi negativi = soprannumero; liberoDal = primo giorno con un posto (null = mai). */
 export interface TurnoPosti {
@@ -457,7 +473,7 @@ export interface PaginaAttesa {
   turni: TurnoPosti[];
   storico: EventoAttesa[];
 }
-export type TipoEventoAttesa = 'AGGIUNTA' | 'AVVISATA' | 'AVVISATA_A_VOCE' | 'SENZA_RISPOSTA' | 'CONFERMA_CHIESTA' | 'CONFERMATA' | 'ISCRITTA' | 'RINUNCIA' | 'ENTRATA_ALTROVE';
+export type TipoEventoAttesa = 'AGGIUNTA' | 'AVVISATA' | 'AVVISATA_A_VOCE' | 'SENZA_RISPOSTA' | 'CONFERMA_CHIESTA' | 'CONFERMATA' | 'ISCRITTA' | 'RINUNCIA' | 'ENTRATA_ALTROVE' | 'USCITA';
 /** Una riga dello storico delle liste d'attesa. */
 export interface EventoAttesa {
   quando: string;
@@ -1182,6 +1198,26 @@ export const api = {
   /** `posti` null = torna ai posti del turno. */
   salvaPostiCampagna: (id: string, lezioneId: string, p: { posti: number | null; confermaOltre?: boolean | null }) =>
     richiesta<Assegnazione>('PUT', `/api/campagne/${id}/turni/${lezioneId}/posti`, p),
+  // ── Campagne di iscrizione, fase 4: scorrimento, attesa, rinuncia con recesso, chiusura (brief «campagne-fase-4») ──
+  scorrimento: (id: string, f: { corso?: string | null; richiesta?: string | null } = {}) => {
+    const q = new URLSearchParams();
+    if (f.corso) q.set('corso', f.corso);
+    if (f.richiesta) q.set('richiesta', f.richiesta);
+    const testo = q.toString();
+    return richiesta<Scorrimento>('GET', `/api/campagne/${id}/scorrimento${testo ? `?${testo}` : ''}`);
+  },
+  anteprimaScorrimento: (richiestaId: string, c: { turni: string[]; scadeIl?: string | null; motivo?: string | null }) =>
+    richiesta<AnteprimaScorrimento>('POST', `/api/campagne/richieste/${richiestaId}/scorrimento/anteprima`, c),
+  proponiScorrimento: (richiestaId: string, c: ProponiScorrimento) =>
+    richiesta<EsitoScorrimento>('POST', `/api/campagne/richieste/${richiestaId}/scorrimento`, c),
+  saltaRichiesta: (richiestaId: string, nota: string | null = null) => richiesta<void>('POST', `/api/campagne/richieste/${richiestaId}/salta`, { nota }),
+  mettiInAttesa: (richiestaId: string, a: { turni: string[]; finoAl: string | null; nota: string | null }) =>
+    richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${richiestaId}/attesa`, a),
+  anteprimaRinuncia: (richiestaId: string, giorno?: string | null) =>
+    richiesta<AnteprimaRinuncia>('GET', `/api/campagne/richieste/${richiestaId}/rinuncia/anteprima${giorno ? `?giorno=${giorno}` : ''}`),
+  rinunciaConRimborso: (richiestaId: string, r: RinunciaConRimborso) => richiesta<RichiestaCampagna>('POST', `/api/campagne/richieste/${richiestaId}/rinuncia`, r),
+  anteprimaChiusura: (id: string) => richiesta<AnteprimaChiusura>('GET', `/api/campagne/${id}/chiusura/anteprima`),
+  chiudiCampagna: (id: string, c: { rimaste: 'ATTESA' | 'CHIUDI'; finoAl?: string | null }) => richiesta<Campagna>('POST', `/api/campagne/${id}/chiudi`, c),
   livelli: () => richiesta<PaginaLivelli>('GET', '/api/livelli'),
   turnoLivelli: (lezioneId: string) => richiesta<DettaglioLivelli>('GET', `/api/livelli/turni/${lezioneId}`),
   esitiLivello: (lezioneId: string, esiti: { personaId: string; esito: EsitoLivello | null }[]) =>
@@ -1443,6 +1479,36 @@ export const api = {
   urlModelloImportazione: () => '/api/importazione/modello',
   anteprimaImportazione: (inData: RichiestaImportazioneCsv) => richiesta<EsitoImportazioneCsv>('POST', '/api/importazione/anteprima', inData),
   eseguiImportazione: (inData: RichiestaImportazioneCsv) => richiesta<EsitoImportazioneCsv>('POST', '/api/importazione/esegui', inData),
+  // ── Dispositivi registrati e scheda essenziale (ADR 0036) ──
+  dispositiviRegistrati: () => richiesta<DispositivoRegistrato[]>('GET', '/api/dispositivi-registrati'),
+  creaDispositivoRegistrato: (d: { nome: string; postazione?: string | null; impiantoId?: string | null }) =>
+    richiesta<DispositivoConCodice>('POST', '/api/dispositivi-registrati', d),
+  modificaDispositivoRegistrato: (id: string, d: { nome: string; postazione?: string | null; impiantoId?: string | null }) =>
+    richiesta<DispositivoRegistrato>('PUT', `/api/dispositivi-registrati/${id}`, d),
+  rigeneraCodiceDispositivo: (id: string) =>
+    richiesta<DispositivoConCodice>('POST', `/api/dispositivi-registrati/${id}/rigenera-codice`, {}),
+  revocaDispositivoRegistrato: (id: string, motivo?: string | null) =>
+    richiesta<DispositivoRegistrato>('POST', `/api/dispositivi-registrati/${id}/revoca`, { motivo: motivo ?? null }),
+  eliminaDispositivoRegistrato: (id: string) =>
+    richiesta<void>('DELETE', `/api/dispositivi-registrati/${id}`),
+  abbinaDispositivo: (codice: string) =>
+    richiesta<DispositivoAttivo>('POST', '/api/dispositivi-registrati/abbina', { codice }),
+  scollegaQuestoDispositivo: () =>
+    richiesta<void>('POST', '/api/dispositivi-registrati/scollega-questo', {}),
+  impostazioniSicurezza: () =>
+    richiesta<ImpostazioniSicurezza>('GET', '/api/dispositivi-registrati/impostazioni'),
+  salvaImpostazioniSicurezza: (imp: ImpostazioniSicurezza) =>
+    richiesta<ImpostazioniSicurezza>('PUT', '/api/dispositivi-registrati/impostazioni', imp),
+  schedaEssenziale: (id: string) =>
+    richiesta<SchedaEssenziale>('GET', `/api/clienti/${id}/essenziale`),
+  consultazioniSchede: (filtri?: { dispositivoId?: string; personaId?: string; limite?: number }) => {
+    const p = new URLSearchParams();
+    if (filtri?.dispositivoId) p.set('dispositivoId', filtri.dispositivoId);
+    if (filtri?.personaId) p.set('personaId', filtri.personaId);
+    if (filtri?.limite) p.set('limite', String(filtri.limite));
+    const q = p.toString();
+    return richiesta<ConsultazioneScheda[]>('GET', `/api/clienti/consultazioni${q ? `?${q}` : ''}`);
+  },
 };
 
 // ── Clienti e tornello ─────────────────────────────────────────────────────
@@ -2541,7 +2607,7 @@ export type CanaleCampagna = 'SPORTELLO' | 'TELEFONO' | 'EMAIL' | 'MODULO' | 'AP
 export type RifiutoTurno = 'RESTA' | 'ESCE';
 export type TipoCriterio = 'FREQUENTAVA' | 'FRATELLO' | 'GRUPPO';
 export type TipoEventoRichiesta = 'PREPARATA' | 'CORSO_CAMBIATO' | 'INVIATA' | 'AVVISATA' | 'CONFERMA' | 'RINUNCIA' | 'ISCRITTA' | 'SCADUTA' | 'RIPRISTINATA' | 'NOTA' | 'ANNULLATA'
-  | 'RICHIESTA' | 'MODIFICATA' | 'CATEGORIA' | 'RIFIUTO_TURNO' | 'RIENTRATA' | 'RICEVUTA';
+  | 'RICHIESTA' | 'MODIFICATA' | 'CATEGORIA' | 'RIFIUTO_TURNO' | 'RIENTRATA' | 'RICEVUTA' | 'SALTATA' | 'IN_ATTESA' | 'CHIUSA' | 'RECESSO';
 export type TipoCategoria = 'FREQUENTAVA' | 'FRATELLO' | 'GRUPPO' | 'ARRIVO' | 'DOPO_CHIUSURA';
 export type AvvisoNuova = 'GIA_RICHIESTA' | 'HA_RICONFERMA' | 'RACCOLTA_NON_APERTA' | 'PRECEDENZE_CHIUSE';
 export type AvvisoAnteprima = 'SENZA_ESITO' | 'SENZA_LIVELLO_SUCCESSIVO' | 'FUORI_CAMPAGNA' | 'PASSAGGIO' | 'GIA_PREPARATA';
@@ -2560,8 +2626,13 @@ export interface ImpostazioniCampagne {
   rifiutoTurno: RifiutoTurno;
   fratelliStessoTurno: boolean;
   prefisso: string;
+  /** Pagare per confermare (fase 4): spento di base; acceso serve l'importo (> 0). Assenti nei server più vecchi. */
+  acconto?: boolean;
+  accontoImporto?: number | null;
   criteri: CriterioCampagna[];
-  testi: { riconferma: TestoCampagna; proposta: TestoCampagna; scorrimento: TestoCampagna; scadenza: TestoCampagna };
+  testi: { riconferma: TestoCampagna; proposta: TestoCampagna; scorrimento: TestoCampagna; scadenza: TestoCampagna;
+    /** lo scorrimento su un turno che la famiglia non aveva scelto: ha `{motivo}` e `{codice}` (fase 4, assente nei server più vecchi) */
+    scorrimentoNonScelto?: TestoCampagna };
 }
 
 export interface Periodo {
@@ -2667,6 +2738,8 @@ export interface Campagna extends Omit<CampagnaBreve, 'corsi'> {
   rifiutoTurno: RifiutoTurno;
   fratelliStessoTurno: boolean;
   prefisso: string;
+  acconto?: boolean;
+  accontoImporto?: number | null;
   raccoltaDal: string | null;
   chiusuraPrecedenze: string | null;
   criteri: CriterioCampagna[];
@@ -2676,7 +2749,11 @@ export interface Campagna extends Omit<CampagnaBreve, 'corsi'> {
   /** ciò che l'utente può fare adesso */
   azioni: { modifica: boolean; elimina: boolean; apri: boolean; prepara: boolean; invia: boolean; nuovaRichiesta: boolean; criteri: boolean;
     /** campagna aperta e permesso «Iscrizioni»: fase 3, assente nei server più vecchi */
-    assegna?: boolean };
+    assegna?: boolean;
+    /** c'è qualcuno in coda e il permesso «Iscrizioni» (fase 4) */
+    scorrimento?: boolean;
+    /** campagna aperta e permesso «Campagne» (fase 4) */
+    chiudi?: boolean };
 }
 export interface CampagnaInput {
   nome: string;
@@ -2692,6 +2769,8 @@ export interface CampagnaInput {
   rifiutoTurno: RifiutoTurno | null;
   fratelliStessoTurno: boolean | null;
   prefisso: string | null;
+  acconto?: boolean | null;
+  accontoImporto?: number | null;
   raccoltaDal: string | null;
   chiusuraPrecedenze: string | null;
 }
@@ -2789,6 +2868,11 @@ export interface RigaRichiesta {
   /** solo le richieste nuove */
   codice: string | null;
   posizione: number | null;
+  /** fase 4: l'acconto della conferma («DA_PAGARE», «IN_PARTE», «PAGATO»); assenti nei server più vecchi */
+  acconto?: { importo: number; scadenza: string | null; stato: 'DA_PAGARE' | 'IN_PARTE' | 'PAGATO' } | null;
+  /** quando è stata passata alla prossima nello scorrimento (null = non saltata) */
+  saltataIl?: string | null;
+  aspettaFinoAl?: string | null;
 }
 export interface RichiestaCampagna extends RigaRichiesta {
   tutori: { personaId: string; nome: string; cognome: string; relazione: string; comunicazioni: boolean; email: string | null; telefono: string | null }[];
@@ -2821,7 +2905,9 @@ export interface RichiestaCampagna extends RigaRichiesta {
   daRichiesta?: { id: string; codice: string | null } | null;
   versoRichiesta?: { id: string; codice: string | null } | null;
   azioni: { invia: boolean; avvisata: boolean; rispondi: boolean; iscrivi: boolean; ripristina: boolean; segnaScaduta: boolean; cambiaCorso: boolean; annulla: boolean; nota: boolean;
-    proponi: boolean; modifica: boolean; categoria: boolean; rientraNuova: boolean; ricevuta: boolean };
+    proponi: boolean; modifica: boolean; categoria: boolean; rientraNuova: boolean; ricevuta: boolean;
+    /** fase 4: rinuncia dopo l'accettazione (recesso), lista d'attesa, «Passa alla prossima» */
+    rinunciaConRimborso?: boolean; attesa?: boolean; salta?: boolean };
 }
 export interface InvioProposte {
   richieste: string[];
@@ -2869,6 +2955,8 @@ export interface RispostaRichiesta {
   turni: string[] | null;
   stessoTurno: boolean | null;
   iscrivi: IscriviRichiesta | null;
+  /** con l'acconto, la conferma senza `iscrivi` porta comunque l'abbonamento (fase 4) */
+  abbonamento?: IscriviRichiesta['abbonamento'];
 }
 
 // ── Campagne di iscrizione, fase 2: richieste nuove, graduatoria, ricevuta ──────────────────────────
@@ -3083,4 +3171,189 @@ export interface EsitoImportazioneCsv {
   tesseramenti: number;
   gruppi: number;
   righe: EsitoRigaImportazione[];
+}
+
+// ── Dispositivi registrati e scheda essenziale (ADR 0036) ───────────────────
+
+export type StatoDispositivo = 'IN_ATTESA' | 'ATTIVO' | 'REVOCATO';
+
+export interface DispositivoRegistrato {
+  id: string;
+  nome: string;
+  postazione: string | null;
+  impiantoId: string | null;
+  impiantoNome: string | null;
+  stato: StatoDispositivo;
+  codiceScadeIl: string | null;
+  creatoIl: string;
+  abbinatoIl: string | null;
+  ultimoUsoIl: string | null;
+  revocatoIl: string | null;
+  motivoRevoca: string | null;
+  eQuestoDispositivo: boolean;
+}
+
+export interface DispositivoConCodice {
+  dispositivo: DispositivoRegistrato;
+  codice: string;
+  scadeIl: string;
+}
+
+export interface ImpostazioniSicurezza {
+  richiediDispositivoSchedaCompleta: boolean;
+  durataCodiceOre: number;
+}
+
+export type StatoCertificatoEssenziale = 'VALIDO' | 'SCADUTO' | 'MANCANTE' | 'NON_VALIDO';
+
+export interface SchedaEssenziale {
+  persona: { id: string; nome: string; cognome: string; dataNascita: string | null; eta: number | null; minorenne: boolean };
+  certificato: { stato: StatoCertificatoEssenziale; tipo: string | null; scadenza: string | null };
+  tesseramento: { valido: boolean; stagione: string | null };
+  abbonamenti: { id: string; tipo: string; corso: string | null; dal: string; al: string; residui: number | null; sospesoOggi: boolean }[];
+  turni: { corso: string; giornoSettimana: number; inizio: string; fine: string }[];
+  tutori: { nome: string; cognome: string; relazione: string | null; telefono: string | null; delegatoRitiro: boolean }[];
+}
+
+export interface ConsultazioneScheda {
+  id: string;
+  personaId: string;
+  personaNome: string;
+  consultataDaId: string;
+  consultataDaNome: string;
+  istante: string;
+  livello: 'ESSENZIALE' | 'COMPLETA';
+  dispositivoId: string | null;
+  dispositivoNome: string | null;
+}
+
+// ── Campagne di iscrizione, fase 4: «Posti liberati», attesa, rinuncia con recesso, chiusura (brief «campagne-fase-4», contratti API) ──
+
+/** Un turno con posto per la persona corrente: `preferenza` 1 = prima scelta; `scelto` = tra le scelte o «qualsiasi turno». */
+export interface TurnoScorrimento {
+  lezioneId: string;
+  giornoSettimana: number;
+  inizio: string;
+  fine: string;
+  posti: number | null;
+  /** null = senza limite */
+  liberi: number | null;
+  preferenza: number | null;
+  scelto: boolean;
+  stessoOrarioFratello: boolean;
+  avvisi: Avviso[];
+}
+export interface TurnoCoda { lezioneId: string; giornoSettimana: number; inizio: string; fine: string }
+export interface PersonaScorrimento {
+  richiestaId: string;
+  personaId: string;
+  nome: string;
+  cognome: string;
+  eta: number | null;
+  codice: string | null;
+  posizione: number;
+  categoria: CategoriaRichiesta | null;
+  corsoId: string;
+  corso: string;
+  colore: string | null;
+  volte: number;
+  qualsiasiTurno: boolean;
+  saltata: boolean;
+  saltataIl: string | null;
+  turni: TurnoScorrimento[];
+  /** le sue scelte che oggi non hanno posto */
+  sceltePiene: TurnoCoda[];
+  destinatari: { personaId: string; nome: string; relazione: string; email: string | null }[];
+  conEmail: boolean;
+  /** i giorni per rispondere (il più lungo tra la durata dello scorrimento e quella del gruppo) */
+  durataGiorni: number;
+  scadenzaDiBase: string;
+  gruppo: { nome: string; giorni: number } | null;
+}
+export interface RigaCodaScorrimento {
+  richiestaId: string;
+  personaId: string;
+  nome: string;
+  cognome: string;
+  posizione: number;
+  corsoId: string;
+  corso: string;
+  colore: string | null;
+  primaSceltaConPosto: TurnoCoda | null;
+  sceltePiene: boolean;
+  saltata: boolean;
+  saltataIl: string | null;
+}
+export interface Scorrimento {
+  campagnaId: string;
+  corsoId: string | null;
+  statoCampagna: StatoCampagna;
+  /** campagna aperta e permesso «Iscrizioni» */
+  modificabile: boolean;
+  /** quante persone in coda: il contatore «N da proporre» */
+  totale: number;
+  corsi: { corsoId: string; nome: string; colore: string | null; inCoda: number; liberi: number | null }[];
+  corrente: PersonaScorrimento | null;
+  /** tutta la coda dopo la corrente, le saltate in fondo */
+  poi: RigaCodaScorrimento[];
+  aspettano: { proposte: number; scadonoOggi: number };
+  postiSenzaCandidati: { lezioneId: string; corsoId: string; corso: string; giornoSettimana: number; inizio: string; fine: string; liberi: number | null }[];
+}
+export interface AnteprimaScorrimento {
+  oggetto: string;
+  testo: string;
+  nonScelto: boolean;
+  serveMotivo: boolean;
+  scadeIl: string;
+  destinatari: string[];
+  poi: { richiestaId: string; nome: string; posizione: number } | null;
+}
+export interface ProponiScorrimento {
+  turni: string[];
+  modo: 'EMAIL' | 'A_VOCE';
+  canale?: 'TELEFONO' | 'SPORTELLO' | null;
+  giorno?: string | null;
+  scadeIl?: string | null;
+  oggetto?: string | null;
+  testo?: string | null;
+  motivo?: string | null;
+  nota?: string | null;
+  soprannumero?: boolean | null;
+}
+export interface EsitoScorrimento {
+  richiestaId: string;
+  nome: string;
+  scadeIl: string;
+  modo: 'EMAIL' | 'A_VOCE';
+  email: 'INVIATA' | 'NON_INVIATA' | 'NON_PARTITA' | null;
+  destinatari: string[];
+}
+export type ModoRimborso = 'BORSELLINO' | 'DENARO' | 'A_SCELTA';
+export interface AnteprimaRinuncia {
+  abbonamentoId: string | null;
+  /** quanto ha davvero pagato sull'abbonamento */
+  pagato: number;
+  /** la percentuale della regola «Recesso» di quel giorno */
+  percentuale: number;
+  scaglioneFinoAl: string | null;
+  proposto: number;
+  modo: ModoRimborso;
+  regolaAccesa: boolean;
+  iscrizioneIniziata: boolean;
+  ultimoGiorno: string | null;
+  /** ha «Cambiare l'importo proposto» */
+  puoCorreggere: boolean;
+}
+export interface RinunciaConRimborso {
+  canale: CanaleCampagna;
+  giorno?: string | null;
+  nota?: string | null;
+  rimborso: { importo?: number | null; nota?: string | null; modo?: 'BORSELLINO' | 'DENARO' | null };
+}
+export interface AnteprimaChiusura {
+  proposteAperte: RigaRichiesta[];
+  bozze: number;
+  rimaste: { nuoveInGraduatoria: number; nuoveScadute: number; riconferme: number };
+  /** l'ultimo giorno del periodo della campagna: la proposta di «Aspetta fino al» */
+  finoAlDiBase: string | null;
 }

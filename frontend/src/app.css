@@ -318,6 +318,7 @@ label:has(.switch:disabled) { color: var(--muted); cursor: default; }
 .seg[style*='--n'] { grid-template-columns: repeat(var(--n), var(--col, 1fr)); } /* con `use:impila`: voci larghe quanto la più lunga, in fila se ci stanno */
 .seg[style*='--n'][data-impilato] { grid-template-columns: 1fr; }
 .seg button { position: relative; min-height: 40px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--seg-fg); font-size: var(--text-sm); font-weight: 600; cursor: pointer; padding: 0 var(--space-6); white-space: nowrap; }
+.seg button:disabled { opacity: 0.4; cursor: default; }
 .seg button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-seg); }
 .field { display: flex; flex-direction: column; gap: var(--space-6); }
 
@@ -426,6 +427,15 @@ label:has(.switch:disabled) { color: var(--muted); cursor: default; }
   .riep.cinque { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .riep.cinque > .tile, .riep.cinque > .tile:nth-child(n + 4) { grid-column: span 1; }
   .riep.cinque > .tile:last-child { grid-column: 1 / -1; }
+}
+/* telefono stretto: due riquadri per riga non hanno posto per «Aspettano risposta»; una riga per riquadro, etichetta e nota a sinistra, la cifra a destra.
+   Vale per i cinque riquadri delle campagne e per `.in-riga` (i riquadri dell'assegnazione «un turno alla volta»). */
+@media (max-width: 479px) {
+  .riep.cinque, .riep.in-riga { grid-template-columns: minmax(0, 1fr); }
+  .riep.cinque > .tile, .riep.cinque > .tile:nth-child(n + 4), .riep.cinque > .tile:last-child, .riep.in-riga > .tile { grid-column: 1 / -1; }
+  .riep:is(.cinque, .in-riga) > .tile:not(.t-hero) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-10); align-items: center; }
+  .riep:is(.cinque, .in-riga) > .tile:not(.t-hero) > :is(.lbl, .n) { grid-column: 1; min-width: 0; }
+  .riep:is(.cinque, .in-riga) > .tile:not(.t-hero) > .v { grid-column: 2; grid-row: 1 / span 2; font-size: var(--text-2xl); }
 }
 .tile { display: flex; flex-direction: column; gap: 2px; padding: var(--space-12) var(--space-14); border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); min-width: 0; container-type: inline-size; }
 /* la cifra si rimpicciolisce con la larghezza del riquadro (da 17 a 28px) invece di finire nei puntini; etichetta e nota non vanno a capo */

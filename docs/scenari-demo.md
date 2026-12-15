@@ -3,6 +3,18 @@
 I personaggi dei dati demo (`backend/src/main/resources/db/demo`, profilo `demo`) e cosa mostra ciascuno. Gestionale e app
 delle famiglie raccontano la stessa storia sugli stessi dati. Sono tutte persone inventate. Questo elenco raccoglie tutti gli scenari della demo (inclusi quelli spostati dalla sezione «Provare il gestionale» del README).
 
+## Dispositivi registrati (Livello 2, fase 1)
+
+File `V1035`. Tre dispositivi inventati in **Impostazioni › Sistema › Dispositivi registrati** (visibile con `admin@demo.leone`):
+
+| Dispositivo | Stato | Cosa mostra |
+|---|---|---|
+| Tablet atrio tornelli | Attivo | Abbinato alla Piscina, postazione «Atrio · tornello ingresso», con una consultazione essenziale registrata da `staff@demo.leone` |
+| PC segreteria 1 | Attivo | Valido per tutta la società, con una consultazione completa registrata da `segreteria@demo.leone` |
+| Tablet vecchio spogliatoi | Revocato | Motivo «Sostituito con nuovo tablet»; conserva comunque nello storico la consultazione passata di `coordinatore@demo.leone` |
+
+Cosa si prova a mano: «Nuovo dispositivo…» mostra una sola volta codice monouso e QR; incollando il codice in «Il mio account › Questo dispositivo» (anche da `staff@demo.leone`) il browser diventa un dispositivo registrato attivo e abilita la scheda essenziale in sola lettura dal Tornello o da Clienti.
+
 ## Annullamenti con motivo
 
 Persone dedicate: non compaiono negli altri scenari, così le loro registrazioni non cambiano i conti di nessun altro. Gli
@@ -108,7 +120,23 @@ Un turno è pieno per la campagna: il limite è il numero degli iscritti, quindi
 passaggi («N per la campagna, 2 tenuti per i passaggi»). Si provano a mano: «Assegna» da tastiera, il soprannumero a due tocchi sul turno
 pieno, la matita dei posti, «Rimuovi» una bozza, «Invia N proposte…» (le riconferme e le nuove insieme: ognuna col suo testo).
 
-Cosa non c'è: lo scorrimento e le rinunce con il recesso (fase 4). Le bozze non esistono per la famiglia: l'app non le mostrerà mai.
+Cosa non c'è qui: lo scorrimento e le rinunce con il recesso hanno i dati della fase 4 (sotto). Le bozze non esistono per la famiglia: l'app non le mostrerà mai.
+
+## Campagne di iscrizione, fase 4
+
+File `V1034`, nella campagna «Piscina · 1° periodo» (si carica solo se la campagna è aperta e ci sono i posti della fase 3). Persone inventate; le date sono
+relative a oggi.
+
+| Persona | Codice | Cosa mostra |
+|---|---|---|
+| Rita Pienotto | `…-R4TA1P` | Nuova domanda in Stella Marina con una sola scelta, il turno pieno: nella coda ha «Le sue scelte … sono piene» e si prova la bozza su un turno non scelto, con il motivo |
+| Sergio Saltato | `…-S3RG9J` | Nuova domanda sul turno libero, già saltata ieri («Non risponde al telefono»): sta in fondo alla coda con il segno «saltata» |
+| Viola Scadenza | `…-V1OL4D` | Proposta di scorrimento aperta, avvisata a voce, che scade oggi: compare in «Aspettano risposta · 1 scade oggi» |
+| Bruna Paziente | `…-B7UN5A` | In lista d'attesa sul turno pieno, voce collegata alla domanda, con codice e «fino al» tra 30 giorni |
+| Alba Rinunciataria | `…-A9LB2X` | Iscritta in Delfino Verde con l'abbonamento da 500 € pagato per intero: serve per la rinuncia con rimborso |
+
+Il turno libero, il turno della proposta di Viola e quello di Alba si scelgono dal piano vasca della tua installazione, quindi cambiano da un'installazione all'altra, non i casi.
+L'acconto resta spento nelle impostazioni demo.
 
 ## Altri scenari della demo (scadenze, pagamenti, cassa, ricevute, servizi)
 
@@ -275,3 +303,13 @@ Cosa non c'è: lo scorrimento e le rinunce con il recesso (fase 4). Le bozze non
   passaggi»): la matita sul turno (serve «Campagne») cambia i posti della campagna. Su un turno pieno «Assegna» chiede «Assegna in soprannumero?»
   a due tocchi. «Invia N proposte…» manda le bozze complete; con riconferme e nuove insieme ognuna ha il suo testo. Sul telefono (o con la finestra
   stretta) la pagina mostra un turno alla volta. I turni scelti dai dati dipendono dal piano vasca della tua installazione, ma restano gli stessi casi.
+- **Campagne di iscrizione, fase 4** (ADR 0026, §7c; dati in `V1034`): da `segreteria@demo.leone`, nella campagna «Piscina · 1° periodo» apri «Apri i posti liberati»
+  (fase «Scorrimento») o `#/campagne/<id>/scorrimento` e scegli il corso **Stella Marina**. Al centro c'è la persona corrente (la prima della coda nell'ordine della
+  graduatoria; con **Rita Pienotto** e **Sergio Saltato** ci sono le richieste della fase 3 che non hanno una bozza e possono avere un posto, per esempio Teo Racconto): «Proponi» su un turno apre il pannello della bozza,
+  «Invia la proposta» (email) o «Segna avvisata» (a voce) la manda. Per **Rita** il turno libero è «Non l'aveva scelto»: serve «Perché questo turno».
+  **Sergio** è già saltato: sta in fondo con il segno. «Passa alla prossima» sposta la persona in fondo, «Metti in lista d'attesa…» la manda nelle liste d'attesa
+  con «aspetta fino al». **Viola Scadenza** ha una proposta che scade oggi (compare in «Aspettano risposta»); **Bruna Paziente** è già in lista d'attesa con
+  codice e «fino al» (apri «Liste d'attesa»: sta prima di chi è senza campagna). Per la rinuncia con rimborso apri la richiesta di **Alba Rinunciataria**
+  (pannello della richiesta → «Rinuncia con rimborso»): 500 € pagati, importo proposto dalla regola «Recesso» della stagione; per correggerlo serve «Cambiare
+  l'importo proposto» e la nota. Dalla pagina della campagna, «Chiudi la campagna…» (con le proposte aperte come quella di Viola dice di chiuderle prima).
+  Per provare l'acconto accendi «Pagare per confermare» in Impostazioni › Campagne (`admin@demo.leone`) e conferma una riconferma con l'abbonamento.

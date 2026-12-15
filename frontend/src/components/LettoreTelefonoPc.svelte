@@ -1,17 +1,19 @@
 <script lang="ts">
+  import Azione from './Azione.svelte';
   import Fumetto from './Fumetto.svelte';
   import Icona from './Icona.svelte';
   import MessaggioBlocco from './MessaggioBlocco.svelte';
   import { api } from '../lib/api';
   import { oraDi } from '../lib/date';
+  import { nelProgramma } from '../lib/dispositivi';
   import { indirizzoPerTelefono, lettoreTelefono as l } from '../lib/lettore.svelte';
   import { sessione } from '../lib/sessione.svelte';
 
   /**
-   * I lettori di questo PC (ADR 0017, 0025): un'etichetta che dice com'è il lettore e, aperta, l'elenco — il lettore da
-   * scrivania, il telefono Android come lettore (con il QR e il codice di 6 cifre) e, se i crediti di phon e docce
-   * stanno sul braccialetto, il lettore della memoria. I braccialetti letti dal telefono arrivano qui come se fossero
-   * passati sul lettore da scrivania.
+   * I lettori di questo PC (ADR 0017, 0025, 0037): un'etichetta che dice com'è il lettore e, aperta, l'elenco — il
+   * lettore da scrivania (PC/SC nel programma Windows e cattura tastiera globale opzionale), il telefono Android come
+   * lettore (con il QR e il codice di 6 cifre) e, se i crediti di phon e docce stanno sul braccialetto, il lettore
+   * della memoria. Tutti i codici letti vanno alla pagina che li sta ascoltando.
    */
   let { compatto = false }: { compatto?: boolean } = $props();
 
@@ -19,6 +21,7 @@
   let qr = $state('');
   let adesso = $state(Date.now());
   let sulBraccialetto = $state(false);
+  const inProgramma = $derived(nelProgramma());
   // Lo stato dei crediti lo vede solo chi ha uno di questi permessi (gli stessi che chiede il server): senza, non si chiede
   if (sessione.puo('IMPOSTAZIONI', 'BORSELLINO', 'CLIENTI'))
     api.statoCreditiBraccialetto().then((s) => (sulBraccialetto = s.sulBraccialetto)).catch(() => {});
@@ -27,6 +30,9 @@
   const link = $derived(l.abbinamento ? `${indirizzo.url}/#/lettore/${l.abbinamento.token}` : '');
   const collegato = $derived(adesso > 0 && l.collegato);
   const inAttesa = $derived(!!l.abbinamento && !collegato);
+  const lettoriPcsc = $derived(l.scrivania?.lettori ?? []);
+  const scrivaniaAttiva = $derived(inProgramma && l.scrivaniaAttiva);
+  const scrivaniaCollegata = $derived(inProgramma && l.scrivaniaCollegata);
   let mostraQr = $state(true);
   let chip = $state<HTMLButtonElement>();
 
@@ -36,6 +42,10 @@
     aperto = false;
     chip?.focus();
   }
+
+  $effect(() => {
+    if (inProgramma) void l.inizializzaScrivania();
+  });
 
   $effect(() => {
     if (!link) return void (qr = '');
@@ -59,13 +69,29 @@
   }
 
   const codice = $derived(l.abbinamento ? `${l.abbinamento.codice.slice(0, 3)} ${l.abbinamento.codice.slice(3)}` : '');
-  const riassunto = $derived(collegato ? 'Telefono collegato' : inAttesa ? 'In attesa del telefono…' : 'Lettori');
+  const chipOk = $derived(scrivaniaCollegata || collegato || l.catturaTastiera);
+  const chipAttesa = $derived(!chipOk && (scrivaniaAttiva || inAttesa));
+  const riassunto = $derived(
+    scrivaniaCollegata && collegato
+      ? 'Lettori collegati'
+      : scrivaniaCollegata
+        ? 'Lettore collegato'
+        : collegato
+          ? 'Telefono collegato'
+          : scrivaniaAttiva
+            ? 'In attesa del lettore…'
+            : inAttesa
+              ? 'In attesa del telefono…'
+              : l.catturaTastiera
+                ? 'Lettore tastiera attivo'
+                : 'Lettori',
+  );
 </script>
 
 <svelte:window onkeydown={tasto} />
 
 <div class="lettori-pc" class:compatto>
-  <button type="button" bind:this={chip} class="chip-l" class:ok={collegato} class:attesa={inAttesa} aria-expanded={aperto} onclick={() => (aperto = !aperto)}>
+  <button type="button" bind:this={chip} class="chip-l" class:ok={chipOk} class:attesa={chipAttesa} aria-expanded={aperto} onclick={() => (aperto = !aperto)}>
     <i></i>{riassunto}<Icona nome={aperto ? 'su' : 'giu'} />
   </button>
 
@@ -73,8 +99,83 @@
     <section class="card pannello-l" aria-label="I lettori di questo PC">
       <div class="riga-l">
         <span class="ico-l"><Icona nome="nfc" /></span>
-        <span class="t"><b>Lettore da scrivania</b><span class="corta"><span class="t-c">Il lettore USB accanto alla cassa</span>
-          <Fumetto tema="il lettore da scrivania">Si passa il braccialetto e il codice compare nel campo, come scritto dalla tastiera.</Fumetto></span></span>
+        <span class="t"><b>Lettore da scrivania</b>
+          <span class="corta"><span class="t-c">
+            {#if inProgramma}
+              {#if scrivaniaCollegata}
+                Attivo su {l.scrivania?.lettore}{#if l.scrivaniaUltimo} · ultimo letto <span class="m">{l.scrivaniaUltimo.codice}</span> alle {oraDi(new Date(l.scrivaniaUltimo.quando).toISOString())}{/if}
+              {:else if scrivaniaAttiva}
+                In ascolto · collega un lettore NFC alla porta USB
+              {:else if lettoriPcsc.length === 1}
+                {lettoriPcsc[0]} · fermo
+              {:else if lettoriPcsc.length > 1}
+                {lettoriPcsc.length} lettori USB rilevati · fermo
+              {:else}
+                Nessun lettore NFC USB rilevato
+              {/if}
+            {:else}
+              Il lettore USB accanto alla cassa{#if l.scrivaniaUltimo} · ultimo letto <span class="m">{l.scrivaniaUltimo.codice}</span> alle {oraDi(new Date(l.scrivaniaUltimo.quando).toISOString())}{/if}
+            {/if}
+          </span>
+          <Fumetto tema="il lettore da scrivania">
+            {#if inProgramma}
+              I lettori USB Smart Card (PC/SC) leggono i braccialetti anche senza cursore nei campi. I lettori che emulano la tastiera funzionano nei campi di testo oppure con l'interruttore qui sotto.
+            {:else}
+              Si passa il braccialetto e il codice compare nel campo, come scritto dalla tastiera.
+            {/if}
+          </Fumetto></span>
+        </span>
+        {#if inProgramma}
+          <span class="azioni-l">
+            <Azione cornice icona="aggiorna" etichetta="Aggiorna i lettori collegati" onclick={() => l.aggiornaLettoriScrivania()} />
+            {#if scrivaniaAttiva}
+              <button type="button" class="btn btn-danger btn-sm" onclick={() => l.fermaScrivania()}>Ferma</button>
+            {:else}
+              <button type="button" class="btn btn-secondary btn-sm" onclick={() => l.attivaScrivania()}>Attiva</button>
+            {/if}
+          </span>
+        {/if}
+      </div>
+
+      {#if inProgramma}
+        <div class="opzioni-s">
+          {#if lettoriPcsc.length > 1}
+            <label class="field campo-l">
+              <span class="lbl">Lettore USB</span>
+              <select
+                class="inp"
+                value={l.lettoreScelto || lettoriPcsc[0]}
+                onchange={(e) => l.impostaLettoreScelto(e.currentTarget.value)}
+              >
+                {#each lettoriPcsc as nome (nome)}
+                  <option value={nome}>{nome}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+          <div class="campo-ordine">
+            <span class="lbl">Ordine dei byte</span>
+            <div class="seg" style="--n: 2" role="group" aria-label="Ordine dei byte del lettore NFC">
+              <button type="button" aria-pressed={l.ordineByte === 'standard'} onclick={() => l.impostaOrdineByte('standard')}>Standard</button>
+              <button type="button" aria-pressed={l.ordineByte === 'invertito'} onclick={() => l.impostaOrdineByte('invertito')}>Invertito</button>
+            </div>
+          </div>
+        </div>
+        {#if l.scrivaniaErrore}<div class="riga-e"><MessaggioBlocco testo={l.scrivaniaErrore} /></div>{/if}
+      {/if}
+
+      <div class="riga-l riga-t">
+        <span class="t"><b>Cattura tastiera fuori dai campi</b>
+          <span class="corta"><span class="t-c">{l.catturaTastiera ? 'Attiva per i lettori USB a tastiera' : 'Spenta · legge solo dentro i campi'}</span>
+            <Fumetto tema="la cattura tastiera">Per i lettori USB che scrivono come una tastiera: riconosce le letture rapide seguite da Invio anche quando il cursore è fuori dai campi di testo, senza disturbare chi scrive a mano.</Fumetto></span></span>
+        <button
+          type="button"
+          role="switch"
+          class="switch"
+          aria-checked={l.catturaTastiera}
+          aria-label="Cattura tastiera fuori dai campi"
+          onclick={() => l.impostaCatturaTastiera(!l.catturaTastiera)}
+        ><span></span></button>
       </div>
 
       <div class="riga-l">
@@ -143,12 +244,18 @@
   .pannello-l { flex-basis: 100%; width: 100%; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
   .riga-l { display: flex; align-items: center; gap: var(--space-14); padding: var(--space-14) var(--space-16); border-top: 1px solid var(--line-soft); flex-wrap: wrap; }
   .riga-l:first-child { border-top: none; }
+  .riga-t { background: var(--carta); padding-left: calc(var(--space-16) + 54px); }
+  @media (max-width: 520px) { .riga-t { padding-left: var(--space-16); } }
+  .opzioni-s { display: flex; align-items: flex-end; gap: var(--space-16); flex-wrap: wrap; padding: var(--space-12) var(--space-16) var(--space-14) calc(var(--space-16) + 54px); border-top: 1px solid var(--line-soft); background: var(--carta); }
+  @media (max-width: 520px) { .opzioni-s { padding-left: var(--space-16); } }
+  .campo-l { flex: 1 1 220px; min-width: 0; }
+  .campo-ordine { display: flex; flex-direction: column; gap: var(--space-6); }
   .ico-l { width: 40px; height: 40px; border-radius: var(--radius-sm); display: grid; place-items: center; background: var(--cloro-soft); color: var(--cloro-ink); flex-shrink: 0; }
   .ico-l.spento { background: var(--surface-sunken); color: var(--muted); }
   .t { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .t b { font-size: var(--text-base); }
   .t > span { font-size: var(--text-sm); color: var(--muted); }
-  .azioni-l { display: flex; gap: var(--space-6); flex-wrap: wrap; }
+  .azioni-l { display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; }
   .abbina { display: flex; gap: var(--space-20); align-items: center; flex-wrap: wrap; padding: var(--space-16) var(--space-20); border-top: 1px solid var(--line-soft); background: var(--carta); }
   .qr { width: 176px; height: 176px; background: #fff; padding: 8px; border-radius: var(--radius-md); border: 1px solid var(--line); flex-shrink: 0; box-sizing: border-box; }
   .qr :global(svg) { width: 100%; height: 100%; display: block; }

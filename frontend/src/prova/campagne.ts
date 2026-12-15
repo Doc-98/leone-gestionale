@@ -3,7 +3,7 @@
  * Le rotte seguono il contratto del backend nuovo, che i test non possono chiamare.
  */
 import { vi } from 'vitest';
-import type { AnteprimaNuova, Assegnazione, Avviso, Campagna, CampagnaBreve, CategoriaRichiesta, ContatoriNuove, Graduatoria, Me, Permesso, RichiestaCampagna, Occupante, RigaAssegnazione, RigaCorso, RigaGraduatoria, RigaRichiesta, TurnoAssegnazione, TurnoBreve } from '../lib/api';
+import type { AnteprimaNuova, PersonaScorrimento, Scorrimento, TurnoScorrimento, Assegnazione, Avviso, Campagna, CampagnaBreve, CategoriaRichiesta, ContatoriNuove, Graduatoria, Me, Permesso, RichiestaCampagna, Occupante, RigaAssegnazione, RigaCorso, RigaGraduatoria, RigaRichiesta, TurnoAssegnazione, TurnoBreve } from '../lib/api';
 import { sessione } from '../lib/sessione.svelte';
 
 export type Chiamata = { metodo: string; url: string; corpo: any };
@@ -168,4 +168,28 @@ export const assegnazione = (extra: Partial<Assegnazione> = {}): Assegnazione =>
       avvisiPerTurno: { l1: [avviso('TURNO_NON_SCELTO', 'La famiglia non ha scelto lun 17:00.', { lezioneId: 'l1' })], l3: [], l4: [], l5: [] } }),
   ],
   ...extra,
+});
+
+/** Un turno con posto della persona corrente dello scorrimento (fase 4). */
+export const turnoScorr = (lezioneId: string, giornoSettimana: number, inizio: string, extra: Partial<TurnoScorrimento> = {}): TurnoScorrimento => ({
+  lezioneId, giornoSettimana, inizio, fine: '', posti: 8, liberi: 1, preferenza: null, scelto: false, stessoOrarioFratello: false, avvisi: [], ...extra,
+});
+/** La persona al centro dello scorrimento: Nina Prova, 15ª, Delfino Verde, con le sue scelte (mercoledì piena) e due turni liberi. */
+export const personaScorr = (extra: Partial<PersonaScorrimento> = {}): PersonaScorrimento => ({
+  richiestaId: 'r1', personaId: 'p9', nome: 'Nina', cognome: 'Prova', eta: 7, codice: 'ISC27-K7QH4M', posizione: 15, categoria: null, corsoId: 'k2', corso: 'Delfino Verde',
+  colore: '#2f7f86', volte: 1, qualsiasiTurno: false, saltata: false, saltataIl: null,
+  turni: [turnoScorr('l1', 1, '17:45', { scelto: true, preferenza: 1 }), turnoScorr('l2', 6, '10:00')],
+  sceltePiene: [{ lezioneId: 'l3', giornoSettimana: 3, inizio: '17:00', fine: '' }],
+  destinatari: [{ personaId: 'p10', nome: 'Chiara Prova', relazione: 'MADRE', email: 'chiara@example.test' }], conEmail: true,
+  durataGiorni: 2, scadenzaDiBase: '2099-07-07', gruppo: null, ...extra,
+});
+export const scorrimento = (extra: Partial<Scorrimento> = {}): Scorrimento => ({
+  campagnaId: 'c1', corsoId: null, statoCampagna: 'APERTA', modificabile: true, totale: 3,
+  corsi: [{ corsoId: 'k2', nome: 'Delfino Verde', colore: '#2f7f86', inCoda: 3, liberi: 2 }],
+  corrente: personaScorr(),
+  poi: [
+    { richiestaId: 'r2', personaId: 'p11', nome: 'Leo', cognome: 'Campione', posizione: 16, corsoId: 'k2', corso: 'Delfino Verde', colore: '#2f7f86', primaSceltaConPosto: { lezioneId: 'l1', giornoSettimana: 1, inizio: '17:45', fine: '' }, sceltePiene: false, saltata: false, saltataIl: null },
+    { richiestaId: 'r3', personaId: 'p12', nome: 'Sara', cognome: 'Bozza', posizione: 12, corsoId: 'k2', corso: 'Delfino Verde', colore: '#2f7f86', primaSceltaConPosto: null, sceltePiene: true, saltata: true, saltataIl: '2099-07-01' },
+  ],
+  aspettano: { proposte: 2, scadonoOggi: 1 }, postiSenzaCandidati: [], ...extra,
 });

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stato-lettore-nfc"
+description = "Enables the stato_lettore_nfc command without any pre-configured scope."
+commands.allow = ["stato_lettore_nfc"]
+
+[[permission]]
+identifier = "deny-stato-lettore-nfc"
+description = "Denies the stato_lettore_nfc command without any pre-configured scope."
+commands.deny = ["stato_lettore_nfc"]

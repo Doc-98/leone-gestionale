@@ -14,10 +14,12 @@
   import { eta } from '../lib/attesa';
   import { euro } from '../lib/numeri';
   import { codiceValido, normalizzaCodice } from '../lib/nfc';
+  import { lettoreTelefono } from '../lib/lettore.svelte';
   import { recenti, type Recente } from '../lib/recenti';
   import { schermo } from '../lib/schermo.svelte';
   import { sessione } from '../lib/sessione.svelte';
   import SchedaCliente from './SchedaCliente.svelte';
+  import SchedaEssenziale from './SchedaEssenziale.svelte';
 
   /**
    * I clienti (#/clienti/<id> apre la scheda): segreteria, coordinatori, admin.
@@ -26,8 +28,12 @@
    * la scheda di chi lo porta), con sotto tre elenchi: aperti di recente, al banco oggi, in scadenza questa settimana;
    * in fondo i numeri della giornata. Con un cliente aperto la ricerca passa a lato della scheda.
    */
-  const leggiId = () => location.hash.replace('#/', '').split('/')[1] ?? '';
+  const leggiId = () => location.hash.replace('#/', '').split('?')[0].split('/')[1] ?? '';
+  const leggiEssenziale = () => location.hash.replace('#/', '').split('?')[0].split('/')[2] === 'essenziale';
   let scelto = $state(leggiId());
+  let hashEssenziale = $state(leggiEssenziale());
+  const soloEssenziale = $derived(!sessione.puo('CLIENTI') && sessione.puo('CLIENTI_ESSENZIALE'));
+  const mostraEssenziale = $derived(soloEssenziale || hashEssenziale);
   let cerca = $state('');
   let trovate = $state<PersonaScheda[]>([]);
   let cercato = $state(false);
@@ -41,6 +47,7 @@
     const f = () => {
       const prima = scelto;
       scelto = leggiId();
+      hashEssenziale = leggiEssenziale();
       // aprendo un'altra scheda (anche dal clic su un risultato) il modulo «Nuovo cliente» si chiude
       if (scelto && scelto !== prima) nuovo = null;
       if (!scelto) caricaHome();
@@ -57,9 +64,14 @@
       campo?.select();
     };
     window.addEventListener('keydown', tasto);
+    const smettiLettore = lettoreTelefono.ascolta((codice) => {
+      if (document.querySelector('[role=dialog][aria-modal=true]')) return;
+      void apriDaBraccialetto(codice);
+    });
     return () => {
       window.removeEventListener('hashchange', f);
       window.removeEventListener('keydown', tasto);
+      smettiLettore();
     };
   });
 
@@ -91,7 +103,20 @@
     cerca = '';
     trovate = [];
     cercato = false;
+    errore = '';
     location.hash = `#/clienti/${id}`;
+  }
+
+  async function apriDaBraccialetto(grezzo: string) {
+    const c = normalizzaCodice(grezzo);
+    if (!codiceValido(c)) return;
+    try {
+      const r = await api.braccialettoDiChi(c);
+      if (r.personaId) return apri(r.personaId);
+      errore = `Braccialetto sconosciuto: il ${c} non è di nessun cliente.\nCerca per nome: oppure assegnalo dalla scheda.`;
+    } catch (e) {
+      errore = messaggioErrore(e);
+    }
   }
 
   /** Frecce per scegliere, Invio per aprire; un codice di braccialetto (dal lettore) apre la scheda di chi lo porta. */
@@ -201,8 +226,10 @@
 <section class="page">
   <BarraPagina titolo="Clienti">
     {#snippet azioni()}
-      <!-- un solo pulsante principale per vista: sulla pagina iniziale è «Nuovo cliente…», con una scheda aperta il principale è della scheda -->
-      <button type="button" class="btn" class:btn-primary={!scelto} class:btn-secondary={!!scelto} onclick={apriNuovo}><Icona nome="piu" />Nuovo cliente…</button>
+      {#if !soloEssenziale}
+        <!-- un solo pulsante principale per vista: sulla pagina iniziale è «Nuovo cliente…», con una scheda aperta il principale è della scheda -->
+        <button type="button" class="btn" class:btn-primary={!scelto} class:btn-secondary={!!scelto} onclick={apriNuovo}><Icona nome="piu" />Nuovo cliente…</button>
+      {/if}
     {/snippet}
   </BarraPagina>
 {#if scelto}
@@ -221,7 +248,7 @@
     {/if}
     <div class="scheda">
       {#if !schermo.larga}<span><Azione cornice icona="indietro" etichetta="Torna ai clienti" href="#/clienti" /></span>{/if}
-      {#key scelto}<SchedaCliente personaId={scelto} />{/key}
+      {#key `${scelto}-${mostraEssenziale}`}{#if mostraEssenziale}<SchedaEssenziale id={scelto} />{:else}<SchedaCliente personaId={scelto} />{/if}{/key}
     </div>
   </div>
 {:else}
