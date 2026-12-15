@@ -67,6 +67,7 @@ export function contaModificheSicurezza(salvate: ImpostazioniSicurezza, bozza: I
   let n = 0;
   if (salvate.richiediDispositivoSchedaCompleta !== bozza.richiediDispositivoSchedaCompleta) n++;
   if (salvate.durataCodiceOre !== bozza.durataCodiceOre) n++;
+  if ((salvate.bloccoInattivitaMinuti ?? 10) !== (bozza.bloccoInattivitaMinuti ?? 10)) n++;
   return n;
 }
 

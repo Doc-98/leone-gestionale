@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 class AccountService {
 
     record AccountDto(UUID id, UUID personaId, String nome, String cognome, String email, boolean attivo, boolean deveCambiarePassword,
-                      Instant ultimoAccesso, Instant creatoIl, List<RuoloAssegnato> ruoli) {}
+                      boolean haPin, Instant ultimoAccesso, Instant creatoIl, List<RuoloAssegnato> ruoli) {}
 
     record NuovoAccount(UUID personaId, String nome, String cognome, String email, String ruolo, UUID impiantoId) {}
 
@@ -31,6 +31,10 @@ class AccountService {
     record PasswordTemporanea(UUID accountId, String email, String password) {}
 
     record CambioPassword(String attuale, String nuova) {}
+
+    record ImpostaPin(String passwordAttuale, String pin) {}
+
+    record RimuoviPin(String passwordAttuale) {}
 
     record NuovaEmail(String email) {}
 
@@ -43,15 +47,17 @@ class AccountService {
     private final RuoliService ruoli;
     private final Autorizzazioni autorizzazioni;
     private final PasswordEncoder encoder;
+    private final OperatoriPinService operatoriPin;
 
     AccountService(AccountRepository account, PersonaRepository persone, AssegnazioneRuoloRepository assegnazioni, RuoliService ruoli,
-                   Autorizzazioni autorizzazioni, PasswordEncoder encoder) {
+                   Autorizzazioni autorizzazioni, PasswordEncoder encoder, OperatoriPinService operatoriPin) {
         this.account = account;
         this.persone = persone;
         this.assegnazioni = assegnazioni;
         this.ruoli = ruoli;
         this.autorizzazioni = autorizzazioni;
         this.encoder = encoder;
+        this.operatoriPin = operatoriPin;
     }
 
     @Transactional(readOnly = true)
@@ -65,7 +71,7 @@ class AccountService {
     private static AccountDto dto(Account a, List<RuoloAssegnato> r) {
         Persona p = a.getPersona();
         return new AccountDto(a.getId(), p.getId(), p.getNome(), p.getCognome(), a.getEmail(), a.isAttivo(), a.isDeveCambiarePassword(),
-            a.getUltimoAccesso(), a.getCreatoIl(), r);
+            a.haPin(), a.getUltimoAccesso(), a.getCreatoIl(), r);
     }
 
     /** Per una persona già in anagrafica (personaId) o nuova (nome e cognome); con un ruolo iniziale facoltativo. */
@@ -143,6 +149,46 @@ class AccountService {
     @Transactional
     void registraAccesso(UUID accountId) {
         account.findById(accountId).ifPresent(a -> a.registraAccesso(Instant.now()));
+    }
+
+    @Transactional(readOnly = true)
+    boolean haPin(UUID accountId) {
+        return account.findById(accountId).map(Account::haPin).orElse(false);
+    }
+
+    /** Imposta o cambia il proprio PIN (4–6 cifre numeriche), confermando con la password attuale (ADR 0040). */
+    @Transactional
+    void impostaProprioPin(Utente u, ImpostaPin in) {
+        Account a = trova(u.accountId());
+        if (in == null || in.passwordAttuale() == null || !encoder.matches(in.passwordAttuale(), a.getPasswordHash())) {
+            throw new IllegalArgumentException("La password attuale non è corretta.");
+        }
+        String pin = in.pin() == null ? "" : in.pin();
+        if (!pin.matches("\\d{4,6}")) {
+            throw new IllegalArgumentException("Il PIN deve essere composto da 4 a 6 cifre numeriche.");
+        }
+        a.impostaPin(encoder.encode(pin), Instant.now());
+        operatoriPin.azzeraTentativi(a.getId());
+    }
+
+    /** Rimuove il proprio PIN, confermando con la password attuale (ADR 0040). */
+    @Transactional
+    void rimuoviProprioPin(Utente u, RimuoviPin in) {
+        Account a = trova(u.accountId());
+        if (in == null || in.passwordAttuale() == null || !encoder.matches(in.passwordAttuale(), a.getPasswordHash())) {
+            throw new IllegalArgumentException("La password attuale non è corretta.");
+        }
+        a.rimuoviPin();
+        operatoriPin.azzeraTentativi(a.getId());
+    }
+
+    /** Azzera il PIN di un collega (permesso ACCOUNT; solo admin può azzerare il PIN di un admin). */
+    @Transactional
+    void azzeraPin(Utente u, UUID id) {
+        Account a = trova(id);
+        if (proteggiAdmin(u, a)) throw new AccessDeniedException("Solo un admin può azzerare il PIN di un admin.");
+        a.rimuoviPin();
+        operatoriPin.azzeraTentativi(a.getId());
     }
 
     private boolean proteggiAdmin(Utente u, Account a) {

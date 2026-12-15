@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { api } from './lib/api';
+  import { api, type ElencoOperatoriPin } from './lib/api';
+  import { creaControlloInattivita } from './lib/inattivita';
   import { sessione } from './lib/sessione.svelte';
   import { schermo } from './lib/schermo.svelte';
   import { ambiente } from './lib/ambiente.svelte';
@@ -43,6 +44,8 @@
   import Fumetto from './components/Fumetto.svelte';
   import CambioPassword from './routes/CambioPassword.svelte';
   import Accesso from './components/Accesso.svelte';
+  import CambioOperatorePin from './components/CambioOperatorePin.svelte';
+  import Foglio from './components/Foglio.svelte';
   import Marchio from './components/Marchio.svelte';
   import ListaAttesa from './routes/ListaAttesa.svelte';
   import Campagne from './routes/Campagne.svelte';
@@ -294,6 +297,60 @@
   $effect(() => {
     if (sessione.utente) api.ambiente().then((d) => ((nomeSocieta = d.societa), (ambiente.societa = d.societa))).catch(() => {});
   });
+
+  // Cambio operatore rapido con PIN e blocco automatico per inattività sui dispositivi registrati (ADR 0040)
+  let cambioOperatore = $state(false);
+  let operatoriPin = $state<ElencoOperatoriPin | null>(null);
+  let controlloPinFatto = $state(false);
+  let usaLoginClassico = $state(false);
+
+  $effect(() => {
+    if (!sessione.pronto) return;
+    if (sessione.utente) {
+      usaLoginClassico = false;
+      operatoriPin = null;
+      controlloPinFatto = false;
+      return;
+    }
+    let attivo = true;
+    controlloPinFatto = false;
+    api.operatoriDispositivo()
+      .then((r) => {
+        if (!attivo) return;
+        operatoriPin = r;
+        controlloPinFatto = true;
+        if (!nomeSocieta) api.ambiente().then((d) => ((nomeSocieta = d.societa), (ambiente.societa = d.societa))).catch(() => {});
+      })
+      .catch(() => {
+        if (!attivo) return;
+        operatoriPin = null;
+        controlloPinFatto = true;
+      });
+    return () => {
+      attivo = false;
+    };
+  });
+
+  $effect(() => {
+    const dispId = sessione.utente?.dispositivo?.id ?? null;
+    const minuti = sessione.utente?.bloccoInattivitaMinuti ?? 0;
+    if (!dispId || minuti <= 0) return;
+    const controllo = creaControlloInattivita(minuti, () => {
+      cambioOperatore = false;
+      void sessione.esci();
+    });
+    const tocca = () => controllo.segnalaAttivita();
+    controllo.avvia();
+    window.addEventListener('pointerdown', tocca, { passive: true });
+    window.addEventListener('keydown', tocca, { passive: true });
+    window.addEventListener('touchstart', tocca, { passive: true });
+    return () => {
+      controllo.ferma();
+      window.removeEventListener('pointerdown', tocca);
+      window.removeEventListener('keydown', tocca);
+      window.removeEventListener('touchstart', tocca);
+    };
+  });
   const iniziali = $derived(((sessione.utente?.nome ?? ' ')[0] + (sessione.utente?.cognome ?? ' ')[0]).toUpperCase());
   const ruolo = $derived(nomiRuoli(sessione.utente?.ruoli ?? []));
 
@@ -468,7 +525,13 @@
 {:else if !sessione.pronto}
   <p class="muted centro">{CARICO}</p>
 {:else if !sessione.utente}
-  <Login />
+  {#if !controlloPinFatto}
+    <p class="muted centro">{CARICO}</p>
+  {:else if operatoriPin && !usaLoginClassico}
+    <CambioOperatorePin inizialiOperatori={operatoriPin} societa={nomeSocieta} suLoginClassico={() => (usaLoginClassico = true)} />
+  {:else}
+    <Login tornaAlPin={operatoriPin ? () => (usaLoginClassico = false) : undefined} />
+  {/if}
 {:else if sessione.utente.deveCambiarePassword}
   <!-- primo accesso: la password temporanea va cambiata prima di tutto -->
   <Accesso societa={nomeSocieta} testoSempre titolo="Ciao {sessione.utente.nome}. Prima di iniziare, una password tua."
@@ -541,6 +604,9 @@
             {#if programma}
               <Azione icona="server" etichetta="Cambia server" onclick={cambiaServer} />
               <Azione icona="aggiorna" etichetta="Cerca aggiornamenti del programma" onclick={() => controllaAggiornamento(true)} />
+            {/if}
+            {#if sessione.utente.dispositivo}
+              <Azione icona="scambio" etichetta="Cambia operatore" onclick={() => (cambioOperatore = true)} />
             {/if}
             <Azione icona="esci" etichetta="Esci" onclick={() => sessione.esci()} />
           </div>
@@ -615,11 +681,17 @@
                   onaltro={() => (ambiente.menuAltro = !ambiente.menuAltro)} />
       {#if ambiente.menuAltro}
         <AltroBasso voci={vociAltro} corrente={inImpostazioni ? 'impostazioni' : scheda} badge={numerinoDi} chiudi={chiudiAltro} personalizza={apriPersonalizza}
+                    cambiaOperatore={sessione.utente.dispositivo ? () => ((ambiente.menuAltro = false), (cambioOperatore = true)) : undefined}
                     esci={() => ((ambiente.menuAltro = false), sessione.esci())} />
       {/if}
       {#if personalizza}
         <PersonalizzaBarra voci={vociNav} attuale={idInBasso} {predefinite} salva={salvaBarra} chiudi={chiudiPersonalizza} />
       {/if}
+    {/if}
+    {#if cambioOperatore && sessione.utente.dispositivo}
+      <Foglio titolo="Cambia operatore" chiudi={() => (cambioOperatore = false)}>
+        <CambioOperatorePin modale suAccesso={() => (cambioOperatore = false)} />
+      </Foglio>
     {/if}
   </div>
 {/if}

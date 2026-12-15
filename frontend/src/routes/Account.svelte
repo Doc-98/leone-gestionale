@@ -23,7 +23,7 @@
    * elenco compatto e, al tocco, il dettaglio dell'account con i suoi ruoli. I ruoli si creano in «Ruoli».
    */
   let { nuovo: richiesta = 0 }: { nuovo?: number } = $props();
-  type FoglioAperto = { tipo: 'nuovo' } | { tipo: 'password'; a: Account } | { tipo: 'ruolo'; a: Account };
+  type FoglioAperto = { tipo: 'nuovo' } | { tipo: 'password'; a: Account } | { tipo: 'azzera-pin'; a: Account } | { tipo: 'ruolo'; a: Account };
   type RigaRuolo = { id: string; codice: string; nome: string; impiantoId: string | null };
 
   let elenco = $state<Account[]>([]);
@@ -121,6 +121,10 @@
     azzera();
     foglio = { tipo: 'password', a };
   }
+  function apriAzzeraPin(a: Account) {
+    azzera();
+    foglio = { tipo: 'azzera-pin', a };
+  }
   function apriRuolo(a: Account) {
     ruoloDato = { ruolo: ruoli?.ruoli.find((r) => r.codice === 'STAFF')?.codice ?? ruoli?.ruoli[0]?.codice ?? '', impiantoId: '' };
     azzera();
@@ -163,6 +167,24 @@
       const r = await api.reimpostaPassword(a.id);
       temporanea = { ...r, chi: nomeCompleto(a) };
       await carica();
+    } catch (err) {
+      erroreFoglio = messaggioErrore(err);
+    } finally {
+      inCorso = false;
+    }
+  }
+
+  async function azzeraPin(e: SubmitEvent) {
+    e.preventDefault();
+    if (foglio?.tipo !== 'azzera-pin' || inCorso) return;
+    const a = foglio.a;
+    inCorso = true;
+    erroreFoglio = '';
+    try {
+      await api.azzeraPinAccount(a.id);
+      await carica();
+      messaggio = `PIN di ${nomeCompleto(a)} azzerato: può impostarne uno nuovo in «Il mio account».`;
+      chiudi();
     } catch (err) {
       erroreFoglio = messaggioErrore(err);
     } finally {
@@ -225,6 +247,7 @@
   function voci(a: Account): VoceMenu[] {
     const v: VoceMenu[] = [];
     if (a.attivo) v.push({ testo: 'Reimposta la password…', icona: 'chiave', onclick: () => apriPassword(a) });
+    if (a.attivo && a.haPin) v.push({ testo: 'Azzera il PIN…', icona: 'chiave', onclick: () => apriAzzeraPin(a) });
     v.push({ testo: 'Copia l\'email', icona: 'copia', onclick: () => copiaEmail(a) });
     if (!a.attivo) v.push({ testo: 'Riattiva l\'account', icona: 'aggiorna', onclick: () => esegui(() => api.riattivaAccount(a.id), `Account di ${nomeCompleto(a)} riattivato.`) });
     else if (a.id !== io)
@@ -234,7 +257,7 @@
   }
 
   const nuovoValido = $derived(!!bozza.nome.trim() && !!bozza.cognome.trim() && bozza.email.includes('@'));
-  const titoloFoglio = $derived(foglio?.tipo === 'nuovo' ? 'Nuovo account' : foglio?.tipo === 'password' ? `Nuova password per ${nomeCompleto(foglio.a)}` : foglio?.tipo === 'ruolo' ? `Dai un ruolo a ${nomeCompleto(foglio.a)}` : '');
+  const titoloFoglio = $derived(foglio?.tipo === 'nuovo' ? 'Nuovo account' : foglio?.tipo === 'password' ? `Nuova password per ${nomeCompleto(foglio.a)}` : foglio?.tipo === 'azzera-pin' ? `Azzera il PIN di ${nomeCompleto(foglio.a)}` : foglio?.tipo === 'ruolo' ? `Dai un ruolo a ${nomeCompleto(foglio.a)}` : '');
 </script>
 
 {#if messaggio}<p class="msg ok" data-testid="messaggio" use:annunciando={{ testo: messaggio, tipo: 'ok' }}>{messaggio}</p>{/if}
@@ -280,6 +303,7 @@
     <div class="riga-imp"><span class="t"><b>{a.ultimoAccesso ? `Ultimo accesso ${dataBreve(dataDi(a.ultimoAccesso))} · ${oraDi(a.ultimoAccesso)}` : 'Nessun accesso'}</b>
       {#if a.deveCambiarePassword}<span>Primo accesso da fare: deve scegliere la sua password.</span>{/if}</span></div>
     <div class="riga-imp"><span class="t"><b>Email</b><span class="em">{a.email}</span></span></div>
+    <div class="riga-imp"><span class="t"><b>PIN dispositivi condivisi</b><span>{a.haPin ? 'Impostato' : 'Non impostato'}</span></span></div>
   </section>
 {:else}
   <div class="barra">
@@ -310,6 +334,7 @@
             {#if !a.attivo}<span class="tag t-warn">Disattivato</span>
             {:else if a.deveCambiarePassword}<span class="tag t-soft">Primo accesso da fare</span>
             {:else}<span class="muted">{a.ultimoAccesso ? `Ultimo accesso ${accessoBreve(a.ultimoAccesso, adesso)}` : 'Nessun accesso'}</span>{/if}
+            {#if a.attivo && a.haPin}<span class="tag t-soft">PIN attivo</span>{/if}
           </span>
           <span class="azioni"><MenuAltro voci={voci(a)} etichetta={nomeCompleto(a)} pulsante={`Altre azioni per ${nomeCompleto(a)}`} /></span>
         </li>
@@ -407,6 +432,15 @@
           </div>
         </form>
       {/if}
+    {:else if foglio.tipo === 'azzera-pin'}
+      <form class="campi" onsubmit={azzeraPin}>
+        <p class="nomargin">Il PIN attuale smette subito di funzionare sui dispositivi condivisi. L'operatore potrà impostarne uno nuovo in «Il mio account».</p>
+        {@render erroreDelFoglio()}
+        <div class="azioni-foglio">
+          <button type="button" class="btn btn-secondary" onclick={chiudi}>Annulla</button>
+          <button type="submit" class="btn btn-accent" disabled={inCorso}><Icona nome="chiave" />Azzera il PIN</button>
+        </div>
+      </form>
     {:else if ruoli}
       <form class="campi" onsubmit={daiRuolo}>
         <label class="field"><span class="lbl">Ruolo</span>
@@ -459,6 +493,7 @@
   .chi { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .nome { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ruoli { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+  .stato { display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; }
   .azioni { display: flex; justify-content: flex-end; }
   .compatto li { border-top: 1px solid var(--line-soft); }
   .compatto li:first-child { border-top: none; }

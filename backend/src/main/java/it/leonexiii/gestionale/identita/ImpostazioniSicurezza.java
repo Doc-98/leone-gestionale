@@ -21,19 +21,25 @@ class ImpostazioniSicurezza {
     @Column(name = "durata_codice_ore", nullable = false)
     private int durataCodiceOre = 1;
 
+    @Column(name = "blocco_inattivita_minuti", nullable = false)
+    private int bloccoInattivitaMinuti = 10;
+
     protected ImpostazioniSicurezza() {}
 
-    ImpostazioniSicurezza(boolean richiediDispositivoSchedaCompleta, int durataCodiceOre) {
+    ImpostazioniSicurezza(boolean richiediDispositivoSchedaCompleta, int durataCodiceOre, int bloccoInattivitaMinuti) {
         this.id = ID_UNICO;
         this.richiediDispositivoSchedaCompleta = richiediDispositivoSchedaCompleta;
         this.durataCodiceOre = durataCodiceOre;
+        this.bloccoInattivitaMinuti = bloccoInattivitaMinuti;
     }
 
-    void aggiorna(boolean richiediDispositivoSchedaCompleta, int durataCodiceOre) {
+    void aggiorna(boolean richiediDispositivoSchedaCompleta, int durataCodiceOre, int bloccoInattivitaMinuti) {
         this.richiediDispositivoSchedaCompleta = richiediDispositivoSchedaCompleta;
         this.durataCodiceOre = durataCodiceOre;
+        this.bloccoInattivitaMinuti = bloccoInattivitaMinuti;
     }
 
     boolean isRichiediDispositivoSchedaCompleta() { return richiediDispositivoSchedaCompleta; }
     int getDurataCodiceOre() { return durataCodiceOre; }
+    int getBloccoInattivitaMinuti() { return bloccoInattivitaMinuti; }
 }

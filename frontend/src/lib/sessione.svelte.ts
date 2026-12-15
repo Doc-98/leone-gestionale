@@ -20,6 +20,11 @@ class Sessione {
     this.utente = await api.login(email, password);
   }
 
+  /** Cambio operatore rapido con PIN su un dispositivo registrato (ADR 0040). */
+  async cambiaOperatore(accountId: string, pin: string) {
+    this.utente = await api.cambiaOperatorePin(accountId, pin);
+  }
+
   async esci() {
     try {
       await api.logout();

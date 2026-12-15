@@ -30,9 +30,10 @@
    */
   let dispositivi = $state<DispositivoRegistrato[]>([]);
   let impianti = $state<Impianto[]>([]);
-  let salvate = $state<ImpostazioniSicurezza>({ richiediDispositivoSchedaCompleta: false, durataCodiceOre: 1 });
-  let bozza = $state<ImpostazioniSicurezza>({ richiediDispositivoSchedaCompleta: false, durataCodiceOre: 1 });
-  let oreTesto = $state('1');
+  let salvate = $state<ImpostazioniSicurezza>({ richiediDispositivoSchedaCompleta: false, durataCodiceOre: 1, bloccoInattivitaMinuti: 10 });
+  let bozza = $state<ImpostazioniSicurezza>({ richiediDispositivoSchedaCompleta: false, durataCodiceOre: 1, bloccoInattivitaMinuti: 10 });
+  let oreTesto = $state<string | number | null>('1');
+  let bloccoTesto = $state<string | number | null>('10');
 
   let cerca = $state('');
   let filtro = $state<FiltroStatoDispositivo>('TUTTI');
@@ -58,14 +59,22 @@
   const selezionato = $derived(
     filtrati.find((d) => d.id === selezionatoId) ?? dispositivi.find((d) => d.id === selezionatoId) ?? filtrati[0] ?? null,
   );
-  const oreNumero = $derived(Number(oreTesto));
-  const oreValide = $derived(Number.isInteger(oreNumero) && oreNumero >= 1 && oreNumero <= 24);
+  const oreTestoStr = $derived(oreTesto == null ? '' : String(oreTesto).trim());
+  const oreNumero = $derived(Number(oreTestoStr));
+  const oreValide = $derived(oreTestoStr !== '' && Number.isInteger(oreNumero) && oreNumero >= 1 && oreNumero <= 24);
+  const bloccoTestoStr = $derived(bloccoTesto == null ? '' : String(bloccoTesto).trim());
+  const bloccoNumero = $derived(Number(bloccoTestoStr));
+  const bloccoValido = $derived(bloccoTestoStr !== '' && Number.isInteger(bloccoNumero) && bloccoNumero >= 0 && bloccoNumero <= 60);
+  const regoleValide = $derived(oreValide && bloccoValido);
   const bozzaEffettiva = $derived<ImpostazioniSicurezza>({
     richiediDispositivoSchedaCompleta: bozza.richiediDispositivoSchedaCompleta,
     durataCodiceOre: oreValide ? oreNumero : bozza.durataCodiceOre,
+    bloccoInattivitaMinuti: bloccoValido ? bloccoNumero : (bozza.bloccoInattivitaMinuti ?? 10),
   });
   const modifiche = $derived(
-    oreValide ? contaModificheSicurezza(salvate, bozzaEffettiva) : (oreTesto !== String(salvate.durataCodiceOre) ? 1 : 0),
+    regoleValide
+      ? contaModificheSicurezza(salvate, bozzaEffettiva)
+      : (oreTestoStr !== String(salvate.durataCodiceOre) || bloccoTestoStr !== String(salvate.bloccoInattivitaMinuti ?? 10) ? 1 : 0),
   );
 
   onMount(async () => {
@@ -81,9 +90,11 @@
         api.impianti().catch(() => [] as Impianto[]),
       ]);
       dispositivi = lista;
-      salvate = imp;
-      bozza = { ...imp };
-      oreTesto = String(imp.durataCodiceOre);
+      const impNorm: ImpostazioniSicurezza = { ...imp, bloccoInattivitaMinuti: imp.bloccoInattivitaMinuti ?? 10 };
+      salvate = impNorm;
+      bozza = { ...impNorm };
+      oreTesto = String(impNorm.durataCodiceOre);
+      bloccoTesto = String(impNorm.bloccoInattivitaMinuti ?? 10);
       impianti = impList;
       if (!selezionatoId && lista.length) selezionatoId = lista[0].id;
     } catch (e) {
@@ -207,12 +218,14 @@
   }
 
   async function salvaImpostazioni() {
-    if (!oreValide) return;
+    if (!regoleValide) return;
     try {
       const res = await api.salvaImpostazioniSicurezza(bozzaEffettiva);
-      salvate = res;
-      bozza = { ...res };
-      oreTesto = String(res.durataCodiceOre);
+      const resNorm: ImpostazioniSicurezza = { ...res, bloccoInattivitaMinuti: res.bloccoInattivitaMinuti ?? 10 };
+      salvate = resNorm;
+      bozza = { ...resNorm };
+      oreTesto = String(resNorm.durataCodiceOre);
+      bloccoTesto = String(resNorm.bloccoInattivitaMinuti ?? 10);
       await sessione.aggiorna();
       messaggio = { testo: 'Regole di sicurezza salvate.', tipo: 'ok' };
     } catch (e) {
@@ -223,6 +236,7 @@
   function annullaImpostazioni() {
     bozza = { ...salvate };
     oreTesto = String(salvate.durataCodiceOre);
+    bloccoTesto = String(salvate.bloccoInattivitaMinuti ?? 10);
   }
 
   async function apriTutteConsultazioni() {
@@ -364,6 +378,31 @@
           <span class="unita">ore</span>
         </span>
       </div>
+
+      <div class="riga-imp">
+        <span class="testo-imp">
+          <span class="nome-con-i">
+            <b>Blocco automatico per inattività</b>
+            <Fumetto tema="il blocco per inattività">
+              Sui dispositivi registrati chiude la sessione dell'operatore dopo questi minuti senza attività e mostra subito il cambio operatore con PIN. Imposta 0 per tenerlo spento.
+            </Fumetto>
+          </span>
+          <span class="t muted">Tra 0 e 60 minuti (0 = spento · solo sui dispositivi registrati)</span>
+        </span>
+        <span class="ctl ctl-ore">
+          <input
+            type="number"
+            min="0"
+            max="60"
+            step="1"
+            class="inp mono inp-ore"
+            aria-label="Blocco automatico per inattività in minuti"
+            aria-invalid={!bloccoValido}
+            bind:value={bloccoTesto}
+          />
+          <span class="unita">minuti</span>
+        </span>
+      </div>
     </div>
   </section>
 
@@ -447,7 +486,7 @@
   </section>
 </div>
 
-<BarraSalva {modifiche} valida={oreValide} onannulla={annullaImpostazioni} onsalva={salvaImpostazioni} />
+<BarraSalva {modifiche} valida={regoleValide} onannulla={annullaImpostazioni} onsalva={salvaImpostazioni} />
 
 {#if !schermo.larga && dettaglioMobile && selezionato}
   <Foglio titolo={selezionato.nome} chiudi={() => (dettaglioMobile = false)}>
