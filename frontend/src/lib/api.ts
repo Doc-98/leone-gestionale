@@ -1350,7 +1350,7 @@ export const api = {
     richiesta<{ id: string }>('POST', `/api/ruoli/${codice}/assegnazioni`, { accountId, impiantoId }),
   togliRuolo: (assegnazioneId: string) => richiesta<void>('DELETE', `/api/assegnazioni/${assegnazioneId}`),
   passa: (codice: string, verso: Verso = 'ENTRATA') => richiesta<EsitoTornello>('POST', '/api/accessi/passaggi', { codice, verso }),
-  // ── Avvisi dello staff (la campanella, ADR 0039): contratti di docs/brief/notifiche-fase-1.md §3.5 ──
+  // ── Avvisi dello staff (la campanella, ADR 0039): contratti dell'API (il brief di lavoro è stato eliminato dopo l'unione, PR #82) ──
   /** `dopo`: l'`ora` del riepilogo precedente; senza, `nuoviUrgenti` è vuoto (al primo giro non si ripescano i passaggi già avvenuti). */
   avvisiRiepilogo: (dopo?: string) => richiesta<RiepilogoAvvisi>('GET', `/api/avvisi/riepilogo${dopo ? `?dopo=${encodeURIComponent(dopo)}` : ''}`),
   avvisi: () => richiesta<ElencoAvvisi>('GET', '/api/avvisi'),
