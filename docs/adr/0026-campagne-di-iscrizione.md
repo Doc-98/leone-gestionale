@@ -293,8 +293,8 @@ con i pulsanti «Assegna» (prima la richiesta, poi il turno), niente trasciname
 
 Precisano i punti 7 e 8 del flusso e le sezioni 8, 9 e 13. Mockup scelto: pagina «Posti liberati», variante B «Una
 persona alla volta» (la variante A, riempire un corso o un turno alla volta invece di scorrere la graduatoria, resta
-un'idea per il futuro, da fare solo se interessa). Il brief con i contratti dell'API è `docs/brief/campagne-fase-4.md`
-(si elimina dopo l'unione sul ramo principale: le regole stabili sono queste).
+un'idea per il futuro, da fare solo se interessa). Il brief di lavoro con i contratti dell'API è stato eliminato dopo
+l'unione (PR #74): le regole stabili sono queste.
 
 **Coda dello scorrimento** (`ScorrimentoService`, `#/campagne/<id>/scorrimento?corso=&richiesta=`).
 
