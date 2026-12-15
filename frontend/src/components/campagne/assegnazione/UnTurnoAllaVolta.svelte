@@ -17,11 +17,13 @@
    * pieni sono righe chiuse in fondo: aperte danno lo stesso elenco, e «Assegna» chiede il soprannumero a due tocchi.
    * Il componente non chiama il server: le azioni le fa la pagina.
    */
-  let { ass, fratelli = ass.fratelliStessoTurno, soprannumero, lavoro = false, messaggio = null, assegna, cambiaPosti, apriBozze }: {
+  let { ass, fratelli = ass.fratelliStessoTurno, soprannumero, postiLiberati = null, lavoro = false, messaggio = null, assegna, cambiaPosti, apriBozze }: {
     ass: Assegnazione;
     fratelli?: boolean;
     /** il server ha già detto «pieno» per questa coppia: «Assegna» chiede il soprannumero */
     soprannumero: (richiestaId: string, lezioneId: string) => boolean;
+    /** dove porta «Posti liberati» (lo scorrimento del corso): come nella card del turno, solo con posti liberi e nessuna bozza che li prenda */
+    postiLiberati?: string | null;
     /** il messaggio dell'ultima azione: lo scrive la scheda del turno in cui si è agito (`turno:<id>`) */
     /** una scrittura è in corso: «Assegna» è spento e dice «Assegno…» */
     lavoro?: boolean;
@@ -74,7 +76,7 @@
 
 {#if inCima}<MessaggioBlocco testo={inCima.testo} tipo={inCima.tipo} chiave={inCima} />{/if}
 
-<div class="riep" data-testid="riquadri">
+<div class="riep in-riga" data-testid="riquadri">
   <div class="tile t-hero"><span class="lbl">Liberi</span><span class="v">{r.liberi ?? '—'}</span><span class="n">{r.liberi == null ? 'senza limite' : `in ${quanti(r.turniConPosto, 'turno', 'turni')}`}</span></div>
   <button type="button" class="tile" aria-haspopup="dialog" aria-label="Bozze: {r.bozze}. Apri l'elenco" disabled={r.bozze === 0} onclick={apriBozze}><span class="lbl">Bozze</span><span class="v">{r.bozze}</span><span class="n">{r.daInviare ? `${r.daInviare} da inviare` : 'da inviare: nessuna'}</span></button>
   <div class="tile" class:t-warn={r.senzaPosto > 0}><span class="lbl">Senza posto</span><span class="v">{r.senzaPosto}</span><span class="n">in graduatoria</span></div>
@@ -92,6 +94,7 @@
       </div>
       {#if testoTenuti(t)}<div class="small muted">{testoTenuti(t)}</div>{/if}
       {#if (t.altreCampagne ?? 0) > 0}<div class="small muted">{t.altreCampagne} da altre campagne</div>{/if}
+      {#if postiLiberati && t.bozze === 0}<a class="btn btn-quieto btn-sm sx-l" href={postiLiberati}>Posti liberati</a>{/if}
       {@render tocca(t)}
       {#if msgDi(t)}<MessaggioBlocco testo={msgDi(t)!.testo} tipo={msgDi(t)!.tipo} chiave={msgDi(t)} />{/if}
     </section>
@@ -128,8 +131,10 @@
 <style>
   .riep { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .riep .t-hero { grid-column: span 2; }
+  @media (max-width: 479px) { .riep.in-riga { grid-template-columns: minmax(0, 1fr); } .riep .t-hero { grid-column: 1 / -1; } }
   button.tile { font: inherit; color: inherit; text-align: left; cursor: pointer; min-height: 44px; }
   button.tile:disabled { cursor: default; opacity: 0.6; }
+  .sx-l { align-self: flex-start; height: 44px; }
   .schede { display: flex; flex-direction: column; gap: var(--space-10); }
   .scheda { padding: var(--space-12) var(--space-16); display: flex; flex-direction: column; gap: var(--space-6); }
   .scheda:focus, .riga-p:focus { outline: none; }

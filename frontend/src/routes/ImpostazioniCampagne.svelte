@@ -8,6 +8,7 @@
   import { api, messaggioErrore, type GruppoClienti, type ImpostazioniCampagne, type RifiutoTurno, type TipoCriterio } from '../lib/api';
   import { nomeCriterio, SEGNAPOSTO } from '../lib/campagne';
   import { impila } from '../lib/impila';
+  import { importoNonValido, numeroDa, perCampo } from '../lib/numeri';
   import { contaModifiche, interoFra } from '../lib/salvataggio';
   import { sessione } from '../lib/sessione.svelte';
 
@@ -21,12 +22,14 @@
   interface Bozza {
     durataRiconferma: string; durataNuova: string; durataScorrimento: string;
     scadenzaAutomatica: boolean; rifiutoTurno: RifiutoTurno; fratelliStessoTurno: boolean; prefisso: string;
+    acconto: boolean; accontoImporto: string;
     criteri: Criterio[]; testi: ImpostazioniCampagne['testi'];
   }
   const idCriterio = (c: { tipo: TipoCriterio; gruppoId: string | null; gruppoNome: string | null }) => `${c.tipo}:${c.gruppoId ?? c.gruppoNome ?? ''}`;
   const daServer = (i: ImpostazioniCampagne): Bozza => ({
     durataRiconferma: String(i.durataRiconferma), durataNuova: String(i.durataNuova), durataScorrimento: String(i.durataScorrimento),
     scadenzaAutomatica: i.scadenzaAutomatica, rifiutoTurno: i.rifiutoTurno, fratelliStessoTurno: i.fratelliStessoTurno, prefisso: i.prefisso,
+    acconto: i.acconto ?? false, accontoImporto: i.accontoImporto != null ? perCampo(i.accontoImporto) : '',
     criteri: i.criteri.map((c) => ({ ...c, id: idCriterio(c) })),
     testi: structuredClone($state.snapshot(i.testi)),
   });
@@ -53,8 +56,12 @@
   const modifiche = $derived(originale && bozza ? contaModifiche(originale, bozza) : 0);
   const durataOk = (v: string) => interoFra(v, 1, 60);
   const prefissoOk = $derived(!!bozza && /^[A-Z0-9]{1,8}$/.test(bozza.prefisso.trim()));
-  const testiOk = $derived(!!bozza && Object.values(bozza.testi).every((t) => t.oggetto.trim() && t.testo.trim()));
-  const valida = $derived(!!bozza && durataOk(bozza.durataRiconferma) && durataOk(bozza.durataNuova) && durataOk(bozza.durataScorrimento) && prefissoOk && testiOk);
+  const testiOk = $derived(!!bozza && Object.values(bozza.testi).every((t) => !t || (t.oggetto.trim() && t.testo.trim())));
+  /** Il testo «scorrimento su un turno non scelto» deve avere `{motivo}`: è il motivo che la segreteria scrive per quel turno. */
+  const nonSceltoOk = $derived(!bozza?.testi.scorrimentoNonScelto || bozza.testi.scorrimentoNonScelto.testo.includes('{motivo}'));
+  /** Con l'acconto acceso serve un importo maggiore di zero. */
+  const accontoOk = $derived(!bozza || !bozza.acconto || (!importoNonValido(bozza.accontoImporto) && (numeroDa(bozza.accontoImporto) ?? 0) > 0));
+  const valida = $derived(!!bozza && durataOk(bozza.durataRiconferma) && durataOk(bozza.durataNuova) && durataOk(bozza.durataScorrimento) && prefissoOk && testiOk && nonSceltoOk && accontoOk);
 
   async function salva() {
     if (!bozza) return;
@@ -63,6 +70,7 @@
       const salvate = await api.salvaImpostazioniCampagne({
         durataRiconferma: Number(bozza.durataRiconferma), durataNuova: Number(bozza.durataNuova), durataScorrimento: Number(bozza.durataScorrimento),
         scadenzaAutomatica: bozza.scadenzaAutomatica, rifiutoTurno: bozza.rifiutoTurno, fratelliStessoTurno: bozza.fratelliStessoTurno, prefisso: bozza.prefisso.trim(),
+        acconto: bozza.acconto, accontoImporto: bozza.acconto ? numeroDa(bozza.accontoImporto) : null,
         // un criterio con un gruppo eliminato non dà più precedenza a nessuno: non si rimanda al server
         criteri: bozza.criteri.filter((c) => !eliminato(c)).map(({ tipo, gruppoId, gruppoNome }) => ({ tipo, gruppoId, gruppoNome })),
         testi: $state.snapshot(bozza.testi),
@@ -100,12 +108,16 @@
     aggiunta = null;
   }
 
-  const TESTI: { chiave: keyof ImpostazioniCampagne['testi']; titolo: string; quando: string }[] = [
+  const TESTI: { chiave: 'riconferma' | 'proposta' | 'scorrimento' | 'scadenza'; titolo: string; quando: string }[] = [
     { chiave: 'riconferma', titolo: 'Proposta di riconferma', quando: 'Parte quando si invia la riconferma a una famiglia.' },
     { chiave: 'proposta', titolo: 'Proposta di un posto', quando: 'Parte quando una richiesta nuova ottiene un posto.' },
     { chiave: 'scorrimento', titolo: 'Posto che si libera', quando: 'Parte quando uno scorrimento offre un posto liberato.' },
     { chiave: 'scadenza', titolo: 'Proposta scaduta', quando: 'Parte quando la famiglia non ha risposto in tempo.' },
   ];
+  /** Il quinto testo c'è solo se il server lo manda (ADR 0026, fase 4): chiede il turno che la famiglia non aveva scelto. */
+  const NON_SCELTO = { titolo: 'Scorrimento su un turno non scelto', quando: 'Parte quando si propone un turno che la famiglia non aveva scelto: {motivo} è il motivo scritto dalla segreteria.' };
+  const SEGNAPOSTO_CODICE: [string, string][] = [['codice della domanda', '{codice}']];
+  const SEGNAPOSTO_MOTIVO: [string, string][] = [['motivo del turno', '{motivo}']];
 </script>
 
 <div class="pagina">
@@ -147,6 +159,20 @@
           {#snippet spiega()}Se possibile, i fratelli si assegnano allo stesso turno.{/snippet}
         </RigaSwitch>
       </div>
+    </section>
+
+    <section class="card sez" id="imp-acconto" aria-label="Acconto per confermare">
+      <div class="sez-t"><h2 class="grow">Acconto per confermare</h2>
+        <Fumetto tema="l'acconto per confermare">Spento, una famiglia conferma senza pagare. Acceso, la conferma crea l'abbonamento e la prima rata è l'acconto: la richiesta diventa iscritta quando l'acconto è pagato; se non lo è entro la scadenza, tutto si annulla. Un pagamento parziale non annulla niente da solo.</Fumetto></div>
+      <div class="sez-c">
+        <RigaSwitch etichetta="Si conferma pagando un acconto" bind:acceso={bozza.acconto} disabled={!puo}>
+          {#snippet spiega()}Ogni campagna parte da questa scelta e la può cambiare.{/snippet}
+        </RigaSwitch>
+      </div>
+      {#if bozza.acconto}
+        <div class="riga-imp"><span class="t"><b>Importo dell'acconto</b><span>è la prima rata dell'abbonamento</span></span>
+          <span class="ctl"><input class="inp num" inputmode="decimal" bind:value={bozza.accontoImporto} disabled={!puo} aria-label="Importo dell'acconto" aria-invalid={!accontoOk} /><span class="unita">€</span></span></div>
+      {/if}
     </section>
 
     <section class="card sez" id="imp-criteri" aria-label="Criteri della graduatoria">
@@ -201,15 +227,24 @@
 
     <section class="card sez" id="imp-testi" aria-label="Testi delle email">
       <div class="sez-t"><h2 class="grow">Testi delle email</h2>
-        <Fumetto tema="i testi delle email">Nel testo si possono usare: {SEGNAPOSTO.map(([n, s]) => `${s} (${n})`).join(', ')}. Si sostituiscono da soli all'invio.</Fumetto></div>
+        <Fumetto tema="i testi delle email">Nel testo si possono usare: {[...SEGNAPOSTO, ...SEGNAPOSTO_CODICE].map(([n, s]) => `${s} (${n})`).join(', ')}. Si sostituiscono da soli all'invio.</Fumetto></div>
       {#each TESTI as t (t.chiave)}
         <div class="riga-imp colonna">
           <span class="t"><b>{t.titolo}</b><span>{t.quando}</span></span>
           <label class="field"><span class="muted small">Oggetto</span><input class="inp" bind:value={bozza.testi[t.chiave].oggetto} disabled={!puo} maxlength="200" autocomplete="off" aria-label="Oggetto: {t.titolo}" aria-invalid={!bozza.testi[t.chiave].oggetto.trim()} /></label>
           <label class="field"><span class="muted small">Testo</span><textarea class="inp testo" rows="8" bind:value={bozza.testi[t.chiave].testo} disabled={!puo} aria-label="Testo: {t.titolo}" aria-invalid={!bozza.testi[t.chiave].testo.trim()}></textarea></label>
-          <span class="muted small">Segnaposto: {SEGNAPOSTO.map(([, s]) => s).join(' ')}</span>
+          <span class="muted small">Segnaposto: {[...SEGNAPOSTO, ...SEGNAPOSTO_CODICE].map(([, s]) => s).join(' ')}</span>
         </div>
       {/each}
+      {#if bozza.testi.scorrimentoNonScelto}
+        <div class="riga-imp colonna" id="imp-testo-non-scelto">
+          <span class="t"><b>{NON_SCELTO.titolo}</b><span>{NON_SCELTO.quando}</span></span>
+          <label class="field"><span class="muted small">Oggetto</span><input class="inp" bind:value={bozza.testi.scorrimentoNonScelto.oggetto} disabled={!puo} maxlength="200" autocomplete="off" aria-label="Oggetto: {NON_SCELTO.titolo}" aria-invalid={!bozza.testi.scorrimentoNonScelto.oggetto.trim()} /></label>
+          <label class="field"><span class="muted small">Testo</span><textarea class="inp testo" rows="8" bind:value={bozza.testi.scorrimentoNonScelto.testo} disabled={!puo} aria-label="Testo: {NON_SCELTO.titolo}" aria-invalid={!nonSceltoOk || !bozza.testi.scorrimentoNonScelto.testo.trim()}></textarea></label>
+          <span class="muted small">Segnaposto: {[...SEGNAPOSTO, ...SEGNAPOSTO_CODICE, ...SEGNAPOSTO_MOTIVO].map(([, s]) => s).join(' ')}</span>
+          {#if !nonSceltoOk}<span class="errore-c small" role="alert">Nel testo serve {'{motivo}'}: è il motivo che scrivi per il turno non scelto.</span>{/if}
+        </div>
+      {/if}
     </section>
 
     {#if puo}<BarraSalva {modifiche} {valida} onannulla={annulla} onsalva={salva} />{/if}
@@ -221,6 +256,7 @@
 {/snippet}
 
 <style>
+  .errore-c { color: var(--warn); }
   .pagina { display: flex; flex-direction: column; gap: var(--space-14); max-width: 760px; }
   .grow { flex: 1 1 auto; }
   .nomargin { margin: 0; }

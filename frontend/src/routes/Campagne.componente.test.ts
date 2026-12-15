@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Campagna } from '../lib/api';
 import { schermo } from '../lib/schermo.svelte';
 import { sessione } from '../lib/sessione.svelte';
-import { campagna, campagnaBreve, contatori, corso, entra, installaFetch, json } from '../prova/campagne';
+import { campagna, campagnaBreve, contatori, corso, entra, installaFetch, json, scorrimento } from '../prova/campagne';
 import Campagne from './Campagne.svelte';
 
 /** La pagina delle campagne con un `fetch` finto che segue il contratto (il backend nuovo non c'è ancora nei test). */
@@ -210,5 +210,49 @@ describe('Campagne', () => {
     await waitFor(() => expect(rete.chiamate.filter((x) => x.metodo === 'POST' && x.url === '/api/campagne')).toHaveLength(1));
     const corpo = rete.chiamate.find((x) => x.metodo === 'POST' && x.url === '/api/campagne')!.corpo;
     expect(corpo).toMatchObject({ nome: 'Piscina 2027', stagioneId: 's1', corsi: ['k1'], durataRiconferma: 9, prefisso: 'ISC27', periodoId: null });
+  });
+});
+
+describe('Campagne · la fine (fase 4: posti liberati, chiusura, acconto)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-09-20T10:00:00'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('con i posti liberati da proporre la fase 5 è un link col contatore e il pulsante è «Apri i posti liberati» (la chiusura è la seconda)', async () => {
+    c = campagna({ azioni: { ...campagna().azioni, scorrimento: true, chiudi: true } });
+    prepara({ 'GET /api/campagne/c1/scorrimento': () => scorrimento({ totale: 7 }) });
+    render(Campagne);
+    const link = await screen.findByRole('link', { name: /^Scorrimento: 7 da proporre/ });
+    expect(link).toHaveAttribute('href', '#/campagne/c1/scorrimento');
+    expect(screen.getByRole('link', { name: 'Apri i posti liberati' })).toHaveAttribute('href', '#/campagne/c1/scorrimento');
+    expect(screen.getByRole('button', { name: 'Chiudi la campagna…' })).toBeTruthy();
+    expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
+  });
+
+  it('senza nessuno in coda il pulsante principale è «Chiudi la campagna…», che apre il foglio', async () => {
+    c = campagna({ azioni: { ...campagna().azioni, scorrimento: true, chiudi: true } });
+    prepara({
+      'GET /api/campagne/c1/scorrimento': () => scorrimento({ totale: 0, corrente: null, poi: [] }),
+      'GET /api/campagne/c1/chiusura/anteprima': () => ({ proposteAperte: [], bozze: 0, rimaste: { nuoveInGraduatoria: 1, nuoveScadute: 0, riconferme: 0 }, finoAlDiBase: null }),
+    });
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Chiudi la campagna…' })).toHaveClass('btn-primary'));
+    const b = screen.getByRole('button', { name: 'Chiudi la campagna…' });
+    expect(screen.queryByRole('link', { name: 'Apri i posti liberati' })).toBeNull();
+    await userEvent.click(b);
+    expect(await screen.findByRole('dialog', { name: 'Chiudi la campagna' })).toBeTruthy();
+  });
+
+  it('con l\'acconto il pannello delle impostazioni dice «Acconto 50,00 €» al posto di «Senza pagare»', async () => {
+    c = campagna({ acconto: true, accontoImporto: 50 });
+    prepara();
+    render(Campagne);
+    await screen.findByRole('heading', { name: 'Piscina · 1° periodo' });
+    const pannello = screen.getByRole('region', { name: 'Impostazioni della campagna' });
+    expect(within(pannello).getByText(/^Acconto 50,00/)).toBeTruthy();
+    expect(within(pannello).queryByText(/Senza pagare/)).toBeNull();
   });
 });

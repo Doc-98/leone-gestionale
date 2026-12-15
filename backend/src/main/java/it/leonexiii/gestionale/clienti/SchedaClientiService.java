@@ -297,9 +297,18 @@ class SchedaClientiService {
 
     /** Come sopra; {@code propostoDalChiamante}: l'importo proposto al posto di quello del listino (solo da altri moduli, mai dal JSON). */
     UUID nuovoAbbonamento(Utente u, UUID personaId, NuovoAbbonamento in, BigDecimal propostoDalChiamante) {
+        return nuovoAbbonamento(u, personaId, in, propostoDalChiamante, null, null);
+    }
+
+    /**
+     * Come sopra; con {@code acconto} la prima rata è l'acconto, con scadenza {@code accontoScadenza} (oggi se è già passata), e le
+     * altre rate vengono dalla regola del listino sul residuo (solo da altri moduli, mai dal JSON; solo per le vendite dal listino).
+     */
+    UUID nuovoAbbonamento(Utente u, UUID personaId, NuovoAbbonamento in, BigDecimal propostoDalChiamante, BigDecimal acconto, LocalDate accontoScadenza) {
         persona(personaId);
         LocalDate dal = in.dal() != null ? in.dal() : LocalDate.now(orologio);
-        if (in.offertaId() != null) return dalListino(u, personaId, dal, in, propostoDalChiamante);
+        if (acconto != null && in.offertaId() == null) throw new IllegalArgumentException("L'acconto vale solo per gli abbonamenti venduti dal listino.\nScegli un'offerta del listino: poi vendi di nuovo.");
+        if (in.offertaId() != null) return dalListino(u, personaId, dal, in, propostoDalChiamante, acconto, accontoScadenza);
         Abbonamento a;
         if (in.corsoId() != null && frequenze.corsi().stream().noneMatch(c -> c.id().equals(in.corsoId()))) throw new NonTrovato("Corso non trovato.");
         if (Abbonamento.CARNET.equals(in.tipo()))
@@ -325,7 +334,7 @@ class SchedaClientiService {
      * Venduto dal listino: tipo, corso, ingressi e scadenza vengono dall'offerta. L'importo è quello proposto; se è
      * diverso serve il permesso «Cambiare l'importo proposto» e il motivo.
      */
-    private UUID dalListino(Utente u, UUID personaId, LocalDate dal, NuovoAbbonamento in, BigDecimal propostoDalChiamante) {
+    private UUID dalListino(Utente u, UUID personaId, LocalDate dal, NuovoAbbonamento in, BigDecimal propostoDalChiamante, BigDecimal acconto, LocalDate accontoScadenza) {
         Listino.Proposta p = listino.proponi(in.offertaId(), in.volteASettimana(), gruppiDi(personaId), dal);
         if (propostoDalChiamante != null)
             p = new Listino.Proposta(p.offertaId(), p.offerta(), p.tipo(), p.volte(), p.listino(), p.prezzoBase(), p.gruppoId(), 0, BigDecimal.ZERO,
@@ -353,18 +362,25 @@ class SchedaClientiService {
         };
         a.daListino(o.id(), p.proposto(), importo.compareTo(p.proposto()) != 0 ? motivo : null);
         UUID id = abbonamenti.saveAndFlush(a).getId();
-        addebitaVendita(u, a, id, o.nome(), importo.compareTo(p.proposto()) == 0 ? p.rate() : listino.rate(o.id(), importo, dal), importo, dal);
+        List<Listino.Rata> rate = acconto != null ? listino.rate(o.id(), importo, dal, acconto, accontoScadenza)
+            : importo.compareTo(p.proposto()) == 0 ? p.rate() : listino.rate(o.id(), importo, dal);
+        addebitaVendita(u, a, id, o.nome(), rate, importo, dal, acconto != null);
         return id;
     }
 
-    /** L'addebito della vendita: in un'unica soluzione all'inizio, o diviso nelle rate del listino. */
-    private void addebitaVendita(Utente u, Abbonamento a, UUID id, String offerta, List<Listino.Rata> rate, BigDecimal importo, LocalDate dal) {
+    /**
+     * L'addebito della vendita: in un'unica soluzione all'inizio, o diviso nelle rate del listino. Con l'acconto la rata 1 scade
+     * alla data dell'acconto (oggi se è già passata), non all'inizio dell'abbonamento: serve a confermare il posto.
+     */
+    private void addebitaVendita(Utente u, Abbonamento a, UUID id, String offerta, List<Listino.Rata> rate, BigDecimal importo, LocalDate dal, boolean conAcconto) {
         if (importo.signum() <= 0) return;
         String descr = descrizione(a, offerta);
+        LocalDate oggi = LocalDate.now(orologio);
         List<Pagamenti.NuovoAddebito> voci = rate.isEmpty()
             ? List.of(new Pagamenti.NuovoAddebito(a.getPersonaId(), descr, importo, dal, Pagamenti.Origine.ABBONAMENTO, id, a.getOffertaId(), null, null, null))
             : rate.stream().map(r -> new Pagamenti.NuovoAddebito(a.getPersonaId(), descr + " · rata " + r.numero() + " di " + rate.size(), r.importo(),
-                r.scadenza() == null ? dal : max(r.scadenza(), dal), Pagamenti.Origine.ABBONAMENTO, id, a.getOffertaId(), r.numero(), rate.size(), null)).toList();
+                conAcconto && r.numero() == 1 ? (r.scadenza() == null ? oggi : max(r.scadenza(), oggi)) : r.scadenza() == null ? dal : max(r.scadenza(), dal),
+                Pagamenti.Origine.ABBONAMENTO, id, a.getOffertaId(), r.numero(), rate.size(), null)).toList();
         pagamenti.addebita(voci, u.personaId());
     }
 
@@ -403,30 +419,101 @@ class SchedaClientiService {
 
     /**
      * Termina l'abbonamento; con il recesso le rate non ancora pagate non sono più dovute e il rimborso secondo la regola
-     * della stagione diventa un credito della persona (andrà nel borsellino).
+     * della stagione diventa un credito della persona (andrà nel borsellino). La regola si applica al giorno dell'ultimo giorno.
      */
     @Transactional
     EsitoTermine terminaAbbonamento(Utente u, UUID id, Termine in) {
+        return termina(u, id, in.al(), in.al(), Boolean.TRUE.equals(in.recesso()), null, null, in.rimborso());
+    }
+
+    /**
+     * Il recesso dalle campagne (ADR 0026, fase 4): la regola si applica al {@code giornoRegola}, l'abbonamento finisce
+     * all'{@code ultimoGiorno} (anche il giorno prima dell'inizio) e il rimborso può essere corretto con il permesso «Cambiare
+     * l'importo proposto» e la nota. Per i valori mancanti vedi {@link #termina}.
+     */
+    @Transactional
+    EsitoTermine recedi(Utente u, UUID id, AbbonamentiListino.Recesso r) {
+        return termina(u, id, r.giornoRegola(), r.ultimoGiorno(), true, r.importo(), r.nota(), r.modo());
+    }
+
+    /**
+     * {@code giornoRegola} e {@code ultimoGiorno} si completano a vicenda; se mancano entrambi vale oggi. Con il recesso un
+     * ultimo giorno prima dell'inizio diventa il giorno prima dell'inizio (zero giorni, D7). Tutti i controlli sul rimborso
+     * (importo, permesso, nota, dove va) vengono prima di cambiare qualsiasi cosa.
+     */
+    private EsitoTermine termina(Utente u, UUID id, LocalDate giornoRegola, LocalDate ultimoGiorno, boolean recesso, BigDecimal importoCorretto, String nota,
+                                 String modoScelto) {
         Abbonamento a = abbonamenti.findById(id).orElseThrow(() -> new NonTrovato("Abbonamento non trovato."));
-        LocalDate al = in.al() != null ? in.al() : LocalDate.now(orologio);
-        a.termina(al);
-        if (!Boolean.TRUE.equals(in.recesso())) return new EsitoTermine(BigDecimal.ZERO, null);
-        BigDecimal pagato = pagato(a);
-        BigDecimal annullato = pagamenti.chiudi(Pagamenti.Origine.ABBONAMENTO, id, "Recesso", "Recesso dal " + data(al.plusDays(1)), u.personaId());
-        Listino.Rimborso r = a.getOffertaId() == null ? null : listino.recesso(listino.stagioneDi(a.getOffertaId()), pagato, al).orElse(null);
-        if (r != null && Listino.A_SCELTA.equals(r.modo())) {
-            // la regola lascia scegliere al cliente: senza niente da rimborsare non serve chiederlo
-            if (r.importo().signum() > 0 && !(Listino.BORSELLINO.equals(in.rimborso()) || Listino.DENARO.equals(in.rimborso())))
-                throw new IllegalArgumentException("Il cliente sceglie dove va il rimborso: nel borsellino o in denaro.");
-            r = r.conModo(r.importo().signum() > 0 ? in.rimborso() : Listino.BORSELLINO);
+        LocalDate oggi = LocalDate.now(orologio);
+        LocalDate al = ultimoGiorno != null ? ultimoGiorno : giornoRegola != null ? giornoRegola : oggi;
+        LocalDate giorno = giornoRegola != null ? giornoRegola : al;
+        if (recesso && al.isBefore(a.getDal())) al = a.getDal().minusDays(1);
+        if (!recesso) {
+            a.termina(al, false);
+            return new EsitoTermine(BigDecimal.ZERO, null);
         }
-        String descr = r == null ? null : "Rimborso per recesso (" + r.percentuale() + "% di " + Importi.testo(r.base()) + ")";
-        if (r != null && r.importo().signum() > 0 && Listino.BORSELLINO.equals(r.modo()))
-            borsellino.accredita(a.getPersonaId(), r.importo(), descr, id, u.personaId());
-        else if (r != null && r.importo().signum() > 0)
-            pagamenti.addebita(List.of(new Pagamenti.NuovoAddebito(a.getPersonaId(), descr, r.importo().negate(), al, Pagamenti.Origine.RIMBORSO, id,
+        BigDecimal pagato = pagato(a);
+        Listino.Rimborso r = a.getOffertaId() == null ? null : listino.recesso(listino.stagioneDi(a.getOffertaId()), pagato, giorno).orElse(null);
+        BigDecimal proposto = r == null ? BigDecimal.ZERO : r.importo();
+        BigDecimal finale = proposto;
+        String notaCorrezione = null;
+        if (importoCorretto != null && importoCorretto.compareTo(proposto) != 0) {
+            if (importoCorretto.scale() > 2) throw new IllegalArgumentException("Il rimborso ha al massimo due decimali.\nScrivi l'importo in euro, con al massimo due decimali.");
+            if (importoCorretto.signum() < 0 || importoCorretto.compareTo(pagato) > 0)
+                throw new IllegalArgumentException("Il rimborso non può essere più di quanto è stato pagato (" + Importi.testo(pagato) + ") né meno di zero.\nScrivi un importo tra 0 e " + Importi.testo(pagato) + ".");
+            if (!autorizzazioni.puo(u, Permesso.SCONTI))
+                throw new AccessDeniedException("Per cambiare l'importo del rimborso serve il permesso «Cambiare l'importo proposto».\nChiedi a chi gestisce i ruoli: può dartelo.");
+            notaCorrezione = nota == null ? "" : nota.strip();
+            if (notaCorrezione.isEmpty()) throw new IllegalArgumentException("Il rimborso è diverso da quello proposto (" + Importi.testo(proposto) + "): scrivi il motivo.\nScrivi la nota: resta nello storico del cliente.");
+            if (notaCorrezione.length() > 300) throw new IllegalArgumentException("La nota è troppo lunga.\nAccorciala: al massimo 300 caratteri.");
+            finale = importoCorretto;
+        }
+        String modo = r == null ? Listino.BORSELLINO : r.modo();
+        if (Listino.A_SCELTA.equals(modo)) {
+            // la regola lascia scegliere al cliente: senza niente da rimborsare non serve chiederlo
+            if (finale.signum() > 0 && !(Listino.BORSELLINO.equals(modoScelto) || Listino.DENARO.equals(modoScelto)))
+                throw new IllegalArgumentException("Manca dove va il rimborso: la regola lascia scegliere al cliente.\nScegli «Nel borsellino» o «In denaro».");
+            modo = finale.signum() > 0 ? modoScelto : Listino.BORSELLINO;
+        }
+        a.termina(al, true);
+        BigDecimal annullato = pagamenti.chiudi(Pagamenti.Origine.ABBONAMENTO, id, "Recesso", "Recesso dal " + data(al.plusDays(1)), u.personaId());
+        Listino.Rimborso esito = r == null ? (finale.signum() > 0 ? new Listino.Rimborso(pagato, 0, finale, modo, null) : null) : new Listino.Rimborso(r.base(), r.percentuale(), finale, modo, r.finoAl());
+        if (esito == null) return new EsitoTermine(annullato, null);
+        String descr = r == null ? "Rimborso per recesso" : "Rimborso per recesso (" + r.percentuale() + "% di " + Importi.testo(r.base()) + ")";
+        if (notaCorrezione != null) descr += ": " + Importi.testo(finale) + " invece di " + Importi.testo(proposto) + " · " + notaCorrezione;
+        if (descr.length() > 200) descr = descr.substring(0, 200);
+        if (finale.signum() > 0 && Listino.BORSELLINO.equals(modo))
+            borsellino.accredita(a.getPersonaId(), finale, descr, id, u.personaId());
+        else if (finale.signum() > 0)
+            pagamenti.addebita(List.of(new Pagamenti.NuovoAddebito(a.getPersonaId(), descr, finale.negate(), al.isBefore(oggi) ? oggi : al, Pagamenti.Origine.RIMBORSO, id,
                 a.getOffertaId(), null, null, "Da restituire in denaro")), u.personaId());
-        return new EsitoTermine(annullato, r);
+        return new EsitoTermine(annullato, esito);
+    }
+
+    /** Quanto è stato pagato davvero sull'abbonamento (per il rimborso del recesso). */
+    @Transactional(readOnly = true)
+    BigDecimal pagatoDi(UUID abbonamentoId) {
+        return pagato(abbonamenti.findById(abbonamentoId).orElseThrow(() -> new NonTrovato("Abbonamento non trovato.")));
+    }
+
+    /** Il primo giorno di validità dell'abbonamento. */
+    @Transactional(readOnly = true)
+    LocalDate inizioDi(UUID abbonamentoId) {
+        return abbonamenti.findById(abbonamentoId).orElseThrow(() -> new NonTrovato("Abbonamento non trovato.")).getDal();
+    }
+
+    /**
+     * Annullo a catena fatto dal gestionale, senza utente (es. l'acconto di una campagna non pagato alla scadenza, ADR 0031): l'abbonamento
+     * è segnato automatico con la voce di sistema «Acconto non pagato» e il testo, e i suoi addebiti non pagati si annullano con lui.
+     * Se ci sono pagamenti non si annulla (409). Già annullato: non cambia niente.
+     */
+    @Transactional
+    void annullaDalGestionale(UUID id, String testo) {
+        Abbonamento a = abbonamenti.findById(id).orElseThrow(() -> new NonTrovato("Abbonamento non trovato."));
+        if (a.getAnnullatoIl() != null) return;
+        var causa = new MotiviAnnullamento.Copia(null, "Acconto non pagato", Testo.breve(testo, 300));
+        pagamenti.annullaDi(Pagamenti.Origine.ABBONAMENTO, id, causa, null);
+        a.annullaAutomatico(orologio.instant(), causa);
     }
 
     /**

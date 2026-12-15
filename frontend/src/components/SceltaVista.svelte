@@ -36,5 +36,7 @@
 
 <style>
   .vista button { padding: 0 var(--space-12); }
+  /* le linguette della barra di pagina a tocco sono alte 44 px, come i segmenti dei fogli */
+  @media (max-width: 1023px), (pointer: coarse) { .vista button { min-height: 44px; } }
   .tendina { width: auto; max-width: 100%; height: 44px; appearance: auto; }
 </style>

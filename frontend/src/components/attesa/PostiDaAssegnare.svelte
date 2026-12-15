@@ -9,7 +9,7 @@
   import AvvisoPosto from './AvvisoPosto.svelte';
   import { api, type PaginaAttesa, type TurnoPosti, type VoceAttesa } from '../../lib/api';
   import {
-    alCompleto, descriviEvento, eta, giorniDiAttesa, inTurni, nonHannoRisposto, notaVoce, postiDaAssegnare, quandoTurno, riepilogo, statoVoce, testoPoi, type AzioniAttesa,
+    alCompleto, descriviEvento, eta, giorniDiAttesa, inTurni, nonHannoRisposto, notaVoce, postiDaAssegnare, quandoTurno, riepilogo, rigaDaCampagna, statoVoce, testoPoi, type AzioniAttesa,
   } from '../../lib/attesa';
   import { colore } from '../../lib/piano';
   import { daGiorni, quanti } from '../../lib/plurali';
@@ -104,6 +104,7 @@
               <span class="chi">
                 <span><span class="muted">Tocca a&nbsp;</span>{#if schede}<a class="nome" href={`#/clienti/${v.personaId}`}>{nome(v)}</a>{:else}<b>{nome(v)}</b>{/if}{#if v.eta != null}<span class="muted">, {eta(v.eta)}</span>{/if}</span>
                 <span class="nota {nota.tono}">{nota.testo}</span>
+                {#if rigaDaCampagna(v)}<span class="nota muted" data-testid="da-campagna">{rigaDaCampagna(v)}</span>{/if}
               </span>
               <span class="bottoni">
                 {#if s === 'nuovo'}

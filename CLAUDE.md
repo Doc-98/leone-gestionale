@@ -17,9 +17,28 @@
   `cargo build` in `desktop/src-tauri` (l'installer lo fa la CI su Windows).
 - Regole di dominio e principi: `docs/regole-dominio.md`. Design system «Corsia»: `docs/design-system/README.md`
   (leggi solo i sottofile delle aree toccate).
-- Stile con l'utente: risposte e resoconti **sintetici** (un solo resoconto completo a fine area); domande nella forma
-  «com'è oggi / cosa cambia / perché» con la raccomandazione per prima. App delle famiglie in pausa (progettiamo lo
-  staff pensando alla futura app, senza costruirla ora).
+- Stile con l'utente: risposte e resoconti **sintetici** (un solo resoconto completo a fine area, non tanti piccoli
+  durante il lavoro); domande con AskUserQuestion nella forma «com'è oggi / cosa cambia / perché» con la
+  raccomandazione per prima. App delle famiglie in pausa dal 06/12/2026 (progettiamo lo staff pensando alla futura
+  app, senza costruirla ora).
+- Regole di interfaccia: stanno nel design system, si seguono senza reinventarle (nessuna etichetta va a capo a
+  320/390/834/1194/1440 px in chiaro e scuro, un solo `btn-primary` per vista, conferme a due tocchi rosse o cloro,
+  «Elimina/Rimuovi» mai «Togli», importi a due decimali verso il cliente, ecc.).
+- Commit con le righe di attribuzione indicate dall'ambiente; mai segreti né dati reali di minori.
+
+## Ambiente locale
+
+- Monorepo: `backend/` (Spring Boot, Flyway, Spring Modulith; `./mvnw -B -ntp verify`), `frontend/` (Svelte 5 + Vite),
+  `desktop/` (Tauri). Postgres per lo sviluppo: `docker compose -f infra/docker-compose.yml up -d` (porta 5432,
+  utente `gestionale`); ogni agente ha il suo database (vedi sotto).
+- Demo: profilo `demo`, account `admin@ / segreteria@ / coordinatore@ / staff@demo.leone`, password `demo1234`.
+  Se i dati demo non si caricano tutti, ripartire da un database demo nuovo invece di correggerlo a mano.
+- Backend demo: `SPRING_PROFILES_ACTIVE=demo DB_URL=jdbc:postgresql://localhost:5432/<db> DB_USER=… DB_PASSWORD=…
+  java -jar backend/target/gestionale-0.1.0-SNAPSHOT.jar` (porta con `SERVER_PORT`); frontend: `npx vite` in
+  `frontend/` (porta e `BACKEND_URL` come sotto). Su Windows il backend acceso blocca `backend/target/*.jar` e fa
+  fallire il `repackage` di `scripts/verifica`: avviare la demo da una copia del jar (fuori da `target/`).
+- Test del backend senza Docker: `TEST_DB_ESTERNO=true` con `DB_URL` su un Postgres esterno (meglio uno schema privato
+  per ogni giro); con Docker valgono i Testcontainers come in CI.
 
 ## Orchestrazione con i subagenti
 
@@ -33,7 +52,7 @@ ricompone. Il lavoro esecutivo va ai subagenti in `.claude/agents/`, ciascuno co
 | `backend` | sonnet | Migrazioni, servizi, controller, test d'integrazione → `scripts/verifica` |
 | `frontend` | sonnet | Schermate e `src/lib` con Vitest → `scripts/verifica`; differenze dal mockup |
 | `tester` | sonnet | Test in scatola nera dal brief/ADR, senza leggere l'implementazione |
-| `qa-visuale` | sonnet | Controllo visivo in sola lettura (2 foto + controlli JS su 5 larghezze × 2 temi) |
+| `qa-visuale` | sonnet | Controllo visivo in sola lettura sui dati demo: apre e chiude, non conferma né salva (2 foto + controlli JS su 5 larghezze × 2 temi) |
 | `documentazione` | sonnet | Indice ADR, architettura, modello dati, scenari demo, design system |
 | `revisore` | sonnet | Revisione di sola lettura del diff + coerenza mirata sulle schermate toccate |
 | `coerenza` | sonnet | Giri periodici di coerenza su tutta l'app o intere aree (non su ogni PR) |

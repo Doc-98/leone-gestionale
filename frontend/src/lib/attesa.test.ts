@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EventoAttesa, PaginaAttesa, TurnoPosti, VoceAttesa } from './api';
 import {
   azionePersona, descriviEvento, eta, erroreAvviso, erroreAVoce, esitoAVoce, esitoAvviso, esitoConferme, inTurni, nelFiltro, nonHannoRisposto, personeSelezionate, titoloAvviso, notaVoce, ordinaPersone, personeInAttesa, postiDaAssegnare, postoLibero, quandoBreve, riepilogo,
-  statoPersona, statoVoce, testoAvviso, testoPoi, COLONNE_PERSONE_ATTESA, VECCHIO_ORDINE_ATTESA,
+  rigaDaCampagna, statoPersona, statoVoce, testoAvviso, testoPoi, COLONNE_PERSONE_ATTESA, VECCHIO_ORDINE_ATTESA,
 } from './attesa';
 import { creaOrdine } from './ordine.svelte';
 
@@ -219,5 +219,17 @@ describe('plurali e frasi dopo un\'azione', () => {
     expect(righe).toHaveLength(2);
     expect(righe[0]).toBe('Avviso non partito: server di posta spento.');
     expect(righe[1]).toMatch(/^Puoi riprovare:/);
+  });
+});
+
+describe('voci che vengono da una campagna (fase 4)', () => {
+  it('«Campagna · codice · fino al gg/mm»; senza «fino al» solo il codice; una voce normale non ha riga', () => {
+    expect(rigaDaCampagna(voce('Alice', { daCampagna: true, codiceDomanda: 'ISC27-H6DX5J', finoAl: '2027-09-30' }))).toBe('Campagna · ISC27-H6DX5J · fino al 30/09');
+    expect(rigaDaCampagna(voce('Alice', { daCampagna: true, codiceDomanda: 'ISC27-H6DX5J', finoAl: null }))).toBe('Campagna · ISC27-H6DX5J');
+    expect(rigaDaCampagna(voce('Alice'))).toBeNull();
+  });
+  it('lo storico dice «uscita alla data»', () => {
+    const e: EventoAttesa = { tipo: 'USCITA', personaId: 'p1', nome: 'Alice', cognome: 'Saggio', corso: 'Delfino Verde', giornoSettimana: 2, inizio: '17:00', quando: '2026-10-27T09:00:00Z', da: null };
+    expect(descriviEvento(e, OGGI).cosa).toContain('uscita alla data');
   });
 });

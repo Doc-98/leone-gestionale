@@ -61,10 +61,12 @@ class AzioniService {
     private final Clock orologio;
     private final TransactionTemplate transazione;
     private final ImpostazioniCampagneService impostazioni;
+    private final AccontoCampagne acconto;
 
     AzioniService(Contesto ctx, RichiesteCampagneService vista, RichiesteCampagnaRepository richieste, PropostaRepository proposte, Storico storico, Iscrizioni iscrizioni,
                   AbbonamentiListino abbonamenti, Listino listino, Clienti clienti, Persone persone, Posta posta, Societa societa,
-                  Autorizzazioni autorizzazioni, Clock orologio, TransactionTemplate transazione, ImpostazioniCampagneService impostazioni) {
+                  Autorizzazioni autorizzazioni, Clock orologio, TransactionTemplate transazione, ImpostazioniCampagneService impostazioni, AccontoCampagne acconto) {
+        this.acconto = acconto;
         this.transazione = transazione;
         this.impostazioni = impostazioni;
         this.ctx = ctx;
@@ -84,10 +86,10 @@ class AzioniService {
     }
 
     /** La richiesta, la sua campagna (bloccata) e le date. */
-    private record K(Campagna c, Richiesta r, Contesto.Finestra f) {}
+    record K(Campagna c, Richiesta r, Contesto.Finestra f) {}
 
     /** Blocca la campagna, poi rilegge la richiesta: lo stato che si vede è quello vero. {@code ancheInBozza}: nota e annullo valgono pure in bozza. */
-    private K apri(Utente u, UUID richiestaId, boolean ancheInBozza) {
+    K apri(Utente u, UUID richiestaId, boolean ancheInBozza) {
         UUID campagnaId = richieste.campagnaDi(richiestaId).orElseThrow(() -> new NonTrovato("Non si trova la richiesta: forse è stata tolta.\nAggiorna la pagina: l'elenco è già cambiato."));
         Campagna c = ctx.bloccata(campagnaId);
         Richiesta r = vista.trova(richiestaId);
@@ -99,22 +101,22 @@ class AzioniService {
         return new K(c, r, f);
     }
 
-    private Proposta corrente(Richiesta r) {
+    Proposta corrente(Richiesta r) {
         return proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().findFirst().orElseThrow(() -> new IllegalStateException("La richiesta non ha proposte."));
     }
 
-    private Proposta correnteONull(Richiesta r) {
+    Proposta correnteONull(Richiesta r) {
         return proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().findFirst().orElse(null);
     }
 
-    private Dto.Richiesta esito(Utente u, K k) {
+    Dto.Richiesta esito(Utente u, K k) {
         return vista.dettaglio(u, k.r().getId());
     }
 
     // ── Invio ───────────────────────────────────────────────────────────────
 
     /** Un'email da spedire dopo il commit: le richieste sono già in «proposta», la posta parte solo se il salvataggio è andato. */
-    private record DaInviare(UUID richiestaId, UUID personaId, String destinatari, String oggetto, String testo, String nome) {}
+    record DaInviare(UUID richiestaId, UUID personaId, String destinatari, String oggetto, String testo, String nome) {}
 
     private record InvioPreparato(List<DaInviare> email, int aVoce, List<Dto.DaChiamare> daChiamare) {}
 
@@ -209,8 +211,8 @@ class AzioniService {
             if (email) {
                 List<String> a = dest.getOrDefault(r.getPersonaId(), List.of());
                 String[] modello = modelli == null ? new String[] {in.oggetto(), in.testo()} : r.getTipo() == TipoRichiesta.RICONFERMA ? modelli.riconferma() : modelli.proposta();
-                String testo = segnaposto(modello[1], persona, corsi.get(r.getCorsoId()), p, scade, ctx);
-                String oggetto = segnaposto(modello[0], persona, corsi.get(r.getCorsoId()), p, scade, ctx);
+                String testo = segnaposto(modello[1], persona, corsi.get(r.getCorsoId()), p, scade, ctx, r.getCodice(), null);
+                String oggetto = segnaposto(modello[0], persona, corsi.get(r.getCorsoId()), p, scade, ctx, r.getCodice(), null);
                 if (!a.isEmpty()) {
                     p.apri(scade, orologio.instant());
                     r.passaA(StatoRichiesta.PROPOSTA, "inviare la proposta");
@@ -234,19 +236,19 @@ class AzioniService {
     }
 
     /** Oggi più la durata della campagna per il tipo, allungata dai «giorni per rispondere» del gruppo (vale il più lungo, non si sommano). */
-    private LocalDate scadenzaDiBase(Campagna c, Richiesta r, LocalDate oggi) {
+    LocalDate scadenzaDiBase(Campagna c, Richiesta r, LocalDate oggi) {
         int base = r.getTipo() == TipoRichiesta.RICONFERMA ? c.getDurataRiconferma() : c.getDurataNuova();
         Integer gruppo = clienti.vantaggi(r.getPersonaId(), oggi).giorniPerRispondere();
         return oggi.plusDays(gruppo != null && gruppo > base ? gruppo : base);
     }
 
-    private static void giornoValido(LocalDate giorno, LocalDate oggi) {
+    static void giornoValido(LocalDate giorno, LocalDate oggi) {
         if (giorno != null && giorno.isAfter(oggi))
             throw new IllegalArgumentException("Non si può registrare: il giorno indicato non è ancora arrivato.\nScegli oggi o un giorno passato: poi registra di nuovo.");
     }
 
-    /** {nome} {corso} {turno} {scadenza} {societa}. */
-    private String segnaposto(String modello, Persone.PersonaScheda p, Iscrizioni.CorsoBreve corso, Proposta proposta, LocalDate scade, Contesto contesto) {
+    /** {nome} {corso} {turno} {scadenza} {societa} {codice} {motivo}: il codice è vuoto per le riconferme, il motivo solo nello scorrimento su un turno non scelto. */
+    String segnaposto(String modello, Persone.PersonaScheda p, Iscrizioni.CorsoBreve corso, Proposta proposta, LocalDate scade, Contesto contesto, String codice, String motivo) {
         String turno = "turno da assegnare";
         if (!proposta.getTurni().isEmpty()) {
             String elenco = iscrizioni.turniPerId(proposta.getTurni(), contesto.oggi()).stream()
@@ -254,7 +256,8 @@ class AzioniService {
             if (!elenco.isEmpty()) turno = elenco;
         }
         return modello.replace("{nome}", p.nome()).replace("{corso}", corso == null ? "" : corso.nome()).replace("{turno}", turno)
-            .replace("{scadenza}", scade.format(DATA)).replace("{societa}", societa.nome());
+            .replace("{scadenza}", scade.format(DATA)).replace("{societa}", societa.nome())
+            .replace("{codice}", codice == null ? "" : codice).replace("{motivo}", motivo == null ? "" : motivo);
     }
 
     // ── Avvisata ────────────────────────────────────────────────────────────
@@ -304,6 +307,9 @@ class AzioniService {
         LocalDate giorno = in.giorno() != null ? in.giorno() : oggi;
         String nota = nota(in.nota());
         if (rifiuta) return rifiutaTurno(u, k, in, giorno, nota);
+        if (!conferma && RinunciaService.serveRecesso(r))
+            throw new Conflitto("Non si può registrare la rinuncia così: la richiesta è " + r.getStato().testo() + (r.getAbbonamentoId() != null ? " e ha già un abbonamento" : "") + ".\n"
+                + "Usa «Rinuncia con rimborso»: chiude l'iscrizione e calcola il rimborso.", "SERVE_RECESSO");
         if (in.iscrivi() != null && !conferma)
             throw new IllegalArgumentException("Non si può iscrivere con una rinuncia.\nScegli «conferma»: oppure togli l'iscrizione dal foglio.");
         List<Contesto.TurnoPosti> validi = ctx.turniDelCorso(k.c(), r.getCorsoId(), k.f());
@@ -342,7 +348,8 @@ class AzioniService {
         if (in.stessoTurno() != null) r.stessoTurno(in.stessoTurno());
         if (conferma) {
             storico.scrivi(r.getId(), TipoEvento.CONFERMA, u, giorno, in.canale(), nota, true);
-            if (in.iscrivi() != null) eseguiIscrizione(u, k, p, in.iscrivi(), validi);
+            if (c.isAcconto()) confermaConAcconto(u, k, p, in, validi);
+            else if (in.iscrivi() != null) eseguiIscrizione(u, k, p, in.iscrivi(), validi);
             else {
                 r.passaA(StatoRichiesta.ACCETTATA, "registrare la conferma");
                 p.stato(StatoProposta.ACCETTATA);
@@ -461,8 +468,8 @@ class AzioniService {
             String[] modello = impostazioni.riga().proposta();
             boolean suo = in.oggetto() != null && in.testo() != null;
             Iscrizioni.CorsoBreve corso = iscrizioni.corsi(List.of(r.getCorsoId())).stream().findFirst().orElse(null);
-            String oggetto = segnaposto(suo ? in.oggetto() : modello[0], persona, corso, p, scade, ctx);
-            String testo = segnaposto(suo ? in.testo() : modello[1], persona, corso, p, scade, ctx);
+            String oggetto = segnaposto(suo ? in.oggetto() : modello[0], persona, corso, p, scade, ctx, r.getCodice(), null);
+            String testo = segnaposto(suo ? in.testo() : modello[1], persona, corso, p, scade, ctx, r.getCodice(), null);
             daInviare = new DaInviare(r.getId(), r.getPersonaId(), String.join(", ", dest), oggetto, testo, persona.nomeCompleto());
             storico.scrivi(r.getId(), TipoEvento.INVIATA, u, oggi, Canale.EMAIL, null, false);
         } else {
@@ -475,7 +482,7 @@ class AzioniService {
     }
 
     /** Una richiesta nuova non ha più bisogno della bozza (proposta fatta, rinuncia, annullo): la riga sparisce, senza storico. */
-    private void togliBozzaDiNuova(Richiesta r) {
+    void togliBozzaDiNuova(Richiesta r) {
         if (r.getTipo() != TipoRichiesta.NUOVA) return;
         List<Proposta> bozze = proposte.findByRichiestaIdOrderByNumeroDesc(r.getId()).stream().filter(x -> x.getStato() == StatoProposta.BOZZA).toList();
         if (bozze.isEmpty()) return;
@@ -483,13 +490,13 @@ class AzioniService {
         proposte.flush();
     }
 
-    private static void validaTurni(List<UUID> turni, List<Contesto.TurnoPosti> validi) {
+    static void validaTurni(List<UUID> turni, List<Contesto.TurnoPosti> validi) {
         Set<UUID> ammessi = validi.stream().map(Contesto.TurnoPosti::lezioneId).collect(Collectors.toSet());
         if (!ammessi.containsAll(turni) || new HashSet<>(turni).size() != turni.size())
             throw new IllegalArgumentException("Non si possono scegliere questi turni: uno non è del corso, non vale nel periodo, o è ripetuto.\nScegli turni diversi tra quelli del corso.");
     }
 
-    private static String nota(String nota) {
+    static String nota(String nota) {
         if (nota == null || nota.isBlank()) return null;
         if (nota.strip().length() > 300) throw new IllegalArgumentException("La nota è troppo lunga: al massimo 300 caratteri.\nAccorciala: poi salva di nuovo.");
         return nota.strip();
@@ -518,33 +525,9 @@ class AzioniService {
         Contesto.Finestra f = k.f();
         if (in == null || in.turni() == null || in.turni().size() != r.getVolte())
             throw new IllegalArgumentException("Non si può iscrivere: i turni scelti devono essere " + r.getVolte() + (r.getVolte() == 1 ? " (una volta a settimana)" : " (le volte a settimana)") + ".\nScegli i turni giusti: poi iscrivi di nuovo.");
-        validaTurni(in.turni(), validi);
+        Map<UUID, Contesto.TurnoPosti> perId = controllaTurni(r, in.turni(), Boolean.TRUE.equals(in.soprannumero()), validi);
         boolean sopra = Boolean.TRUE.equals(in.soprannumero());
-        Map<UUID, Contesto.TurnoPosti> perId = validi.stream().collect(Collectors.toMap(Contesto.TurnoPosti::lezioneId, t -> t));
-        for (UUID l : in.turni()) {
-            PostiCampagna.Turno t = perId.get(l).posti().senza(r.getPersonaId());
-            if (!sopra && t.liberi() != null && t.liberi() < 1)
-                throw new Conflitto("Non si può iscrivere: il turno " + descrizione(perId.get(l)) + " è al completo.\n"
-                    + "Scegli un altro turno: oppure conferma il soprannumero.", "TURNO_PIENO", Map.of("lezioneId", l));
-        }
-        Dto.AbbonamentoIscrivi ab = in.abbonamento();
-        AbbonamentiListino.Vendita vendita = null;
-        if (ab != null) {
-            if (ab.offertaId() == null) throw new IllegalArgumentException("Non si può vendere l'abbonamento: manca l'offerta.\nScegli l'offerta del listino: oppure salta l'abbonamento.");
-            if (!c.getStagioneId().equals(listino.stagioneDi(ab.offertaId())))
-                throw new IllegalArgumentException("Non si può vendere l'abbonamento: l'offerta non è del listino di questa stagione.\nScegli un'offerta della stagione della campagna: poi iscrivi di nuovo.");
-            int volte = ab.volteASettimana() != null ? ab.volteASettimana() : r.getVolte();
-            Dto.AbbonamentoProposto prop = proponiAbbonamento(c, f, r, ab.offertaId(), volte);
-            BigDecimal importo = ab.importo();
-            String motivo = ab.motivoImporto() == null || ab.motivoImporto().isBlank() ? null : ab.motivoImporto().strip();
-            if (importo != null && importo.compareTo(prop.proposto()) != 0) {
-                if (!autorizzazioni.puo(u, Permesso.SCONTI)) throw new AccessDeniedException("Per cambiare l'importo proposto serve il permesso «Cambiare l'importo proposto».\nChiedi a chi gestisce i ruoli: può dartelo.");
-                if (motivo == null) throw new IllegalArgumentException("Non si può cambiare l'importo: manca il motivo.\nScrivi perché l'importo è diverso da quello proposto: poi iscrivi di nuovo.");
-            } else importo = null;
-            String nota = c.getPeriodoId() == null ? null : f.periodoNome() + ": " + prop.percentualePeriodo() + "% della stagione";
-            vendita = new AbbonamentiListino.Vendita(ab.offertaId(), r.getCorsoId(), volte, f.g(), c.getPeriodoId() == null ? null : f.al(), importo, importo == null ? null : motivo,
-                nota, c.getPeriodoId() == null ? null : prop.proposto());
-        }
+        AbbonamentiListino.Vendita vendita = in.abbonamento() == null ? null : vendita(u, c, f, r, in.abbonamento(), null, null);
         UUID prima = null;
         for (UUID l : in.turni()) {
             // il soprannumero confermato è oltre il limite della campagna; a pianovasca si passa solo se si superano i posti del turno
@@ -554,14 +537,74 @@ class AzioniService {
             if (prima == null) prima = fatta.iscrizioneId();
         }
         UUID abbonamentoId = vendita == null ? null : abbonamenti.vendi(u, c.getImpiantoId(), r.getPersonaId(), vendita);
-        r.iscritta(prima, abbonamentoId);
+        r.iscritta(prima, vendita == null ? r.getAbbonamentoId() : abbonamentoId); // con l'acconto l'abbonamento c'è già: non si vende un secondo
         r.passaA(StatoRichiesta.ISCRITTA, "iscrivere");
         p.stato(StatoProposta.ACCETTATA);
         p.turni(new LinkedHashSet<>(in.turni()));
         storico.scrivi(r.getId(), TipoEvento.ISCRITTA, u, f.oggi(), null, null, false);
     }
 
-    private static String descrizione(Contesto.TurnoPosti t) {
+    /** I turni scelti per iscrivere o confermare: quanti, dove, con posto (salvo soprannumero). Restituisce i turni del corso per id. */
+    private Map<UUID, Contesto.TurnoPosti> controllaTurni(Richiesta r, List<UUID> turni, boolean sopra, List<Contesto.TurnoPosti> validi) {
+        validaTurni(turni, validi);
+        Map<UUID, Contesto.TurnoPosti> perId = validi.stream().collect(Collectors.toMap(Contesto.TurnoPosti::lezioneId, t -> t));
+        for (UUID l : turni) {
+            PostiCampagna.Turno t = perId.get(l).posti().senza(r.getPersonaId());
+            if (!sopra && t.liberi() != null && t.liberi() < 1)
+                throw new Conflitto("Non si può iscrivere: il turno " + descrizione(perId.get(l)) + " è al completo.\n"
+                    + "Scegli un altro turno: oppure conferma il soprannumero.", "TURNO_PIENO", Map.of("lezioneId", l));
+        }
+        return perId;
+    }
+
+    /** L'abbonamento da vendere: controlla offerta e importo (con il permesso se cambia). Con {@code acconto}, la rata 1 è l'acconto. */
+    private AbbonamentiListino.Vendita vendita(Utente u, Campagna c, Contesto.Finestra f, Richiesta r, Dto.AbbonamentoIscrivi ab, BigDecimal acconto, LocalDate accontoScadenza) {
+        if (ab.offertaId() == null) throw new IllegalArgumentException("Non si può vendere l'abbonamento: manca l'offerta.\nScegli l'offerta del listino: oppure salta l'abbonamento.");
+        if (!c.getStagioneId().equals(listino.stagioneDi(ab.offertaId())))
+            throw new IllegalArgumentException("Non si può vendere l'abbonamento: l'offerta non è del listino di questa stagione.\nScegli un'offerta della stagione della campagna: poi iscrivi di nuovo.");
+        int volte = ab.volteASettimana() != null ? ab.volteASettimana() : r.getVolte();
+        Dto.AbbonamentoProposto prop = proponiAbbonamento(c, f, r, ab.offertaId(), volte);
+        BigDecimal importo = ab.importo();
+        String motivo = ab.motivoImporto() == null || ab.motivoImporto().isBlank() ? null : ab.motivoImporto().strip();
+        if (importo != null && importo.compareTo(prop.proposto()) != 0) {
+            if (!autorizzazioni.puo(u, Permesso.SCONTI)) throw new AccessDeniedException("Per cambiare l'importo proposto serve il permesso «Cambiare l'importo proposto».\nChiedi a chi gestisce i ruoli: può dartelo.");
+            if (motivo == null) throw new IllegalArgumentException("Non si può cambiare l'importo: manca il motivo.\nScrivi perché l'importo è diverso da quello proposto: poi iscrivi di nuovo.");
+        } else importo = null;
+        String nota = c.getPeriodoId() == null ? null : f.periodoNome() + ": " + prop.percentualePeriodo() + "% della stagione";
+        return new AbbonamentiListino.Vendita(ab.offertaId(), r.getCorsoId(), volte, f.g(), c.getPeriodoId() == null ? null : f.al(), importo, importo == null ? null : motivo,
+            nota, c.getPeriodoId() == null ? null : prop.proposto(), acconto, accontoScadenza);
+    }
+
+    /**
+     * Conferma con l'acconto («Pagare per confermare»): nasce l'abbonamento con la rata 1 = acconto, la proposta resta accettata (tiene il posto) e la
+     * richiesta aspetta il pagamento. L'iscrizione arriva a rata pagata ({@link AccontoCampagne}). I turni di {@code iscrivi}, se dati, sostituiscono quelli della proposta.
+     */
+    private void confermaConAcconto(Utente u, K k, Proposta p, Dto.RispostaInput in, List<Contesto.TurnoPosti> validi) {
+        Campagna c = k.c();
+        Richiesta r = k.r();
+        Dto.AbbonamentoIscrivi ab = in.iscrivi() != null && in.iscrivi().abbonamento() != null ? in.iscrivi().abbonamento() : in.abbonamento();
+        if (ab == null)
+            throw new IllegalArgumentException("Non si può confermare: la campagna chiede un acconto e manca l'abbonamento.\nScegli l'offerta del listino: poi conferma di nuovo.");
+        if (r.getAbbonamentoId() != null)
+            throw new Conflitto("Non si può confermare di nuovo: la richiesta ha già un abbonamento con l'acconto.\nControlla il pagamento nella scheda del cliente.", "STATO_NON_VALIDO");
+        if (in.iscrivi() != null) {
+            if (in.iscrivi().turni() == null || in.iscrivi().turni().size() != r.getVolte())
+                throw new IllegalArgumentException("Non si può confermare: i turni scelti devono essere " + r.getVolte() + (r.getVolte() == 1 ? " (una volta a settimana)" : " (le volte a settimana)") + ".\nScegli i turni giusti: poi conferma di nuovo.");
+            controllaTurni(r, in.iscrivi().turni(), Boolean.TRUE.equals(in.iscrivi().soprannumero()), validi);
+        }
+        LocalDate oggi = k.f().oggi();
+        LocalDate scadenza = p != null && p.getScadeIl() != null && !p.getScadeIl().isBefore(oggi) ? p.getScadeIl() : oggi;
+        AbbonamentiListino.Vendita v = vendita(u, c, k.f(), r, ab, c.getAccontoImporto(), scadenza);
+        UUID abbonamentoId = abbonamenti.vendi(u, c.getImpiantoId(), r.getPersonaId(), v);
+        r.abbonamento(abbonamentoId);
+        r.passaA(StatoRichiesta.ACCETTATA, "registrare la conferma");
+        if (p != null) {
+            p.stato(StatoProposta.ACCETTATA);
+            if (in.iscrivi() != null) p.turni(new LinkedHashSet<>(in.iscrivi().turni()));
+        }
+    }
+
+    static String descrizione(Contesto.TurnoPosti t) {
         return AvvisiAssegnazione.etichetta(t.turno().giornoSettimana(), t.turno().inizio());
     }
 
@@ -657,6 +700,17 @@ class AzioniService {
         Richiesta r = k.r();
         r.getStato().controllaPassaggio(StatoRichiesta.SCADUTA, "segnare la scadenza");
         Proposta p = corrente(r);
+        if (r.getStato() == StatoRichiesta.ACCETTATA) {
+            // la conferma con l'acconto: scade solo se la proposta è oltre la data e dell'acconto non è stato pagato niente
+            if (r.getAbbonamentoId() == null || p.getStato() != StatoProposta.ACCETTATA || p.getScadeIl() == null || !p.getScadeIl().isBefore(k.f().oggi()))
+                throw new Conflitto("Non si può segnare scaduta: " + (r.getAbbonamentoId() == null ? "la richiesta è già confermata" : "l'acconto scade il " + (p.getScadeIl() == null ? "?" : p.getScadeIl().format(DATA)) + " e la data non è ancora passata")
+                    + ".\nAspetta il giorno dopo la scadenza dell'acconto: poi segnala che è scaduto.", "STATO_NON_VALIDO");
+            if (!acconto.scadutoPerAcconto(r, p, u, k.f().oggi()))
+                throw new Conflitto("Non si può segnare scaduta: l'acconto è già stato pagato, in parte o del tutto.\nSe la famiglia rinuncia usa «Rinuncia con rimborso»: calcola quanto restituire.", "ACCONTO_PAGATO");
+            richieste.flush();
+            proposte.flush();
+            return esito(u, k);
+        }
         if (p.getStato() != StatoProposta.APERTA || p.getScadeIl() == null || !p.getScadeIl().isBefore(k.f().oggi()))
             throw new Conflitto("Non si può segnare scaduta: la proposta scade il " + (p.getScadeIl() == null ? "?" : p.getScadeIl().format(DATA)) + " e non è ancora passata.\nAspetta il giorno dopo la scadenza: poi segnala che è scaduta.", "STATO_NON_VALIDO");
         p.stato(StatoProposta.SCADUTA);
@@ -716,6 +770,9 @@ class AzioniService {
     Dto.Richiesta annulla(Utente u, UUID id, Dto.AnnullaInput in) {
         K k = apri(u, id, true);
         Richiesta r = k.r();
+        if (RinunciaService.serveRecesso(r))
+            throw new Conflitto("Non si può annullare: la richiesta è " + r.getStato().testo() + (r.getAbbonamentoId() != null ? " e ha un abbonamento" : "") + ".\n"
+                + "Usa «Rinuncia con rimborso»: chiude l'iscrizione e calcola il rimborso.", "SERVE_RECESSO");
         String motivo = nota(in == null ? null : in.motivo());
         r.passaA(StatoRichiesta.ANNULLATA, "annullare");
         togliBozzaDiNuova(r);

@@ -1,9 +1,10 @@
 # 0026 · Campagne di iscrizione: riconferme, graduatoria a categorie, assegnazione assistita, proposte con scadenza
 
 **Stato:** accettata il 06/12/2026 per il software dello staff (decisioni dell'utente della stessa data, dopo la ricerca
-sulle pratiche del settore). **Fasi 1–3 applicate** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
+sulle pratiche del settore). **Fasi 1–4 applicate** (07/12/2026: periodi, campagna, riconferme, impostazioni, posti tenuti;
 richieste nuove, codice, graduatoria, ricevuta; regole della fase 2 nella sezione 6a; griglia di assegnazione, bozze e
-posti della campagna, regole nella sezione 7b; fase 4 da fare). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
+posti della campagna, regole nella sezione 7b. 14/12/2026: scorrimento «Posti liberati», liste d'attesa con «fino al»,
+rinuncia con recesso, acconto e chiusura, regole nella sezione 7c). Le schermate si disegnano prima del codice (mockup da far scegliere). L'app delle famiglie
 non si costruisce ora: qui c'è solo ciò che serve perché si possa agganciare dopo (ADR 0027).
 
 Questa versione **sostituisce la proposta di novembre 2026**, che non era mai stata accettata. Si riscrive lo stesso ADR,
@@ -208,9 +209,9 @@ Precisano le sezioni 4–6 e 8 per le richieste nuove; il contratto dell'API è 
    corso, volte, turni preferiti, fratelli, gruppi dichiarati (da verificare). Il limite dei posti non blocca la
    raccolta, la rende chiara («posti per i nuovi: 12 · è 18ª»).
 6. **Assegnazione manuale assistita** (sezione 7a). Il risultato sono bozze di proposta, che si inviano insieme.
-7. **Scorrimento.** Una proposta rifiutata, scaduta o una rinuncia liberano il posto: la griglia lo mostra con il primo
-   in graduatoria che aveva indicato quel turno, e «Proponi» crea la proposta di scorrimento (2 giorni di base). Mai da
-   sola: la segreteria decide.
+7. **Scorrimento.** Una proposta rifiutata, scaduta o una rinuncia liberano il posto: la pagina «Posti liberati» mette in
+   coda, nell'ordine della graduatoria, chi può avere un posto adesso; «Proponi» apre la bozza della proposta di
+   scorrimento (2 giorni di base) e solo «Invia la proposta» tiene il posto. Mai da sola: la segreteria decide (sezione 7c).
 8. **Chiusura** (sezione 8).
 
 ### 7a. La griglia di assegnazione
@@ -288,6 +289,97 @@ con i pulsanti «Assegna» (prima la richiesta, poi il turno), niente trasciname
 - **Invio misto.** Un invio con riconferme e richieste nuove usa per ognuna il testo di partenza del suo tipo, senza
   testo modificabile; la scadenza vuota vale la durata del tipo.
 
+### 7c. Regole della fase 4 (decisioni dell'utente del 14/12/2026)
+
+Precisano i punti 7 e 8 del flusso e le sezioni 8, 9 e 13. Mockup scelto: pagina «Posti liberati», variante B «Una
+persona alla volta» (la variante A, riempire un corso o un turno alla volta invece di scorrere la graduatoria, resta
+un'idea per il futuro, da fare solo se interessa). Il brief con i contratti dell'API è `docs/brief/campagne-fase-4.md`
+(si elimina dopo l'unione sul ramo principale: le regole stabili sono queste).
+
+**Coda dello scorrimento** (`ScorrimentoService`, `#/campagne/<id>/scorrimento?corso=&richiesta=`).
+
+- Entrano le richieste **nuove** `IN_GRADUATORIA`, senza una proposta che occupa (né bozza né aperta), il cui corso ha
+  almeno un turno con posto che la famiglia non ha rifiutato. Posti contati come nella griglia (7b). Riconferme, scadute,
+  accettate, in attesa, rinunciate, chiuse e chi ha una bozza della griglia restano fuori.
+- **Ordine**: con «Tutti i corsi» la coda va corso per corso, nell'ordine dei corsi della campagna, e dentro il corso
+  nell'ordine della graduatoria; le **saltate** vanno in fondo a tutto, la saltata da più tempo prima. Le posizioni di
+  corsi diversi non si confrontano (D1). La posizione mostrata è sempre quella della graduatoria.
+- **«Passa alla prossima»** scrive `saltata_il` e un evento `SALTATA`: la persona va in fondo alla coda con il segno
+  «saltata», ma **resta in graduatoria** (stato, posizione, categoria non cambiano). Il segno sparisce da solo al primo
+  cambio di stato. **«Metti in lista d'attesa…»** la toglie dalla coda e la manda subito in lista.
+- La coda è l'elenco di lavoro, non una graduatoria nuova: niente scorrimento automatico, niente sorteggio.
+
+**Bozza e invio** (`POST …/scorrimento/anteprima` e `POST …/scorrimento`).
+
+- «Proponi» **non salva niente**: apre a destra (foglio a tutta pagina sul telefono) il pannello della bozza. L'anteprima
+  del messaggio la rende il server. Chi esce dalla pagina perde la bozza, ed è voluto: nessun posto resta tenuto per
+  niente. L'invio ricontrolla tutto sotto il blocco della riga della campagna: due persone sullo stesso posto, la seconda
+  riceve `TURNO_PIENO`.
+- **Turno non scelto**: si può proporre anche un turno che la famiglia non aveva scelto (tutte le scelte piene, o un turno
+  molto vuoto). Serve un **motivo** di 1–300 caratteri, che va nel messaggio (testo «scorrimento su un turno non scelto»,
+  con `{motivo}` e `{codice}`) e nello storico. Con tutti i turni scelti un motivo mandato è rifiutato.
+- **Scadenza** di base: oggi più la durata dello scorrimento della campagna (2 giorni), allungata dai «giorni per
+  rispondere» del gruppo come le altre proposte (D2); la data si può cambiare, non prima di oggi.
+- **Canale**: con l'email il pulsante è «Invia la proposta» (senza indirizzo 409 `SENZA_EMAIL` prima di salvare; se la
+  posta non parte la proposta resta e lo storico lo dice); a voce è «Segna avvisata» con canale Telefono o Sportello e il
+  giorno. Con più volte a settimana il pannello raccoglie i turni e si invia solo completo.
+- Effetto: proposta di tipo `SCORRIMENTO`, richiesta `PROPOSTA`, evento `INVIATA` o `AVVISATA`. Da lì valgono le regole
+  di sempre (risposta, rifiuto del turno, scadenza, ripristino).
+
+**Liste d'attesa** (ADR 0015, richiamato dalla sezione 8).
+
+- «Metti in lista d'attesa…» vale per una richiesta **nuova** `IN_GRADUATORIA` o `SCADUTA` (le riconferme no). Il foglio
+  propone i turni scelti non rifiutati (con «qualsiasi turno», tutti quelli del corso), se ne può togliere ma ne serve
+  almeno uno. **«Aspetta fino al»** è facoltativo: di base l'ultimo giorno del periodo della campagna; vuoto = resta in
+  lista finché non la si toglie (D4). Una voce per turno con `richiesta_id`, codice, posizione in graduatoria e «fino al»;
+  la richiesta passa a `IN_ATTESA` ed esce dalla coda, ma tiene la sua posizione. Tutto o niente.
+- Ordine in lista: prima i **passaggi di livello**, poi chi viene da una campagna (per posizione in graduatoria e poi per
+  data), poi gli altri per data di arrivo. Chi arriva dalla campagna passa davanti a chi era in lista senza campagna (D6).
+- **Uscita alla data**: un lavoro pianificato (`UsciteAttesa`, dopo la mezzanotte Europe/Rome e all'avvio) chiude le voci
+  con «fino al» passato, stato `USCITA`, evento senza autore («dal gestionale»). La richiesta della campagna non cambia.
+
+**Rinuncia dopo l'accettazione** (`RinunciaService`).
+
+- «Rinuncia con rimborso» vale per una richiesta `ISCRITTA` o `ACCETTATA` con abbonamento (acconto). L'anteprima mostra
+  il pagato, la percentuale della regola «Recesso» al giorno della rinuncia e l'importo proposto; con «Cambiare l'importo
+  proposto» l'**importo finale** si corregge, con **nota obbligatoria** che resta nella descrizione del movimento e nello
+  storico del cliente. La risposta «rinuncia» di prima su una iscritta dà 409 `SERVE_RECESSO`. Una `ACCETTATA` senza
+  abbonamento rinuncia come prima, senza soldi.
+- Una sola transazione: iscrizioni non iniziate tolte, iniziate chiuse al giorno della rinuncia, abbonamento in recesso,
+  rimborso dove dice la regola, proposta `RIFIUTATA`, richiesta `RINUNCIATA`, evento `RECESSO`. Il posto rientra subito
+  nella coda. **Recesso prima dell'inizio** (D7): l'abbonamento finisce il giorno prima dell'inizio (zero giorni, mai
+  valido al tornello); per questo V52 ammette `al >= dal - 1`.
+
+**Acconto** (`AccontoCampagne`).
+
+- Impostazione della società, copiata nella campagna, spenta di base; acceso richiede un importo. Con l'acconto la
+  conferma richiede l'abbonamento: **rata 1 = acconto** con la scadenza della proposta, le altre rate dalla regola
+  «Rate» sul residuo in parti uguali, senza regola una rata sola col residuo (D3, da riconfermare con
+  l'amministrazione prima dei soldi veri). La richiesta è `ACCETTATA` e il posto resta tenuto, ma non c'è ancora l'iscrizione.
+- A rata 1 pagata del tutto (evento `RataPagata` di `pagamenti`, dopo il commit del pagamento) la campagna iscrive ai
+  turni, senza utente, e la richiesta diventa `ISCRITTA`. Il pagamento **non si annulla mai** per un errore della
+  campagna: la richiesta resta accettata con una nota e il giro notturno ritenta.
+- Acconto **non pagato per niente** alla scadenza, con la scadenza automatica accesa: il giro notturno annulla
+  l'abbonamento a catena (ADR 0031, voce di sistema «Acconto non pagato») e la richiesta diventa `SCADUTA`. Pagato in
+  parte: nessun annullo automatico, decide la segreteria.
+
+**Chiusura** (`ChiusuraService`, sezione 8). Permesso «Campagne», campagna aperta; senza proposte `PROPOSTA` né
+`ACCETTATA` (409 `PROPOSTE_APERTE` con `quante`). Le bozze si tolgono. Le richieste rimaste vanno **in attesa** (solo le
+nuove in graduatoria o scadute) o **si chiudono**; le riconferme rimaste si chiudono sempre (D5). Per mandare in lista
+d'attesa serve **anche «Iscrizioni»**, perché è un'azione delle iscrizioni (decisione del 14/12/2026): senza, 403; il
+foglio lo dice prima e tiene possibile «Chiudi tutte».
+
+**Moduli e blocchi.** Facciate pubbliche nuove: `pianovasca.Iscrizioni` (`aggiungiInAttesa` con `OrigineCampagna`,
+`iscriviDalGestionale`), `clienti.AbbonamentiListino` (recesso con importo finale e ultimo giorno prima dell'inizio, annullo
+automatico), `listino.Listino` (rate con acconto), `pagamenti.Pagamenti` (`RataPagata`, `statoRata`). `attesa` non ha
+chiave esterna verso `richiesta`: nessun modulo dipende da `campagne`. Ogni azione che cambia gli occupati o l'ordine
+(invio, «passa», attesa, recesso, acconto, chiusura) blocca la riga della campagna. Nuovi stati: `DA_PROPORRE → CHIUSA`,
+`SCADUTA → IN_ATTESA`, `ACCETTATA → SCADUTA`, `ISCRITTA → RINUNCIATA`.
+
+**Permessi.** Coda, invio, «passa», attesa, rinuncia: «Iscrizioni» (leggere la coda anche con «Campagne»); importo corretto:
+in più «Cambiare l'importo proposto»; chiusura e acconto nella campagna: «Campagne»; acconto nelle impostazioni:
+«Impostazioni della società».
+
 ### 8. Scadenze, ripristino, attesa, chiusura
 
 - **Scadenza automatica** (accesa di base): a fine giornata le proposte aperte oltre la scadenza diventano «scadute»,
@@ -298,18 +390,20 @@ con i pulsanti «Assegna» (prima la richiesta, poi il turno), niente trasciname
   parte del modulo, chiamato solo dal lavoro pianificato (pochi minuti dopo la mezzanotte, Europe/Rome, e all'avvio del
   server per recuperare una notte persa; ripeterlo non cambia niente), che fa solo ciò che l'impostazione accesa
   permette e lascia nello storico un evento senza autore («dal gestionale»), come già le scadenze del borsellino e i
-  promemoria. Non chiama azioni di altri moduli: se un giorno servirà (l'annullo dell'abbonamento con l'acconto non
-  pagato, fase 4) l'altro modulo aprirà un metodo esplicito «di sistema», con il motivo automatico.
+  promemoria. Non chiama azioni di altri moduli, salvo metodi espliciti «di sistema» con il motivo automatico: in fase 4
+  `AbbonamentiListino.annullaDalGestionale` (acconto non pagato) e `Iscrizioni.iscriviDalGestionale` (acconto pagato).
 - **Riconferma senza risposta**: perde il posto, che va alla graduatoria. La segreteria la **ripristina** a mano finché
   il posto non è stato dato ad altri, cioè finché nel corso c'è almeno un posto libero (bozze e proposte aperte contano
   come occupate). Oppure la fa **rientrare tra le richieste nuove** (categoria «frequentava prima», arrivata adesso).
 - **Rifiuto del turno proposto** (richiesta nuova), impostazione: di base resta in graduatoria fuori da quel turno;
   oppure esce.
 - **Attesa lunga**: una richiesta senza posto può passare alle **liste d'attesa** dei suoi turni preferiti (ADR 0015),
-  con «aspetta fino al». Nelle liste vengono dopo i passaggi di livello e, tra loro, nell'ordine della graduatoria; poi
-  gli altri in ordine di arrivo. Alla data escono da sole, con una voce nello storico.
-- **Chiusura della campagna**: si sceglie se le richieste rimaste vanno in attesa (con la data) o si chiudono. Le
-  proposte aperte vanno chiuse prima (la pagina le elenca). Una campagna chiusa resta in sola lettura.
+  con «aspetta fino al» (facoltativo). Nelle liste vengono dopo i passaggi di livello e, tra loro, nell'ordine della
+  graduatoria; poi gli altri in ordine di arrivo. Alla data escono da sole (stato «uscita»), con una voce nello storico
+  senza autore. Regole precise nella 7c.
+- **Chiusura della campagna**: si sceglie se le richieste rimaste vanno in attesa (con la data) o si chiudono; in attesa
+  vanno solo le nuove, le riconferme rimaste si chiudono. Le proposte aperte e le accettate vanno chiuse prima (la pagina
+  le elenca). Per la lista d'attesa serve anche «Iscrizioni». Una campagna chiusa resta in sola lettura.
 
 ### 9. Iscrizione, pagamenti, acconto, rinunce
 
@@ -325,7 +419,7 @@ con i pulsanti «Assegna» (prima la richiesta, poi il turno), niente trasciname
 - **Pagare per confermare**, impostazione della società: di base **si conferma senza pagare** e si paga con le rate
   solite; oppure **con acconto** (importo impostabile): accettando nasce l'abbonamento con la prima rata uguale
   all'acconto e scadenza uguale a quella della proposta; la richiesta resta «accettata» e diventa «iscritta» quando la
-  prima rata è pagata. Se scade senza pagare, l'abbonamento si annulla da sé (annullo a catena, ADR 0031) e la proposta
+  prima rata è pagata (regole nella 7c). Se scade senza pagare, l'abbonamento si annulla da sé (annullo a catena, ADR 0031) e la proposta
   è scaduta. Così l'acconto è parte di quanto pagato e il rimborso lo conta.
 - **Rinuncia dopo aver accettato**: è il recesso che esiste già (ADR 0018, parte 4). La percentuale di rimborso viene
   dalla regola «Recesso» della stagione (tabella data → percentuale; di partenza alla Leone 100% fino al 31 luglio … 40%
@@ -378,13 +472,13 @@ va verificato allora.
 | Durata della proposta per una richiesta nuova | 3 giorni | 1–60; più lunga per gruppo |
 | Durata della proposta di scorrimento | 2 giorni | 1–60 |
 | Scadenza automatica | accesa | spenta (decide la segreteria) |
-| Pagare per confermare | no | acconto di … € |
+| Pagare per confermare | no | acconto di … € (copiato nella campagna) |
 | Rifiuto del turno proposto | resta in graduatoria fuori da quel turno | esce |
 | Fratelli nello stesso turno | si può chiedere | spento |
 | Criteri della graduatoria | nessuno (solo ordine di arrivo) | categorie in ordine |
 | Chiusura delle precedenze | una data per campagna | nessuna (sempre aggiornata) |
 | Prefisso del codice di domanda | sigla dell'impianto + anno | testo libero |
-| Testi delle email | riconferma, proposta, scorrimento, scadenza | modificabili, con segnaposto |
+| Testi delle email | riconferma, proposta, scorrimento, scorrimento su un turno non scelto, scadenza | modificabili, con segnaposto (`{codice}`, `{motivo}`) |
 
 ### Alternative scartate
 
@@ -416,6 +510,9 @@ va verificato allora.
   vendere un abbonamento e fare un recesso.
 - Le richieste di minori passano dallo sportello al gestionale: niente dati veri nel repository, nei test, nei mockup o
   negli screenshot; i dati demo hanno una campagna con persone inventate.
+- Fase 4 (V52): `richiesta.saltata_il`, tipi di evento `SALTATA`, `IN_ATTESA`, `CHIUSA`, `RECESSO`; acconto e testo del
+  turno non scelto in impostazioni e campagna; `attesa` con richiesta, codice, ordine, «fino al» e stato `USCITA`;
+  l'abbonamento può finire il giorno prima dell'inizio. Demo `V1034`.
 - La scadenza automatica è un lavoro pianificato, come i promemoria: va provato con il fuso Europe/Rome.
 - Le richieste con più volte a settimana sono assegnate a mano; l'`Ottimizzatore` oggi tratta una volta sola.
 - Fase 3: `campagna_turno` (posti della campagna per turno) e un indice unico «una proposta che occupa per richiesta»;
@@ -427,6 +524,6 @@ va verificato allora.
 - **Cosa va in quale fase** (decisione del 06/12/2026, piano della fase 1): «rientra tra le richieste nuove» va nella
   fase 2, con il codice di domanda e la graduatoria; la lista d'attesa con richiesta, «fino al» e ordine
   (`aggiungiInAttesa` completo) e il recesso con l'importo finale correggibile (nota obbligatoria nello storico del
-  cliente e nel movimento del borsellino) vanno nella fase 4: nella fase 1 una riconferma si rinuncia solo prima di
+  cliente e nel movimento del borsellino) andarono nella fase 4 (fatta): nella fase 1 una riconferma si rinuncia solo prima di
   essere iscritta, quando non c'è ancora niente da rimborsare. Il codice di domanda è delle richieste nuove: le
   riconferme restano senza (deciso nella fase 2; chi rientra tra le nuove lo riceve con la richiesta nuova).

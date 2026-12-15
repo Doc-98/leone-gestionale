@@ -223,12 +223,12 @@ class CampagneFacciateTest extends ProvaApi {
         assertThat(proposto.importo()).isEqualByComparingTo("112.50");
         assertThat(proposto.modo()).isEqualTo("BORSELLINO");
         assertThat(abbonamenti.rimborsoProposto(abb, LocalDate.of(2061, 2, 1)).orElseThrow().percentuale()).isZero();
-        var recesso = abbonamenti.recedi(segreteria, IMPIANTO_ID, abb, LocalDate.of(2060, 10, 15), null);
+        var recesso = abbonamenti.recedi(segreteria, IMPIANTO_ID, abb, new AbbonamentiListino.Recesso(null, LocalDate.of(2060, 10, 15), null, null, null));
         assertThat(recesso.annullato()).isEqualByComparingTo("225");
         assertThat(recesso.rimborso().importo()).isEqualByComparingTo("112.50");
         assertThat(json(segr.get("/api/borsellino/persone/" + persona)).get("saldo").toString()).contains("euro=112.5");
-        assertThatThrownBy(() -> abbonamenti.recedi(segreteria, IMPIANTO_ID, UUID.randomUUID(), null, null)).isInstanceOf(NonTrovato.class);
-        assertThatThrownBy(() -> abbonamenti.recedi(utente("staff@demo.leone"), IMPIANTO_ID, scontato, null, null)).isInstanceOf(AccessDeniedException.class)
+        assertThatThrownBy(() -> abbonamenti.recedi(segreteria, IMPIANTO_ID, UUID.randomUUID(), null)).isInstanceOf(NonTrovato.class);
+        assertThatThrownBy(() -> abbonamenti.recedi(utente("staff@demo.leone"), IMPIANTO_ID, scontato, null)).isInstanceOf(AccessDeniedException.class)
             .hasMessageContaining("ti manca il permesso");
         // senza il listino dietro, non c'è un rimborso da proporre
         UUID aMano = UUID.fromString(creaId(segr, "/api/clienti/" + persona + "/abbonamenti",

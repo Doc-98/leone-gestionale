@@ -150,6 +150,40 @@ public class Listino {
         return regola(o.getStagioneId(), "RATE").map(r -> rate(r, totale, dal)).orElse(List.of());
     }
 
+    /**
+     * Le rate quando la prima è un acconto (ADR 0026, fase 4, D3): la rata 1 è l'{@code acconto} (al massimo il totale) con la
+     * scadenza {@code accontoScadenza}. Se l'acconto copre il totale c'è una rata sola. Altrimenti le altre rate sono quelle
+     * della regola «Rate» della stagione, con le loro scadenze, sul residuo diviso in parti uguali (l'ultima prende i centesimi);
+     * senza la regola, o spenta, c'è una seconda rata con il residuo che scade il primo giorno dell'abbonamento ({@code dal}).
+     * Con {@code acconto} null valgono le rate di sempre, come {@link #rate(UUID, BigDecimal, LocalDate)}.
+     */
+    @Transactional(readOnly = true)
+    public List<Rata> rate(UUID offertaId, BigDecimal totale, LocalDate dal, BigDecimal acconto, LocalDate accontoScadenza) {
+        if (acconto == null) return rate(offertaId, totale, dal);
+        if (acconto.signum() <= 0) throw new IllegalArgumentException("L'acconto deve essere maggiore di zero.\nScrivi l'importo dell'acconto: in euro, più di zero.");
+        Offerta o = trova(offertaId);
+        return rateConAcconto(regola(o.getStagioneId(), "RATE").orElse(null), totale, dal, acconto, accontoScadenza);
+    }
+
+    static List<Rata> rateConAcconto(RegolaPrezzo r, BigDecimal totale, LocalDate dal, BigDecimal acconto, LocalDate accontoScadenza) {
+        BigDecimal primo = acconto.min(totale);
+        if (primo.compareTo(totale) >= 0) return List.of(new Rata(1, accontoScadenza, totale));
+        BigDecimal resto = totale.subtract(primo);
+        int numero = r == null ? 0 : intero(r.getParametri().get("numero"));
+        if (numero < 2) return List.of(new Rata(1, accontoScadenza, primo), new Rata(2, dal, resto));
+        @SuppressWarnings("unchecked")
+        List<Object> scad = (List<Object>) r.getParametri().getOrDefault("scadenze", List.of());
+        BigDecimal parte = resto.divide(BigDecimal.valueOf(numero - 1), 2, RoundingMode.DOWN);
+        List<Rata> out = new ArrayList<>();
+        out.add(new Rata(1, accontoScadenza, primo));
+        for (int i = 2; i <= numero; i++) {
+            BigDecimal imp = i == numero ? resto.subtract(parte.multiply(BigDecimal.valueOf(numero - 2))) : parte;
+            LocalDate s = scad.size() >= i - 1 && scad.get(i - 2) != null ? data(scad.get(i - 2)) : null;
+            out.add(new Rata(i, s, imp));
+        }
+        return out;
+    }
+
     /** Quanto si rimborsa recedendo in quella data (null se la regola di recesso della stagione è spenta). */
     @Transactional(readOnly = true)
     public Optional<Rimborso> recesso(UUID stagioneId, BigDecimal pagato, LocalDate data) {

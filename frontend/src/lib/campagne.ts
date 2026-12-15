@@ -288,6 +288,10 @@ export function testoEvento(e: { tipo: string; nota: string | null; giorno: stri
     case 'RIFIUTO_TURNO': return `Turno rifiutato${nota}`;
     case 'RIENTRATA': return `Rientrata tra le richieste nuove${nota}`;
     case 'RICEVUTA': return 'Ricevuta mandata per email';
+    case 'SALTATA': return `Saltata nello scorrimento${nota}`;
+    case 'IN_ATTESA': return `In lista d'attesa${nota}`;
+    case 'CHIUSA': return `Chiusa con la campagna${nota}`;
+    case 'RECESSO': return `Rinuncia con rimborso${nota}`;
     default: return e.nota ?? 'Nota';
   }
 }

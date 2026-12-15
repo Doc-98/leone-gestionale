@@ -9,6 +9,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashSet;
@@ -50,6 +51,11 @@ class Campagna {
     private boolean fratelliStessoTurno;
     @Column(nullable = false)
     private String prefisso;
+    /** Pagare per confermare (fase 4): con l'acconto la prima rata dell'abbonamento è l'acconto. */
+    @Column(nullable = false)
+    private boolean acconto;
+    @Column(name = "acconto_importo")
+    private BigDecimal accontoImporto;
     @Column(name = "raccolta_dal")
     private LocalDate raccoltaDal;
     @Column(name = "chiusura_precedenze")
@@ -103,6 +109,17 @@ class Campagna {
         this.prefisso = prefisso;
     }
 
+    void acconto(boolean acceso, BigDecimal importo) {
+        this.acconto = acceso;
+        this.accontoImporto = acceso ? importo : null;
+    }
+
+    void chiudi(UUID da, Instant ora) {
+        this.stato = StatoCampagna.CHIUSA;
+        this.chiusaDa = da;
+        this.chiusaIl = ora;
+    }
+
     void apri(UUID da, Instant ora) {
         this.stato = StatoCampagna.APERTA;
         this.apertaDa = da;
@@ -126,6 +143,8 @@ class Campagna {
     RifiutoTurno getRifiutoTurno() { return rifiutoTurno; }
     boolean isFratelliStessoTurno() { return fratelliStessoTurno; }
     String getPrefisso() { return prefisso; }
+    boolean isAcconto() { return acconto; }
+    BigDecimal getAccontoImporto() { return accontoImporto; }
     LocalDate getRaccoltaDal() { return raccoltaDal; }
     LocalDate getChiusuraPrecedenze() { return chiusuraPrecedenze; }
     Instant getCreataIl() { return creataIl; }

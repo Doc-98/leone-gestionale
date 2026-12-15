@@ -7,6 +7,7 @@
   import type { RichiestaCampagna } from '../../lib/api';
   import { eta } from '../../lib/attesa';
   import { dataBreve, dataDi, oraDi, turnoSettimanale } from '../../lib/date';
+  import { euroColonna } from '../../lib/numeri';
   import { codiceDaTesto, indirizzoGraduatoria, testoPosizione, testoSeVerificato } from '../../lib/graduatoria';
   import type { VoceMenu } from '../../lib/menu';
   import { quanti } from '../../lib/plurali';
@@ -66,6 +67,14 @@
     if (p.inviataIl) parti.push(`inviata il ${dataBreve(dataDi(p.inviataIl)).slice(0, 5)} per email`);
     else if (p.avvisataIl) parti.push(`avvisata il ${dataBreve(dataDi(p.avvisataIl)).slice(0, 5)}${p.avvisataCome === 'A_VOCE' ? ' a voce' : ''}`);
     return parti.join(' · ');
+  });
+
+  /** «Acconto 50,00 € · da pagare entro il 14/06»: la prima rata dell'abbonamento, quando la campagna chiede di pagare per confermare. */
+  const rigaAcconto = $derived.by(() => {
+    const a = richiesta.acconto;
+    if (!a) return '';
+    const stato = a.stato === 'PAGATO' ? 'pagato' : a.stato === 'IN_PARTE' ? 'pagato in parte' : 'da pagare';
+    return `Acconto ${euroColonna(a.importo)} · ${stato}${a.stato === 'PAGATO' || !a.scadenza ? '' : ` entro il ${dataBreve(a.scadenza).slice(0, 5)}`}`;
   });
 
   const chiEvento = (e: RichiestaCampagna['storico'][number]) =>
@@ -141,6 +150,7 @@
   {#if p}
     <div class="small"><b>{richiesta.corso}</b>{#if p.turni.length}{' · '}{p.turni.map((t) => turnoSettimanale(t.giornoSettimana, t.inizio, t.fine, true)).join(', ')}{:else}{' · turno da assegnare'}{/if}{#if richiesta.stessoTurno}{' · stesso orario'}{/if}</div>
     {#if rigaProposta}<div class="muted small">{rigaProposta}</div>{/if}
+    {#if rigaAcconto}<div class="muted small" data-testid="acconto">{rigaAcconto}</div>{/if}
   {:else}
     <span class="muted small">Non ancora proposta.</span>
   {/if}

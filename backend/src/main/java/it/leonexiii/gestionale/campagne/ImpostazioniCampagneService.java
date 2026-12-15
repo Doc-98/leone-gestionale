@@ -1,6 +1,7 @@
 package it.leonexiii.gestionale.campagne;
 
 import it.leonexiii.gestionale.clienti.Clienti;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -37,7 +38,8 @@ class ImpostazioniCampagneService {
             c.getGruppoId() == null ? c.getGruppoNome() : nomi.getOrDefault(c.getGruppoId(), c.getGruppoNome()))).toList();
         return new Dto.Impostazioni(i.getDurataRiconferma(), i.getDurataNuova(), i.getDurataScorrimento(), i.isScadenzaAutomatica(), i.getRifiutoTurno().name(),
             i.isFratelliStessoTurno(), i.getPrefisso(), out,
-            new Dto.Testi(testo(i.riconferma()), testo(i.proposta()), testo(i.scorrimento()), testo(i.scadenza())));
+            new Dto.Testi(testo(i.riconferma()), testo(i.proposta()), testo(i.scorrimento()), testo(i.scadenza()), testo(i.scorrimentoNonScelto())),
+            i.isAcconto(), i.getAccontoImporto());
     }
 
     private static Dto.Testo testo(String[] t) { return new Dto.Testo(t[0], t[1]); }
@@ -55,10 +57,20 @@ class ImpostazioniCampagneService {
         if (in.testi() == null) throw new IllegalArgumentException("Non si possono salvare le impostazioni: mancano i testi delle email.\nScrivi oggetto e testo di ognuno: poi salva di nuovo.");
         String[] t1 = testo(in.testi().riconferma(), "della riconferma"), t2 = testo(in.testi().proposta(), "della proposta"),
             t3 = testo(in.testi().scorrimento(), "dello scorrimento"), t4 = testo(in.testi().scadenza(), "della scadenza");
+        // lo scorrimento su un turno non scelto e l'acconto sono della fase 4: se mancano, restano com'erano
+        String[] t5 = in.testi().scorrimentoNonScelto() == null ? null : testo(in.testi().scorrimentoNonScelto(), "dello scorrimento su un turno non scelto");
+        if (t5 != null && !t5[1].contains("{motivo}"))
+            throw new IllegalArgumentException("Non si può salvare: il testo dello scorrimento su un turno non scelto non ha «{motivo}».\nAggiungi {motivo} dove vuoi il perché del turno proposto: poi salva di nuovo.");
+        ImpostazioniCampagne attuali = riga();
+        boolean acconto = in.acconto() != null ? in.acconto() : attuali.isAcconto();
+        BigDecimal importoAcconto = in.acconto() != null || in.accontoImporto() != null ? in.accontoImporto() : attuali.getAccontoImporto();
+        importoAcconto = acconto ? validaAcconto(importoAcconto) : null;
         List<Dto.Criterio> cr = in.criteri() == null ? List.of() : in.criteri();
         List<CriterioPredefinito> nuovi = controllaCriteri(cr);
 
         riga().imposta(riconferma, nuova, scorrimento, in.scadenzaAutomatica(), rifiuto, in.fratelliStessoTurno(), prefisso, t1, t2, t3, t4);
+        if (t5 != null) riga().scorrimentoNonScelto(t5);
+        riga().acconto(acconto, importoAcconto);
         criteri.deleteAll(criteri.findAll());
         criteri.flush();
         criteri.saveAll(nuovi);
@@ -87,6 +99,13 @@ class ImpostazioniCampagneService {
             }
         }
         return out;
+    }
+
+    /** L'importo dell'acconto (fase 4): più di zero, al massimo due decimali, meno di un milione. */
+    static BigDecimal validaAcconto(BigDecimal v) {
+        if (v == null || v.signum() <= 0 || v.scale() > 2 && v.stripTrailingZeros().scale() > 2 || v.compareTo(new BigDecimal("999999.99")) > 0)
+            throw new IllegalArgumentException("Non si può salvare: l'acconto è acceso ma l'importo non è valido.\nScrivi l'importo dell'acconto in euro, più di zero e con al massimo due decimali: oppure spegni l'acconto.");
+        return v.setScale(2, java.math.RoundingMode.UNNECESSARY);
     }
 
     static int durata(Integer v, String di) {

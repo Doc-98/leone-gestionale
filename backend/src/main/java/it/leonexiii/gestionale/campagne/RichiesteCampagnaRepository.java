@@ -82,4 +82,13 @@ interface RichiesteCampagnaRepository extends JpaRepository<Richiesta, UUID> {
     List<Richiesta> conFinale(@Param("finale") String finale);
 
     List<Richiesta> findByDaRichiestaId(UUID daRichiestaId);
+
+    // ── Fase 4 ──────────────────────────────────────────────────────────────
+
+    /** La richiesta di un abbonamento (l'acconto pagato cerca la richiesta dall'abbonamento). */
+    List<Richiesta> findByAbbonamentoId(UUID abbonamentoId);
+
+    /** Le richieste accettate con un abbonamento (acconto) della campagna. */
+    @Query("select r from Richiesta r where r.campagnaId = :campagna and r.stato = 'ACCETTATA' and r.abbonamentoId is not null")
+    List<Richiesta> accettateConAbbonamento(@Param("campagna") UUID campagna);
 }

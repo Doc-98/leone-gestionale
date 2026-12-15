@@ -62,6 +62,12 @@ public class Iscrizioni {
 
     public record VoceInAttesa(UUID attesaId, UUID lezioneId, UUID personaId, int posizione) {}
 
+    /**
+     * Da dove arriva una voce di lista d'attesa che nasce da una campagna (ADR 0026, fase 4): la richiesta, il suo codice di
+     * domanda, la posizione in graduatoria al momento del passaggio e «aspetta fino al» (null = finché non la si toglie).
+     */
+    public record OrigineCampagna(UUID richiestaId, String codice, int ordine, LocalDate finoAl) {}
+
     private final LezioneRepository lezioni;
     private final CorsoRepository corsi;
     private final IscrizioneRepository iscrizioni;
@@ -214,14 +220,32 @@ public class Iscrizioni {
         iscrizioniService.togliNonIniziata(u, iscrizioneId);
     }
 
-    /**
-     * Mette la persona in lista d'attesa del turno, in coda per ordine di arrivo. Mancano ancora (arrivano con lo schema
-     * della fase 1) la richiesta di origine, «aspetta fino al» e l'ordine di graduatoria.
-     */
+    /** Mette la persona in lista d'attesa del turno, in coda per ordine di arrivo (come si fa dalla pagina delle liste). */
     @Transactional
     public VoceInAttesa aggiungiInAttesa(Utente u, UUID personaId, UUID lezioneId, String nota) {
-        var v = attesaService.aggiungi(u, lezioneId, new AttesaService.NuovaAttesa(personaId, null, nota));
+        return aggiungiInAttesa(u, personaId, lezioneId, nota, null);
+    }
+
+    /**
+     * Mette la persona in lista d'attesa del turno per una richiesta di campagna: la voce tiene richiesta, codice, posizione in
+     * graduatoria e «fino al», e nella lista sta dopo i passaggi di livello e prima delle voci senza campagna (ordine D6). Se la
+     * persona è già in lista per quel turno la voce esistente non si duplica: prende i dati della campagna. Permesso «Iscrizioni».
+     */
+    @Transactional
+    public VoceInAttesa aggiungiInAttesa(Utente u, UUID personaId, UUID lezioneId, String nota, OrigineCampagna origine) {
+        var v = attesaService.aggiungi(u, lezioneId, new AttesaService.NuovaAttesa(personaId, null, nota), origine);
         return new VoceInAttesa(v.id(), lezioneId, v.personaId(), v.posizione());
+    }
+
+    /**
+     * Iscrive la persona al turno senza utente né permesso (le azioni «del gestionale»: oggi solo l'acconto di una campagna pagato).
+     * I posti sono già tenuti da chi ha accettato: il soprannumero sul turno ammesso è permesso. La persona esce dalla lista
+     * d'attesa del turno. Da {@code dal} (oggi se manca) a {@code al} (null = senza fine).
+     */
+    @Transactional
+    public IscrizioneFatta iscriviDalGestionale(UUID lezioneId, UUID personaId, LocalDate dal, LocalDate al) {
+        var i = iscrizioniService.iscriviDalGestionale(lezioneId, personaId, dal, al);
+        return new IscrizioneFatta(i.iscrizioneId(), lezioneId, i.personaId(), i.dal());
     }
 
     /** Le iscrizioni (persona e corso) a turni di corsi dell'impianto che si accavallano con {@code dal}..{@code al}, per le persone indicate. */

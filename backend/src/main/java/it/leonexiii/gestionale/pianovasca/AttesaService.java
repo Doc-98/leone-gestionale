@@ -33,11 +33,13 @@ class AttesaService {
 
     /**
      * Una voce della lista: l'ultimo avviso (email o a voce) con il giorno entro cui rispondere; senzaRispostaIl se il posto
-     * è già stato proposto al prossimo; confermataIl se ha detto che aspetta ancora.
+     * è già stato proposto al prossimo; confermataIl se ha detto che aspetta ancora. Le voci arrivate da una campagna (ADR 0026,
+     * fase 4) hanno richiestaId, il codice di domanda e «fino al» (vuoto = aspetta finché non la si toglie).
      */
     record VoceAttesa(UUID id, UUID personaId, String nome, String cognome, LocalDate dataNascita, Integer eta, Instant aggiuntaIl,
                       String note, Instant avvisataIl, boolean avvisoAVoce, LocalDate rispostaEntro, Instant senzaRispostaIl,
-                      Instant confermaChiestaIl, Instant confermataIl, int posizione, List<String> contatti, boolean passaggio) {}
+                      Instant confermaChiestaIl, Instant confermataIl, int posizione, List<String> contatti, boolean passaggio,
+                      UUID richiestaId, String codiceDomanda, LocalDate finoAl, boolean daCampagna) {}
 
     /** Un turno del corso con i posti: occupati oggi, liberi (negativi se in soprannumero), da quando si libera un posto. */
     record TurnoPosti(UUID lezioneId, UUID corsoId, String corso, String tipo, String colore, Integer etaDa, Integer etaA, int giornoSettimana, LocalTime inizio,
@@ -66,7 +68,7 @@ class AttesaService {
 
     /** Per la scheda del cliente (vedi {@link Frequenze#attesaDi}). */
     record AttesaDiPersona(UUID id, UUID lezioneId, UUID corsoId, String corso, int giornoSettimana, LocalTime inizio, LocalTime fine,
-                           Instant aggiuntaIl, int posizione, Integer liberi) {}
+                           Instant aggiuntaIl, int posizione, Integer liberi, LocalDate finoAl) {}
 
     private final AttesaRepository attese;
     private final AttesaEventoRepository eventi;
@@ -145,9 +147,24 @@ class AttesaService {
 
     @Transactional
     VoceAttesa aggiungi(Utente u, UUID lezioneId, NuovaAttesa in) {
+        return aggiungi(u, lezioneId, in, null);
+    }
+
+    /**
+     * Come sopra; con {@code origine} la voce nasce da una richiesta di una campagna (richiesta, codice, posizione in graduatoria,
+     * «fino al»). Se la persona è già in lista per quel turno la voce non si duplica: prende i dati della campagna.
+     */
+    @Transactional
+    VoceAttesa aggiungi(Utente u, UUID lezioneId, NuovaAttesa in, Iscrizioni.OrigineCampagna origine) {
         Lezione l = lezioni.completa(lezioneId).orElseThrow(() -> new NonTrovato("Non si trova il turno: forse è stato tolto.\nAggiorna la pagina: poi scegli di nuovo il turno."));
         richiedi(u, l);
         LocalDate oggi = oggi();
+        if (origine != null) {
+            if (origine.richiestaId() == null || origine.ordine() < 1 || origine.codice() != null && origine.codice().length() > 20)
+                throw new IllegalArgumentException("Non si può mettere in lista d'attesa: mancano i dati della richiesta.\nControlla la richiesta della campagna: poi riprova.");
+            if (origine.finoAl() != null && origine.finoAl().isBefore(oggi))
+                throw new IllegalArgumentException("Non si può mettere in lista d'attesa: «aspetta fino al» è già passato.\nScegli un giorno da oggi in poi: oppure lascialo vuoto.");
+        }
         if (l.getValidaAl() != null && l.getValidaAl().isBefore(oggi)) throw new IllegalArgumentException("Non si può mettere in lista d'attesa: il turno è finito.\nScegli un altro turno: questo non si tiene più.");
         Persone.PersonaScheda p;
         if (in.personaId() != null) {
@@ -159,9 +176,19 @@ class AttesaService {
         boolean iscritta = iscrizioni.findByLezioneIdOrderByDal(lezioneId).stream()
             .anyMatch(i -> i.getPersonaId().equals(p.id()) && (i.getAl() == null || !i.getAl().isBefore(oggi)));
         if (iscritta) throw new Conflitto("Non si può mettere in lista d'attesa: " + p.nome() + " " + p.cognome() + " è già iscritto a questo turno.\nControlla gli iscritti del turno: non serve aspettare un posto.");
-        if (attese.inAttesa(lezioneId, p.id()).isPresent()) throw new Conflitto("Non si può aggiungere di nuovo: " + p.nome() + " " + p.cognome() + " è già in lista d'attesa per questo turno.\nApri la lista d'attesa del turno: la persona c'è già.");
-        Attesa a = attese.saveAndFlush(new Attesa(lezioneId, p.id(), in.note(), u.personaId(), orologio.instant()));
-        evento(a, AttesaEvento.Tipo.AGGIUNTA, u);
+        var esistente = attese.inAttesa(lezioneId, p.id());
+        Attesa a;
+        if (esistente.isPresent()) {
+            if (origine == null) throw new Conflitto("Non si può aggiungere di nuovo: " + p.nome() + " " + p.cognome() + " è già in lista d'attesa per questo turno.\nApri la lista d'attesa del turno: la persona c'è già.");
+            a = esistente.get();
+        } else {
+            a = attese.saveAndFlush(new Attesa(lezioneId, p.id(), in.note(), u.personaId(), orologio.instant()));
+            evento(a, AttesaEvento.Tipo.AGGIUNTA, u);
+        }
+        if (origine != null) {
+            a.daCampagna(origine.richiestaId(), origine.codice(), origine.ordine(), origine.finoAl());
+            attese.flush();
+        }
         return voci(attese.inAttesa(List.of(lezioneId))).get(lezioneId).stream().filter(v -> v.id().equals(a.getId())).findFirst().orElseThrow();
     }
 
@@ -286,7 +313,7 @@ class AttesaService {
         return sue.stream().filter(a -> posti.containsKey(a.getLezioneId())).map(a -> {
             TurnoPosti t = posti.get(a.getLezioneId());
             int pos = perTurno.get(a.getLezioneId()).indexOf(a) + 1;
-            return new AttesaDiPersona(a.getId(), t.lezioneId(), t.corsoId(), t.corso(), t.giornoSettimana(), t.inizio(), t.fine(), a.getAggiuntaIl(), pos, t.liberi());
+            return new AttesaDiPersona(a.getId(), t.lezioneId(), t.corsoId(), t.corso(), t.giornoSettimana(), t.inizio(), t.fine(), a.getAggiuntaIl(), pos, t.liberi(), a.getFinoAl());
         }).toList();
     }
 
@@ -340,7 +367,8 @@ class AttesaService {
                 Persone.PersonaScheda p = schede.get(a.getPersonaId());
                 Integer eta = p.dataNascita() == null ? null : Period.between(p.dataNascita(), oggi).getYears();
                 voci.add(new VoceAttesa(a.getId(), p.id(), p.nome(), p.cognome(), p.dataNascita(), eta, a.getAggiuntaIl(), a.getNote(), a.getAvvisataIl(),
-                    a.isAvvisoAVoce(), a.getRispostaEntro(), a.getSenzaRispostaIl(), a.getConfermaChiestaIl(), a.getConfermataIl(), k + 1, contatti.getOrDefault(p.id(), List.of()), a.getPassaggioId() != null));
+                    a.isAvvisoAVoce(), a.getRispostaEntro(), a.getSenzaRispostaIl(), a.getConfermaChiestaIl(), a.getConfermataIl(), k + 1, contatti.getOrDefault(p.id(), List.of()), a.getPassaggioId() != null,
+                    a.getRichiestaId(), a.getCodiceDomanda(), a.getFinoAl(), a.getRichiestaId() != null));
             }
             out.put(turno.getFirst().getLezioneId(), voci);
         }

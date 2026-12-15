@@ -53,6 +53,17 @@ public class Pagamenti {
     public record Saldato(Origine origine, UUID riferimentoId, LocalDate saldatoIl) {}
 
     /**
+     * Evento: un addebito con il numero di rata (es. l'acconto di una campagna, rata 1) risulta pagato del tutto, con la data
+     * del pagamento che lo ha completato. Si pubblica dentro la transazione del pagamento: chi deve fare altro lo ascolta con
+     * {@code @TransactionalEventListener(AFTER_COMMIT)} e agisce in una transazione sua, così un pagamento non fallisce mai per
+     * colpa di chi lo ascolta.
+     */
+    public record RataPagata(Origine origine, UUID riferimentoId, int rata, LocalDate pagataIl) {}
+
+    /** Lo stato di una rata: niente pagato (o rata annullata o inesistente), pagata in parte, pagata del tutto. */
+    public enum StatoRata { NON_PAGATA, IN_PARTE, PAGATA }
+
+    /**
      * Quanto una persona deve di già scaduto (per «chi non paga», ADR 0018 parte 6): il totale ancora da pagare degli
      * addebiti scaduti, la scadenza più vecchia, l'addebito più vecchio (cambia quando lo si paga) e quante voci sono.
      */
@@ -263,6 +274,19 @@ public class Pagamenti {
         var suoi = addebiti.findByOrigineAndRiferimentoId(origine, riferimentoId).stream().filter(Addebito::attivo).toList();
         Map<UUID, BigDecimal> pagato = pagatoPerAddebito(suoi.stream().map(Addebito::getId).toList());
         return suoi.stream().map(a -> pagato.getOrDefault(a.getId(), ZERO)).reduce(ZERO, BigDecimal::add);
+    }
+
+    /** Lo stato della rata «rata» (non annullata) degli addebiti di quel riferimento; senza quella rata, {@code NON_PAGATA}. */
+    @Transactional(readOnly = true)
+    public StatoRata statoRata(Origine origine, UUID riferimentoId, int rata) {
+        var sue = addebiti.findByOrigineAndRiferimentoId(origine, riferimentoId).stream()
+            .filter(a -> a.attivo() && !a.credito() && a.getRata() != null && a.getRata() == rata).toList();
+        if (sue.isEmpty()) return StatoRata.NON_PAGATA;
+        Map<UUID, BigDecimal> pagato = pagatoPerAddebito(sue.stream().map(Addebito::getId).toList());
+        BigDecimal dovuto = sue.stream().map(Addebito::getImporto).reduce(ZERO, BigDecimal::add);
+        BigDecimal versato = sue.stream().map(a -> pagato.getOrDefault(a.getId(), ZERO)).reduce(ZERO, BigDecimal::add);
+        if (versato.signum() <= 0) return StatoRata.NON_PAGATA;
+        return versato.compareTo(dovuto) >= 0 ? StatoRata.PAGATA : StatoRata.IN_PARTE;
     }
 
     /**
@@ -607,6 +631,13 @@ public class Pagamenti {
         pagamenti.flush();
         daPagare.stream().filter(a -> a.getOrigine() == Origine.TESSERAMENTO && a.getRiferimentoId() != null)
             .map(Addebito::getRiferimentoId).distinct().forEach(r -> pubblicaSaldato(Origine.TESSERAMENTO, r));
+        // una rata che con questo pagamento è saldata del tutto: lo si dice (es. l'acconto di una campagna)
+        for (Addebito a : daPagare) {
+            BigDecimal quota = quote.get(a.getId());
+            if (quota == null || a.getRata() == null || a.getRiferimentoId() == null) continue;
+            if (pagato.getOrDefault(a.getId(), ZERO).add(quota).compareTo(a.getImporto()) >= 0)
+                eventi.publishEvent(new RataPagata(a.getOrigine(), a.getRiferimentoId(), a.getRata(), data));
+        }
         return ids;
     }
 
