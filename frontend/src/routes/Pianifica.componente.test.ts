@@ -445,3 +445,68 @@ describe('Pianificazione – tablet', () => {
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-blocco', 't1'));
   });
 });
+
+describe('Pianificazione – scalabilità 300 staff (PerPersona e Ore della settimana)', () => {
+  const moltiStaff = (n: number): PersonaStaff[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `s${i}`, nome: `Staff ${String(i + 1).padStart(3, '0')}`, sesso: i % 2 === 0 ? 'M' : 'F' }));
+
+  it('PerPersona: barra ricerca, filtro «Solo con turni», contatore e paginazione progressiva a 40 righe', async () => {
+    const staff = moltiStaff(55);
+    vi.spyOn(api, 'personale').mockResolvedValue(staff);
+    vi.spyOn(api, 'turniTutti').mockResolvedValue([
+      turno('t1', { id: 's0', nome: 'Staff 001' }),
+      turno('t2', { id: 's1', nome: 'Staff 002' }),
+    ]);
+    render(Pianifica);
+    await fireEvent.click(screen.getByRole('button', { name: 'Per persona' }));
+
+    expect(await screen.findByText('Mostrate 40 di 55 persone')).toBeInTheDocument();
+    expect(document.querySelectorAll('.gp .riga .avatar')).toHaveLength(40);
+    expect(document.querySelector('.av')).toBeNull();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Mostra tutti' }));
+    expect(screen.getByText('Mostrate 55 di 55 persone')).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Solo con turni' }));
+    expect(screen.getByText('Mostrate 2 di 2 persone')).toBeInTheDocument();
+
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Cerca una persona' }), { target: { value: '002' } });
+    expect(screen.getByText('Mostrate 1 di 1 persone')).toBeInTheDocument();
+    expect(screen.getByText('Staff 002')).toBeInTheDocument();
+  });
+
+  it('Ore della settimana: con > 15 persone mostra ricerca, paginazione a 25 e scala dinamica sul massimo reale', async () => {
+    const staff = moltiStaff(30);
+    vi.spyOn(api, 'personale').mockResolvedValue(staff);
+    vi.spyOn(api, 'turniTutti').mockResolvedValue(
+      staff.map((p, i) => ({
+        ...turno(`t${i}`, { id: p.id, nome: p.nome }),
+        inizio: '08:00',
+        fine: i === 0 ? '18:00' : '13:00',
+        ore: i === 0 ? 40 : 5,
+      })),
+    );
+    // aggiunge altri turni a Staff 001 per portare il totale oltre 20h (es. 40h -> 4 turni da 10h)
+    vi.spyOn(api, 'turniTutti').mockResolvedValue([
+      ...staff.map((p, i) => ({ ...turno(`t${i}`, { id: p.id, nome: p.nome }), inizio: '08:00', fine: '18:00', ore: 10 })),
+      { ...turno('t0b', { id: 's0', nome: 'Staff 001' }), data: aggiungiGiorni(lunedi(oggi), 1), inizio: '08:00', fine: '18:00', ore: 10 },
+      { ...turno('t0c', { id: 's0', nome: 'Staff 001' }), data: aggiungiGiorni(lunedi(oggi), 2), inizio: '08:00', fine: '18:00', ore: 10 },
+      { ...turno('t0d', { id: 's0', nome: 'Staff 001' }), data: aggiungiGiorni(lunedi(oggi), 3), inizio: '08:00', fine: '18:00', ore: 10 },
+    ]);
+    render(Pianifica);
+    const cerca = await screen.findByRole('searchbox', { name: 'Cerca nelle ore della settimana' });
+    expect(document.querySelectorAll('.persone-o button')).toHaveLength(25);
+
+    // max reale = 40h: Staff 001 = 100%, chi ha 10h = 25% (non 50% di /20)
+    const barre = document.querySelectorAll('.persone-o .barra-o i');
+    expect((barre[0] as HTMLElement).style.width).toBe('100%');
+    expect((barre[1] as HTMLElement).style.width).toBe('25%');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Mostra altri' }));
+    expect(document.querySelectorAll('.persone-o button')).toHaveLength(30);
+
+    await fireEvent.input(cerca, { target: { value: 'Staff 029' } });
+    expect(document.querySelectorAll('.persone-o button')).toHaveLength(1);
+    expect(screen.getByText('Staff 029')).toBeInTheDocument();
+  });
+});

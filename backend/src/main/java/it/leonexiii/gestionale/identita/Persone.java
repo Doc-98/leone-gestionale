@@ -259,13 +259,40 @@ public class Persone {
             .collect(Collectors.toMap(Persona::getId, p -> new PersonaScheda(p.getId(), p.getNome(), p.getCognome(), p.getDataNascita())));
     }
 
+    /** Risultato della ricerca anagrafica: con i contatti solo per chi ha il permesso completo (non solo scheda essenziale). */
+    public record PersonaRicerca(UUID id, String nome, String cognome, LocalDate dataNascita, String email, String telefono) {}
+
+    public record RisultatoRicerca(List<PersonaRicerca> risultati, long totale, int limite, int offset) {}
+
     @Transactional(readOnly = true)
     public List<PersonaScheda> cerca(String testo, int quante) {
-        String t = testo == null ? "" : testo.strip().toLowerCase(java.util.Locale.ROOT);
+        String t = pulisciRicerca(testo);
         if (t.length() < 2) return List.of();
-        String cf = t.replaceAll("\\s", "").toUpperCase(java.util.Locale.ROOT);
-        return repo.cerca("%" + t.replace("%", "").replace("_", "") + "%", cf, org.springframework.data.domain.PageRequest.of(0, quante)).stream()
+        int lim = Math.clamp(quante, 1, 100);
+        String cfLike = "%" + t.replaceAll("\\s", "").toUpperCase(java.util.Locale.ROOT) + "%";
+        return repo.cerca("%" + t + "%", cfLike, true, lim, 0).stream()
             .map(p -> new PersonaScheda(p.getId(), p.getNome(), p.getCognome(), p.getDataNascita())).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public RisultatoRicerca cercaPaginata(String testo, int limite, int offset, boolean conContatti) {
+        int lim = Math.clamp(limite, 1, 50);
+        int off = Math.max(0, offset);
+        String t = pulisciRicerca(testo);
+        if (t.length() < 2) return new RisultatoRicerca(List.of(), 0, lim, off);
+        String like = "%" + t + "%";
+        String cfLike = "%" + t.replaceAll("\\s", "").toUpperCase(java.util.Locale.ROOT) + "%";
+        long totale = repo.contaCerca(like, cfLike, conContatti);
+        if (totale == 0 || off >= totale) return new RisultatoRicerca(List.of(), totale, lim, off);
+        List<PersonaRicerca> righe = repo.cerca(like, cfLike, conContatti, lim, off).stream()
+            .map(p -> new PersonaRicerca(p.getId(), p.getNome(), p.getCognome(), p.getDataNascita(),
+                conContatti ? p.getEmail() : null, conContatti ? p.getTelefono() : null))
+            .toList();
+        return new RisultatoRicerca(righe, totale, lim, off);
+    }
+
+    private static String pulisciRicerca(String testo) {
+        return testo == null ? "" : testo.strip().toLowerCase(java.util.Locale.ROOT).replace("%", "").replace("_", "");
     }
 
     /** Nuova persona senza account (un cliente): nome e cognome obbligatori, data di nascita facoltativa. */

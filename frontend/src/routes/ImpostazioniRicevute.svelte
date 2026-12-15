@@ -15,6 +15,7 @@
   import { contaModifiche } from '../lib/salvataggio';
   import { cifreNonValide as cifreKo, MSG_CIFRE } from '../lib/validita';
   import { sessione } from '../lib/sessione.svelte';
+  import { CARICO } from '../lib/testi';
 
   /**
    * Impostazioni delle ricevute (ADR 0018, parte 10). Le serie sono un elenco modificabile: ognuna si corregge nel suo
@@ -330,7 +331,7 @@
 
     {#if puo}<BarraSalva {modifiche} valida={!erroreBollo} onannulla={() => (bozza = JSON.parse(originale))} onsalva={salva} />{/if}
   {:else if !errore}
-    <p class="muted small">Caricamento…</p>
+    <p class="muted small">{CARICO}</p>
   {/if}
 </div>
 
