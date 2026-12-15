@@ -57,31 +57,47 @@ public class Avvisi {
 
     /** Crea l'avviso (R10, R11, R14). Il permesso destinatario lo prende dalle impostazioni del tipo. */
     public void crea(TipoAvviso tipo, NuovoAvviso a) {
-        controlla(tipo, a);
-        dopoIlCommit("creare l'avviso " + a.chiave(), () -> inserisci(tipo, a));
+        String cosa = "creare l'avviso " + (a == null ? "?" : a.chiave());
+        dopoIlCommit(cosa, () -> {
+            controlla(tipo, a);
+            inTransazione(cosa, () -> inserisci(tipo, a));
+        });
     }
 
     /** Ritira (cancella, per tutti) gli avvisi del tipo che si riferiscono a quell'oggetto (R12). */
     public void ritira(TipoAvviso tipo, UUID oggettoId) {
-        dopoIlCommit("ritirare gli avvisi " + tipo + " di " + oggettoId, () ->
-            em.createQuery("delete from AvvisoStaff a where a.tipo = :t and a.oggettoId = :o").setParameter("t", tipo.name()).setParameter("o", oggettoId).executeUpdate());
+        String cosa = "ritirare gli avvisi " + tipo + " di " + oggettoId;
+        dopoIlCommit(cosa, () -> inTransazione(cosa, () ->
+            em.createQuery("delete from AvvisoStaff a where a.tipo = :t and a.oggettoId = :o").setParameter("t", tipo.name()).setParameter("o", oggettoId).executeUpdate()));
     }
 
     public void ritira(TipoAvviso tipo, String chiave) {
-        dopoIlCommit("ritirare l'avviso " + chiave, () ->
-            em.createQuery("delete from AvvisoStaff a where a.tipo = :t and a.chiave = :c").setParameter("t", tipo.name()).setParameter("c", chiave).executeUpdate());
+        String cosa = "ritirare l'avviso " + chiave;
+        dopoIlCommit(cosa, () -> inTransazione(cosa, () ->
+            em.createQuery("delete from AvvisoStaff a where a.tipo = :t and a.chiave = :c").setParameter("t", tipo.name()).setParameter("c", chiave).executeUpdate()));
     }
 
     /** Crea i mancanti e ritira gli altri del tipo (per i controlli periodici). Con il tipo spento non fa niente. */
     public void allinea(TipoAvviso tipo, List<NuovoAvviso> attuali) {
-        attuali.forEach(a -> controlla(tipo, a));
-        dopoIlCommit("allineare gli avvisi " + tipo, () -> {
+        String cosa = "allineare gli avvisi " + tipo;
+        dopoIlCommit(cosa, () -> {
             if (!acceso(tipo)) return;
             Set<String> chiavi = new HashSet<>();
             attuali.forEach(a -> chiavi.add(a.chiave()));
-            if (chiavi.isEmpty()) em.createQuery("delete from AvvisoStaff a where a.tipo = :t").setParameter("t", tipo.name()).executeUpdate();
-            else em.createQuery("delete from AvvisoStaff a where a.tipo = :t and a.chiave not in :k").setParameter("t", tipo.name()).setParameter("k", chiavi).executeUpdate();
-            attuali.forEach(a -> inserisci(tipo, a));
+            inTransazione(cosa, () -> {
+                if (chiavi.isEmpty()) em.createQuery("delete from AvvisoStaff a where a.tipo = :t").setParameter("t", tipo.name()).executeUpdate();
+                else em.createQuery("delete from AvvisoStaff a where a.tipo = :t and a.chiave not in :k").setParameter("t", tipo.name()).setParameter("k", chiavi).executeUpdate();
+            });
+            // una transazione per avviso: un doppione o un dato sbagliato non ferma gli altri
+            for (NuovoAvviso a : attuali) {
+                try {
+                    controlla(tipo, a);
+                } catch (RuntimeException e) {
+                    log.error("Avvisi: avviso non valido ({})", a.chiave(), e);
+                    continue;
+                }
+                inTransazione("creare l'avviso " + a.chiave(), () -> inserisci(tipo, a));
+            }
         });
     }
 
@@ -127,12 +143,21 @@ public class Avvisi {
             throw new IllegalArgumentException("L'avviso «" + tipo.nome() + "» va a una persona: indica per chi.");
     }
 
+    /** Una transazione propria: un errore (o un doppione) si registra nel log e non risale a chi ha chiamato. */
+    private void inTransazione(String cosa, Runnable lavoro) {
+        try {
+            nuovaTransazione.executeWithoutResult(s -> lavoro.run());
+        } catch (DataIntegrityViolationException e) {
+            log.debug("Avviso già presente ({})", cosa);
+        } catch (RuntimeException e) {
+            log.error("Avvisi: non è riuscito a {}", cosa, e);
+        }
+    }
+
     private void dopoIlCommit(String cosa, Runnable lavoro) {
         Runnable sicuro = () -> {
             try {
-                nuovaTransazione.executeWithoutResult(s -> lavoro.run());
-            } catch (DataIntegrityViolationException e) {
-                log.debug("Avviso già presente ({})", cosa);
+                lavoro.run();
             } catch (RuntimeException e) {
                 log.error("Avvisi: non è riuscito a {}", cosa, e);
             }

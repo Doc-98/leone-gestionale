@@ -131,7 +131,7 @@ class AvvisiService {
             if (dopo != null) {
                 TypedQuery<AvvisoStaff> q = query("select a from AvvisoStaff a where " + v.where() + NON_LETTO
                     + " and a.categoria = 'URGENTE' and a.creatoIl > :dopo order by a.creatoIl desc", AvvisoStaff.class, v, u);
-                q.setParameter("dopo", dopo);
+                q.setParameter("dopo", dopo.minusSeconds(2)); // margine: l'avviso nasce dopo il commit, un riepilogo concorrente potrebbe non averlo visto
                 q.setMaxResults(MASSIMO_URGENTI);
                 nuovi = q.getResultList().stream().map(a -> dto(a, null)).toList();
             }

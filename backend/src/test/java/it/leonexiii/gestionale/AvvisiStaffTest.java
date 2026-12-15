@@ -28,6 +28,7 @@ class AvvisiStaffTest extends ProvaApi {
     @Autowired Avvisi avvisi;
     @Autowired AvvisiTurniScoperti turniScoperti;
     @Autowired AvvisiCassa cassa;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transazioni;
 
     /** Gli avvisi nati con l'orologio fermato nel 2100 e quelli di prova non devono restare in cima agli elenchi degli altri test. */
     @AfterEach
@@ -218,7 +219,7 @@ class AvvisiStaffTest extends ProvaApi {
         assertThat(segr.post("/api/accessi/passaggi", "{\"codice\":\"D0000001\",\"verso\":\"USCITA\"}").statusCode()).isEqualTo(200);
 
         var urgenti = elenco(ok(segr.get("/api/avvisi/riepilogo?dopo=" + dopo)).get("nuoviUrgenti"));
-        assertThat(urgenti).hasSize(2);
+        assertThat(urgenti).hasSizeGreaterThanOrEqualTo(2);
         var a = urgenti.getFirst();
         assertThat(a).containsEntry("tipo", "PERSONA_SOTTO_CONTROLLO").containsEntry("categoria", "URGENTE");
         assertThat(a.get("testo")).asString().startsWith("Sotto controllo: ");
@@ -231,7 +232,7 @@ class AvvisiStaffTest extends ProvaApi {
 
         // letto, non compare più nel fumetto con lo stesso «dopo»
         assertThat(segr.post("/api/avvisi/" + a.get("id") + "/letto", "").statusCode()).isEqualTo(204);
-        assertThat(elenco(ok(segr.get("/api/avvisi/riepilogo?dopo=" + dopo)).get("nuoviUrgenti"))).hasSize(1);
+        assertThat(elenco(ok(segr.get("/api/avvisi/riepilogo?dopo=" + dopo)).get("nuoviUrgenti")).stream().map(x -> x.get("id"))).doesNotContain(a.get("id")).isNotEmpty();
         assertThat(((Number) ok(segr.get("/api/avvisi/riepilogo")).get("urgentiDaLeggere")).intValue()).isGreaterThanOrEqualTo(1);
     }
 
@@ -410,5 +411,70 @@ class AvvisiStaffTest extends ProvaApi {
         assertThat(avvisi.pulisci()).isGreaterThanOrEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from avviso_staff where chiave = 'PROVA:vecchio'", Long.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from avviso_staff where chiave = 'PROVA:nuovo'", Long.class)).isEqualTo(1);
+    }
+
+    @Test
+    void ilSalvataggioDellAvvisoCheFallisceNonFaFallireLOperazione() throws Exception {
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transazioni);
+        // la persona non esiste: il salvataggio dell'avviso va contro la chiave esterna, ma l'operazione che l'ha chiesto resta riuscita
+        String esito = tx.execute(s -> {
+            jdbc.update("update impostazioni_avvisi_staff set conservazione_giorni = conservazione_giorni");
+            avvisi.crea(TipoAvviso.RICHIESTA_DECISA, nuovo("PROVA:fk", UUID.randomUUID()));
+            return "riuscita";
+        });
+        assertThat(esito).isEqualTo("riuscita");
+        assertThat(jdbc.queryForObject("select count(*) from avviso_staff where chiave = 'PROVA:fk'", Long.class)).isZero();
+        // un avviso mal formato non solleva niente a chi lo chiede
+        org.assertj.core.api.Assertions.assertThatCode(() -> tx.execute(s -> {
+            avvisi.crea(TipoAvviso.RICHIESTA_DECISA, new Avvisi.NuovoAvviso("PROVA:senza-persona", null, "Titolo", null, null, null, null, null, null, null));
+            return null;
+        })).doesNotThrowAnyException();
+        // e se l'operazione fallisce (rollback) l'avviso non nasce
+        try {
+            tx.execute(s -> {
+                avvisi.crea(TipoAvviso.RICHIESTA_DECISA, nuovo("PROVA:rollback", UUID.fromString(MARTA)));
+                throw new IllegalStateException("operazione fallita");
+            });
+        } catch (IllegalStateException atteso) {
+            // previsto
+        }
+        assertThat(jdbc.queryForObject("select count(*) from avviso_staff where chiave like 'PROVA:rollback' or chiave = 'PROVA:senza-persona'", Long.class)).isZero();
+    }
+
+    @Test
+    void ilTurnoAssegnatoOAnnullatoNonEPiuScopertoSubito() throws Exception {
+        var coord = come("coordinatore@demo.leone");
+        orologio.alle("2100-06-01T10:00:00");
+        String assegnato = turno(coord, "2100-06-02", "19:00", "20:00", null);
+        String annullato = turno(coord, "2100-06-03", "19:00", "20:00", null);
+        turniScoperti.controlla();
+        assertThat(con(daLeggere(coord), "TURNO_SCOPERTO", "2100-06-02")).isNotNull();
+        assertThat(con(daLeggere(coord), "TURNO_SCOPERTO", "2100-06-03")).isNotNull();
+        // senza aspettare il giro orario
+        assertThat(coord.put("/api/turni/" + assegnato, js(m("postazioneId", ATRIO, "data", "2100-06-02", "inizio", "19:00", "fine", "20:00", "personaId", LUCA))).statusCode()).isEqualTo(200);
+        assertThat(coord.post("/api/turni/" + annullato + "/annulla", "").statusCode()).isEqualTo(200);
+        assertThat(con(daLeggere(coord), "TURNO_SCOPERTO", "2100-06-02")).isNull();
+        assertThat(con(daLeggere(coord), "TURNO_SCOPERTO", "2100-06-03")).isNull();
+    }
+
+    @Test
+    void ilTurnoScopertoScadeAFineTurnoAncheNelGiornoDelCambioDOra() throws Exception {
+        // 25/10/2026: alle 3:00 l'ora legale diventa solare; il turno 10:00–11:00 finisce alle 10:00 UTC
+        String postazione = ATRIO;
+        String turno = UUID.randomUUID().toString();
+        jdbc.update("insert into turno (id, persona_id, postazione_id, data, inizio, fine) values (?::uuid, null, ?::uuid, '2026-10-25', '10:00', '11:00')", turno, postazione);
+        try {
+            orologio.alle("2026-10-25T09:30:00");
+            turniScoperti.controlla();
+            assertThat(jdbc.queryForObject("select to_char(scade_il at time zone 'UTC', 'YYYY-MM-DD HH24:MI') from avviso_staff where chiave = ?", String.class, "TURNO_SCOPERTO:" + turno))
+                .isEqualTo("2026-10-25 10:00");
+            orologio.alle("2026-10-25T10:30:00");
+            assertThat(con(daLeggere(come("coordinatore@demo.leone")), "TURNO_SCOPERTO", "2026-10-25")).as("alle 10:30 il turno non è finito").isNotNull();
+            orologio.alle("2026-10-25T11:30:00");
+            assertThat(con(daLeggere(come("coordinatore@demo.leone")), "TURNO_SCOPERTO", "2026-10-25")).as("alle 11:30 è scaduto").isNull();
+        } finally {
+            jdbc.update("delete from avviso_staff where chiave = ?", "TURNO_SCOPERTO:" + turno);
+            jdbc.update("delete from turno where id = ?::uuid", turno);
+        }
     }
 }

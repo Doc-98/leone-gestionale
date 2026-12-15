@@ -96,6 +96,11 @@ class AvvisiRichieste {
     }
 
     /** La richiesta non è più da gestire né da rispondere (annullata, chiusa dal programma, decisa). */
+    /** Il turno non è più scoperto (assegnato, annullato, modificato o con la postazione eliminata): l'avviso sparisce subito. */
+    void ritiraScoperto(Turno t) {
+        avvisi.ritira(TipoAvviso.TURNO_SCOPERTO, t.getId());
+    }
+
     void ritiraTutti(RichiestaTurno r) {
         avvisi.ritira(TipoAvviso.RICHIESTA_DA_GESTIRE, r.getId());
         avvisi.ritira(TipoAvviso.RICHIESTA_PER_TE, r.getId());

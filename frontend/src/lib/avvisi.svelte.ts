@@ -22,16 +22,30 @@ class StatoAvvisi {
   private inCorso = false;
   private ancora = false;
   private attivo = false;
+  private account: string | null = null;
+  /** Cambia a ogni avvio e a ogni arresto: la risposta di una richiesta partita per un altro account si butta. */
+  private generazione = 0;
 
-  avvia() {
-    if (this.attivo) return;
+  /**
+   * Parte per l'account indicato. Con il cambio operatore (PIN) l'account cambia senza ricaricare la pagina: se è un altro,
+   * si azzera tutto (riepilogo, urgenti già visti, elenco) e si riparte da capo, senza ripescare i passaggi degli altri.
+   */
+  avvia(accountId: string | null = null) {
+    if (this.attivo && this.account === accountId) return;
+    if (this.attivo) this.ferma();
+    this.account = accountId;
     this.attivo = true;
     document.addEventListener('visibilitychange', this.alCambioVisibilita);
     void this.aggiorna();
   }
 
+  /** Si ferma e si svuota: all'uscita, al blocco per inattività e al cambio di operatore. */
   ferma() {
     this.attivo = false;
+    this.generazione++;
+    this.inCorso = false;
+    this.ancora = false;
+    this.account = null;
     clearTimeout(this.timer);
     document.removeEventListener('visibilitychange', this.alCambioVisibilita);
     this.riepilogo = null;
@@ -54,8 +68,10 @@ class StatoAvvisi {
     if (document.hidden) return;
     this.inCorso = true;
     clearTimeout(this.timer);
+    const gen = this.generazione;
     try {
       const r = await api.avvisiRiepilogo(this.dopo ?? undefined);
+      if (gen !== this.generazione) return;
       if (this.attivo && r && typeof r === 'object' && Array.isArray(r.daFare)) {
         this.riepilogo = { ...r, nuoviUrgenti: r.nuoviUrgenti ?? [] };
         this.dopo = r.ora;
@@ -65,6 +81,7 @@ class StatoAvvisi {
     } catch {
       /* si riprova al giro dopo */
     } finally {
+      if (gen !== this.generazione) return;
       this.inCorso = false;
       if (this.attivo) {
         if (this.ancora) {
@@ -80,8 +97,9 @@ class StatoAvvisi {
 
   async caricaElenco() {
     try {
+      const gen = this.generazione;
       const e = await api.avvisi();
-      if (e && Array.isArray(e.daLeggere)) this.elenco = { ...e, giaLetti: e.giaLetti ?? [] };
+      if (gen === this.generazione && e && Array.isArray(e.daLeggere)) this.elenco = { ...e, giaLetti: e.giaLetti ?? [] };
     } catch {
       /* resta l'elenco di prima */
     }

@@ -98,6 +98,8 @@ vista `#/avvisi` su telefono e tablet. Il resto (registro unico, coda e riprova,
 - Prime sorgenti di avvisi (fase 1): `staff` (richiesta di cambio nuova → chi gestisce i turni; richiesta decisa → chi
   l'ha fatta; turno rimasto scoperto entro N giorni), `accessi` (passaggio di una persona sotto controllo → chi ha il
   permesso, al posto dell'interrogazione propria di `Segnalazioni.svelte`, che ora è solo il fumetto al banco), `cassa` (cassa aperta da troppo).
+  Il destinatario di «sotto controllo» è «Clienti» di partenza; si può scegliere «Braccialetti e ban», ma chi ha solo
+  quest'ultimo vede l'avviso con il nome e non può aprire la scheda del cliente a cui porta.
   Dopo: `clienti` (scadenze del giorno, riassunto), `pianovasca` (posto libero in un turno con lista d'attesa),
   `campagne` (risposta arrivata, proposta scaduta).
 

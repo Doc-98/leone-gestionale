@@ -443,7 +443,7 @@
 
   // gli avvisi: il riepilogo parte con la sessione e si rinnova a ogni cambio di pagina (R18)
   $effect(() => {
-    if (sessione.utente && !sessione.utente.deveCambiarePassword) avvisiStato.avvia();
+    if (sessione.utente && !sessione.utente.deveCambiarePassword) avvisiStato.avvia(sessione.utente.accountId);
     else avvisiStato.ferma();
   });
   $effect(() => {

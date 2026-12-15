@@ -43,6 +43,12 @@
     if (ritorna) bottone?.focus();
   }
 
+  /** Il fuoco esce dal pannello (Tab dall'ultima riga): la tendina si chiude, senza riprendere il fuoco. */
+  function fuocoFuori(e: FocusEvent) {
+    const verso = e.relatedTarget as Node | null;
+    if (verso && !pannello?.contains(verso) && verso !== bottone) chiudi(false);
+  }
+
   $effect(() => {
     if (!aperta) return;
     posiziona();
@@ -84,7 +90,8 @@
   <button bind:this={bottone} type="button" class="azione campana" aria-label={etichetta} title="Avvisi" aria-haspopup="dialog" aria-expanded={aperta}
     aria-controls={aperta ? 'tendina-avvisi' : undefined} onclick={() => (aperta ? chiudi(true) : (aperta = true))}>{@render segno()}</button>
   {#if aperta}
-    <div bind:this={pannello} id="tendina-avvisi" class="tend" role="dialog" aria-label="Avvisi" tabindex="-1" use:portaleEffimero
+    <div bind:this={pannello} id="tendina-avvisi" class="tend" role="dialog" aria-modal="false" aria-label="Avvisi" tabindex="-1" use:portaleEffimero
+      onfocusout={fuocoFuori}
       style:left="{pos.x}px" style:top="{pos.y}px" style:width="{pos.w}px" style:max-height="{pos.h}px">
       <div class="th-n">
         <h2 class="grow">Avvisi</h2>

@@ -408,7 +408,10 @@ class AnagraficheService {
         UUID id = p.getId();
         String nome = p.getNome();
         LocalDateTime ora = adesso();
-        for (Turno t : turni.futuriPianificati(id, ora.toLocalDate(), ora.toLocalTime())) t.annulla();
+        for (Turno t : turni.futuriPianificati(id, ora.toLocalDate(), ora.toLocalTime())) {
+            t.annulla();
+            avvisiRichieste.ritiraScoperto(t);
+        }
         for (RichiestaTurno r : richieste.apertePerPostazioni(List.of(id), StatoRichiesta.APERTE)) {
             r.chiudiDaSistema("La postazione «" + nome + "» è stata eliminata.");
             avvisiRichieste.ritiraTutti(r);
