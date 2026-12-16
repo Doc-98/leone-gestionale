@@ -1,6 +1,6 @@
 # Leone Gestionale – modello dati
 
-Estratto da [architettura.md](architettura.md) per mantenere snella la lettura iniziale. Leggi solo il diagramma o il modulo che ti riguarda (`Identità`, `Struttura`, `Staff`, `Piano vasca`, `Clienti`, `Accessi`, `Campagne`).
+Estratto da [architettura.md](architettura.md) per mantenere snella la lettura iniziale. Leggi solo il diagramma o il modulo che ti riguarda (`Identità`, `Struttura`, `Staff`, `Piano vasca`, `Clienti`, `Accessi`, `Campagne`, `Notifiche`).
 
 ```mermaid
 erDiagram
@@ -141,6 +141,11 @@ erDiagram
 - **Esito**: calcolato al momento da controlli indipendenti; restituisce nome ed età della persona e tutti i motivi
   (`BRACCIALETTO_SMARRITO`, `PERSONA_BANNATA`, `CERTIFICATO_SCADUTO`, `TESSERAMENTO_MANCANTE`, `CARNET_ESAURITO`,
   `FUORI_ORARIO`, …).
+
+**Notifiche** (ADR 0039, fase 1, V56)
+- `avviso_staff`: tipo, categoria (`SERVIZIO`, `PROMOZIONALE`, `URGENTE`), `chiave` unica (stessa chiave, un solo avviso), id della cosa, titolo, testo, luogo, collegamento (sezione e riferimento), destinatario o `per_permesso` con `ambito_impianto_id`, oppure `per_persona_id` (uno solo dei due, controllo), autore, `creato_il`, `scade_il`. L'impianto non ha chiave esterna (è di `struttura`).
+- `avviso_staff_lettura`: avviso e account, `letto_il` (una riga per chi l'ha letto).
+- `impostazione_avviso_staff`: una riga per tipo (acceso, permesso destinatario, `giorni` solo per i turni scoperti, 1–14); `impostazioni_avvisi_staff`: una riga con i giorni di conservazione (7–365, di partenza 90).
 
 **Campagne** (ADR 0026)
 - `periodo` (modulo `societa`): suddivisione facoltativa di una stagione (nome, dal, al; in ordine di data), senza accavallamenti.

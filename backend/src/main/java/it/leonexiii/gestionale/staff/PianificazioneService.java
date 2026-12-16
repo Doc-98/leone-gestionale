@@ -7,6 +7,8 @@ import it.leonexiii.gestionale.identita.PersonaBreve;
 import it.leonexiii.gestionale.identita.Persone;
 import it.leonexiii.gestionale.identita.Permesso;
 import it.leonexiii.gestionale.identita.Utente;
+import it.leonexiii.gestionale.notifiche.Avvisi;
+import it.leonexiii.gestionale.notifiche.TipoAvviso;
 import it.leonexiii.gestionale.pianovasca.Chiusure;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -56,9 +58,11 @@ class PianificazioneService {
     private final Persone persone;
     private final Permessi permessi;
     private final Chiusure chiusure;
+    private final Avvisi avvisi;
 
     PianificazioneService(TurnoRepository turni, PostazioneRepository postazioni, ModelloRepository modelli, Persone persone, Permessi permessi,
-                          Chiusure chiusure) {
+                          Chiusure chiusure, Avvisi avvisi) {
+        this.avvisi = avvisi;
         this.turni = turni;
         this.postazioni = postazioni;
         this.modelli = modelli;
@@ -124,6 +128,7 @@ class PianificazioneService {
         controlla(p, in, t.getId());
         t.modifica(p, in.data(), in.inizio(), in.fine(), in.personaId(), in.note());
         turni.flush();
+        avvisi.ritira(TipoAvviso.TURNO_SCOPERTO, t.getId());
         return conNome(t);
     }
 
@@ -133,6 +138,7 @@ class PianificazioneService {
         permessi.richiedi(u, Permesso.PIANIFICAZIONE, t.impiantoId());
         controllaPostazioneViva(t, "modificare");
         t.annulla();
+        avvisi.ritira(TipoAvviso.TURNO_SCOPERTO, t.getId());
         return conNome(t);
     }
 

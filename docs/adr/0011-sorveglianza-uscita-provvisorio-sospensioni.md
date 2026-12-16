@@ -15,7 +15,9 @@ risposte del 20/10/2026:
 
 - **Sotto controllo** è un tipo di blocco che non blocca (`blocco.tipo = SORVEGLIANZA`, sulla persona o sul
   braccialetto). Il controllo «Sotto controllo» aggiunge un avviso all'esito (verde, con bordo e avviso ben visibili),
-  il passaggio è *segnalato* e la segreteria riceve un avviso sullo schermo (controllo ogni 15 secondi).
+  il passaggio è *segnalato* e la segreteria riceve un avviso sullo schermo. Dall'ADR 0039 l'avviso è anche nella campanella dello staff
+  (tipo `PERSONA_SOTTO_CONTROLLO`, urgente, destinatario di partenza chi ha «Clienti», cambiabile in Impostazioni › Notifiche) e il
+  fumetto al banco arriva dal riepilogo della campanella: non c'è più un'interrogazione propria ogni 15 secondi.
 - **Cooldown** (regola `RIPASSAGGIO`, spenta di base, 5 minuti): rosso se lo stesso braccialetto è entrato da meno di
   N minuti. Chi ha il permesso di *accompagnatore* può ripassare.
 - **Lato del tornello.** Ogni passaggio ha un verso (entrata o uscita); la postazione sceglie il lato e lo ricorda.

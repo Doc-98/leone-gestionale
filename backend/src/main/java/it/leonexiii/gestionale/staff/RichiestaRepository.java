@@ -43,4 +43,9 @@ interface RichiestaRepository extends JpaRepository<RichiestaTurno, UUID> {
     /** Come {@link #apertePerTurno}, ma come turno del collega in uno scambio. */
     @Query("select tc.postazione.id, r.id from RichiestaTurno r join r.turnoCollega tc where r.stato in :aperte and tc.postazione.id in :postazioni")
     List<Object[]> apertePerTurnoCollega(Collection<UUID> postazioni, Collection<StatoRichiesta> aperte);
+
+    /** Da gestire: in attesa di approvazione, più le sostituzioni aperte a tutti (nessun collega), negli impianti indicati. */
+    @Query("select count(r) from RichiestaTurno r join r.turno t where t.impiantoId in :impianti and (r.stato = 'IN_ATTESA_APPROVAZIONE' "
+        + "or (r.tipo = 'SOSTITUZIONE' and r.stato = 'IN_ATTESA_COLLEGA' and r.collegaId is null))")
+    long contaDaGestire(Collection<UUID> impianti);
 }
