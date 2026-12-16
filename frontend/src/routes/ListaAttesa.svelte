@@ -3,6 +3,7 @@
   import MenuOrdina from '../components/MenuOrdina.svelte';
   import SceltaVista from '../components/SceltaVista.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import Scheletro from '../components/Scheletro.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import PersoneInAttesa from '../components/attesa/PersoneInAttesa.svelte';
   import PostiDaAssegnare from '../components/attesa/PostiDaAssegnare.svelte';
@@ -105,7 +106,7 @@
 {:else if msg?.dove === 'pagina'}
   <MessaggioBlocco testo={msg.testo} tipo={msg.tipo} chiave={msg} />
 {:else}
-  <div class="card"><StatoVuoto caricamento /></div>
+  <Scheletro variante="righe" righe={4} />
 {/if}
 </section>
 

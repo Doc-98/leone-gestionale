@@ -255,4 +255,12 @@ describe('Campagne · la fine (fase 4: posti liberati, chiusura, acconto)', () =
     expect(within(pannello).getByText(/^Acconto 50,00/)).toBeTruthy();
     expect(within(pannello).queryByText(/Senza pagare/)).toBeNull();
   });
+
+  it('durante il caricamento iniziale mostra lo skeleton accessibile con «Carico…»', () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    render(Campagne);
+    const scheletro = screen.getAllByRole('status').find((s) => s.getAttribute('aria-busy') === 'true');
+    expect(scheletro).toBeDefined();
+    expect(scheletro!.textContent).toContain('Carico…');
+  });
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Occorrenza } from '../lib/api';
-  import { colore, minuti, STATI, tratti as dividi, type Banda, type Intestazione, type Riquadro, type Tratto } from '../lib/piano';
+  import { colore, livelloCapienza, minuti, STATI, tratti as dividi, type Banda, type Intestazione, type Riquadro, type Tratto } from '../lib/piano';
   import { ora } from '../lib/date';
   import Icona from './Icona.svelte';
   import MenuNuovo from './MenuNuovo.svelte';
@@ -169,6 +169,7 @@
       {@const o = r.occorrenza}
       {@const spento = o.stato !== 'REGOLARE' && o.stato !== 'SPOSTATA_QUI'}
       {@const breve = minuti(o.fine) - minuti(o.inizio) <= 45}
+      {@const cap = !spento && o.tipo === 'LEZIONE' ? livelloCapienza(o.iscritti, o.posti) : null}
       <button
         class="riquadro {colore(o.categoria)}"
         class:spento
@@ -177,11 +178,14 @@
         style="grid-column: {r.colonna + 2} / span {r.ampiezza}; grid-row: {riga(minuti(o.inizio))} / {rigaFine(minuti(o.fine))};
                width: calc((100% - 4px) / {r.corsie}); margin-left: calc(2px + (100% - 4px) * {r.corsia} / {r.corsie})"
         onclick={() => apri(o)}
-        title="{o.titolo} · {ora(o.inizio)}–{ora(o.fine)}{o.conflitti.length ? ' · si sovrappone' : ''}{spento ? ' · ' + STATI[o.stato] : ''}"
+        title="{o.titolo} · {ora(o.inizio)}–{ora(o.fine)}{cap ? ` · ${o.iscritti}/${o.posti} iscritti` : ''}{o.conflitti.length ? ' · si sovrappone' : ''}{spento ? ' · ' + STATI[o.stato] : ''}"
       >
         <span class="m orario">{ora(o.inizio)}–{ora(o.fine)}{#if o.conflitti.length}<Icona nome="avviso" /><span class="sr">si sovrappone</span>{/if}</span>
         <span class="titolo"><span class="nome-2r">{o.titolo}</span></span>
         {#if !breve}<span class="sotto">{spento ? STATI[o.stato] : sotto(o)}</span>{/if}
+        {#if cap}
+          <span class="cap-riga" aria-hidden="true"><i class="cap-{cap.stato}" style:width="{cap.perc}%"></i></span>
+        {/if}
       </button>
     {/each}
 
@@ -233,11 +237,16 @@
   }
   .banda span { font-size: var(--text-xs); font-weight: 700; color: var(--muted); background: var(--surface); padding: 2px var(--space-8); border-radius: var(--radius-pill); height: fit-content; }
   .riquadro {
-    z-index: 2; justify-self: start; min-width: 0; margin-top: 1px; margin-bottom: 1px; overflow: hidden;
+    position: relative; z-index: 2; justify-self: start; min-width: 0; margin-top: 1px; margin-bottom: 1px; overflow: hidden;
     display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: var(--space-4) var(--space-6);
     border: 1px solid var(--line-soft); border-radius: var(--radius-xs); background: var(--c-bg); color: var(--c-fg);
     font: inherit; text-align: left; cursor: pointer; line-height: 1.2;
   }
+  .cap-riga { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); pointer-events: none; }
+  .cap-riga i { display: block; height: 100%; }
+  .cap-ok { background: var(--cloro); }
+  .cap-quasi { background: var(--warn); }
+  .cap-pieno { background: var(--ferma); }
   .riquadro:hover { filter: brightness(0.97); border-color: var(--c-line); }
   /* un riquadro basso (45 minuti o meno): orario e titolo in una riga sola, il titolo con «…» (niente mezza riga tagliata) */
   .riquadro.breve { flex-direction: row; flex-wrap: nowrap; column-gap: var(--space-6); gap: var(--space-6); align-items: center; padding-top: 0; padding-bottom: 0; }

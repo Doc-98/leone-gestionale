@@ -41,6 +41,7 @@
   import ImpostazioniNotifiche from './routes/ImpostazioniNotifiche.svelte';
   import Toast from './components/Toast.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
+  import Scorciatoie from './components/Scorciatoie.svelte';
   import Annunciatore from './components/Annunciatore.svelte';
   import BarraBasso from './components/BarraBasso.svelte';
   import AltroBasso from './components/AltroBasso.svelte';
@@ -199,6 +200,7 @@
   };
   let scheda = $state<Scheda>(leggiScheda());
   let paletteAperta = $state(false);
+  let scorciatoieAperte = $state(false);
   /** Atterraggio contestuale: su `#/` chi ha il Cockpit «Oggi in piscina» apre quello, lo staff resta su «I miei turni». */
   $effect(() => {
     if (!sessione.utente) return;
@@ -474,6 +476,14 @@
       paletteAperta = !paletteAperta;
       return;
     }
+    if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (paletteAperta || (!scorciatoieAperte && document.querySelector('[role=dialog][aria-modal=true]'))) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      e.preventDefault();
+      scorciatoieAperte = !scorciatoieAperte;
+      return;
+    }
     if (e.key === '[' && !e.ctrlKey && !e.metaKey && !e.altKey && schermo.larga) {
       if (paletteAperta || document.querySelector('[role=dialog][aria-modal=true]')) return;
       const t = e.target as HTMLElement | null;
@@ -747,7 +757,11 @@
         sezioni={lavoro.map((s) => ({ id: s.id, nome: s.nome, gruppo: s.gruppo, icona: s.icona }))}
         {sezioniImpostazioni}
         chiudi={() => (paletteAperta = false)}
+        apriScorciatoie={() => (scorciatoieAperte = true)}
       />
+    {/if}
+    {#if scorciatoieAperte}
+      <Scorciatoie chiudi={() => (scorciatoieAperte = false)} />
     {/if}
   </div>
 {/if}

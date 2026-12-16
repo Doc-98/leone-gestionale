@@ -297,4 +297,12 @@ describe('Percorsi – dati vecchi', () => {
     await waitFor(() => expect(salva).toHaveBeenCalledWith({ impiantoId: 'i1', collegamenti: [{ corsoId: 'b', successivoId: null }, { corsoId: 'a', successivoId: null }] }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Corsi che girano in tondo' })).not.toBeInTheDocument());
   });
+
+  it('durante il caricamento iniziale mostra lo skeleton accessibile con «Carico…»', () => {
+    vi.mocked(api.corsi).mockReturnValue(new Promise(() => {}));
+    render(Percorsi);
+    const scheletro = screen.getAllByRole('status').find((s) => s.getAttribute('aria-busy') === 'true');
+    expect(scheletro).toBeDefined();
+    expect(scheletro!.textContent).toContain('Carico…');
+  });
 });

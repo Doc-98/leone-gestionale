@@ -699,4 +699,12 @@ describe('Plurali e orari', () => {
     await screen.findByText('Scuola nuoto');
     expect(document.querySelector('article.posto .ora')).toHaveTextContent('lunedì 17:00');
   });
+
+  it('durante il caricamento iniziale mostra lo skeleton accessibile con «Carico…»', () => {
+    vi.spyOn(api, 'paginaAttesa').mockReturnValue(new Promise(() => {}));
+    render(ListaAttesa);
+    const scheletro = screen.getAllByRole('status').find((s) => s.getAttribute('aria-busy') === 'true');
+    expect(scheletro).toBeDefined();
+    expect(scheletro!.textContent).toContain('Carico…');
+  });
 });
