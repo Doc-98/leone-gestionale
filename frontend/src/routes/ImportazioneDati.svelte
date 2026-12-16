@@ -552,7 +552,7 @@
   .sel-col { min-width: 200px; max-width: 260px; }
   .tab-wrap { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: var(--radius-md); }
   .tab-mappa { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
-  .tab-mappa th, .tab-mappa td { padding: var(--space-10) var(--space-12); border-top: 1px solid var(--line-soft); text-align: left; vertical-align: middle; }
+  .tab-mappa th, .tab-mappa td { padding: var(--tab-pad-y) var(--space-12); border-top: 1px solid var(--line-soft); text-align: left; vertical-align: middle; }
   .tab-mappa th { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); border-top: none; background: var(--carta); white-space: nowrap; }
   .tag.t-ok { background: var(--passa-bg); color: var(--passa-fg); }
   .tag.t-err { background: var(--ferma-bg); color: var(--ferma-fg); }

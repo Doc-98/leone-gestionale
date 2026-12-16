@@ -185,13 +185,13 @@
     text-transform: uppercase; color: var(--a-fg); background: var(--a-bg); border-top: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--a); }
   .area-t span { display: inline-flex; align-items: center; gap: var(--space-8); }
   .area-t i { width: 10px; height: 10px; border-radius: 3px; background: var(--a); display: inline-block; }
-  .nome-r { padding: var(--space-8) var(--space-6) var(--space-8) var(--space-10); font-size: var(--text-md); display: flex; flex-direction: column; justify-content: center; gap: 1px; border-top: 1px solid var(--line-soft); min-width: 0; }
+  .nome-r { padding: var(--griglia-pad) var(--space-6) var(--griglia-pad) var(--space-10); font-size: var(--text-md); display: flex; flex-direction: column; justify-content: center; gap: 1px; border-top: 1px solid var(--line-soft); min-width: 0; }
   /* il nome sta su due righe al massimo, poi «…» solo se proprio non ci sta; le ore sotto non si tagliano */
   .nome-r > span:first-child { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
   .nome-r .ore-r { white-space: nowrap; }
   .ore-r { font-size: var(--text-xs); color: var(--muted); }
   .ore-r.sotto { color: var(--warn); font-weight: 700; }
-  .cella { padding: 3px; border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: 52px; min-width: 0; }
+  .cella { padding: 3px; border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: var(--griglia-min-h); min-width: 0; }
   .cella.oggi { background: color-mix(in srgb, var(--cloro) 5%, transparent); }
   .blk { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 5px 3px; border-radius: 8px; border: none; background: var(--a-bg); color: var(--a-fg);
     font: inherit; text-align: left; cursor: pointer; min-width: 0; }

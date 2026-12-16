@@ -7,6 +7,7 @@
   import Icona from '../components/Icona.svelte';
   import MenuAltro from '../components/MenuAltro.svelte';
   import MessaggioBlocco from '../components/MessaggioBlocco.svelte';
+  import Scheletro from '../components/Scheletro.svelte';
   import StatoVuoto from '../components/StatoVuoto.svelte';
   import FoglioAggiungi from '../components/percorsi/FoglioAggiungi.svelte';
   import FoglioAttacca from '../components/percorsi/FoglioAttacca.svelte';
@@ -204,7 +205,7 @@
       {#if !caricamento}<span class="muted small riassunto">{riassuntoMappa(costruiti)}</span>{/if}
     </div>
     {#if caricamento}
-      <StatoVuoto caricamento />
+      <Scheletro variante="righe" righe={4} />
     {:else if !percorsi.length}
       <StatoVuoto testo="Nessun percorso." sotto={modificabile ? 'Ne crei uno con «Nuovo percorso…».' : undefined} />
     {:else}
@@ -299,7 +300,7 @@
           <Fumetto tema="i corsi senza percorso">I corsi che non portano a nessun altro e che nessuno porta. Si aggiungono a un percorso con il «+». I corsi spenti si possono aggiungere: restano spenti.</Fumetto>
         </div>
         {#if caricamento}
-          <StatoVuoto caricamento />
+          <Scheletro variante="righe" righe={4} />
         {:else if !senzaPercorso.length}
           <StatoVuoto testo="Tutti i corsi sono in un percorso." />
         {:else}

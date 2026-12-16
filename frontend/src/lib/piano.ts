@@ -458,3 +458,11 @@ export function tratti(intervalli: [number, number][], finestra: [number, number
   if (t < finestra[1]) out.push({ da: t, a: finestra[1], vuoto: false });
   return out;
 }
+
+/** Occupazione di una lezione del piano vasca per la barra cromatica discreta (`ok` < 75%, `quasi` 75–99%, `pieno` ≥ 100%). */
+export function livelloCapienza(iscritti: number | null | undefined, posti: number | null | undefined): { perc: number; stato: 'ok' | 'quasi' | 'pieno' } | null {
+  if (posti == null || posti <= 0 || iscritti == null) return null;
+  const perc = Math.max(0, Math.min(100, Math.round((iscritti / posti) * 100)));
+  const stato = iscritti >= posti ? 'pieno' : perc >= 75 ? 'quasi' : 'ok';
+  return { perc, stato };
+}
