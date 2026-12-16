@@ -293,10 +293,10 @@ public class Persone {
 
     /**
      * Elenco paginato delle persone per la directory clienti (senza obbligo di testo cercato), con filtro facoltativo
-     * per minori e/o sottoinsieme di id calcolato da un altro modulo (Spring Modulith).
+     * per minori (calcolato alla data {@code oggi}) e/o sottoinsieme di id calcolato da un altro modulo (Spring Modulith).
      */
     @Transactional(readOnly = true)
-    public RisultatoRicerca elencoPaginato(String testo, boolean soloMinori, Collection<UUID> soloIds, int limite, int offset) {
+    public RisultatoRicerca elencoPaginato(String testo, boolean soloMinori, Collection<UUID> soloIds, int limite, int offset, LocalDate oggi) {
         int lim = Math.clamp(limite, 1, 200);
         int off = Math.max(0, offset);
         if (soloIds != null && soloIds.isEmpty()) return new RisultatoRicerca(List.of(), 0, lim, off);
@@ -304,7 +304,8 @@ public class Persone {
         boolean filtraTesto = t.length() >= 2;
         String like = filtraTesto ? "%" + t + "%" : "%";
         String cfLike = filtraTesto ? "%" + t.replaceAll("\\s", "").toUpperCase(java.util.Locale.ROOT) + "%" : "%";
-        LocalDate sogliaMinori = LocalDate.now(UtenteService.FUSO).minusYears(18);
+        LocalDate riferimento = oggi != null ? oggi : LocalDate.now(UtenteService.FUSO);
+        LocalDate sogliaMinori = riferimento.minusYears(18);
         long totale = soloIds == null
             ? repo.contaElenco(filtraTesto, like, cfLike, soloMinori, sogliaMinori)
             : repo.contaElencoTraIds(soloIds, filtraTesto, like, cfLike, soloMinori, sogliaMinori);

@@ -175,5 +175,12 @@ describe('Clienti – ricerca paginata con debounce e disambiguazione', () => {
     await waitFor(() => expect(dir).toHaveBeenCalledWith('', 'debito', 25, 0));
     expect(await screen.findByText('Verdi Marco')).toBeInTheDocument();
     expect(screen.getByText('Cert. scaduto')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Esporta CSV/i })).toBeInTheDocument();
+  });
+
+  it('con #/clienti?nuovo=1 apre subito il foglio Nuovo cliente', async () => {
+    location.hash = '#/clienti?nuovo=1';
+    render(Clienti, { props: {} });
+    expect(await screen.findByRole('dialog', { name: 'Nuovo cliente' })).toBeInTheDocument();
   });
 });

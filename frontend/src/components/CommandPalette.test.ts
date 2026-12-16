@@ -72,4 +72,22 @@ describe('CommandPalette', () => {
     await fireEvent.keyDown(screen.getByRole('dialog', { name: 'Ricerca rapida' }), { key: 'Escape' });
     expect(chiudi).toHaveBeenCalledOnce();
   });
+
+  it('porta il fuoco sul campo, mostra un messaggio se non trova nulla e apre con frecce e Invio', async () => {
+    vi.spyOn(api, 'cercaPersonePaginata').mockResolvedValue({ risultati: [], totale: 0, limite: 6, offset: 0 });
+    const chiudi = vi.fn();
+    render(CommandPalette, { props: { sezioni: SEZIONI, sezioniImpostazioni: [], chiudi } });
+
+    const input = screen.getByLabelText('Cerca ovunque');
+    await waitFor(() => expect(input).toHaveFocus());
+
+    await fireEvent.input(input, { target: { value: 'zzzzqq' } });
+    expect(await screen.findByText(/Nessun risultato/i)).toBeInTheDocument();
+
+    await fireEvent.input(input, { target: { value: 'Tornello' } });
+    await fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await fireEvent.keyDown(input, { key: 'ArrowUp' });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(chiudi).toHaveBeenCalledOnce();
+  });
 });

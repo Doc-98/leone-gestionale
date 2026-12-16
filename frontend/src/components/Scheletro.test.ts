@@ -12,9 +12,10 @@ describe('Scheletro', () => {
     expect(stato.textContent?.trim()).toBe(CARICO);
   });
 
-  it('rende il numero di righe richiesto nella variante righe', () => {
+  it('rende il numero di righe richiesto nella variante righe con un solo role="status"', () => {
     const { container } = render(Scheletro, { props: { variante: 'righe', righe: 5 } });
     expect(container.querySelectorAll('.sch-riga')).toHaveLength(5);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
   });
 
   it('rende i riquadri nella variante tile e la scheda nella variante scheda', () => {
