@@ -148,6 +148,18 @@ relative a oggi.
 Il turno libero, il turno della proposta di Viola e quello di Alba si scelgono dal piano vasca della tua installazione, quindi cambiano da un'installazione all'altra, non i casi.
 L'acconto resta spento nelle impostazioni demo.
 
+`V1038` rende completa la campagna in ogni installazione: se `V1033` o `V1034` non hanno trovato i loro turni (le iscrizioni dei corsi nascono
+da id casuali, quindi in qualche installazione un turno con due posti liberi non c'è), regola i `posti` delle lezioni del corso e crea lo stesso
+scenario. Dove i due scenari ci sono già non cambia niente.
+
+## Regole per i prossimi script demo
+
+- Le scelte non dipendono da id casuali: niente `md5`/`hashtext` su `gen_random_uuid()` per decidere chi va dove. Gli id che servono a scegliere
+  si derivano in modo fisso (per esempio `md5(chiave)::uuid`), così ogni database nuovo ha gli stessi casi.
+- Uno script che non trova le sue condizioni non salta in silenzio: prima le rende vere (per esempio regolando i `posti` di una lezione, mai
+  togliendo iscrizioni) oppure si ferma con un errore in italiano che dice cosa manca. `return` senza avviso è ammesso solo quando lo scenario c'è già.
+- Gli script restano idempotenti, con persone inventate e date relative a `current_date`.
+
 ## Notifiche: la campanella dello staff (ADR 0039, fase 1)
 
 Dati in `V1037`. Le date sono relative a «adesso»: la demo si vede uguale ogni giorno. Accedi con `demo1234`.
