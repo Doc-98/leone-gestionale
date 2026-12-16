@@ -45,23 +45,71 @@ describe('PerPersona', () => {
     expect(screen.queryByTestId('messaggio')).toBeNull();
   });
 
-  it('raggruppa lo staff per mansione con sezioni collassabili quando si attiva «Per mansione»', async () => {
-    const staffDue: PersonaStaff[] = [
-      { id: 'l', nome: 'Luca Bianchi', sesso: 'M' },
-      { id: 'g', nome: 'Giulia Conti', sesso: 'F' },
+  it('raggruppa lo staff per mansione prevalente in ordine alfabetico con «Senza turni» in fondo e sezioni collassabili', async () => {
+    const staffCinque: PersonaStaff[] = [
+      { id: 'p1', nome: 'Alberto Prova', sesso: 'M' },
+      { id: 'p2', nome: 'Benedetta Prova', sesso: 'F' },
+      { id: 'p3', nome: 'Carlo Prova', sesso: 'M' },
+      { id: 'p4', nome: 'Dora Prova', sesso: 'F' },
+      { id: 'p5', nome: 'Ennio Prova', sesso: 'M' },
     ];
-    render(PerPersona, {
-      props: { giorni, turni: [turno('t1', 'm1', { id: 'l', nome: 'Luca Bianchi' })], personale: staffDue, postazioni, assegna: vi.fn() } as never,
+    const postTre: Postazione[] = [
+      { id: 'x1', nome: 'Vasca grande', mansione: 'Bagnino', impiantoId: 'i1' },
+      { id: 'x2', nome: 'Reception', mansione: 'Segreteria', impiantoId: 'i1' },
+      { id: 'x3', nome: 'Corsia 1', mansione: 'Istruttore', impiantoId: 'i1' },
+    ];
+    const tMansione = (id: string, pId: string, nome: string, mansione: string, postId: string, postNome: string, g = 0): Turno => ({
+      id, data: giorni[g], inizio: '09:00', fine: '11:00', ore: 2, impiantoId: 'i1', postazioneId: postId, mansione, postazione: postNome,
+      stato: 'PIANIFICATO', note: null, persona: { id: pId, nome },
     });
+    // p1: 2 bagnino + 1 segreteria -> Bagnino; p2: Segreteria; p5: Istruttore; p3 e p4: senza turni
+    const turni = [
+      tMansione('m1', 'p1', 'Alberto Prova', 'Bagnino', 'x1', 'Vasca grande', 0),
+      tMansione('m2', 'p1', 'Alberto Prova', 'Bagnino', 'x1', 'Vasca grande', 1),
+      tMansione('m3', 'p1', 'Alberto Prova', 'Segreteria', 'x2', 'Reception', 2),
+      tMansione('m4', 'p2', 'Benedetta Prova', 'Segreteria', 'x2', 'Reception', 0),
+      tMansione('m5', 'p5', 'Ennio Prova', 'Istruttore', 'x3', 'Corsia 1', 0),
+    ];
+    render(PerPersona, { props: { giorni, turni, personale: staffCinque, postazioni: postTre, assegna: vi.fn() } as never });
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Per mansione' }));
-    const gruppo = screen.getByRole('button', { name: /Assistente spogliatoio/i });
-    expect(gruppo).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Luca Bianchi')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Senza turni questa settimana/i })).toBeInTheDocument();
+    const chip = screen.getByRole('button', { name: 'Per mansione' });
+    const intestazioni = () => screen.getAllByRole('button').filter((b) => b.hasAttribute('aria-expanded') && /Bagnino|Istruttore|Segreteria|Senza turni/.test(b.textContent ?? ''));
 
-    await fireEvent.click(gruppo);
-    expect(gruppo).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('Luca Bianchi')).toBeNull();
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    expect(intestazioni()).toHaveLength(0);
+
+    await fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+
+    const nomi = intestazioni().map((b) => b.textContent!);
+    const ordine = ['Bagnino', 'Istruttore', 'Segreteria', 'Senza turni questa settimana'].map((m) => nomi.findIndex((t) => t.includes(m)));
+    expect(ordine.every((i) => i >= 0)).toBe(true);
+    expect(ordine).toEqual([...ordine].sort((a, b) => a - b));
+    expect(nomi.at(-1)).toContain('Senza turni questa settimana');
+
+    const gruppoB = screen.getByRole('button', { name: /Bagnino/i });
+    const gruppoS = screen.getByRole('button', { name: /Segreteria/i });
+    const gruppoSenza = screen.getByRole('button', { name: /Senza turni questa settimana/i });
+    expect(gruppoB.textContent).toMatch(/\b1\b/);
+    expect(gruppoS.textContent).toMatch(/\b1\b/);
+    expect(gruppoSenza.textContent).toMatch(/\b2\b/);
+    expect(gruppoB).toHaveAttribute('aria-expanded', 'true');
+
+    // comprimere Bagnino nasconde solo Alberto Prova lasciando espansi gli altri
+    await fireEvent.click(gruppoB);
+    expect(gruppoB).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Alberto Prova')).toBeNull();
+    expect(screen.getByText('Benedetta Prova')).toBeInTheDocument();
+    expect(screen.getByText('Carlo Prova')).toBeInTheDocument();
+    expect(gruppoS).toHaveAttribute('aria-expanded', 'true');
+
+    // riespandere e poi disattivare «Per mansione»
+    await fireEvent.click(gruppoB);
+    expect(gruppoB).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Alberto Prova')).toBeInTheDocument();
+
+    await fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    expect(intestazioni()).toHaveLength(0);
   });
 });

@@ -4,7 +4,7 @@ import OrarioGriglia from './OrarioGriglia.svelte';
 import type { Occorrenza } from '../lib/api';
 import type { Riquadro } from '../lib/piano';
 
-/** Brief «Audit UI/UX Ondata 3» §1.3: barra di occupazione sui riquadri LEZIONE non spenti con posti. Dati inventati. */
+/** Barra di occupazione sui riquadri LEZIONE in attività con posti definiti. Dati inventati. */
 const occ = (extra: Partial<Occorrenza> = {}): Occorrenza => ({
   chiave: 'k1', tipo: 'LEZIONE', categoria: 'CORSO_NUOTO' as Occorrenza['categoria'], colore: null, titolo: 'Corso di prova', dettaglio: null,
   data: '2100-03-01', inizio: '09:00', fine: '10:00', spazi: ['s1'], istruttore: null, stato: 'REGOLARE', nota: null,
@@ -25,29 +25,18 @@ beforeEach(() => { Element.prototype.scrollTo = vi.fn() as unknown as typeof Ele
 afterEach(cleanup);
 
 describe('OrarioGriglia – barra di occupazione', () => {
-  it('una LEZIONE con posti ha nel title «iscritti/posti iscritti»', () => {
-    const { container } = monta(occ({ iscritti: 8, posti: 10 }));
+  it('una LEZIONE con posti riporta nel title «iscritti/posti iscritti», anche in soprannumero', () => {
+    const r1 = monta(occ({ iscritti: 8, posti: 10 }));
+    expect(r1.container.querySelector('[title*="8/10 iscritti"]')).not.toBeNull();
+    r1.unmount();
+
+    const r2 = monta(occ({ iscritti: 12, posti: 10 }));
+    expect(r2.container.querySelector('[title*="12/10 iscritti"]')).not.toBeNull();
+  });
+
+  it('una lezione spostata qui (SPOSTATA_QUI, in attività) mostra il conteggio', () => {
+    const { container } = monta(occ({ stato: 'SPOSTATA_QUI' }));
     expect(container.querySelector('[title*="8/10 iscritti"]')).not.toBeNull();
-  });
-
-  it('pieno e soprannumero: il title riporta i numeri veri (12/10)', () => {
-    const { container } = monta(occ({ iscritti: 12, posti: 10 }));
-    expect(container.querySelector('[title*="12/10 iscritti"]')).not.toBeNull();
-  });
-
-  it('senza posti (null) il title non parla di iscritti', () => {
-    const { container } = monta(occ({ iscritti: 8, posti: null }));
-    expect(conTitolo(container)).toBeNull();
-  });
-
-  it('con posti a 0 non c\'è alcun riferimento a iscritti/posti', () => {
-    const { container } = monta(occ({ iscritti: 0, posti: 0 }));
-    expect(container.querySelector('[title*="/0 iscritti"]')).toBeNull();
-  });
-
-  it('un EVENTO non ha il conteggio iscritti', () => {
-    const { container } = monta(occ({ tipo: 'EVENTO', lezioneId: null, eventoId: 'e1', iscritti: 8, posti: 10 }));
-    expect(conTitolo(container)).toBeNull();
   });
 
   it.each(['SALTATA', 'SPOSTATA_VIA', 'CHIUSO', 'ANNULLATO'] as const)('una lezione spenta (%s) non ha il conteggio iscritti', (stato) => {
@@ -55,12 +44,6 @@ describe('OrarioGriglia – barra di occupazione', () => {
     expect(conTitolo(container)).toBeNull();
   });
 
-  it('una lezione spostata qui (SPOSTATA_QUI, in attività) ha il conteggio', () => {
-    const { container } = monta(occ({ stato: 'SPOSTATA_QUI' }));
-    expect(container.querySelector('[title*="8/10 iscritti"]')).not.toBeNull();
-  });
-
-  // La barra: `.cap-riga` con dentro `i.cap-<stato>` larga quanto la percentuale (selettori osservati nel DOM, non nel brief).
   it.each([
     [7, 10, 'ok', '70%'],
     [8, 10, 'quasi', '80%'],
@@ -74,10 +57,11 @@ describe('OrarioGriglia – barra di occupazione', () => {
     expect(barra!.style.width).toBe(larghezza);
   });
 
-  it('niente barra senza posti, su un evento o su una lezione spenta', () => {
-    for (const extra of [{ posti: null }, { posti: 0 }, { tipo: 'EVENTO' as const }, { stato: 'ANNULLATO' as const }]) {
+  it('niente barra né conteggio senza posti, con posti a 0, su un evento o su una lezione spenta', () => {
+    for (const extra of [{ posti: null }, { posti: 0, iscritti: 0 }, { tipo: 'EVENTO' as const, lezioneId: null, eventoId: 'e1' }, { stato: 'ANNULLATO' as const }]) {
       const { container, unmount } = monta(occ(extra));
       expect(container.querySelector('.cap-riga')).toBeNull();
+      expect(conTitolo(container)).toBeNull();
       unmount();
     }
   });

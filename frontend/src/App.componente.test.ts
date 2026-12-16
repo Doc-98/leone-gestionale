@@ -219,3 +219,75 @@ describe('App – salto al contenuto e fuoco al titolo', () => {
     expect(titolo).toHaveAttribute('tabindex', '-1');
   });
 });
+
+describe('App – scorciatoie da tastiera («?»)', () => {
+  const NOME = 'Scorciatoie da tastiera';
+  const dialogo = () => screen.queryByRole('dialog', { name: NOME });
+  const premi = (key: string, init: KeyboardEventInit = {}, su: Document | Node | Window | Element = document.body) =>
+    fireEvent.keyDown(su, { key, bubbles: true, ...init });
+
+  it('«?» apre e richiude il foglio; Escape lo chiude', async () => {
+    entra(utente(['SEGRETERIA'], ['CLIENTI']));
+    render(App);
+    await screen.findByRole('navigation', { name: 'Sezioni' });
+    expect(dialogo()).toBeNull();
+    await premi('?');
+    expect(await screen.findByRole('dialog', { name: NOME })).toBeInTheDocument();
+    await premi('?');
+    await waitFor(() => expect(dialogo()).toBeNull());
+
+    await premi('?');
+    await screen.findByRole('dialog', { name: NOME });
+    await premi('Escape');
+    await waitFor(() => expect(dialogo()).toBeNull());
+  });
+
+  it.each([['ctrlKey'], ['metaKey'], ['altKey']] as const)('«?» con %s premuto non apre il foglio', async (modificatore) => {
+    entra(utente(['SEGRETERIA'], ['CLIENTI']));
+    render(App);
+    await screen.findByRole('navigation', { name: 'Sezioni' });
+    await premi('?', { [modificatore]: true });
+    expect(dialogo()).toBeNull();
+  });
+
+  it.each(['input', 'textarea', 'select'] as const)('«?» con il fuoco su <%s> non apre il foglio', async (tag) => {
+    entra(utente(['SEGRETERIA'], ['CLIENTI']));
+    render(App);
+    await screen.findByRole('navigation', { name: 'Sezioni' });
+    const campo = document.createElement(tag);
+    document.body.appendChild(campo);
+    campo.focus();
+    await premi('?', {}, campo);
+    expect(dialogo()).toBeNull();
+    campo.remove();
+  });
+
+  it('«?» con il fuoco su un elemento contentEditable non apre il foglio', async () => {
+    entra(utente(['SEGRETERIA'], ['CLIENTI']));
+    render(App);
+    await screen.findByRole('navigation', { name: 'Sezioni' });
+    const div = document.createElement('div');
+    div.setAttribute('contenteditable', 'true');
+    div.tabIndex = 0;
+    Object.defineProperty(div, 'isContentEditable', { value: true });
+    document.body.appendChild(div);
+    div.focus();
+    await premi('?', {}, div);
+    expect(dialogo()).toBeNull();
+    div.remove();
+  });
+
+  it('con la Command Palette aperta «?» non apre il foglio, ma la voce della palette lo apre', async () => {
+    entra(utente(['SEGRETERIA'], ['CLIENTI']));
+    render(App);
+    await screen.findByRole('navigation', { name: 'Sezioni' });
+    await premi('k', { ctrlKey: true });
+    const cerca = await screen.findByLabelText('Cerca ovunque');
+    await premi('?');
+    expect(dialogo()).toBeNull();
+
+    await fireEvent.input(cerca, { target: { value: 'Scorciatoie' } });
+    await fireEvent.click(await screen.findByText(NOME, { selector: '*:not([role="dialog"])' }));
+    expect(await screen.findByRole('dialog', { name: NOME })).toBeInTheDocument();
+  });
+});
