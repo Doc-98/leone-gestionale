@@ -34,4 +34,20 @@ describe('barraLato', () => {
     expect(barraLato.ridotta).toBe(false);
     expect(memoria.has(CHIAVE_BARRA_LATO)).toBe(false);
   });
+
+  it('un valore sconosciuto vale aperta e un localStorage non disponibile non solleva errori', async () => {
+    const a = await crea('altro');
+    expect(a.barraLato.ridotta).toBe(false);
+
+    vi.stubGlobal('localStorage', {
+      getItem: () => { throw new Error('negato'); },
+      setItem: () => { throw new Error('negato'); },
+      removeItem: () => { throw new Error('negato'); },
+    });
+    vi.resetModules();
+    const { barraLato } = await import('./barraLato.svelte');
+    expect(barraLato.ridotta).toBe(false);
+    expect(() => barraLato.inverti()).not.toThrow();
+    expect(barraLato.ridotta).toBe(true);
+  });
 });

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BambinoLivelli, TurnoLivelli } from './api';
-import { accodaEsitoLivello, conteggi, corsiDi, prossimoDaCompletare, quandoBreve, sottotitoloBambino, statoTurno, tuttiPassano } from './livelli';
+import {
+  CHIAVE_CODA_LIVELLI, accodaEsitoLivello, conteggi, corsiDi, leggiCodaLivelli,
+  prossimoDaCompletare, quandoBreve, salvaCodaLivelli, sottotitoloBambino, statoTurno, tuttiPassano,
+} from './livelli';
 
 const turno = (id: string, o: Partial<TurnoLivelli> = {}): TurnoLivelli => ({
   lezioneId: id, corsoId: 'giallo', corso: 'Delfino Giallo', colore: '#E6B400', giornoSettimana: 2, inizio: '17:00:00', fine: '17:45:00',
@@ -49,11 +52,33 @@ describe('livelli', () => {
     expect(sottotitoloBambino({ eta: 10, esito: null }, t, true, 'fine')).toBe('10 anni · Da rivedere');
     expect(sottotitoloBambino({ eta: 10, esito: null }, t, false, 'fine')).toBe('10 anni · Delfino Giallo · senza esito');
     expect(sottotitoloBambino({ eta: 10, esito: 'PASSA' }, t, false, 'anno')).toBe('10 anni · Delfino Giallo');
+    expect(sottotitoloBambino({ eta: null, esito: null }, t, false, 'anno')).toBe('Delfino Giallo');
   });
 
-  it('accoda gli esiti offline sostituendo l’eventuale scelta precedente per lo stesso bambino', () => {
+  it('accoda gli esiti offline, separa turni diversi e resiste a localStorage corrotto', () => {
     const c1 = accodaEsitoLivello([], { lezioneId: 'l1', personaId: 'p1', esito: 'PASSA' });
     const c2 = accodaEsitoLivello(c1, { lezioneId: 'l1', personaId: 'p1', esito: 'CONTINUA' });
-    expect(c2).toEqual([{ lezioneId: 'l1', personaId: 'p1', esito: 'CONTINUA' }]);
+    const c3 = accodaEsitoLivello(c2, { lezioneId: 'l2', personaId: 'p1', esito: null });
+    expect(c3).toEqual([
+      { lezioneId: 'l1', personaId: 'p1', esito: 'CONTINUA' },
+      { lezioneId: 'l2', personaId: 'p1', esito: null },
+    ]);
+
+    const memoria = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => memoria.get(k) ?? null,
+      setItem: (k: string, v: string) => void memoria.set(k, v),
+      removeItem: (k: string) => void memoria.delete(k),
+    });
+    expect(leggiCodaLivelli()).toEqual([]);
+    salvaCodaLivelli(c3);
+    expect(leggiCodaLivelli()).toEqual(c3);
+    salvaCodaLivelli([]);
+    expect(leggiCodaLivelli()).toEqual([]);
+    memoria.set(CHIAVE_CODA_LIVELLI, '{non json');
+    expect(leggiCodaLivelli()).toEqual([]);
+    vi.unstubAllGlobals();
   });
 });
+
+afterEach(() => vi.unstubAllGlobals());
