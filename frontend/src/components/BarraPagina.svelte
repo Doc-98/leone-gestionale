@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import Avatar from './Avatar.svelte';
   import Azione from './Azione.svelte';
+  import Campanella from './Campanella.svelte';
   import { ambiente } from '../lib/ambiente.svelte';
   import { schermo } from '../lib/schermo.svelte';
   import { sessione } from '../lib/sessione.svelte';
@@ -12,6 +13,7 @@
    * Computer: il titolo a sinistra; a destra periodo, vista e azioni su una riga.
    * Sotto i 1024 px: in alto la società a sinistra e l'account (avatar e nome, porta a «Il mio account») a destra; poi il titolo
    * con a destra le azioni della pagina o, se non ne ha, la vista; sotto il periodo (e la vista, se ci sono le azioni).
+   * A sinistra dell'avatar c'è la campanella degli avvisi (porta a `#/avvisi`).
    * `sopra` è la riga piccola sopra il titolo; senza, sul telefono c'è il nome della società.
    * `indietro`: dalla pagina di una cosa (la scheda di un corso) si torna all'elenco con un pulsante-icona `indietro` a
    * sinistra del titolo («Torna ai corsi»); è un link (`href`) o un'azione (`onclick`). Il titolo è uno solo, quello della cosa.
@@ -47,9 +49,10 @@
     <div class="alto">
       <span class="lbl societa">{riga}</span>
       {#if utente}
+        <span class="dx"><span class="camp"><Campanella /></span>
         <a class="chi tap44" href="#/mio-account" title={nomeCompleto} aria-label="Il mio account: {nomeCompleto}">
           <Avatar {iniziali} /><span class="nome">{nomeCompleto}</span>
-        </a>
+        </a></span>
       {/if}
     </div>
     <div class="riga-titolo">
@@ -87,7 +90,10 @@
   .barra:not(.larga) { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: var(--space-4); }
   .alto { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-width: 0; min-height: 24px; margin-bottom: var(--space-8); } /* 4 + 8 = 12px: stacca il nome dal titolo e lascia all area da 44px dell avatar 10px liberi sotto */
   .societa { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chi { flex: 0 0 auto; max-width: 60%; min-width: 0; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-6); min-height: 24px; padding: 0 var(--space-4) 0 0;
+  .dx { flex: 0 1 auto; max-width: 70%; min-width: 0; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-12); }
+  /* la campanella è da 44 px a vista: i margini negativi tengono la riga alta come prima (l'area di tocco da 44 resta) */
+  .camp { display: inline-flex; margin: calc(-1 * var(--space-10)) 0; flex-shrink: 0; }
+  .chi { flex: 0 1 auto; max-width: 100%; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-6); min-height: 24px; padding: 0 var(--space-4) 0 0;
     border: none; background: transparent; color: var(--muted); font: inherit; font-size: var(--text-xs); font-weight: 600; text-decoration: none; cursor: pointer; }
   .nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .riga-titolo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-12); min-width: 0; }

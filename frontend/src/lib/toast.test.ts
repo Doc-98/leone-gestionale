@@ -48,4 +48,15 @@ describe('toast', () => {
     expect(annulla).toHaveBeenCalledOnce();
     expect(toast.elenco).toHaveLength(0);
   });
+
+  it('mantiene aperte le notifiche con durataMs 0, genera id distinti e conserva etichettaAzione', () => {
+    const a = toast.mostra('Fisso', { durataMs: 0 });
+    const b = toast.mostra('Personalizzato', { durataMs: 0, annulla: () => {}, etichettaAzione: 'Ripristina' });
+    expect(a).not.toBe(b);
+    vi.advanceTimersByTime(600000);
+    expect(toast.elenco).toHaveLength(2);
+    expect(toast.elenco[1].etichettaAzione).toBe('Ripristina');
+    toast.chiudi(a);
+    expect(toast.elenco).toHaveLength(1);
+  });
 });

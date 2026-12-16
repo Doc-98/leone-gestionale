@@ -768,7 +768,7 @@ class SchedaClientiService {
             default -> { /* tutti o minori */ }
         }
 
-        Persone.RisultatoRicerca pagina = persone.elencoPaginato(q, soloMinori, soloIds, limite, offset);
+        Persone.RisultatoRicerca pagina = persone.elencoPaginato(q, soloMinori, soloIds, limite, offset, oggi);
         if (pagina.risultati().isEmpty()) {
             return new ElencoClienti(List.of(), pagina.totale(), pagina.limite(), pagina.offset());
         }

@@ -37,8 +37,10 @@ class RichiesteService {
     private final TurnoRepository turni;
     private final Persone persone;
     private final Permessi permessi;
+    private final AvvisiRichieste avvisi;
 
-    RichiesteService(RichiestaRepository richieste, TurnoRepository turni, Persone persone, Permessi permessi) {
+    RichiesteService(RichiestaRepository richieste, TurnoRepository turni, Persone persone, Permessi permessi, AvvisiRichieste avvisi) {
+        this.avvisi = avvisi;
         this.richieste = richieste;
         this.turni = turni;
         this.persone = persone;
@@ -71,7 +73,9 @@ class RichiesteService {
                 yield RichiestaTurno.scambio(t, u.personaId(), tc, in.messaggio());
             }
         };
-        return dto(richieste.saveAndFlush(r));
+        RichiestaTurno salvata = richieste.saveAndFlush(r);
+        avvisi.nuova(salvata);
+        return dto(salvata);
     }
 
     /** Le mie richieste e quelle in cui sono indicato come collega. */
@@ -116,7 +120,10 @@ class RichiesteService {
         }
         r.accettaDa(io);
         // proposta dal coordinatore: accettandola è già approvata
-        if (r.getTipo() == TipoRichiesta.SOSTITUZIONE && r.getPropostaDa() != null) applica(r, r.getPropostaDa(), null);
+        if (r.getTipo() == TipoRichiesta.SOSTITUZIONE && r.getPropostaDa() != null) {
+            applica(r, r.getPropostaDa(), null);
+            avvisi.approvata(r);
+        } else avvisi.accettata(r);
         return dto(r);
     }
 
@@ -152,6 +159,7 @@ class RichiesteService {
             throw new Avviso("Attenzione: " + persone.nomiCompleti(List.of(collegaId)).getOrDefault(collegaId, "Il collega")
                 + " ha già un turno in quell'orario.\nPuoi proporglielo lo stesso: se accetta, avrà due turni che si accavallano.");
         r.proponiA(collegaId, u.personaId());
+        avvisi.proposta(r);
         return dto(r);
     }
 
@@ -164,6 +172,7 @@ class RichiesteService {
         if (t.pianificato() && r.getRichiedenteId().equals(t.getPersonaId())) t.assegna(null);
         r.lasciaScoperto(u.personaId(), nota == null || nota.isBlank() ? "Nessun sostituto: il turno resta da assegnare." : nota);
         turni.flush();
+        avvisi.senzaSostituto(r);
         return dto(r);
     }
 
@@ -172,6 +181,7 @@ class RichiesteService {
         RichiestaTurno r = richiesta(id);
         if (r.getCollegaId() == null || !r.getCollegaId().equals(u.personaId())) throw new AccessDeniedException("Non puoi rifiutare: la richiesta non è rivolta a te.\nLascia che risponda il collega indicato: tu non c'entri con questa richiesta.");
         r.rifiutaDalCollega(u.personaId());
+        avvisi.rifiutata(r);
         return dto(r);
     }
 
@@ -180,6 +190,7 @@ class RichiesteService {
         RichiestaTurno r = richiesta(id);
         if (!r.getRichiedenteId().equals(u.personaId())) throw new AccessDeniedException("Non puoi annullare: la richiesta l'ha fatta un'altra persona.\nChiedi a chi l'ha fatta di annullarla: solo lei può farlo.");
         r.annulla();
+        avvisi.ritiraTutti(r);
         return dto(r);
     }
 
@@ -199,6 +210,7 @@ class RichiesteService {
                     turni.save(new Turno(t.getPostazione(), t.getData(), b[0], b[1], null, "Lasciato libero dal cambio orario di " + nome + ".", null));
             turni.flush();
         }
+        avvisi.approvata(r);
         return dto(r);
     }
 

@@ -3,6 +3,8 @@ package it.leonexiii.gestionale.accessi;
 import it.leonexiii.gestionale.clienti.Clienti;
 import it.leonexiii.gestionale.identita.Persone;
 import it.leonexiii.gestionale.identita.Utente;
+import it.leonexiii.gestionale.notifiche.Avvisi;
+import it.leonexiii.gestionale.notifiche.TipoAvviso;
 import it.leonexiii.gestionale.pianovasca.Frequenze;
 import java.time.Clock;
 import java.time.Instant;
@@ -53,9 +55,11 @@ class VerificaAccessi {
     private final Clienti clienti;
     private final Frequenze frequenze;
     private final Clock orologio;
+    private final Avvisi avvisi;
 
     VerificaAccessi(List<ControlloAccesso> controlli, RegolaRepository regole, BraccialettoRepository braccialetti, BloccoRepository blocchi,
-                    GoldenPassRepository golden, PassaggioRepository passaggi, AutorizzazioneRepository autorizzazioni, Persone persone, Clienti clienti, Frequenze frequenze, Clock orologio) {
+                    GoldenPassRepository golden, PassaggioRepository passaggi, AutorizzazioneRepository autorizzazioni, Persone persone, Clienti clienti, Frequenze frequenze, Clock orologio, Avvisi avvisi) {
+        this.avvisi = avvisi;
         this.controlli = controlli.stream().sorted(Comparator.comparingInt(ControlloAccesso::ordine)).toList();
         this.regole = regole;
         this.braccialetti = braccialetti;
@@ -117,9 +121,22 @@ class VerificaAccessi {
             else if (r.esito() == Clienti.EsitoCarnet.SCALATO) p.carnetScalato(v.carnetDaUsare().id());
             carnet = new CarnetEsito(v.carnetDaUsare().id(), r.ingressi(), r.usati(), r.esito() == Clienti.EsitoCarnet.SCALATO, r.esito() == Clienti.EsitoCarnet.RIENTRO);
         }
+        if (p.isSegnalato()) avvisaSottoControllo(p, v.contesto());
         passaggi.flush();
         return new Esito(p.getId(), istante, codice, verso, p.isVerde(), personaEsito(v.contesto()), b.stato().name(), v.contesto().goldenPass(),
             List.copyOf(p.getMotivi()), carnet);
+    }
+
+    /** Un passaggio di una persona (o braccialetto) sotto controllo diventa un avviso urgente nella campanella (ADR 0039, S3). */
+    private void avvisaSottoControllo(Passaggio p, Contesto c) {
+        boolean conPersona = p.getPersonaId() != null && c.persona() != null;
+        String chi = conPersona ? c.persona().nomeCompleto() : "Braccialetto " + p.getCodice();
+        String come = !p.isVerde() ? "non passato" : p.verso() == Verso.ENTRATA ? "entrata" : "uscita";
+        String motivo = p.getMotivi().stream().filter(m -> ControlloSorveglianza.REGOLA.equals(m.regola()))
+            .map(m -> m.messaggio().replaceFirst("^(Braccialetto s|S)otto controllo: ", "")).collect(Collectors.joining(" · "));
+        avvisi.crea(TipoAvviso.PERSONA_SOTTO_CONTROLLO, new Avvisi.NuovoAvviso("PERSONA_SOTTO_CONTROLLO:" + p.getId(), p.getId(), chi + " · " + come,
+            "Sotto controllo: " + motivo, null, conPersona ? new Avvisi.Collegamento("clienti", p.getPersonaId().toString()) : new Avvisi.Collegamento("tornello", null),
+            null, null, null, null));
     }
 
     /** Come andrebbe adesso al tornello, per la scheda: con il primo braccialetto attivo, senza registrare nulla. */

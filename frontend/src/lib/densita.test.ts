@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHIAVE_DENSITA } from './densita.svelte';
+import { cercaImpostazioni, hrefVoce } from './impostazioni';
 
 describe('la scelta della densità', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -48,5 +49,13 @@ describe('la scelta della densità', () => {
     densita.ricarica();
     expect(densita.scelta).toBe('compatta');
     expect(html.dataset.densita).toBe('compatta');
+  });
+
+  it('la ricerca impostazioni trova la densità con «densità», «densita» e «compatta»', () => {
+    for (const q of ['densità', 'densita', 'compatta']) {
+      const trovate = cercaImpostazioni(q, ['aspetto']);
+      expect(trovate.length, q).toBeGreaterThan(0);
+      expect(trovate.map((v) => hrefVoce(v)).join(' '), q).toContain('densita');
+    }
   });
 });
